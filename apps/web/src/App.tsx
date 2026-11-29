@@ -36,6 +36,12 @@ function materialSwatchStyle(id:TableMaterialId,custom:string|null):CSSPropertie
   }
   if(id==='custom-pattern'&&custom)
     return {backgroundColor:base,backgroundImage:`url("${custom}")`,backgroundSize:'cover'};
+  if(id==='slate'||id==='marble'){
+    const seam=id==='slate'?'#12191c88':'#847e7366';
+    return {backgroundColor:base,
+      backgroundImage:`linear-gradient(90deg,${seam} 1px,transparent 1px),linear-gradient(0deg,${seam} 1px,transparent 1px),linear-gradient(138deg,#ffffff13,transparent 35%,#00000013 65%,transparent)`,
+      backgroundSize:'50% 50%,50% 50%,100% 100%'};
+  }
   const wood=['walnut','oak','mahogany'].includes(id);
   return {backgroundColor:base,
     backgroundImage:wood?'repeating-linear-gradient(2deg,transparent 0px,#1208071e 2px,transparent 5px),linear-gradient(120deg,#ffffff12,transparent 65%)':
