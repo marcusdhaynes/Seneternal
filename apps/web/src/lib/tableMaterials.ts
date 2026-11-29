@@ -340,6 +340,9 @@ export function releaseUnusedMaterialTextures(
   selected:readonly TableMaterialId[],quality:TextureQuality
 ):void{
   const keep=new Set(selected.map(id=>id+':'+quality));
+  // A non-felt overview material still uses emerald in duel/castle mode.
+  // Do not dispose that live texture when the overview preference changes.
+  if(selected.some(id=>!id.includes('felt')))keep.add('emerald-felt:'+quality);
   for(const [key,texture] of detailedCache){
     if(keep.has(key))continue;
     detailedCache.delete(key);
