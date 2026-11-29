@@ -172,6 +172,42 @@ function tabletopLight(surface:'floor'|'felt'|'rim'):Texture|null{
   ctx.fillStyle=direction;ctx.fillRect(0,0,size,size);
   const texture=Texture.from(canvas);tabletopLightCache.set(surface,texture);return texture;
 }
+// Baked soft ambient occlusion for the actual felt perimeter. The texture
+// is transparent elsewhere, so it needs neither a Pixi mask nor a blur
+// filter, and replaces the stack of hard concentric recess strokes.
+let feltRecessTexture:Texture|null=null;
+function feltRecessSprite(polygon:readonly number[]):Sprite|null{
+  const xs=polygon.filter((_,i)=>i%2===0),ys=polygon.filter((_,i)=>i%2===1);
+  const left=Math.min(...xs),top=Math.min(...ys);
+  const w=Math.max(...xs)-left,h=Math.max(...ys)-top;
+  if(w<=0||h<=0)return null;
+  if(!feltRecessTexture||feltRecessTexture.destroyed){
+    const size=1024,canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    const ctx=canvas.getContext('2d');if(!ctx)return null;
+    const path=()=>{
+      ctx.beginPath();
+      for(let i=0;i<polygon.length;i+=2){
+        const x=(polygon[i]-left)/w*size,y=(polygon[i+1]-top)/h*size;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      }
+      ctx.closePath();
+    };
+    ctx.save();path();ctx.clip();
+    // One offline raster of a physically darkened perimeter, with a
+    // soft transition to untouched felt instead of a visible black ring.
+    for(let i=12;i>=1;i--){
+      path();ctx.lineWidth=i*1.8;
+      ctx.strokeStyle='rgba(3,12,9,'+(i<3?.11:.035)+')';
+      ctx.stroke();
+    }
+    ctx.restore();
+    feltRecessTexture=Texture.from(canvas);
+  }
+  const sprite=new Sprite({texture:feltRecessTexture});
+  sprite.position.set(left,top);sprite.width=w;sprite.height=h;
+  sprite.eventMode='none';return sprite;
+}
 const rgb=(s:string)=>parseInt(s.replace('#',''),16)||0x95b7b2;
 /** Unified walnut/brass button casing, matching the actual wooden side drawers
  * and the action-screen frame. Preserve original radii, hitboxes and gestures. */
@@ -1153,6 +1189,16 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       bevel.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({
         color:facing>0?0xffdfab:0x08090a,width:3,
         alpha:.18+Math.abs(facing)*.42});
+      // Fine miter joinery is visible on each timber segment. Keep it in
+      // the existing bevel geometry rather than adding decorative objects.
+      const ix=BOARD_CENTER+(a.x-BOARD_CENTER)*.973;
+      const iy=BOARD_CENTER+(a.y-BOARD_CENTER)*.973;
+      const ox=BOARD_CENTER+(a.x-BOARD_CENTER)*.991;
+      const oy=BOARD_CENTER+(a.y-BOARD_CENTER)*.991;
+      bevel.moveTo(ox,oy).lineTo(ix,iy)
+        .stroke({color:0x21150f,width:1.3,alpha:.65});
+      bevel.moveTo(ox+.8,oy+.8).lineTo(ix+.8,iy+.8)
+        .stroke({color:0xffdba2,width:.65,alpha:.18});
     }
     bevel.eventMode='none';board.addChild(bevel);
     board.addChild(new Graphics().poly(rimPts)
@@ -1161,15 +1207,8 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     board.addChild(new Graphics().poly(feltPts).fill(COLORS.felt));
     overlay('table',feltPts);
     illuminate('felt',feltPts);
-    const recess=new Graphics();
-    for(let i=4;i>=1;i--){
-      const inset=points.flatMap(p=>[
-        BOARD_CENTER+(p.x-BOARD_CENTER)*(.972-i*.0007),
-        BOARD_CENTER+(p.y-BOARD_CENTER)*(.972-i*.0007)]);
-      recess.poly(inset).stroke({color:0x050a09,width:3+i,alpha:.045});
-    }
-    recess.poly(feltPts).stroke({color:0x10211c,width:2,alpha:.86});
-    recess.eventMode='none';board.addChild(recess);
+    const recess=feltRecessSprite(feltPts);
+    if(recess)board.addChild(recess);
   }
   const seatLayers=duelOpponent===null&&!castleActive
     ?null:makeDuelSeatLayers(board,seat,duelOpponent,relations,castleActive,
