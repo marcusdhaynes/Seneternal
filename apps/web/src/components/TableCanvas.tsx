@@ -100,7 +100,7 @@ import {fallbackDiceResults,type RollFallbackResult} from '../lib/diceFallback';
 import {expandDiceSources} from '../lib/diceSourceExpansion';
 import {DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,diceRackLocations} from '../lib/diceCoordinates';
 import {tableBookHome} from '../lib/bookDrawerPlacement';
-import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,preloadGeneratedMaterialAtlas,releaseUnusedMaterialTextures,tableMaterialTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
+import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,preloadGeneratedMaterialAtlas,releaseUnusedMaterialTextures,tableMaterialTexture,playmatFeltTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
 // The coin simulator is in the initial bundle. Deploying a new build must
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
 import {tossCoin3D} from '../lib/Coin3D';
@@ -161,9 +161,9 @@ function tabletopLight(surface:'floor'|'felt'|'rim'):Texture|null{
   canvas.width=size;canvas.height=size;
   const ctx=canvas.getContext('2d');if(!ctx)return null;
   const pool=ctx.createRadialGradient(size*.35,size*.25,0,size*.47,size*.43,size*.75);
-  pool.addColorStop(0,surface==='floor'?'rgba(255,225,170,.12)':'rgba(255,233,195,.12)');
+  pool.addColorStop(0,surface==='floor'?'rgba(255,225,170,.12)':surface==='felt'?'rgba(222,243,212,.09)':'rgba(255,233,195,.12)');
   pool.addColorStop(.42,'rgba(255,235,200,0)');
-  pool.addColorStop(1,surface==='floor'?'rgba(4,8,11,.46)':'rgba(4,8,11,.18)');
+  pool.addColorStop(1,surface==='floor'?'rgba(4,8,11,.46)':surface==='felt'?'rgba(3,13,9,.29)':'rgba(4,8,11,.18)');
   ctx.fillStyle=pool;ctx.fillRect(0,0,size,size);
   const direction=ctx.createLinearGradient(0,0,size,size);
   direction.addColorStop(0,'rgba(255,237,202,.09)');
@@ -249,24 +249,15 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
   const finish=new Graphics();
   finish.eventMode='none';
   if(matte.enabled&&matte.opacity>0){
-    // Fine cross-weave adds secondary fibers without replacing a user's art.
-    const thread=new Graphics();
-    for(let py=y+8;py<y+h-7;py+=5){
-      const offset=(Math.floor(py)*3+seed*11)%17;
-      for(let px=x+7+offset;px<x+w-8;px+=19){
-        thread.moveTo(px,py).lineTo(Math.min(px+6,x+w-7),py+1.1);
-      }
-    }
-    thread.stroke({color:0x041310,alpha:matte.opacity*.18,width:.45});
+    // One reusable 256px texture, not hundreds of tessellated thread
+    // segments per pocket. Keep artwork and custom colors visible below.
+    const texture=playmatFeltTexture();
+    const thread=new TilingSprite({texture,width:Math.max(1,w-12),height:Math.max(1,h-12)});
+    thread.position.set(x+6,y+6);
+    thread.tileScale.set(110/texture.width);
+    thread.tilePosition.set(seed*13,seed*7);
+    thread.alpha=matte.opacity*.52;
     thread.eventMode='none';mat.addChild(thread);
-    // Very fine interrupted horizontal fibers rather than a flat color wash.
-    for(let py=y+7;py<y+h-6;py+=8){
-      const offset=(Math.floor(py)+seed*7)%11;
-      for(let px=x+6+offset;px<x+w-9;px+=28){
-        finish.moveTo(px,py).lineTo(Math.min(px+12,x+w-6),py);
-      }
-    }
-    finish.stroke({color:0x9dbbb4,alpha:matte.opacity*.32,width:.55});
   }
   if(sandy.enabled&&sandy.opacity>0){
     // Deterministic micro-particles: no animation or random reshuffling.
@@ -1069,7 +1060,8 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       id==='emerald-felt-tile'?440:
       ['walnut','oak','mahogany'].some(wood=>id.includes(wood))?910:
       id.includes('slate')||id.includes('marble')?860:
-      id.includes('brass')?670:720;
+      id.includes('brass')?670:
+      id.includes('felt')?360:720;
     // Keep the exact same apparent grain scale in Balanced, High and Ultra:
     // quality controls texels per inch, NOT how big the material pattern is.
     const pixelScale=targetTileWidth/Math.max(1,texture.width);
@@ -1105,6 +1097,17 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
         .fill({color:0x203b35})
       .rect(-span/2,0,span,BOARD_W)
         .fill({color:0x24443b}));
+    // Unlike the old flat green rectangles, both sides now show the
+    // same physical wool grain at identical scale, including Castle view.
+    const feltId=tableMaterials.table.includes('felt')?tableMaterials.table:'emerald-felt';
+    const feltTexture=tableMaterialTexture(feltId,textureQuality);
+    for(const side of [-1,1]){
+      const plane=new TilingSprite({texture:feltTexture,width:span,height:BOARD_W});
+      plane.position.set(-span/2,side<0?-BOARD_W:0);
+      plane.tileScale.set(360/Math.max(1,feltTexture.width));
+      plane.tint=side<0?0xb8c5bf:0xffffff;
+      plane.eventMode='none';panels.addChild(plane);
+    }
     board.addChild(panels);
     illuminate('felt');
   }else{
