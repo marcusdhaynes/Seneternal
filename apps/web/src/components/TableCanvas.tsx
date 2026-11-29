@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import CoinColorPicker from './CoinColorPicker';
-import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Text} from 'pixi.js';
+import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel,{RadialActionGlyph} from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
 import {RADIAL_ACTIONS} from '../lib/radialWheel';
@@ -150,6 +150,28 @@ const FONT='Inter, ui-sans-serif, system-ui, sans-serif';
 // Pixi book gestures and DOM camera gestures must share one pointer guard.
 let activeBookPointer:number|null=null;
 const COLORS={wood:0x79593b,woodDark:0x342b23,felt:0x183d39,line:0x426761,gold:0xd6b681};
+// One lightweight baked lighting texture per surface, shared across board
+// rebuilds. The alpha-only lighting does not modify any chosen material,
+// tile dimensions, or artwork. All lighting sprites are non-interactive.
+const tabletopLightCache=new Map<'floor'|'felt'|'rim',Texture>();
+function tabletopLight(surface:'floor'|'felt'|'rim'):Texture|null{
+  const cached=tabletopLightCache.get(surface);
+  if(cached&&!cached.destroyed)return cached;
+  const size=512,canvas=document.createElement('canvas');
+  canvas.width=size;canvas.height=size;
+  const ctx=canvas.getContext('2d');if(!ctx)return null;
+  const pool=ctx.createRadialGradient(size*.35,size*.25,0,size*.47,size*.43,size*.75);
+  pool.addColorStop(0,surface==='floor'?'rgba(255,225,170,.12)':'rgba(255,233,195,.12)');
+  pool.addColorStop(.42,'rgba(255,235,200,0)');
+  pool.addColorStop(1,surface==='floor'?'rgba(4,8,11,.46)':'rgba(4,8,11,.18)');
+  ctx.fillStyle=pool;ctx.fillRect(0,0,size,size);
+  const direction=ctx.createLinearGradient(0,0,size,size);
+  direction.addColorStop(0,'rgba(255,237,202,.09)');
+  direction.addColorStop(.48,'rgba(255,237,202,0)');
+  direction.addColorStop(1,'rgba(0,0,0,.15)');
+  ctx.fillStyle=direction;ctx.fillRect(0,0,size,size);
+  const texture=Texture.from(canvas);tabletopLightCache.set(surface,texture);return texture;
+}
 const rgb=(s:string)=>parseInt(s.replace('#',''),16)||0x95b7b2;
 /** Unified walnut/brass button casing, matching the actual wooden side drawers
  * and the action-screen frame. Preserve original radii, hitboxes and gestures. */
@@ -1049,7 +1071,15 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       mask.eventMode='none';board.addChild(mask);sprite.mask=mask;
     }
   };
+  const illuminate=(surface:'floor'|'felt'|'rim',polygon?:number[])=>{
+    const texture=tabletopLight(surface);if(!texture)return;
+    const light=new Sprite({texture});light.width=BOARD_W;light.height=BOARD_W;
+    light.eventMode='none';board.addChild(light);
+    if(polygon){const mask=new Graphics().poly(polygon).fill(0xffffff);
+      mask.eventMode='none';board.addChild(mask);light.mask=mask;}
+  };
   overlay('floor');
+  illuminate('floor');
   if(duelOpponent!==null||castleActive){
     // The classified-only Castle and Eye opponent modes share one divider.
     // Wide felt planes fill spare screen width without deforming cards.
@@ -1066,6 +1096,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       .rect(-span/2,0,span,BOARD_W)
         .fill({color:0x24443b}));
     board.addChild(panels);
+    illuminate('felt');
   }else{
     const radius=TABLE_APOTHEM/Math.cos(Math.PI/12);
     const points=Array.from({length:12},(_,i)=>{
@@ -1079,17 +1110,52 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     const feltPts=points.map(p=>[
       BOARD_CENTER+(p.x-BOARD_CENTER)*.972,
       BOARD_CENTER+(p.y-BOARD_CENTER)*.972]).flat();
+    // Broad soft cast shadow and tighter contact shadow give the table
+    // believable elevation. The original twelve-sided footprint is intact.
+    const shadow=new Graphics();
+    for(let ring=7;ring>=1;ring--){
+      const expansion=1+ring*.004;
+      const outline=points.flatMap(p=>[
+        BOARD_CENTER+(p.x-BOARD_CENTER)*expansion+ring*2,
+        BOARD_CENTER+(p.y-BOARD_CENTER)*expansion+ring*3]);
+      shadow.poly(outline).fill({color:0x050708,alpha:.035+(.008*(7-ring))});
+    }
+    shadow.eventMode='none';board.addChild(shadow);
+    const apron=points.flatMap(p=>[p.x+5,p.y+12]);
+    board.addChild(new Graphics().poly(apron).fill(0x17120e)
+      .stroke({color:0x080809,width:7}));
     board.addChild(new Graphics().poly(pts).fill(COLORS.woodDark)
-      .stroke({color:0x110f0c,width:15}));
+      .stroke({color:0x110f0c,width:10}));
     board.addChild(new Graphics().poly(rimPts).fill(COLORS.wood));
     overlay('rim',rimPts);
-    // One narrow polished inlay, not multiple aliased superimposed rings.
+    illuminate('rim',rimPts);
+    // Directional rim bevel, using the same upper-left key light as the
+    // fabric shading. Restrained metal inlay sits inside the wooden edge.
+    const bevel=new Graphics();
+    for(let i=0;i<points.length;i++){
+      const a=points[i],b=points[(i+1)%points.length];
+      const nx=(a.x+b.x)/2-BOARD_CENTER,ny=(a.y+b.y)/2-BOARD_CENTER;
+      const facing=-(nx+ny)/Math.max(1,Math.hypot(nx,ny)*Math.SQRT2);
+      bevel.moveTo(a.x,a.y).lineTo(b.x,b.y).stroke({
+        color:facing>0?0xffdfab:0x08090a,width:3,
+        alpha:.18+Math.abs(facing)*.42});
+    }
+    bevel.eventMode='none';board.addChild(bevel);
     board.addChild(new Graphics().poly(rimPts)
-      .stroke({color:COLORS.gold,width:2,alpha:.78}));
+      .stroke({color:0x342516,width:5,alpha:.85})
+      .poly(rimPts).stroke({color:COLORS.gold,width:2,alpha:.84}));
     board.addChild(new Graphics().poly(feltPts).fill(COLORS.felt));
     overlay('table',feltPts);
-    board.addChild(new Graphics().poly(feltPts)
-      .stroke({color:0x17352b,width:2,alpha:.75}));
+    illuminate('felt',feltPts);
+    const recess=new Graphics();
+    for(let i=4;i>=1;i--){
+      const inset=points.flatMap(p=>[
+        BOARD_CENTER+(p.x-BOARD_CENTER)*(.972-i*.0007),
+        BOARD_CENTER+(p.y-BOARD_CENTER)*(.972-i*.0007)]);
+      recess.poly(inset).stroke({color:0x050a09,width:3+i,alpha:.045});
+    }
+    recess.poly(feltPts).stroke({color:0x10211c,width:2,alpha:.86});
+    recess.eventMode='none';board.addChild(recess);
   }
   const seatLayers=duelOpponent===null&&!castleActive
     ?null:makeDuelSeatLayers(board,seat,duelOpponent,relations,castleActive,
