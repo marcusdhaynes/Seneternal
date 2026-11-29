@@ -3,6 +3,7 @@
  * animation loop for an object that is normally stationary.
  */
 import * as THREE from 'three';
+import {installTabletopReflections} from '../lib/Dice3DLighting';
 import type {TomeDesign} from './Pseudo3DBook';
 
 const themes:Record<TomeDesign,{leather:string;dark:string;foil:string;paper:string;strap?:boolean;glyph:string}>={
@@ -99,6 +100,7 @@ function decoratedCover(style:typeof themes[TomeDesign]):THREE.CanvasTexture{
 function renderBook(design:TomeDesign):HTMLCanvasElement{
   const style=themes[design];
   const scene=new THREE.Scene();
+  installTabletopReflections(scene);
   const width=1800,height=2376;
   const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'});
   renderer.setSize(width,height,false);
@@ -116,8 +118,29 @@ function renderBook(design:TomeDesign):HTMLCanvasElement{
   key.position.set(-3,-4,8);scene.add(key);
   const rim=new THREE.DirectionalLight(0xa2d3e0,2.1);
   rim.position.set(4,3,6);scene.add(rim);
+  // Native leather grain height map, deterministic and rendered only when
+  // the cached book illustration is created. Foil and paper remain separate.
+  const grainCanvas=document.createElement('canvas');
+  grainCanvas.width=512;grainCanvas.height=512;
+  const grain=grainCanvas.getContext('2d');
+  if(grain){
+    grain.fillStyle='#808080';grain.fillRect(0,0,512,512);
+    let seed=91937;
+    const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let i=0;i<13000;i++){
+      const x=random()*512,y=random()*512,r=.7+random()*1.8;
+      grain.fillStyle=i%2?'#a0a0a0':'#555555';
+      grain.globalAlpha=.25+random()*.45;
+      grain.beginPath();grain.ellipse(x,y,r,r*.56,random()*Math.PI,0,Math.PI*2);grain.fill();
+    }
+    grain.globalAlpha=1;
+  }
+  const leatherGrain=new THREE.CanvasTexture(grainCanvas);
+  leatherGrain.wrapS=leatherGrain.wrapT=THREE.RepeatWrapping;
+  leatherGrain.repeat.set(2,2);
   const leather=new THREE.MeshPhysicalMaterial({
     color:style.leather,roughness:.75,metalness:.04,
+    bumpMap:leatherGrain,bumpScale:.012,
     clearcoat:.16,clearcoatRoughness:.55
   });
   const deep=new THREE.MeshStandardMaterial({color:style.dark,roughness:.9});
@@ -200,7 +223,7 @@ function renderBook(design:TomeDesign):HTMLCanvasElement{
       for(const mat of mats)mat.dispose();
     }
   });
-  foiling.dispose();shadowTexture.dispose();
+  foiling.dispose();shadowTexture.dispose();leatherGrain.dispose();
   renderer.dispose();renderer.forceContextLoss();
   void page;return out;
 }
