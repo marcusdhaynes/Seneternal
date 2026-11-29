@@ -1,4 +1,5 @@
 import {Texture} from 'pixi.js';
+import {FELT_TILE_SIZES,wovenFeltCanvas} from './wovenFelt';
 import {EMERALD_FELT_REFERENCE_URL} from './emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './grayFeltReference';
 import {GENERATED_MATERIAL_ATLAS_URI,GENERATED_MATERIAL_SLOTS,isGeneratedMaterial} from './generatedMaterialAtlas';
@@ -47,7 +48,7 @@ export const TABLE_MATERIAL_OPTIONS:{id:TableMaterialId;label:string}[]=[
   {id:'custom-pattern',label:'My repeating floor pattern'}
 ];
 const colors:Record<TableMaterialId,[number,number,number]>={
-  'emerald-felt':[29,77,61], 'burgundy-felt':[96,31,48],
+  'emerald-felt':[23,78,56], 'burgundy-felt':[96,31,48],
   'midnight-felt':[31,47,75], walnut:[88,56,35],
   oak:[158,112,62], mahogany:[98,39,33], slate:[53,61,65],
   marble:[206,201,182], leather:[120,64,40],
@@ -116,6 +117,15 @@ function configureSampling(texture:Texture):Texture{
   texture.source.autoGenerateMipmaps=true;
   return texture;
 }
+// One neutral weave for every TCG pocket. A fixed small texture replaces
+// thousands of per-pocket vector strokes and is reused across scene rebuilds.
+let pocketFelt:Texture|null=null;
+export function playmatFeltTexture():Texture{
+  if(!pocketFelt||pocketFelt.destroyed){
+    pocketFelt=configureSampling(Texture.from(wovenFeltCanvas(256,[39,48,43],231)));
+  }
+  return pocketFelt;
+}
 let emeraldTexturePromise:Promise<Texture>|null=null;
 let grayTexturePromise:Promise<Texture>|null=null;
 /** Decode the bundled WebP before creating a Pixi texture. Pixi v8's
@@ -182,6 +192,14 @@ export function tableMaterialTexture(
   const key=id+':'+quality;
   const existing=detailedCache.get(key);
   if(existing&&!existing.destroyed)return existing;
+  // The default play surface is real wool-like microstructure, not white
+  // noise or a giant upscaled image. Bypass the legacy double canvas path.
+  if(id==='emerald-felt'||id==='burgundy-felt'||id==='midnight-felt'){
+    const canvas=wovenFeltCanvas(FELT_TILE_SIZES[quality],colors[id]);
+    const texture=configureSampling(Texture.from(canvas));
+    detailedCache.set(key,texture);
+    return texture;
+  }
   if(isGeneratedMaterial(id)){
     const base=generatedBaseTile(id);
     if(base){
