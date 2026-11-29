@@ -1104,7 +1104,8 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     for(const side of [-1,1]){
       const plane=new TilingSprite({texture:feltTexture,width:span,height:BOARD_W});
       plane.position.set(-span/2,side<0?-BOARD_W:0);
-      plane.tileScale.set(360/Math.max(1,feltTexture.width));
+      const tileWidth=feltId==='gray-felt-tile'?320:feltId==='emerald-felt-tile'?440:360;
+      plane.tileScale.set(tileWidth/Math.max(1,feltTexture.width));
       plane.tint=side<0?0xb8c5bf:0xffffff;
       plane.eventMode='none';panels.addChild(plane);
     }
