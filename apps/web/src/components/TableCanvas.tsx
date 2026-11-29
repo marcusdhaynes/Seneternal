@@ -170,6 +170,15 @@ function tabletopLight(surface:'floor'|'felt'|'rim'):Texture|null{
   direction.addColorStop(.48,'rgba(255,237,202,0)');
   direction.addColorStop(1,'rgba(0,0,0,.15)');
   ctx.fillStyle=direction;ctx.fillRect(0,0,size,size);
+  if(surface==='floor'){
+    // Ambient room falloff: the table's nearby floor remains readable,
+    // while the distant corners fall into a quiet neutral shadow.
+    const ambient=ctx.createRadialGradient(size*.49,size*.46,size*.22,size*.49,size*.46,size*.73);
+    ambient.addColorStop(0,'rgba(0,0,0,0)');
+    ambient.addColorStop(.65,'rgba(5,9,12,.055)');
+    ambient.addColorStop(1,'rgba(5,9,12,.28)');
+    ctx.fillStyle=ambient;ctx.fillRect(0,0,size,size);
+  }
   const texture=Texture.from(canvas);tabletopLightCache.set(surface,texture);return texture;
 }
 // Baked soft ambient occlusion for the actual felt perimeter. The texture
@@ -206,6 +215,44 @@ function feltRecessSprite(polygon:readonly number[]):Sprite|null{
   }
   const sprite=new Sprite({texture:feltRecessTexture});
   sprite.position.set(left,top);sprite.width=w;sprite.height=h;
+  sprite.eventMode='none';return sprite;
+}
+// Cache the table's soft room-scale cast shadow. The shape is baked once
+// with Canvas2D; subsequent board rebuilds only instantiate a sprite.
+let roomShadowTexture:Texture|null=null;
+function roomShadowSprite(points:readonly {x:number;y:number}[]):Sprite|null{
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const left=Math.min(...xs),top=Math.min(...ys);
+  const w=Math.max(...xs)-left,h=Math.max(...ys)-top;
+  if(w<=0||h<=0)return null;
+  const pad=Math.max(w,h)*.065;
+  if(!roomShadowTexture||roomShadowTexture.destroyed){
+    const size=512,canvas=document.createElement('canvas');
+    canvas.width=canvas.height=size;
+    const ctx=canvas.getContext('2d');if(!ctx)return null;
+    const sx=size/(w+pad*2),sy=size/(h+pad*2);
+    const outline=(dx:number,dy:number)=>{
+      ctx.beginPath();
+      points.forEach((p,i)=>{
+        const x=(p.x-left+pad)*sx+dx,y=(p.y-top+pad)*sy+dy;
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      });
+      ctx.closePath();
+    };
+    // Two broad soft shadows, rendered once, followed by a small tight
+    // contact shadow. All are underneath the opaque tabletop.
+    ctx.fillStyle='rgba(1,5,5,.32)';
+    ctx.shadowColor='rgba(0,5,5,.65)';ctx.shadowBlur=15;
+    ctx.shadowOffsetX=3;ctx.shadowOffsetY=7;
+    outline(2,4);ctx.fill();
+    ctx.shadowBlur=4;ctx.shadowColor='rgba(0,0,0,.68)';
+    ctx.shadowOffsetX=1;ctx.shadowOffsetY=2;
+    outline(1,2);ctx.fill();
+    roomShadowTexture=Texture.from(canvas);
+  }
+  const sprite=new Sprite({texture:roomShadowTexture});
+  sprite.position.set(left-pad,top-pad);
+  sprite.width=w+pad*2;sprite.height=h+pad*2;
   sprite.eventMode='none';return sprite;
 }
 const rgb=(s:string)=>parseInt(s.replace('#',''),16)||0x95b7b2;
@@ -1095,6 +1142,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       id==='gray-felt-tile'?320:
       id==='emerald-felt-tile'?440:
       ['walnut','oak','mahogany'].some(wood=>id.includes(wood))?910:
+      id==='slate'||id==='marble'?1040:
       id.includes('slate')||id.includes('marble')?860:
       id.includes('brass')?670:
       id.includes('felt')?360:720;
@@ -1162,15 +1210,8 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       BOARD_CENTER+(p.y-BOARD_CENTER)*.972]).flat();
     // Broad soft cast shadow and tighter contact shadow give the table
     // believable elevation. The original twelve-sided footprint is intact.
-    const shadow=new Graphics();
-    for(let ring=7;ring>=1;ring--){
-      const expansion=1+ring*.004;
-      const outline=points.flatMap(p=>[
-        BOARD_CENTER+(p.x-BOARD_CENTER)*expansion+ring*2,
-        BOARD_CENTER+(p.y-BOARD_CENTER)*expansion+ring*3]);
-      shadow.poly(outline).fill({color:0x050708,alpha:.035+(.008*(7-ring))});
-    }
-    shadow.eventMode='none';board.addChild(shadow);
+    const shadow=roomShadowSprite(points);
+    if(shadow)board.addChild(shadow);
     const apron=points.flatMap(p=>[p.x+5,p.y+12]);
     board.addChild(new Graphics().poly(apron).fill(0x17120e)
       .stroke({color:0x080809,width:7}));
