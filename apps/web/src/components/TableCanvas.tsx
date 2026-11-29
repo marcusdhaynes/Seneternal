@@ -182,7 +182,7 @@ function feltRecessSprite(polygon:readonly number[]):Sprite|null{
   const w=Math.max(...xs)-left,h=Math.max(...ys)-top;
   if(w<=0||h<=0)return null;
   if(!feltRecessTexture||feltRecessTexture.destroyed){
-    const size=1024,canvas=document.createElement('canvas');
+    const size=512,canvas=document.createElement('canvas');
     canvas.width=canvas.height=size;
     const ctx=canvas.getContext('2d');if(!ctx)return null;
     const path=()=>{
@@ -197,7 +197,7 @@ function feltRecessSprite(polygon:readonly number[]):Sprite|null{
     // One offline raster of a physically darkened perimeter, with a
     // soft transition to untouched felt instead of a visible black ring.
     for(let i=12;i>=1;i--){
-      path();ctx.lineWidth=i*1.8;
+      path();ctx.lineWidth=i*.9;
       ctx.strokeStyle='rgba(3,12,9,'+(i<3?.11:.035)+')';
       ctx.stroke();
     }
