@@ -249,6 +249,16 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
   const finish=new Graphics();
   finish.eventMode='none';
   if(matte.enabled&&matte.opacity>0){
+    // Fine cross-weave adds secondary fibers without replacing a user's art.
+    const thread=new Graphics();
+    for(let py=y+8;py<y+h-7;py+=5){
+      const offset=(Math.floor(py)*3+seed*11)%17;
+      for(let px=x+7+offset;px<x+w-8;px+=19){
+        thread.moveTo(px,py).lineTo(Math.min(px+6,x+w-7),py+1.1);
+      }
+    }
+    thread.stroke({color:0x041310,alpha:matte.opacity*.18,width:.45});
+    thread.eventMode='none';mat.addChild(thread);
     // Very fine interrupted horizontal fibers rather than a flat color wash.
     for(let py=y+7;py<y+h-6;py+=8){
       const offset=(Math.floor(py)+seed*7)%11;
@@ -271,7 +281,7 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
   if(glossy.enabled&&glossy.opacity>0){
     const band=Math.max(9,h*.21);
     finish.roundRect(x+5,y+5,w-10,band,5)
-      .fill({color:0xffffff,alpha:glossy.opacity*.20});
+      .fill({color:0xfff2d7,alpha:glossy.opacity*.13});
     finish.moveTo(x+8,y+band+6).lineTo(x+w-8,y+band+6)
       .stroke({color:0xd2e9df,alpha:glossy.opacity*.50,width:1});
     finish.moveTo(x+8,y+h-8).lineTo(x+w-8,y+h-8)
@@ -1342,6 +1352,15 @@ function createPiece(o:TableObject,isSelected:boolean,coinStyle:CoinAppearance,i
     box.addChild(face);
     const t=label(o.name,12,0xf2ead7,'bold');t.position.set(0,-110);box.addChild(t);
   }else if(o.kind==='card'||o.kind==='deck'){
+    // Slight physical sleeve thickness; the original face and clickable
+    // footprint stay the same. Real imported artwork is never recolored.
+    const edge=new Graphics()
+      .roundRect(-30,-42,62,88,7).fill({color:0x030706,alpha:.85})
+      .moveTo(-23,44).lineTo(25,44)
+      .stroke({color:0xc4bba6,alpha:.45,width:1})
+      .moveTo(31,-35).lineTo(31,36)
+      .stroke({color:0x020605,alpha:.8,width:1.4});
+    edge.eventMode='none';box.addChild(edge);
     box.addChild(new Graphics().roundRect(-31,-44,62,88,7).fill(0x101e20).stroke({color:isHeldStack?0xbb85ff:isSelected?0xf4d59b:0x6d6c60,width:isSelected||isHeldStack?3:1}));
     box.addChild(new Graphics().roundRect(-27,-40,54,80,5).fill(o.faceUp?rgb(o.color):0x253c43));
     if(o.faceUp){box.addChild(new Graphics().roundRect(-22,-31,44,42,3).fill({color:0xede8cf,alpha:.25}));
@@ -3190,7 +3209,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           img.draggable=false;img.decoding='async';img.loading='eager';
           img.style.cssText='position:absolute;left:0;top:0;width:62px;height:88px;'+
             'display:none;pointer-events:none;user-select:none;object-fit:contain;image-rendering:auto;'+
-            'transform-origin:0 0;border-radius:6px;will-change:transform;z-index:85';
+            'transform-origin:0 0;border-radius:6px;will-change:transform;z-index:85;box-shadow:0 1px 1px #05080666';
           img.onload=()=>{if(img.isConnected)img.style.display='block';};
           img.onerror=()=>{
             // Some sources do not offer a full-resolution format for every
