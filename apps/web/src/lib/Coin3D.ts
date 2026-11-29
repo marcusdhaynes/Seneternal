@@ -1,6 +1,7 @@
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
 import * as THREE from 'three';
+import {installTabletopReflections} from './Dice3DLighting';
 import * as CANNON from 'cannon-es';
 import type {CoinAppearance} from '../components/CoinArt';
 
@@ -147,11 +148,12 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       'pointer-events:none;z-index:95;display:block;';
     host.appendChild(canvas);
     const scene=new THREE.Scene();
+    installTabletopReflections(scene);
     const camera=new THREE.OrthographicCamera(-width/2,width/2,height/2,-height/2,.1,1800);
     camera.position.set(width/2,height/2,1100);camera.lookAt(width/2,height/2,0);
-    scene.add(new THREE.HemisphereLight(0xf2f7ff,0x293b47,2.65));
-    const key=new THREE.DirectionalLight(0xffe8c7,3.35);key.position.set(-230,310,750);scene.add(key);
-    const rim=new THREE.DirectionalLight(0xb4eaff,1.85);rim.position.set(260,-240,520);scene.add(rim);
+    scene.add(new THREE.HemisphereLight(0xfff1df,0x293b47,1.15));
+    const key=new THREE.DirectionalLight(0xffead0,2.5);key.position.set(-230,310,750);scene.add(key);
+    const rim=new THREE.DirectionalLight(0xb9dcf0,.8);rim.position.set(260,-240,520);scene.add(rim);
     const world=new CANNON.World({gravity:new CANNON.Vec3(0,0,-1040)});
     world.allowSleep=true;(world.solver as CANNON.GSSolver).iterations=18;
     const metal=new CANNON.Material('coin-metal'),felt=new CANNON.Material('felt'),
