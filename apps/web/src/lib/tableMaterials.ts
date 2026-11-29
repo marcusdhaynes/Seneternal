@@ -1,4 +1,5 @@
 import {Texture} from 'pixi.js';
+import {TIMBER_TILE_SIZES,timberCanvas} from './timberGrain';
 import {FELT_TILE_SIZES,wovenFeltCanvas} from './wovenFelt';
 import {EMERALD_FELT_REFERENCE_URL} from './emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './grayFeltReference';
@@ -196,6 +197,13 @@ export function tableMaterialTexture(
   // noise or a giant upscaled image. Bypass the legacy double canvas path.
   if(id==='emerald-felt'||id==='burgundy-felt'||id==='midnight-felt'){
     const canvas=wovenFeltCanvas(FELT_TILE_SIZES[quality],colors[id]);
+    const texture=configureSampling(Texture.from(canvas));
+    detailedCache.set(key,texture);
+    return texture;
+  }
+  if(id==='walnut'||id==='oak'||id==='mahogany'){
+    const seed=id==='walnut'?841:id==='oak'?431:193;
+    const canvas=timberCanvas(TIMBER_TILE_SIZES[quality],colors[id],seed);
     const texture=configureSampling(Texture.from(canvas));
     detailedCache.set(key,texture);
     return texture;
