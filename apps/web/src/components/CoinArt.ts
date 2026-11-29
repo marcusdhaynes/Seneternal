@@ -43,6 +43,16 @@ export function makeCoin(value:number|string,style:CoinAppearance,source=false,s
     .circle(0,0,r).fill(metal).stroke({color:rimLight,width:.75+bevel,alpha:.55+.28*shine})
     .circle(0,0,r-2.6).stroke({color:shaded(selectedTint,.24),width:1.3+bevel,alpha:.86});
   coin.addChild(rim);
+  // Machined edge grooves are purely visual; original coin radius,
+  // input hit area and two-half token gestures are unchanged.
+  const reeding=new Graphics();
+  for(let i=0;i<48;i++){
+    const a=i*Math.PI/24,light=-(Math.cos(a)+Math.sin(a))>0;
+    reeding.moveTo(Math.cos(a)*(r-.6),Math.sin(a)*(r-.6))
+      .lineTo(Math.cos(a)*(r+.55),Math.sin(a)*(r+.55))
+      .stroke({color:light?rimLight:rimDark,width:.48,alpha:.56+.25*bevel});
+  }
+  reeding.eventMode='none';coin.addChild(reeding);
   // Emulate a pressed two-piece enamel / precious-metal medallion.
   // Color is authoritative for EVERY finish, including the silvery editable
   // coin, inner seal and both halves of the pressed medallion.
@@ -84,6 +94,13 @@ export function makeCoin(value:number|string,style:CoinAppearance,source=false,s
     .circle(0,0,9.1).fill({color:shaded(selectedTint,1.24)})
     .stroke({color:shaded(selectedTint,.47),width:.65});
   coin.addChild(disk);
+  // Subtle relief glints around the value, never across its glyph.
+  const relief=new Graphics()
+    .arc(0,0,9.6,Math.PI*1.02,Math.PI*1.57)
+    .stroke({color:0xffffff,width:.66,alpha:.16+.32*shine})
+    .arc(0,0,9.6,Math.PI*.02,Math.PI*.57)
+    .stroke({color:rimDark,width:.86,alpha:.48});
+  relief.eventMode='none';coin.addChild(relief);
   const str=String(value);
   const text=fillText(str,(str.length>12?4.5:str.length>8?5:str.length>4?6.1:str.length>3?7.1:str.length>2?8:8.8)*.75,
     ((((selectedTint>>16)&255)*.2126+((selectedTint>>8)&255)*.7152+
