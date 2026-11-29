@@ -1,4 +1,5 @@
 import {Texture} from 'pixi.js';
+import {STONE_TILE_SIZES,stoneFloorCanvas} from './stoneFloor';
 import {TIMBER_TILE_SIZES,timberCanvas} from './timberGrain';
 import {FELT_TILE_SIZES,wovenFeltCanvas} from './wovenFelt';
 import {EMERALD_FELT_REFERENCE_URL} from './emeraldFeltReference';
@@ -204,6 +205,12 @@ export function tableMaterialTexture(
   if(id==='walnut'||id==='oak'||id==='mahogany'){
     const seed=id==='walnut'?841:id==='oak'?431:193;
     const canvas=timberCanvas(TIMBER_TILE_SIZES[quality],colors[id],seed);
+    const texture=configureSampling(Texture.from(canvas));
+    detailedCache.set(key,texture);
+    return texture;
+  }
+  if(id==='slate'||id==='marble'){
+    const canvas=stoneFloorCanvas(STONE_TILE_SIZES[quality],colors[id],id==='marble');
     const texture=configureSampling(Texture.from(canvas));
     detailedCache.set(key,texture);
     return texture;
