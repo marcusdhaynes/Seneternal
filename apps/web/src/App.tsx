@@ -217,8 +217,8 @@ export default function App(){
   useEffect(()=>{try{localStorage.setItem('seneternal.table.materials.v1',JSON.stringify(tableMaterials));}catch{}},[tableMaterials]);
   const [materialPreviewSurface,setMaterialPreviewSurface]=useState<keyof TableMaterials>('table');
   const [textureQuality,setTextureQuality]=useState<TextureQuality>(()=>{
-    try{return normalizeTextureQuality(localStorage.getItem('seneternal.texture.quality.v1'));}
-    catch{return 'high';}
+    try{return normalizeTextureQuality(localStorage.getItem('seneternal.texture.quality.v1')??'balanced');}
+    catch{return 'balanced';}
   });
   useEffect(()=>{try{localStorage.setItem('seneternal.texture.quality.v1',textureQuality);}catch{}},[textureQuality]);
   const [customFloorPattern,setCustomFloorPattern]=useState<string|null>(()=>{
@@ -1060,9 +1060,9 @@ export default function App(){
                 <label className="seneternal-texture-quality">Texture Resolution
                   <select aria-label="Texture resolution" value={textureQuality}
                     onChange={e=>setTextureQuality(e.target.value as TextureQuality)}>
-                    <option value="balanced">Balanced · 1024 px</option>
-                    <option value="high">High · 2048 px (Default)</option>
-                    <option value="ultra">Ultra · 4096 px</option>
+                    <option value="balanced">Balanced · up to 1024 px (Default)</option>
+                    <option value="high">High · up to 2048 px</option>
+                    <option value="ultra">Ultra · up to 4096 px</option>
                   </select>
                 </label>
                 <div className="seneternal-surface-grid">
