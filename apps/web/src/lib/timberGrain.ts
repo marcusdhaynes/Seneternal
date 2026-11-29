@@ -18,17 +18,26 @@ export function timberPixels(size:number,base:readonly [number,number,number],se
     warp[x]=.11*Math.sin(u+seed)+.065*Math.sin(2*u+.7)+.024*Math.sin(5*u+seed*.21);
     fineWarp[x]=.17*Math.sin(u*3+seed*.04)+.09*Math.cos(u*7);
   }
+  // Periodic lookup tables keep expensive trigonometry out of the pixel
+  // loop. Even the 2048px optional mode only builds these 8192 entries.
+  const count=8192,mask=count-1,scale=count/TAU;
+  const growth=new Float32Array(count),pore=new Float32Array(count),sine=new Float32Array(count);
+  for(let i=0;i<count;i++){
+    const phase=TAU*i/count;
+    const ring=Math.sin(12*phase+.9*Math.sin(3*phase));
+    const latewood=Math.pow(Math.max(0,Math.cos(21*phase+.55*Math.sin(4*phase))),7);
+    growth[i]=ring*8-latewood*12;
+    pore[i]=Math.pow(Math.max(0,Math.sin(phase)),12);
+    sine[i]=Math.sin(phase);
+  }
   for(let y=0;y<size;y++){
     const v=TAU*y/size;
     for(let x=0;x<size;x++){
       const phase=v+warp[x]+fineWarp[x]*.045;
-      // Wide growth rings, narrower latewood boundaries, and tiny pores.
-      const ring=Math.sin(12*phase+.9*Math.sin(3*phase));
-      const latewood=Math.pow(Math.max(0,Math.cos(21*phase+.55*Math.sin(4*phase))),7);
-      const vessels=Math.pow(Math.max(0,Math.sin(79*phase+fineWarp[x])),12);
+      const vessels=pore[Math.round((79*phase+fineWarp[x])*scale)&mask];
       const pores=hash(x,y,seed+73);
-      const grain=ring*8-latewood*12-vessels*5+(pores-.5)*5;
-      const variation=Math.sin(3*v+warp[x]*3)*3.5;
+      const grain=growth[Math.round(phase*scale)&mask]-vessels*5+(pores-.5)*5;
+      const variation=sine[Math.round((3*v+warp[x]*3)*scale)&mask]*3.5;
       const i=(y*size+x)*4;
       pixels[i]=byte(base[0]+grain+variation);
       pixels[i+1]=byte(base[1]+grain*.73+variation*.7);
