@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
+import {settingsBookScale} from './lib/settingsBookScale';
 import {UpdateBanner,UpdatesSection} from './updates';
 import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHorizontal,Globe2,Layers,Link2,Minus,Package,Play,Plus,RotateCw,Save,Search,Settings2,ShieldCheck,Shuffle,SkipForward,Trash2,Upload,Users,Wifi,WifiOff,X,Zap} from 'lucide-react';
 import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
@@ -293,6 +294,21 @@ export default function App(){
     if(materialFilter==='custom'&&surface!=='floor')setMaterialFilter('all');
   };
   const settingsContentRef=useRef<HTMLDivElement>(null);
+  const settingsBackdropRef=useRef<HTMLDivElement>(null);
+  const [settingsScale,setSettingsScale]=useState(1);
+  useEffect(()=>{
+    if(book!=='settings')return;
+    const node=settingsBackdropRef.current;if(!node)return;
+    const measure=()=>{
+      const css=getComputedStyle(node);
+      const available=node.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+      setSettingsScale(settingsBookScale(available,window.innerWidth));
+    };
+    measure();
+    const observer=new ResizeObserver(measure);observer.observe(node);
+    window.addEventListener('resize',measure);
+    return ()=>{observer.disconnect();window.removeEventListener('resize',measure);};
+  },[book]);
   useEffect(()=>{settingsContentRef.current?.scrollTo({top:0});},[settingsPage,book]);
   const activeSettings=SETTINGS_ITEMS.find(item=>item.id===settingsPage)!;
   const settingsQuery=settingsSearch.trim().toLowerCase();
@@ -982,8 +998,9 @@ export default function App(){
       snapMerged={playmat.snapMerged}
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
       mergeHoverMs={mergeHoverMs} onMergeHoverMs={setMergeHoverMs}/>}
-    {book&&createPortal(<div className={'reader-backdrop'+(book==='settings'?' settings-backdrop':'')} onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
-      <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}>
+    {book&&createPortal(<div ref={book==='settings'?settingsBackdropRef:undefined} className={'reader-backdrop'+(book==='settings'?' settings-backdrop':'')} onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
+      <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}
+        style={book==='settings'?{'--settings-book-scale':settingsScale} as CSSProperties:undefined}>
         <div className="reader-cover-board" aria-hidden="true"/>
         <div className="reader-page-stack" aria-hidden="true"/>
         <div className="unified-tome-tabs" role="tablist" aria-label="Tome sections">{(['seneternal','games','settings'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={book===tab} className={book===tab?'active':''} onClick={()=>setBook(tab)}>{tab==='seneternal'?'Seneternal':tab==='games'?'Games':'Settings'}</button>)}</div>

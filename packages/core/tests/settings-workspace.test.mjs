@@ -29,11 +29,17 @@ test('core settings callbacks and actions remain accessible',()=>{
  }
 });
 
-test('settings uses the full viewport width without resizing other book volumes',()=>{
+test('settings uses a uniformly scaled 1120 × 800 folio at desktop widths',()=>{
  const app=src('App.tsx'),css=src('styles.css');
  assert.match(app,/book==='settings'\?' settings-backdrop':''/);
- assert.match(css,/body>\.reader-backdrop\.settings-backdrop\{\s*box-sizing:border-box;\s*padding-inline:6px/);
- assert.match(css,/\.reader\.reader-open-book\.unified-tome\.settings-workspace\{\s*width:100%;\s*max-width:none;/);
+ assert.match(app,/settingsBookScale\(available,window\.innerWidth\)/);
+ assert.match(app,/new ResizeObserver\(measure\)/);
+ assert.match(app,/--settings-book-scale/);
+ assert.match(css,/width:1120px;height:800px;max-height:none;max-width:none/);
+ assert.match(css,/zoom:var\(--settings-book-scale,1\)/);
+ assert.match(css,/overflow-y:auto;overflow-x:hidden/);
  assert.match(css,/width:min\(1120px,calc\(100vw - 30px\)\)/);
- assert.match(css,/grid-template-columns:clamp\(180px,22vw,250px\) 16px minmax\(0,1fr\)/);
+ assert.match(css,/--control-enamel/);
+ assert.match(css,/--control-green-lip/);
+ assert.match(css,/transform:translateY\(1px\)/);
 });

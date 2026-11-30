@@ -3651,24 +3651,107 @@ body:has(.reader-backdrop) > :is(
   .settings-page-heading h2{font-size:19px}
 }
 
-/* Settings alone expands to the viewport, leaving a tiny safety inset
-   for the physical cover's shadow. Keep the other books at their normal size. */
+/* Settings: uniform optical enlargement, not a horizontally stretched
+   layout. Desktop uses the original 1120 × 800 folio proportions.
+   If width-based enlargement is taller than the display, the backdrop
+   scrolls rather than clipping the book or shrinking its controls. */
 body>.reader-backdrop.settings-backdrop{
   box-sizing:border-box;
   padding-inline:6px;
 }
 .reader.reader-open-book.unified-tome.settings-workspace{
-  width:100%;
-  max-width:none;
-  flex:1 1 100%;
-  min-width:0;
+  width:100%;max-width:none;flex:1 1 100%;min-width:0;
 }
 .reader-open-book.settings-workspace .reader-spread{
-  grid-template-columns:clamp(180px,22vw,250px) 16px minmax(0,1fr);
+  grid-template-columns:minmax(180px,.34fr) 16px minmax(0,1fr);
+}
+@media(min-width:1120px){
+  body>.reader-backdrop.settings-backdrop{
+    padding-block:12px;
+    align-items:flex-start;
+    overflow-y:auto;overflow-x:hidden;
+    scrollbar-gutter:stable;
+    overscroll-behavior:contain;
+  }
+  .reader.reader-open-book.unified-tome.settings-workspace{
+    width:1120px;height:800px;max-height:none;max-width:none;
+    flex:none;margin-block:auto;
+    zoom:var(--settings-book-scale,1);
+  }
 }
 @media(max-width:700px){
   body>.reader-backdrop.settings-backdrop{padding-inline:4px}
-  .reader-open-book.settings-workspace .reader-spread{
-    grid-template-columns:minmax(0,1fr);
-  }
+  .reader-open-book.settings-workspace .reader-spread{grid-template-columns:minmax(0,1fr)}
+}
+
+/* Realistic controls: pressed brass edges, satin enamel, subtle engraved
+   typography and contact shadows. Shared finishes, no external images. */
+.reader-open-book.settings-workspace{
+  --control-paper:linear-gradient(180deg,#fff7e4 0%,#e8d7b5 49%,#d3bc93 100%);
+  --control-enamel:linear-gradient(180deg,#47735e 0%,#305342 46%,#203a2d 100%);
+  --control-edge:#9b8054;
+  --control-lip:inset 0 1px 0 #fff9e7d9,inset 0 -1px 0 #84613d66,0 2px 2px #39261936;
+  --control-green-lip:inset 0 1px 0 #c2d9b380,inset 0 -2px 0 #132c24aa,0 2px 2px #30291a55;
+}
+.reader-open-book.settings-workspace :is(.reader-secondary,.tool-buttons button,.mat-mini-button,.mat-pane-bar button,.mat-input-row button,.mat-upload-control,.settings-segmented button,.mat-image-modes button,.settings-surface-choice,.seneternal-saved-rooms button){
+  background:var(--control-paper);
+  border:1px solid var(--control-edge);
+  box-shadow:var(--control-lip);
+  color:#493b29;
+  text-shadow:0 1px 0 #fff5dbb0;
+  border-radius:5px;
+  transition:box-shadow .12s ease,filter .12s ease,transform .12s ease;
+}
+.reader-open-book.settings-workspace :is(.reader-primary,.tool-buttons button.highlight,.settings-segmented button[aria-pressed=true],.mat-image-modes button[aria-pressed=true],.settings-surface-choice.is-active,.settings-nav-group button[aria-current=page]){
+  background:var(--control-enamel);
+  border:1px solid #9c865e;
+  color:#fff4d9;
+  text-shadow:0 1px 1px #0d2118;
+  box-shadow:var(--control-green-lip);
+}
+.reader-open-book.settings-workspace .settings-surface-choice.is-active small{color:#e3e5d4}
+.reader-open-book.settings-workspace .settings-nav-group button:not([aria-current]){
+  background:linear-gradient(180deg,#fff6e349,#d6c19b32);
+  border:1px solid #a78e6555;
+  box-shadow:inset 0 1px #fff8e78c,0 1px 1px #563b1c16;
+}
+.reader-open-book.settings-workspace .reader-close{
+  background:radial-gradient(circle at 34% 24%,#fff2cc,#c4a574 55%,#80633d 100%);
+  color:#382a1a;border:1px solid #8f7349;
+  box-shadow:inset 0 1px 1px #fff9e0,inset 0 -2px 2px #624a2b80,0 2px 3px #35230f55;
+}
+.reader-open-book.settings-workspace .seneternal-settings-content button.seneternal-material-choice{
+  background:var(--control-paper);border-color:var(--control-edge);box-shadow:var(--control-lip);
+}
+.reader-open-book.settings-workspace .seneternal-settings-content button.seneternal-material-choice.is-selected{
+  background:linear-gradient(#dce9d7,#b6cdb8);border-color:#456c4d;
+  box-shadow:inset 0 1px #f3ffea,inset 0 -1px #5670527a,0 2px 2px #382d1936;
+}
+.reader-open-book.settings-workspace .seneternal-material-choice-swatch{
+  box-shadow:inset 0 1px 3px #0009,0 1px #fff7d7;
+}
+.reader-open-book.settings-workspace .seneternal-dice-theme-card{
+  border-color:#b19a71;
+  background:var(--control-paper);box-shadow:var(--control-lip);
+}
+.reader-open-book.settings-workspace .seneternal-dice-theme-card.selected{
+  border-color:#456c4d;background:linear-gradient(#e1eddb,#b8cfb9);
+  box-shadow:inset 0 1px #fff9e1,0 2px 2px #382d1936;
+}
+.reader-open-book.settings-workspace :is(.reader-primary,.reader-secondary,.tool-buttons button,.mat-mini-button,.mat-pane-bar button,.mat-input-row button,.settings-segmented button,.mat-image-modes button,.settings-surface-choice,.settings-nav-group button,.seneternal-material-choice,.seneternal-dice-theme-card,.reader-close):not(:disabled):hover{
+  filter:brightness(1.055);
+}
+.reader-open-book.settings-workspace :is(.reader-primary,.reader-secondary,.tool-buttons button,.mat-mini-button,.mat-pane-bar button,.mat-input-row button,.settings-segmented button,.mat-image-modes button,.settings-surface-choice,.settings-nav-group button,.seneternal-material-choice,.seneternal-dice-theme-card,.reader-close):not(:disabled):active{
+  transform:translateY(1px);box-shadow:inset 0 2px 4px #30210f55;filter:brightness(.96);
+}
+.reader-open-book.settings-workspace button:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.reader-open-book.settings-workspace .seneternal-settings-fold>summary{
+  background:linear-gradient(180deg,#fff4db,#e4d3b4);
+  box-shadow:inset 0 1px #fff8e6;
+}
+.reader-open-book.settings-workspace .seneternal-settings-fold[open]>summary{
+  background:linear-gradient(180deg,#e7d9bd,#f2e5cc);
+}
+@media(prefers-reduced-motion:reduce){
+  .reader-open-book.settings-workspace button{transition:none}
 }
