@@ -102,7 +102,7 @@ test('docked book follows drawer and free book uses scaled collision bounds',asy
  const table=src('components/TableCanvas.tsx'),app=src('App.tsx');
  assert.match(table,/drawer.addChild\(book\);book.scale.set\(1\);book.position.set\(slot.x,slot.y\)/);
  assert.match(table,/book.scale.set\(freeScale\)/);
- assert.match(table,/getSolidContacts\(mat,width\*\.54\*scale,height\*\.47\*scale\)/);
+ assert.match(table,/getSolidContacts\(mat,halfWidth\*scale,halfHeight\*scale\)/);
  assert.match(table,/node.hitArea instanceof Rectangle/);
  assert.match(table,/onMove\(\{x:0,y:0\},'right'\)/);
  assert.match(app,/setBookOffset\(point\);setBookDock\(dock\)/);

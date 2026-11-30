@@ -480,6 +480,8 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
   const docked=Boolean(drawer&&dock==='right');
   const book=makePseudo3DBook(design,width,height);
   book.label='seneternal-physical-book';
+  const physical=bookSolidBounds.get(book)!;
+  const halfWidth=physical.width/2,halfHeight=physical.height/2;
   const attach=(toDrawer:boolean)=>{
     if(toDrawer&&drawer){
       if(book.parent===mat)layers.objects.detach(book);
@@ -503,7 +505,7 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
     const rack=(scale:number)=>{
       if(!drawer||Math.abs(drawer.x)>2)return [];
       const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
-      return diceRackLocations(slot.x+drawer.x,top).map(p=>bookAgainstDie(p,10,width*.54*scale,height*.47*scale));
+      return diceRackLocations(slot.x+drawer.x,top).map(p=>bookAgainstDie(p,dieContactRadius(6)*DICE_SOURCE_RACK_SCALE,halfWidth*scale,halfHeight*scale));
     };
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==event.pointerId)return;
@@ -524,7 +526,7 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
       book.scale.set(scale);
       const current={x:book.x,y:book.y};
       const travel=Math.hypot(destination.x-current.x,destination.y-current.y);
-      const next=slideDrag(current,destination,[...rack(scale),...getSolidContacts(mat,width*.54*scale,height*.47*scale)],
+      const next=slideDrag(current,destination,[...rack(scale),...getSolidContacts(mat,halfWidth*scale,halfHeight*scale)],
         Math.max(42,Math.min(2000,travel*2.2+80)));
       book.position.set(next.x,next.y);
     };
@@ -539,12 +541,12 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
       }
       if(!moved){onOpen();return;}
       if(drawer&&dockCandidate&&Math.abs(drawer.x)<2&&
-         !getSolidContacts(mat,width*.54,height*.47).some(o=>overlapsDragObstacle(slot,o))){
+         !getSolidContacts(mat,halfWidth,halfHeight).some(o=>overlapsDragObstacle(slot,o))){
         attach(true);onMove({x:0,y:0},'right');return;
       }
       book.scale.set(freeScale);
       const point={x:book.x,y:book.y};
-      const safe=slideDrag(point,point,[...rack(freeScale),...getSolidContacts(mat,width*.54*freeScale,height*.47*freeScale)]);
+      const safe=slideDrag(point,point,[...rack(freeScale),...getSolidContacts(mat,halfWidth*freeScale,halfHeight*freeScale)]);
       book.position.set(safe.x,safe.y);
       onMove({x:safe.x-home.x,y:safe.y-home.y},'free');
     };

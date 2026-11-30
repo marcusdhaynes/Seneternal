@@ -64,7 +64,7 @@ test('die landing with its center on a card attaches without snapping',()=>{
 test('physics reflects dice from the screen bounds',()=>{
   const d=body({x:14,y:14,vx:-600,vy:-500});
   stepDicePhysics([d],1/60,800,600,[]);
-  assert.ok(d.x>=17&&d.y>=17);
+  assert.ok(Math.abs(d.x-d.radius)<.002&&Math.abs(d.y-d.radius)<.002);
   assert.ok(d.vx>0&&d.vy>0);
 });
 test('dice collide and exchange momentum rather than passing through',()=>{

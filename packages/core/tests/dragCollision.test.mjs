@@ -77,3 +77,9 @@ test('different size coins touch without a visible gap',()=>{
  assert.ok(Math.abs(p.x+a+b)<.002);separated(p,o);
  }
 });
+
+test('flat coin cylinders cannot pass through each other',async()=>{
+ const C=await import('cannon-es'),world=new C.World({gravity:new C.Vec3(0,0,0)});
+ const disk=(x,r,m,vx)=>{const b=new C.Body({mass:m});b.addShape(new C.Cylinder(r,r,r*.15,48),undefined,new C.Quaternion().setFromAxisAngle(new C.Vec3(1,0,0),Math.PI/2));b.position.set(x,0,2);b.velocity.set(vx,0,0);world.addBody(b);return b;};
+ const a=disk(-40,10,1,80),b=disk(0,15,0,0);for(let i=0;i<240;i++)world.step(1/240);assert.ok(a.position.x<b.position.x-20);
+});
