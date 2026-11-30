@@ -43,6 +43,8 @@ function roundedCover(width:number,height:number,radius:number):THREE.Shape{
 
 type Style=typeof themes[TomeDesign];
 const W=768,H=1024,BOARD_W=1.91,BOARD_H=2.67;
+const BOARD_RADIUS=.075,GUARD_INSET=.008,GUARD_BEVEL=.004;
+const SPINE_X=-.91,SPINE_Z=.167,SPINE_RADIUS=.136,SPINE_DEPTH=.156;
 const canvas2d=(width:number,height:number)=>{
  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Book material canvas unavailable');return {canvas,ctx};
@@ -201,7 +203,7 @@ function renderBook(design:TomeDesign,surfaces:Surfaces):HTMLCanvasElement{
    mesh(new THREE.BoxGeometry(.007,2.38,.0015),i%4===0?leaf:paper,.916,0,z);
    mesh(new THREE.BoxGeometry(1.67,.007,.0015),i%3===0?leaf:paper,.06,-1.211,z);
  }
- const shape=roundedCover(BOARD_W,BOARD_H,.075);
+ const shape=roundedCover(BOARD_W,BOARD_H,BOARD_RADIUS);
  const board=()=>new THREE.ExtrudeGeometry(shape,{depth:.057,bevelEnabled:true,bevelThickness:.014,bevelSize:.013,bevelSegments:5,steps:1,curveSegments:12});
  mesh(board(),[leather,leather],0,0,.025);mesh(board(),[leather,leather],0,0,.252);
  // Fit UVs exactly to the hardcover silhouette, not an inset rectangle.
@@ -212,26 +214,58 @@ function renderBook(design:TomeDesign,surfaces:Surfaces):HTMLCanvasElement{
  uv.needsUpdate=true;
  mesh(surface,face,0,0,.3232);
  // Curved spine and wrapped bands remain actual dimensional metal hardware.
- mesh(new THREE.CylinderGeometry(.13,.136,2.53,48),leather,-.91,0,.176);
+ // Full-length rounded spine, sharing the cover height and cap radius.
+ // The old short cylinder left abrupt square-ended shoulders.
+ const spineProfile:THREE.Vector2[]=[];
+ const half=BOARD_H/2,cap=BOARD_RADIUS;
+ for(let i=0;i<=12;i++){
+   const a=i*Math.PI/24;
+   spineProfile.push(new THREE.Vector2(SPINE_RADIUS*Math.sin(a),-half+cap*(1-Math.cos(a))));
+ }
+ spineProfile.push(new THREE.Vector2(SPINE_RADIUS,half-cap));
+ for(let i=1;i<=12;i++){
+   const a=i*Math.PI/24;
+   spineProfile.push(new THREE.Vector2(SPINE_RADIUS*Math.cos(a),half-cap+cap*Math.sin(a)));
+ }
+ const spine=mesh(new THREE.LatheGeometry(spineProfile,48),leather,SPINE_X,0,SPINE_Z);
+ spine.scale.z=SPINE_DEPTH/SPINE_RADIUS;
+ const band=(radius:number,thickness:number,y:number,material:THREE.Material)=>{
+   const item=mesh(new THREE.CylinderGeometry(radius,radius,thickness,48),material,SPINE_X,y,SPINE_Z);
+   item.scale.z=SPINE_DEPTH/SPINE_RADIUS;
+ };
  for(const y of [-1.15,-.88,-.43,.30,.88,1.14]){
-   mesh(new THREE.CylinderGeometry(.141,.141,.053,48),darkGold,-.91,y,.176);
-   for(const d of [-.020,.020])mesh(new THREE.CylinderGeometry(.145,.145,.010,48),brightGold,-.91,y+d,.176);
-   mesh(new THREE.CylinderGeometry(.143,.143,.027,48),gold,-.91,y,.176);
+   band(.141,.053,y,darkGold);
+   for(const d of [-.020,.020])band(.145,.010,y+d,brightGold);
+   band(.143,.027,y,gold);
  }
  // Sculpted brass corner guards wrap into the board. All four are
  // curved triangular plates, with nested rims, scroll relief and rivets.
  const plate=new THREE.Shape();
- plate.moveTo(.022,.25);plate.lineTo(.022,.078);plate.quadraticCurveTo(.022,.022,.078,.022);
- plate.lineTo(.25,.022);plate.quadraticCurveTo(.23,.083,.168,.108);
- plate.quadraticCurveTo(.104,.135,.073,.22);plate.quadraticCurveTo(.049,.249,.022,.25);
- const plateGeo=()=>new THREE.ExtrudeGeometry(plate,{depth:.012,bevelEnabled:true,bevelThickness:.005,bevelSize:.006,bevelSegments:3,steps:1,curveSegments:14});
+ // Derive the outer plate edge from exactly the same quadratic curve
+ // as roundedCover, with only a narrow uniform leather reveal.
+ const inset=GUARD_INSET,arc=BOARD_RADIUS;
+ plate.moveTo(inset,.25);plate.lineTo(inset,arc);plate.quadraticCurveTo(inset,inset,arc,inset);
+ plate.lineTo(.25,inset);plate.quadraticCurveTo(.23,.083,.168,.108);
+ plate.quadraticCurveTo(.104,.135,.073,.22);plate.quadraticCurveTo(.049,.249,inset,.25);
+ const plateGeo=()=>new THREE.ExtrudeGeometry(plate,{depth:.012,bevelEnabled:true,bevelThickness:.005,bevelSize:GUARD_BEVEL,bevelSegments:3,steps:1,curveSegments:14});
  const rivetGeo=()=>new THREE.SphereGeometry(.026,18,10);
  const line=(points:THREE.Vector3[],material:THREE.Material,r=.0035)=>mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),24,r,6,false),material,0,0,0);
  for(const sx of [-1,1])for(const sy of [-1,1]){
    const x=sx*BOARD_W/2,y=sy*BOARD_H/2;
    const guard=mesh(plateGeo(),gold,x,y,.324);guard.scale.set(-sx,-sy,1);
-   const ridge=mesh(plateGeo(),brightGold,x-sx*.012,y-sy*.012,.340);ridge.scale.set(-sx*.85,-sy*.85,.35);
    const local=(u:number,v:number,z=.351)=>new THREE.Vector3(x-sx*u,y-sy*v,z);
+   // Continuous matching lip, instead of a shifted miniature second plate.
+   const outerLip:THREE.Vector3[]=[local(.018,.232,.342),local(.018,arc,.342)];
+   for(let i=1;i<=12;i++){
+     const t=i/12,k=1-t;
+     outerLip.push(local(k*k*.018+2*k*t*.018+t*t*arc,k*k*arc+2*k*t*.018+t*t*.018,.342));
+   }
+   outerLip.push(local(.232,.018,.342));
+   // Line segments retain the exact sampled outer corner instead of
+   // Catmull-Rom overshooting straight sections.
+   const lipCurve=new THREE.CurvePath<THREE.Vector3>();
+   for(let i=1;i<outerLip.length;i++)lipCurve.add(new THREE.LineCurve3(outerLip[i-1],outerLip[i]));
+   mesh(new THREE.TubeGeometry(lipCurve,40,.0032,6,false),brightGold,0,0,0);
    const rivet=mesh(rivetGeo(),gold,x-sx*.085,y-sy*.085,.35);rivet.scale.set(1,1,.48);
    line([local(.043,.208),local(.06,.151),local(.108,.105),local(.171,.058),local(.214,.043)],darkGold,.004);
    line([local(.048,.204,.355),local(.065,.150,.355),local(.115,.108,.355),local(.173,.062,.355),local(.212,.049,.355)],brightGold,.0022);
@@ -269,8 +303,9 @@ function renderFallback(style:Style,surfaces:Surfaces):HTMLCanvasElement{
  g.save();rounded(x,y,w,h,r);g.clip();g.drawImage(surfaces.canvas,x,y,w,h);g.restore();
  g.strokeStyle='#06191a';g.lineWidth=3;rounded(x,y,w,h,r);g.stroke();
  const spine=g.createLinearGradient(x-38,0,x+24,0);spine.addColorStop(0,'#07191b');spine.addColorStop(.4,'#315852');spine.addColorStop(.7,style.leather);spine.addColorStop(1,'#06191b');
- g.fillStyle=spine;rounded(x-38,y+4,63,h+14,24);g.fill();
- g.save();rounded(x-38,y+4,63,h+14,24);g.clip();g.globalAlpha=.34;g.fillStyle=g.createPattern(surfaces.leather,'repeat')??style.leather;g.fillRect(x-38,y,63,h+20);g.restore();
+ // Match the full cover length and rounded caps in the non-WebGL path.
+ g.fillStyle=spine;rounded(x-38,y,63,h,24);g.fill();
+ g.save();rounded(x-38,y,63,h,24);g.clip();g.globalAlpha=.34;g.fillStyle=g.createPattern(surfaces.leather,'repeat')??style.leather;g.fillRect(x-38,y,63,h);g.restore();
  for(const v of [.08,.18,.34,.62,.84,.94]){
    const yy=y+h*v,band=g.createLinearGradient(0,yy-9,0,yy+9);
    band.addColorStop(0,'#6e441b');band.addColorStop(.2,'#edc985');band.addColorStop(.53,'#b17b37');band.addColorStop(.82,'#d7b06f');band.addColorStop(1,'#553316');
@@ -279,7 +314,8 @@ function renderFallback(style:Style,surfaces:Surfaces):HTMLCanvasElement{
  for(const sx of [-1,1])for(const sy of [-1,1]){
    g.save();g.translate(sx===1?x+w:x,sy===1?y+h:y);g.scale(-sx,-sy);
    const metal=g.createLinearGradient(4,4,84,90);metal.addColorStop(0,'#815122');metal.addColorStop(.26,'#f9dca0');metal.addColorStop(.58,'#aa7435');metal.addColorStop(1,'#e5bd7c');
-   g.beginPath();g.moveTo(5,92);g.lineTo(5,26);g.quadraticCurveTo(5,5,26,5);g.lineTo(92,5);g.quadraticCurveTo(82,30,54,42);g.quadraticCurveTo(32,50,20,79);g.closePath();g.fillStyle=metal;g.fill();g.strokeStyle='#6e441f';g.lineWidth=2;g.stroke();
+   const reveal=3,corner=r;
+   g.beginPath();g.moveTo(reveal,92);g.lineTo(reveal,corner);g.quadraticCurveTo(reveal,reveal,corner,reveal);g.lineTo(92,reveal);g.quadraticCurveTo(82,30,54,42);g.quadraticCurveTo(32,50,20,79);g.closePath();g.fillStyle=metal;g.fill();g.strokeStyle='#6e441f';g.lineWidth=2;g.stroke();
    g.strokeStyle='#f3d491';g.lineWidth=1.2;g.beginPath();g.moveTo(12,75);g.quadraticCurveTo(26,30,75,12);g.stroke();
    g.beginPath();g.arc(30,30,9,0,Math.PI*2);g.fillStyle=metal;g.fill();g.strokeStyle='#7c4b20';g.stroke();g.restore();
  }

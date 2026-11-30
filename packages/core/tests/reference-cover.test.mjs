@@ -33,3 +33,16 @@ test('the default cover uses continuous physical materials, modeled hardware and
  assert.match(app,/installBookCoverArtwork\(file\)/);
  assert.match(read('components/TableCanvas.tsx').toString(),/customFloorPattern,bookDesign,bookCoverRevision,bookDock/);
 });
+
+test('spine and brass corners follow the shared hardcover dimensions',()=>{
+ const book=read('components/Book3D.ts').toString();
+ assert.match(book,/roundedCover\(BOARD_W,BOARD_H,BOARD_RADIUS\)/);
+ assert.match(book,/const half=BOARD_H\/2,cap=BOARD_RADIUS/);
+ assert.match(book,/new THREE.LatheGeometry\(spineProfile,48\)/);
+ assert.match(book,/spine.scale.z=SPINE_DEPTH\/SPINE_RADIUS/);
+ assert.match(book,/const inset=GUARD_INSET,arc=BOARD_RADIUS/);
+ assert.match(book,/plate.quadraticCurveTo\(inset,inset,arc,inset\)/);
+ assert.match(book,/new THREE.LineCurve3\(outerLip\[i-1\],outerLip\[i\]\)/);
+ assert.doesNotMatch(book,/ridge.scale.set\(-sx\*\.85/);
+ assert.match(book,/rounded\(x-38,y,63,h,24\)/);
+});
