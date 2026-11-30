@@ -14,6 +14,7 @@ export function diceToCssTransform(
 export const DICE_SOURCE_RACK_SCALE=.902;
 /** Leave breathing room above and below the engraved drawer labels. */
 export const DICE_RACK_LABEL_OFFSET=19;
+export const DICE_RACK_LABEL_HEIGHT=15;
 export function diceRackLocations(
   boxX:number,top:number
 ):{x:number;y:number}[]{

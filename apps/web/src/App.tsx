@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
 import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './lib/settingsBookScale';
+import {BOOK_FREE_SCALES,normalizeBookFreeScale,type BookFreeScale} from './lib/bookDrawerPlacement';
 import {UpdateBanner,UpdatesSection} from './updates';
 import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHorizontal,Globe2,Layers,Link2,Minus,Package,Play,Plus,RotateCw,Save,Search,Settings2,ShieldCheck,Shuffle,SkipForward,Trash2,Upload,Users,Wifi,WifiOff,X,Zap} from 'lucide-react';
 import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
@@ -42,10 +43,11 @@ const BOOK_POSITION_KEY='seneternal.book.position.v3';
 /** Preserve deliberately moved books while migrating the old default
  * (inside a drawer) to a visible home on the table. */
 function initialBookPlacement():{dock:BookDock;offset:BookOffset}{
-  // Never restore an old Hidden/drawer dock. The physical tome now has one
-  // permanent tabletop home shared by every game, tab and viewing mode.
+  // Restore the right drawer or deliberate free placement; legacy hidden
+  // and left drawer placements safely return to the tabletop.
   try{
     const saved=JSON.parse(localStorage.getItem(BOOK_POSITION_KEY)||'null');
+    if(saved?.dock==='right')return {dock:'right',offset:{x:0,y:0}};
     if(saved?.dock==='free'&&Number.isFinite(saved.offset?.x)&&
       Number.isFinite(saved.offset?.y))return {dock:'free',offset:saved.offset};
   }catch{/* Storage is optional. */}
@@ -63,7 +65,7 @@ const SETTINGS_GROUPS=[
     {id:'pieces',label:'Dice designs',description:'Sets and finishes',keywords:'die theme appearance'},
     {id:'dice-individual',label:'Individual dice',description:'Per-die overrides',keywords:'die overrides'},
     {id:'coins',label:'Coins',description:'Finish, size and inscription',keywords:'token inscription shine rim depth'},
-    {id:'interface',label:'Book & interface',description:'Cover, buttons, hover',keywords:'position merge transparency opacity delay'}]},
+    {id:'interface',label:'Book & interface',description:'Cover, buttons, hover',keywords:'position dock drawer scale size merge transparency opacity delay'}]},
   {name:'Gameplay',items:[
     {id:'general',label:'Controls & player',description:'Seat, gestures, game mode',keywords:'name select hold deselect hand'},
     {id:'dice-controls',label:'Dice interactions',description:'Hold and lifetime',keywords:'dice pickup throw coin'},
@@ -225,6 +227,8 @@ export default function App(){
   const [coverMessage,setCoverMessage]=useState('');
   const [bookDock,setBookDock]=useState<BookDock>(()=>initialBookPlacement().dock);
   const [bookOffset,setBookOffset]=useState<BookOffset>(()=>initialBookPlacement().offset);
+  const [bookFreeScale,setBookFreeScale]=useState<BookFreeScale>(()=>{try{return normalizeBookFreeScale(localStorage.getItem('seneternal.book.free-scale.v1'));}catch{return 2;}});
+  useEffect(()=>{try{localStorage.setItem('seneternal.book.free-scale.v1',String(bookFreeScale));}catch{}},[bookFreeScale]);
   const [tableMaterials,setTableMaterials]=useState<TableMaterials>(()=>{
     try{
       const saved=JSON.parse(localStorage.getItem('seneternal.table.materials.v1')||'null');
@@ -428,7 +432,7 @@ export default function App(){
   const snapshotRoom=useRef('');
   const appearanceRef=useRef<()=>SharedAppearance>(()=>({}));
   appearanceRef.current=()=>({playmat,dice:diceAppearance,coin:coinAppearance,
-    coinText:customCoinText,coinValue:customCoinValue,labelScale,bookDesign,bookDock,bookOffset});
+    coinText:customCoinText,coinValue:customCoinValue,labelScale,bookDesign,bookDock,bookOffset,bookFreeScale});
   const activeObject=game.objects.find(o=>o.id===selected);
   const replayIndex=replayAt===null?-1:history.findIndex(h=>h.seq===replayAt);
   const viewedGame=replayAt===null?game:expireThrownDice(
@@ -622,7 +626,7 @@ export default function App(){
   useEffect(()=>{try{localStorage.setItem('seneternal.mat.label-scale.v1',String(labelScale));}catch{}},[labelScale]);
   useEffect(()=>{
     connection.current?.publishAppearance(appearanceRef.current());
-  },[playmat,diceAppearance,coinAppearance,customCoinText,customCoinValue,labelScale,bookDesign,bookDock,bookOffset]);
+  },[playmat,diceAppearance,coinAppearance,customCoinText,customCoinValue,labelScale,bookDesign,bookDock,bookOffset,bookFreeScale]);
   useEffect(()=>{try{localStorage.setItem('seneternal.coin.custom.text.v1',customCoinText);}catch{}},[customCoinText]);
   useEffect(()=>{try{localStorage.setItem('seneternal.coin.appearance.v1',JSON.stringify(coinAppearance));}catch{}},[coinAppearance]);
   useEffect(()=>{try{localStorage.setItem('seneternal.dice.appearance.v1',JSON.stringify(diceAppearance));}catch{}},[diceAppearance]);
@@ -849,10 +853,10 @@ export default function App(){
         onClick={shareRoom} title="Share invitation"><Link2 size={16}/></button>}
     </div>
     <div className="table-world">
-      <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} onBookMove={point=>{
+      <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
           writeReceipt('Move','Book · '+Math.round(bookOffset.x)+','+Math.round(bookOffset.y)+
             ' → '+Math.round(point.x)+','+Math.round(point.y),'Reposition');
-          setBookOffset(point);
+          setBookOffset(point);setBookDock(dock);
         }} onBookOpen={()=>{writeReceipt('Open','Book','Seneternal');setBook('seneternal');}} state={viewedGame} labelScale={labelScale} seat={seat} playerName={playerName} actorId={actor} selected={selected}
         onSelect={setSelected} wheelMode="docked"
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
@@ -1244,7 +1248,8 @@ export default function App(){
                     {coverMessage&&<small role="status">{coverMessage}</small>}
                     <small>The default cover uses sculpted leather and brass. A personal image is optional and printed directly on the cover material on this device only.</small>
                   </div>}
-                  <p>The book is always visible; drag it anywhere on the table.</p>
+                  <label>Book size outside drawer<select aria-label="Book size outside drawer" value={bookFreeScale} onChange={e=>setBookFreeScale(normalizeBookFreeScale(e.target.value))}>{BOOK_FREE_SCALES.map(scale=><option key={scale} value={scale}>{scale}×{scale===2?' (default)':''}</option>)}</select></label>
+                  <p>Drop near the bottom of the open right drawer to dock. Lift the book out to enlarge it.</p>
                 </div>
               </details>
             </>}

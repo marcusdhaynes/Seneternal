@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {drawerInnerWell,isBookWithinDrawer,isBookCenterWithinDrawer,bookOpenPoseX,bookSavedOffset,tableBookHome} from
+import {drawerInnerWell,isBookWithinDrawer,isBookCenterWithinDrawer,bookOpenPoseX,bookSavedOffset,tableBookHome,rightBookDock,nearRightBookDock,normalizeBookFreeScale,BOOK_FREE_SCALES} from
   '../../../apps/web/src/lib/bookDrawerPlacement.ts';
 
 test('a book centered in the open drawer belongs to that drawer',()=>{
@@ -78,4 +78,33 @@ test('default Seneternal book is always on exposed tabletop felt',()=>{
   assert.equal(isBookWithinDrawer(home.x,home.y,bookWidth,bookHeight,
     drawerInnerWell(-(matWidth/2+62/2+3),49,62,290)),false,
     'closing the left drawer cannot hide the default book');
+});
+
+test('right drawer centers the compact book between final label and bottom liner',()=>{
+ const d=rightBookDock(320,-96,194,62,-96+68+3*39+19+7.5);
+ assert.equal(d.x,320);assert.equal(d.y-d.top,d.bottom-d.y);
+ assert.ok(d.height*1.06<=d.bottom-d.top-4+1e-8);
+ assert.ok(d.width*1.06<=d.wellWidth-4+1e-8);
+ assert.equal(nearRightBookDock(320,d.y,d),true);
+ assert.equal(nearRightBookDock(320,d.top-25,d),false);
+ assert.equal(nearRightBookDock(320,d.y,d,-50),false);
+ assert.equal(nearRightBookDock(-320,d.y,d),false);
+});
+test('free scale supports exactly five sizes and defaults to double',()=>{
+ assert.deepEqual(BOOK_FREE_SCALES,[1,1.5,2,2.5,3]);
+ for(const n of BOOK_FREE_SCALES)assert.equal(normalizeBookFreeScale(String(n)),n);
+ for(const n of [null,undefined,0,4,'invalid'])assert.equal(normalizeBookFreeScale(n),2);
+});
+
+test('docked book follows drawer and free book uses scaled collision bounds',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=p=>readFileSync(new URL('../../../apps/web/src/'+p,import.meta.url),'utf8');
+ const table=src('components/TableCanvas.tsx'),app=src('App.tsx');
+ assert.match(table,/drawer.addChild\(book\);book.scale.set\(1\);book.position.set\(slot.x,slot.y\)/);
+ assert.match(table,/book.scale.set\(freeScale\)/);
+ assert.match(table,/getSolidContacts\(mat,width\*\.54\*scale,height\*\.47\*scale\)/);
+ assert.match(table,/node.hitArea instanceof Rectangle/);
+ assert.match(table,/onMove\(\{x:0,y:0\},'right'\)/);
+ assert.match(app,/setBookOffset\(point\);setBookDock\(dock\)/);
+ assert.match(app,/aria-label="Book size outside drawer"/);
 });

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {installDiceLighting} from './Dice3DLighting.ts';
 import type {Container} from 'pixi.js';
 import {createDie3DModel,radiusFor} from './Dice3DGeometry';
-import {diceToCssTransform,DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET} from './diceCoordinates';
+import {diceToCssTransform,DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,DICE_RACK_LABEL_HEIGHT} from './diceCoordinates';
 import type {DiceThemeId} from './diceThemes';
 import {looseDieOpacity} from './diceCoordinates';
 import {TCG_MAT_WIDTH} from '@seneternal/core';
@@ -448,7 +448,7 @@ export function createStaticDice3D(
         const captionAt=visual.piece.toGlobal({x:0,y:DICE_RACK_LABEL_OFFSET});
         visual.caption.position.set(captionAt.x*xScale,h-captionAt.y*yScale,1.2);
         // No hover zoom: the caption stays on its original drawer baseline.
-        visual.caption.scale.set(42*scale,15*scale,1);
+        visual.caption.scale.set(42*scale,DICE_RACK_LABEL_HEIGHT*scale,1);
         visual.caption.visible=true;
       }
       const opacity=entry.source?1:

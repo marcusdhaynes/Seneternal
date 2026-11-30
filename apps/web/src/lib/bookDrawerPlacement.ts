@@ -56,3 +56,23 @@ export function tableBookHome(
   return {x:matWidth/2+bookWidth/2+14,
     y:-matHeight/2-bookHeight/2-14};
 }
+
+export const BOOK_FREE_SCALES=[1,1.5,2,2.5,3] as const;
+export type BookFreeScale=typeof BOOK_FREE_SCALES[number];
+export function normalizeBookFreeScale(value:unknown):BookFreeScale{
+ return BOOK_FREE_SCALES.includes(Number(value) as BookFreeScale)?Number(value) as BookFreeScale:2;
+}
+/** Center precisely between the visible bottom dice caption and inner
+ * bottom wall, accounting for the actual 1.06x rendered sprite. */
+export function rightBookDock(centerX:number,trayTop:number,trayBottom:number,trayWidth:number,labelBottom:number){
+ const well=drawerInnerWell(centerX,(trayTop+trayBottom)/2,trayWidth,trayBottom-trayTop);
+ const bottom=well.y+well.height/2,top=labelBottom;
+ const heightAvailable=Math.max(1,bottom-top);
+ const width=Math.min(trayWidth-8,(well.width-4)/1.06,(heightAvailable-4)*.76/1.06);
+ return {x:well.x,y:(top+bottom)/2,width:Math.max(1,width),height:Math.max(1,width)/.76,top,bottom,wellWidth:well.width};
+}
+/** Near the actual lower well, not the dice rack or the other drawer.
+ * Coordinates are relative to the open drawer, with a modest magnet margin. */
+export function nearRightBookDock(x:number,y:number,dock:ReturnType<typeof rightBookDock>,drawerShift=0){
+ return Math.abs(drawerShift)<2&&Math.abs(x-dock.x-drawerShift)<=dock.wellWidth/2+12&&y>=dock.top-5&&y<=dock.bottom+16;
+}

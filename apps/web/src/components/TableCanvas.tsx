@@ -99,8 +99,8 @@ import {measureDieRelease,type DiePointerSample} from '../lib/diceThrowEngine';
 import {formatDiceSelection} from '../lib/actionDisplay';
 import {fallbackDiceResults,type RollFallbackResult} from '../lib/diceFallback';
 import {expandDiceSources} from '../lib/diceSourceExpansion';
-import {DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,diceRackLocations} from '../lib/diceCoordinates';
-import {tableBookHome} from '../lib/bookDrawerPlacement';
+import {DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,DICE_RACK_LABEL_HEIGHT,diceRackLocations} from '../lib/diceCoordinates';
+import {tableBookHome,rightBookDock,nearRightBookDock,normalizeBookFreeScale,type BookFreeScale} from '../lib/bookDrawerPlacement';
 import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,releaseUnusedMaterialTextures,tableMaterialTexture,playmatFeltTexture,playmatEdgeTexture,playmatGlossTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
 // The coin simulator is in the initial bundle. Deploying a new build must
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
@@ -111,7 +111,7 @@ import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook} from './Pseudo3DBook';
-import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,type DragObstacle} from '../lib/dragCollision';
+import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
 import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_COLORS,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
@@ -132,7 +132,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};onBookMove:(point:{x:number;y:number})=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'right'|'free')=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -425,46 +425,56 @@ function addPlaymatImage(mat:Container,base:Graphics,x:number,y:number,w:number,
 /** A single unclipped tome for all game kinds and camera arrangements.
  * Move constraints are swept against both the permanent rack and loose dice. */
 /** Project visible hardcover footprints to CSS pixels for the 3D solver. */
+function bookDockGeometry(){
+  const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
+  const x=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth/2+3;
+  const labels=diceRackLocations(x,top);
+  const labelBottom=Math.max(...labels.map(p=>p.y))+DICE_RACK_LABEL_OFFSET+DICE_RACK_LABEL_HEIGHT/2;
+  return rightBookDock(x,top,TCG_MAT_HEIGHT/2,TCG_MAT.cardWidth,labelBottom);
+}
 function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;top:number;right:number;bottom:number}[]{
-  const width=TCG_MAT.cardWidth-8,height=width/.76;
   const colliders:{left:number;top:number;right:number;bottom:number}[]=[];
   const visit=(node:Container)=>{
     if(!node.visible)return;
-    if(node.label==='seneternal-physical-book'){
-      const corners=[[-width*.56,-height*.54],[width*.56,-height*.54],
-        [width*.56,height*.54],[-width*.56,height*.54]]
-        .map(([x,y])=>node.toGlobal(new Point(x,y)));
-      colliders.push({left:Math.min(...corners.map(p=>p.x))*sx,
-        right:Math.max(...corners.map(p=>p.x))*sx,
-        top:Math.min(...corners.map(p=>p.y))*sy,
-        bottom:Math.max(...corners.map(p=>p.y))*sy});
+    if(node.label==='seneternal-physical-book'&&node.hitArea instanceof Rectangle){
+      const hit=node.hitArea;
+      let left=hit.x,right=hit.x+hit.width;
+      // A docked book is stencil-clipped when the drawer retracts.
+      // Clip collision bounds by the same exposed local edge.
+      if(node.parent?.label==='seneternal-right-drawer'){
+        left=Math.max(left,TCG_MAT_WIDTH/2-node.parent.x-node.x);
+      }
+      if(left<right){
+        const corners=[[left,hit.y],[right,hit.y],[right,hit.y+hit.height],[left,hit.y+hit.height]]
+          .map(([x,y])=>node.toGlobal(new Point(x,y)));
+        colliders.push({left:Math.min(...corners.map(p=>p.x))*sx,right:Math.max(...corners.map(p=>p.x))*sx,
+          top:Math.min(...corners.map(p=>p.y))*sy,bottom:Math.max(...corners.map(p=>p.y))*sy});
+      }
     }
     for(const child of node.children)if(child instanceof Container)visit(child);
   };
-  visit(root);
-  return colliders;
+  visit(root);return colliders;
 }
-type BookSolidContacts=(mat:Container)=>DragObstacle[];
+type BookSolidContacts=(mat:Container,halfWidth:number,halfHeight:number)=>DragObstacle[];
 function placePersistentBook(mat:Container,layers:TablePaintLayers,
   design:Props['bookDesign'],offset:Props['bookOffset'],state:GameState,
   readonly:boolean,onOpen:()=>void,onMove:Props['onBookMove'],
-  getSolidContacts:BookSolidContacts):void{
-  const width=TCG_MAT.cardWidth-8,height=width/.76;
-  const home=tableBookHome(TCG_MAT_WIDTH,TCG_MAT_HEIGHT,width,height);
-  const startX=home.x+offset.x,startY=home.y+offset.y;
+  getSolidContacts:BookSolidContacts,dock:Props['bookDock'],freeScale:BookFreeScale,drawer?:Container):void{
+  const slot=bookDockGeometry(),width=slot.width,height=slot.height;
+  const home=tableBookHome(TCG_MAT_WIDTH,TCG_MAT_HEIGHT,width*freeScale,height*freeScale);
+  const docked=Boolean(drawer&&dock==='right');
   const book=makePseudo3DBook(design,width,height);
   book.label='seneternal-physical-book';
-  book.position.set(startX,startY);
-  mat.addChild(book);layers.objects.attach(book);
-  // Fixed dice-rack obstacles. Placed coins/dice are read from the live
-  // Pixi objects on each gesture rather than from stale state coordinates.
-  const rack:DragObstacle[]=[];
-  if(state.kind==='tcg'){
-    const right=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth/2+3;
-    const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
-    for(const position of diceRackLocations(right,top))
-      rack.push(bookAgainstDie(position,10,width*.54,height*.47));
-  }
+  const attach=(toDrawer:boolean)=>{
+    if(toDrawer&&drawer){
+      if(book.parent===mat)layers.objects.detach(book);
+      drawer.addChild(book);book.scale.set(1);book.position.set(slot.x,slot.y);
+    }else{
+      mat.addChild(book);layers.objects.attach(book);book.scale.set(freeScale);
+    }
+  };
+  attach(docked);
+  if(!docked)book.position.set(home.x+offset.x,home.y+offset.y);
   if(readonly){book.eventMode='none';return;}
   book.on('pointerdown',event=>{
     if(event.button!==0)return;
@@ -473,8 +483,13 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
     if(!stage){activeBookPointer=null;return;}
     const rect=stage.getBoundingClientRect();
     const from=new Point(event.global.x,event.global.y);
-    const origin={x:book.x,y:book.y};
-    let moved=false;
+    const origin=mat.toLocal(book.toGlobal(new Point(0,0)));
+    let moved=false,dockCandidate=false;
+    const rack=(scale:number)=>{
+      if(!drawer||Math.abs(drawer.x)>2)return [];
+      const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
+      return diceRackLocations(slot.x+drawer.x,top).map(p=>bookAgainstDie(p,10,width*.54*scale,height*.47*scale));
+    };
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==event.pointerId)return;
       e.stopPropagation();if(e.cancelable)e.preventDefault();
@@ -482,35 +497,49 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
         from.y+(e.clientY-event.clientY)*stage.clientHeight/rect.height);
       const start=mat.toLocal(from),target=mat.toLocal(global);
       const destination={x:origin.x+target.x-start.x,y:origin.y+target.y-start.y};
-      if(Math.hypot(destination.x-origin.x,destination.y-origin.y)>4)moved=true;
-      // Sweep the hardcover around dice and coins. Contact only redirects
-      // movement to a tangential route; it never latches or freezes the book.
+      if(!moved&&Math.hypot(destination.x-origin.x,destination.y-origin.y)<=4)return;
+      if(!moved){
+        moved=true;
+        if(docked){attach(false);book.position.set(origin.x,origin.y);}
+      }
+      dockCandidate=Boolean(drawer&&nearRightBookDock(destination.x,destination.y,slot,drawer.x));
+      // Keep the compact size near its home; enlarge immediately when
+      // lifted out. The pointer remains at the same relative center.
+      const scale=dockCandidate?1:freeScale;
+      book.scale.set(scale);
       const current={x:book.x,y:book.y};
       const travel=Math.hypot(destination.x-current.x,destination.y-current.y);
-      const next=slideDrag(current,destination,[...rack,...getSolidContacts(mat)],
+      const next=slideDrag(current,destination,[...rack(scale),...getSolidContacts(mat,width*.54*scale,height*.47*scale)],
         Math.max(42,Math.min(2000,travel*2.2+80)));
       book.position.set(next.x,next.y);
     };
     const finish=(e:PointerEvent)=>{
       if(e.pointerId!==event.pointerId)return;
       e.stopPropagation();
-      window.removeEventListener('pointermove',move,true);
-      window.removeEventListener('pointerup',finish,true);
-      window.removeEventListener('pointercancel',finish,true);
+      window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finish,true);window.removeEventListener('pointercancel',finish,true);
       activeBookPointer=null;
-      if(e.type==='pointercancel'){book.position.set(origin.x,origin.y);return;}
+      if(e.type==='pointercancel'){
+        if(moved){if(docked)attach(true);else{book.scale.set(freeScale);book.position.set(origin.x,origin.y);}}
+        return;
+      }
       if(!moved){onOpen();return;}
-      onMove({x:offset.x+book.x-origin.x,y:offset.y+book.y-origin.y});
+      if(drawer&&dockCandidate&&Math.abs(drawer.x)<2&&
+         !getSolidContacts(mat,width*.54,height*.47).some(o=>overlapsDragObstacle(slot,o))){
+        attach(true);onMove({x:0,y:0},'right');return;
+      }
+      book.scale.set(freeScale);
+      const point={x:book.x,y:book.y};
+      const safe=slideDrag(point,point,[...rack(freeScale),...getSolidContacts(mat,width*.54*freeScale,height*.47*freeScale)]);
+      book.position.set(safe.x,safe.y);
+      onMove({x:safe.x-home.x,y:safe.y-home.y},'free');
     };
-    window.addEventListener('pointermove',move,true);
-    window.addEventListener('pointerup',finish,true);
-    window.addEventListener('pointercancel',finish,true);
+    window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finish,true);window.addEventListener('pointercancel',finish,true);
   });
 }
 function drawTcgMats(
   board:Container,layers:TablePaintLayers,state:GameState,viewerSeat:number,readonly:boolean,
   opacity:number,hoverMs:number,playmat:PlaymatAppearance,labelScale:number,
-  bookDesign:Props['bookDesign'],bookDock:Props['bookDock'],bookOffset:Props['bookOffset'],onBookOpen:()=>void,onBookMove:Props['onBookMove'],
+  bookDesign:Props['bookDesign'],bookDock:Props['bookDock'],bookOffset:Props['bookOffset'],bookFreeScale:BookFreeScale,onBookOpen:()=>void,onBookMove:Props['onBookMove'],
   onToggleRelation:(seat:number,choice:'enemy'|'ally')=>void,
   onFocusCastleSeat:(seat:number)=>void,
   selectedOpponent:number|null,relations:Readonly<Record<number,OpponentRelation>>,
@@ -620,6 +649,7 @@ function drawTcgMats(
         // one Pixi object in the SAME tabletop coordinate system as cards.
         const tray=createDrawerBody(cx,cy,trayW,trayH,woodFinish);
         const drawerGroup=new Container();
+        if(side===1)drawerGroup.label='seneternal-right-drawer';
         drawerGroup.eventMode='auto';
         drawerGroup.addChild(tray);
         mat.addChild(drawerGroup);
@@ -698,18 +728,24 @@ function drawTcgMats(
         // Every player's own book remains on exposed tabletop instead of
         // disappearing beneath a closed drawer or a legacy Hidden setting.
         const remoteDesign=remoteAppearance?.bookDesign??'dragon';
-        const bw=TCG_MAT.cardWidth-8,bh=bw/.76;
-        const home=tableBookHome(TCG_MAT_WIDTH,TCG_MAT_HEIGHT,bw,bh);
+        const slot=bookDockGeometry(),bw=slot.width,bh=slot.height;
+        const scale=normalizeBookFreeScale(remoteAppearance?.bookFreeScale);
+        const home=tableBookHome(TCG_MAT_WIDTH,TCG_MAT_HEIGHT,bw*scale,bh*scale);
         const old=remoteAppearance?.bookDock==='free'?remoteAppearance?.bookOffset:undefined;
         const remote=makePseudo3DBook(remoteDesign,bw,bh);
         remote.label='seneternal-physical-book';
         remote.eventMode='none';
-        remote.position.set(home.x+(old?.x??0),home.y+(old?.y??0));
-        mat.addChild(remote);layers.objects.attach(remote);
+        const rightDrawer=seatDrawers.get(1);
+        if(remoteAppearance?.bookDock==='right'&&rightDrawer){
+          remote.position.set(slot.x,slot.y);rightDrawer.addChild(remote);
+        }else{
+          remote.scale.set(scale);remote.position.set(home.x+(old?.x??0),home.y+(old?.y??0));
+          mat.addChild(remote);layers.objects.attach(remote);
+        }
       }
     }
     if(seat===viewerSeat){
-      placePersistentBook(mat,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts);
+      placePersistentBook(mat,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,bookDock,bookFreeScale,seatDrawers.get(1));
     }
     const cos=Math.cos(topLeft.angle),sin=Math.sin(topLeft.angle);
     // Joined center rows are rendered as ONE pocket. The side columns
@@ -1129,7 +1165,7 @@ function makeDuelSeatLayers(
 function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,seat:number,playerName:string,readonly:boolean,
   opacity:number,hoverMs:number,onMerge:(seat:number,boundary:number,merged:boolean)=>void,
   onEyeTap:()=>void,onEyeHold:()=>void,onCastleTap:()=>void,onCastleHold:()=>void,onOpenTcgSettings:()=>void,onCycleOpponent:(direction:'left'|'right',sourceSeat:number)=>void,onToggleRelation:(seat:number,choice:'enemy'|'ally')=>void,onFocusCastleSeat:(seat:number)=>void,onControlDown:(id:number)=>void,hoverTimers:Set<number>,playmat:PlaymatAppearance,labelScale:number,
-  bookDesign:Props['bookDesign'],bookDock:Props['bookDock'],bookOffset:Props['bookOffset'],onBookOpen:()=>void,onBookMove:Props['onBookMove'],
+  bookDesign:Props['bookDesign'],bookDock:Props['bookDock'],bookOffset:Props['bookOffset'],bookFreeScale:BookFreeScale,onBookOpen:()=>void,onBookMove:Props['onBookMove'],
   duelOpponent:number|null,castleActive:boolean,castleMode:CastleMode|'focus',
   castleBaseMode:CastleMode,focused:Readonly<CastleSideFocus>,
   viewport:{width:number;height:number},
@@ -1267,7 +1303,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     ?null:makeDuelSeatLayers(board,seat,duelOpponent,relations,castleActive,
       castleMode,castleBaseMode,focused,viewport,selectedEnemy);
   if(state.kind==='tcg')drawTcgMats(board,layers,state,seat,readonly,opacity,hoverMs,playmat,labelScale,
-    bookDesign,bookDock,bookOffset,onBookOpen,onBookMove,
+    bookDesign,bookDock,bookOffset,bookFreeScale,onBookOpen,onBookMove,
     onToggleRelation,onFocusCastleSeat,duelOpponent,relations,onMerge,
     onEyeTap,onEyeHold,onCastleTap,onCastleHold,onOpenTcgSettings,castleActive,castleMode,
     castleBaseMode,focused,onCycleOpponent,onControlDown,hoverTimers,seatLayers,
@@ -1278,7 +1314,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     const at=tcgMatOrigin(seat),holder=new Container();
     holder.position.set(at.x,at.y);holder.rotation=at.angle;
     board.addChild(holder);
-    placePersistentBook(holder,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts);
+    placePersistentBook(holder,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,'free',bookFreeScale);
   }
   for(let i=0;i<12;i++){
     // Retractable HTML edge labels replace physical chair/name blocks
@@ -1588,7 +1624,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,onBookMove,onBookOpen,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onCoinModify,onCoinDuplicate,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onCoinModify,onCoinDuplicate,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
@@ -2575,7 +2611,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       (targetSeat,choice)=>toggleRelationHandler.current(targetSeat,choice),
       targetSeat=>castleFocusHandler.current(targetSeat),
       id=>{controlPointer.current=id;},hoverTimers.current,playmat,labelScale,
-      bookDesign,bookDock,bookOffset,onBookOpen,onBookMove,
+      bookDesign,bookDock,bookOffset,bookFreeScale,onBookOpen,onBookMove,
       eyeView.kind==='versus'||eyeView.kind==='castle'?eyeView.opponent:null,
       eyeView.kind==='castle',eyeView.castleMode??preferredCastleMode.current,
       preferredCastleMode.current,
@@ -2585,8 +2621,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       button=>{eyeHitTarget.current=button;},
       button=>{castleHitTarget.current=button;},
       button=>{mergeHitTargets.current.push(button);},handPlayMode,tableMaterials,textureQuality,customFloorPattern,
-      mat=>{
-        const bookWidth=TCG_MAT.cardWidth-8,bookHeight=bookWidth/.76;
+      (mat,halfWidth,halfHeight)=>{
         const result:DragObstacle[]=[];
         for(const [id,piece] of visuals.current){
           if(piece.destroyed||!piece.visible)continue;
@@ -2598,7 +2633,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const scale=Math.hypot(unit.x-center.x,unit.y-center.y);
           if(!Number.isFinite(scale)||scale<=0)continue;
           const radius=(object.tokenCoin?17:object.throwDice?15:14)*scale;
-          result.push(bookAgainstDie(center,radius,bookWidth*.54,bookHeight*.47));
+          result.push(bookAgainstDie(center,radius,halfWidth,halfHeight));
         }
         return result;
       });
@@ -3536,7 +3571,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {button} of stackBadges)button.remove();
       for(const {el} of shuffleFx)el.remove();
     };
-  },[state,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView]);
+  },[state,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView]);
 
   useEffect(()=>{
     if(!ready||!session.current||!mount.current)return;
