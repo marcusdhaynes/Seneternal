@@ -337,9 +337,9 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
     const texture=playmatFeltTexture();
     const thread=new TilingSprite({texture,width:Math.max(1,w-12),height:Math.max(1,h-12)});
     thread.position.set(x+6,y+6);
-    thread.tileScale.set(110/texture.width);
+    thread.tileScale.set(80/texture.width);
     thread.tilePosition.set(seed*13,seed*7);
-    thread.alpha=matte.opacity*.52;
+    thread.alpha=matte.opacity*.62;
     thread.eventMode='none';mat.addChild(thread);
   }
   if(sandy.enabled&&sandy.opacity>0){
@@ -1139,13 +1139,13 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     const sprite=new TilingSprite({texture,width:BOARD_W,height:BOARD_W});
     sprite.eventMode='none';
     const targetTileWidth=custom?Math.min(800,texture.width*.36):
-      id==='gray-felt-tile'?320:
-      id==='emerald-felt-tile'?440:
+      id==='gray-felt-tile'?240:
+      id==='emerald-felt-tile'?320:
       ['walnut','oak','mahogany'].some(wood=>id.includes(wood))?910:
       id==='slate'||id==='marble'?1040:
       id.includes('slate')||id.includes('marble')?860:
       id.includes('brass')?670:
-      id.includes('felt')?360:720;
+      id.includes('felt')?240:720;
     // Keep the exact same apparent grain scale in Balanced, High and Ultra:
     // quality controls texels per inch, NOT how big the material pattern is.
     const pixelScale=targetTileWidth/Math.max(1,texture.width);
@@ -1188,7 +1188,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     for(const side of [-1,1]){
       const plane=new TilingSprite({texture:feltTexture,width:span,height:BOARD_W});
       plane.position.set(-span/2,side<0?-BOARD_W:0);
-      const tileWidth=feltId==='gray-felt-tile'?320:feltId==='emerald-felt-tile'?440:360;
+      const tileWidth=feltId==='gray-felt-tile'?240:feltId==='emerald-felt-tile'?320:240;
       plane.tileScale.set(tileWidth/Math.max(1,feltTexture.width));
       plane.tint=side<0?0xb8c5bf:0xffffff;
       plane.eventMode='none';panels.addChild(plane);
