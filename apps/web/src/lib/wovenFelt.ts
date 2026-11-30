@@ -34,7 +34,9 @@ const byte=(v:number)=>Math.max(0,Math.min(255,Math.round(v)));
 export function wovenFeltPixels(size:number,base:readonly [number,number,number],seed=713):
   Uint8ClampedArray{
   if(![64,128,256,512,1024,2048].includes(size))throw Error('Unsupported felt resolution');
-  const cloud=field(size,9,9,seed);
+  // Distinct visible-scale tufts and fine directional nap. Large smooth
+  // clouds are deliberately subdued so the fabric never resembles blur.
+  const cloud=field(size,19,23,seed);
   const nap=field(size,Math.min(96,size/2),Math.min(40,size/2),seed+31);
   const cross=field(size,Math.min(48,size/2),Math.min(112,size/2),seed+79);
   const pixels=new Uint8ClampedArray(size*size*4);
@@ -48,8 +50,13 @@ export function wovenFeltPixels(size:number,base:readonly [number,number,number]
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const p=y*size+x,i=p*4;
     const fine=hash(x,y,seed+119)-.5;
-    const yarn=(wx[x]*wy[y])*(1.4+nap[p]*1.6);
-    const v=cloud[p]*10+nap[p]*16+cross[p]*10+yarn+fine*7;
+    // Local directional contrast reads as raised and recessed fibres.
+    // Wrapped neighbour differences create a crisp highlight/shadow pair.
+    const prev=y*size+(x+size-1)%size;
+    const above=((y+size-1)%size)*size+x;
+    const relief=(nap[p]-nap[prev])*12+(cross[p]-cross[above])*10;
+    const yarn=(wx[x]*wy[y])*(3.4+nap[p]*2);
+    const v=cloud[p]*7+nap[p]*18+cross[p]*15+yarn+fine*11+relief;
     pixels[i]=byte(base[0]+v*.79);
     pixels[i+1]=byte(base[1]+v);
     pixels[i+2]=byte(base[2]+v*.86);
