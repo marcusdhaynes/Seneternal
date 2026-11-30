@@ -12,7 +12,10 @@ test('book uses fixed pages and direct navigation for manual, games and settings
  assert.match(app,/FolioList items=\{recent\}/);
  assert.match(app,/FolioList items=\{packs\}/);
  assert.match(app,/FolioList items=\{onlineRoomsList\}/);
- assert.match(pager,/items.slice\(current\*size,\(current\+1\)\*size\)/);
+ assert.match(pager,/filtered.slice\(current\*size,\(current\+1\)\*size\)/);
+ assert.match(pager,/searchText\(item\).toLowerCase\(\)/);
+ assert.match(app,/setCreateAfterSetup\(!options\?\.room\);setBook\('settings'\);setSettingsPage\('hosting'\)/);
+ assert.match(app,/section=\{settingsPage==='mat-artwork'\?'artwork':settingsPage==='mat-placement'\?'placement':'finish'\}/);
  assert.match(pager,/new ResizeObserver\(measure\)/);
  assert.match(css,/\.folio-fit\{[^}]*overflow:clip/);
 });

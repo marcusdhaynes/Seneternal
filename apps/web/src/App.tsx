@@ -55,7 +55,9 @@ const SETTINGS_GROUPS=[
   {name:'Appearance',items:[
     {id:'appearance',label:'Table & surfaces',description:'Materials, floor, resolution',keywords:'texture quality gallery wood rim felt slate'},
     {id:'floor-image',label:'Custom floor',description:'Import a repeating image',keywords:'upload custom floor tile pattern'},
-    {id:'playmat',label:'Playmat & trays',description:'Artwork, fabric, placement',keywords:'shadows bevels snapping merged sections'},
+    {id:'playmat',label:'Playmat finish',description:'Fabric, shadows, bevels',keywords:'matte sandy glossy texture opacity'},
+    {id:'mat-artwork',label:'Playmat artwork',description:'Upload or link an image',keywords:'artwork background image upload repeat span'},
+    {id:'mat-placement',label:'Card placement',description:'Snapping and free placement',keywords:'snapping merged sections free cards'},
     {id:'mat-trays',label:'Mat labels & trays',description:'Label scale and wood finish',keywords:'labels wood boxes'},
     {id:'pieces',label:'Dice designs',description:'Sets and finishes',keywords:'die theme appearance'},
     {id:'dice-individual',label:'Individual dice',description:'Per-die overrides',keywords:'die overrides'},
@@ -407,7 +409,6 @@ export default function App(){
   const [playerName,setPlayerName]=useState(()=>localStorage.getItem('seneternal.name')||'Player');
   const [onlineStatus,setOnlineStatus]=useState(()=>endpoint?'Ready to connect':'Hosting not configured · local table only');
   const [joinInput,setJoinInput]=useState(()=>new URLSearchParams(window.location.search).get('room')||'');
-  const [,setShowHosting]=useState(()=>!endpoint);
   const [hostingBusy,setHostingBusy]=useState(false);
   const [hostingHealth,setHostingHealth]=useState<'untested'|'ready'|'error'>('untested');
   const [createAfterSetup,setCreateAfterSetup]=useState(false);
@@ -494,7 +495,7 @@ export default function App(){
     try{
       const raw=(options?.endpoint??endpoint).trim();
       if(!raw){
-        setCreateAfterSetup(!options?.room);setShowHosting(true);
+        setCreateAfterSetup(!options?.room);setBook('settings');setSettingsPage('hosting');
         setOnlineStatus('Hosting not configured · connect a relay below');
         return;
       }
@@ -553,7 +554,7 @@ export default function App(){
         const roomCode=link.searchParams.get('room');
         const relayUrl=link.searchParams.get('relay');
         if(!roomCode)throw Error('The link does not contain a Seneternal room code.');
-        if(!relayUrl&&!endpoint){setShowHosting(true);throw Error('This invitation does not include a hosting address.');}
+        if(!relayUrl&&!endpoint){setBook('settings');setSettingsPage('hosting');throw Error('This invitation does not include a hosting address.');}
         joinRoom({room:roomCode,endpoint:relayUrl||endpoint});
       }else joinRoom({room:value});
     }catch(error){inform(error instanceof Error?error.message:String(error));}
@@ -568,12 +569,12 @@ export default function App(){
       const json=await response.json();
       if(json?.ok!==true)throw Error('This address is not a Seneternal multiplayer relay.');
       try{localStorage.setItem('seneternal.ws',address);}catch{}
-      setEndpoint(address);setHostingHealth('ready');setShowHosting(false);
+      setEndpoint(address);setHostingHealth('ready');
       setOnlineStatus('Relay reachable · ready to connect');
       if(createAfterSetup){setCreateAfterSetup(false);joinRoom({room:'',endpoint:address});}
-      else inform('Relay connected and saved. You can create or join a table.');
+      else{setSettingsPage('multiplayer');inform('Relay connected and saved. You can create or join a table.');}
     }catch(error){
-      setHostingHealth('error');setShowHosting(true);
+      setHostingHealth('error');setBook('settings');setSettingsPage('hosting');
       inform('Cannot reach Seneternal relay: '+(error instanceof Error?error.message:String(error)));
     }finally{setHostingBusy(false);}
   }
@@ -1093,12 +1094,12 @@ export default function App(){
                 <span className="game-symbol">{k.symbol}</span><span><strong>{k.label}</strong><small>{k.description}</small></span><ChevronRight size={18}/></button>)}</div>
             </>}
             {gamesPage==='recent'&&<><div className="reader-heading"><div><h2>Recent tables</h2><p>Continue any locally saved tabletop session.</p></div></div>
-              {recent.length?<FolioList items={recent} size={5} label="Recent tables" render={s=><button key={s.id} onClick={()=>loadRecent(s)}><Layers size={21}/><span><strong>{s.title}</strong><small>{s.game.objects.length} objects · {s.history.length} moves · {new Date(s.updated).toLocaleString()}</small></span><ChevronRight size={19}/></button>}/>:<p className="reader-empty">No recent games. Start one from All Games to save it here.</p>}
+              {recent.length?<FolioList items={recent} size={5} label="Recent tables" searchText={item=>item.title} render={s=><button key={s.id} onClick={()=>loadRecent(s)}><Layers size={21}/><span><strong>{s.title}</strong><small>{s.game.objects.length} objects · {s.history.length} moves · {new Date(s.updated).toLocaleString()}</small></span><ChevronRight size={19}/></button>}/>:<p className="reader-empty">No recent games. Start one from All Games to save it here.</p>}
               <button className="reader-secondary" onClick={returnToEmpty}>Return to an empty table</button>
             </>}
             {gamesPage==='library'&&<>
               <div className="reader-heading"><div><h2>Game library</h2><p>Community game packs and your own creations.</p></div></div>
-              {packs.length?<FolioList items={packs} size={5} label="Game packs" render={p=><button key={p.id} onClick={()=>loadPack(p)}><BookOpen size={21}/><span><strong>{p.name}</strong><small>{p.author} · {nameFor(p.kind)} · {p.objects.length} objects</small></span><ChevronRight size={19}/></button>}/>:<p className="reader-empty">Your library is empty. Import a game to add it here.</p>}
+              {packs.length?<FolioList items={packs} size={5} label="Game packs" searchText={item=>item.name+" "+item.author} render={p=><button key={p.id} onClick={()=>loadPack(p)}><BookOpen size={21}/><span><strong>{p.name}</strong><small>{p.author} · {nameFor(p.kind)} · {p.objects.length} objects</small></span><ChevronRight size={19}/></button>}/>:<p className="reader-empty">Your library is empty. Import a game to add it here.</p>}
             </>}
             {gamesPage==='import'&&<div className="reader-block"><h3>Import a game</h3><p>Use a direct HTTPS link to a Seneternal JSON game pack, or select one from your device.</p>
                 <div className="field-row"><input value={packUrl} onChange={e=>setPackUrl(e.target.value)} placeholder="https://your-storage/game.json"/><button onClick={importRemote}>Import URL</button></div>
@@ -1118,7 +1119,7 @@ export default function App(){
                 {(['Basic','Positive','Negative'] as const).map((kind,k)=><div key={kind}><h4>{kind} tokens</h4><div className="tool-buttons">{(k===0?['#FF3B30','#FF9500','#FFCC00','#4CD964','#007AFF','#5856D6','#FF2D55','#8E8E93']:k===1?['#A57C00','#FF006E','#5856D6','#007AFF','#FF3B30','#4CD964']:['#FF9500','#00FF87','#5856D6','#00F5FF','#FF006E','#8E8E93']).map((color,i)=>{const symbol=k===0?'■':k===1?['★','ϟ','↑','◆','♥','●'][i]:['△','⬡','Ⅱ','○','◇','⌛'][i];return <button key={color} aria-label={kind+' token '+(i+1)} style={{color:k===0?'#111':color,background:k===0?color:k===1?'#fff':'#0a0a0a',borderColor:color}} onClick={()=>{const cell=tcgMatCells(seat).find(c=>c.row===2&&c.column===1)!;takeAction('ADD',{object:{id:createId(),kind:'token',name:kind+' '+symbol,color,x:cell.x,y:cell.y,matSeat:seat}});}}>{symbol}</button>;})}</div></div>)}
               </div></details>}
             {gamesPage==='tcg-tools'&&game.kind!=='tcg'&&<p>Open a Trading Card Game to use these tools.</p>}
-            {gamesPage==='starter'&&<details className="reader-details" open><summary>Build a starter TCG deck</summary><div><label>Deck name<input value={deckName} onChange={e=>setDeckName(e.target.value)}/></label><FolioList items={cards.map((card,i)=>({card,i}))} size={5} label="Deck cards" render={({card,i})=><div key={i} className="card-editor-row"><span>{card.name}</span><button aria-label={'Remove '+card.name} onClick={()=>setCards(a=>a.filter((_,j)=>j!==i))}><X size={13}/></button><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.max(1,c.amount-1)}:c))}><Minus size={13}/></button><strong>{card.amount}</strong><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.min(60,c.amount+1)}:c))}><Plus size={13}/></button></div>}/><div className="field-row"><input value={cardName} onChange={e=>setCardName(e.target.value)} placeholder="Card name"/><button onClick={()=>{if(cardName.trim()){setCards(a=>[...a,{name:cardName.trim(),amount:1}]);setCardName('');}}}>Add</button></div><button className="reader-secondary" onClick={createDeck}>Load deck onto table</button></div></details>}
+            {gamesPage==='starter'&&<details className="reader-details" open><summary>Build a starter TCG deck</summary><div><label>Deck name<input value={deckName} onChange={e=>setDeckName(e.target.value)}/></label><FolioList items={cards.map((card,i)=>({card,i}))} size={5} label="Deck cards" searchText={item=>item.card.name} render={({card,i})=><div key={i} className="card-editor-row"><span>{card.name}</span><button aria-label={'Remove '+card.name} onClick={()=>setCards(a=>a.filter((_,j)=>j!==i))}><X size={13}/></button><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.max(1,c.amount-1)}:c))}><Minus size={13}/></button><strong>{card.amount}</strong><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.min(60,c.amount+1)}:c))}><Plus size={13}/></button></div>}/><div className="field-row"><input value={cardName} onChange={e=>setCardName(e.target.value)} placeholder="Card name"/><button onClick={()=>{if(cardName.trim()){setCards(a=>[...a,{name:cardName.trim(),amount:1}]);setCardName('');}}}>Add</button></div><button className="reader-secondary" onClick={createDeck}>Load deck onto table</button></div></details>}
             {gamesPage==='history'&&<details className="reader-details" open><summary>Move history and replay</summary><div><p>{history.length} actions recorded in compact command format.</p><div className="history-entries"><FolioList items={history.slice().reverse()} size={6} label="Recorded moves" render={h=><button key={h.id} onClick={()=>{setReplayAt(h.seq);setBook(null);}}>{h.seq}. {h.type.toLowerCase().replaceAll('_',' ')}</button>}/></div>{replayAt!==null&&<button className="reader-secondary" onClick={()=>setReplayAt(null)}>Exit replay</button>}<button className="reader-secondary" onClick={exportReceipt}><Download size={15}/> Export moves</button></div></details>}
               <button className="reader-primary" onClick={()=>setBook(null)}>Return to table <ChevronRight size={16}/></button>
           </>}
@@ -1293,7 +1294,8 @@ export default function App(){
               </div></div>
   </details>
             </>}
-            {settingsPage==='playmat'&&<PlaymatEditor appearance={playmat} setAppearance={setPlaymat}
+            {(settingsPage==='playmat'||settingsPage==='mat-artwork'||settingsPage==='mat-placement')&&<PlaymatEditor appearance={playmat} setAppearance={setPlaymat}
+                section={settingsPage==='mat-artwork'?'artwork':settingsPage==='mat-placement'?'placement':'finish'}
                 merges={viewedGame.centerMerges??[]} seat={seat} inform={inform}/>}
             {settingsPage==='pieces'&&<>
   <details className="seneternal-settings-fold" open><summary>Dice <span className="seneternal-settings-summary-hint">Sets and individual finishes</span></summary>
@@ -1433,7 +1435,7 @@ export default function App(){
             </div>}
             {settingsPage==='rooms'&&<section className="seneternal-saved-rooms">
                 <h3>Continue a saved game</h3>
-                <FolioList items={onlineRoomsList} size={6} label="Saved rooms" render={previous=><button type="button" key={previous.endpoint+'|'+previous.room}
+                <FolioList items={onlineRoomsList} size={6} label="Saved rooms" searchText={item=>item.room} render={previous=><button type="button" key={previous.endpoint+'|'+previous.room}
                   onClick={()=>joinRoom({room:previous.room,endpoint:previous.endpoint})}>
                   <RotateCw size={15}/><span>{previous.room}</span><small>{previous.seat===null?'Spectator':'Seat '+((previous.seat??0)+1)}</small>
                 </button>}/>

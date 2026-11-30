@@ -9,6 +9,7 @@ interface Props {
   merges:readonly number[];
   seat:number;
   inform:(message:string)=>void;
+  section?:'finish'|'artwork'|'placement';
 }
 const textureKinds:PlaymatTextureKind[]=['matte','sandy','glossy'];
 const textureTitles:Record<PlaymatTextureKind,string>={matte:'Matte',sandy:'Sandy / Gravel',glossy:'Glossy'};
@@ -128,9 +129,10 @@ function LiveMatPreview({appearance,merges,seat,onToggle}:{
   </svg>;
 }
 
-export default function PlaymatEditor({appearance,setAppearance,merges,seat,inform}:Props){
+export default function PlaymatEditor({appearance,setAppearance,merges,seat,inform,section}:Props){
   const [url,setUrl]=useState('');
-  const [editorTab,setEditorTab]=useState<'finish'|'artwork'|'placement'>('finish');
+  const [localTab,setEditorTab]=useState<'finish'|'artwork'|'placement'>('finish');
+  const editorTab=section??localTab;
   const [busy,setBusy]=useState(false);
   const selected=appearance.selectedSections;
   const sample=appearance.sections[selected[0]??0];
@@ -245,9 +247,9 @@ export default function PlaymatEditor({appearance,setAppearance,merges,seat,info
         <div className="mat-pane-bar mat-preview-hint">Select zones to customize</div>
       </section>
       <div className="mat-editor-controls">
-        <div className="settings-segmented mat-editor-tabs" role="group" aria-label="Playmat editor section">
+        {!section&&<div className="settings-segmented mat-editor-tabs" role="group" aria-label="Playmat editor section">
           {([['finish','Finish'],['artwork','Artwork'],['placement','Placement']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={editorTab===id} onClick={()=>setEditorTab(id)}>{label}</button>)}
-        </div>
+        </div>}
         {editorTab==='finish'&&<>
         <section className="mat-editor-pane">
           <div className="mat-pane-bar"><h3>Textures</h3><span>Independent Layers</span></div>

@@ -4068,3 +4068,10 @@ body>.reader-backdrop.enlarged-book-backdrop{
   .reader-open-book.settings-workspace .mat-editor-layout{grid-template-columns:minmax(0,1fr)}
   .reader-open-book.settings-workspace .mat-live-svg{max-height:100px}
 }
+
+/* Direct playmat destinations avoid a second level of editor navigation. */
+.reader-open-book.settings-workspace .settings-nav-group button{min-height:27px;padding:4px 6px}
+.reader-open-book .folio-list-search{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px;margin:5px 0;font:600 12px/1.4 system-ui}
+.reader-open-book .folio-list-search input{width:100%;padding:6px;border:1px solid #ad8757;border-radius:4px;background:#fff3d9;color:#432e1c}
+.reader-open-book .settings-navigation .settings-nav-group.has-search button small{font-size:9px}
+.reader-open-book .reader-chapter-index>button:focus-visible,.reader-open-book .folio-pager button:focus-visible{outline:2px solid #446f58;outline-offset:2px}

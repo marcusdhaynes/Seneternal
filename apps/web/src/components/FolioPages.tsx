@@ -25,8 +25,12 @@ export function FolioPager({count,size,page,setPage,label}:{count:number;size:nu
    <button type="button" disabled={current===total-1} onClick={()=>setPage(current+1)} aria-label={label+' next page'}>›</button>
  </nav>;
 }
-export function FolioList<T>({items,size,label,render,className='entry-list'}:{items:readonly T[];size:number;label:string;render:(item:T)=>ReactNode;className?:string}){
- const [page,setPage]=useState(0),current=Math.min(page,Math.max(0,Math.ceil(items.length/size)-1));
- return <><div className={className}>{items.slice(current*size,(current+1)*size).map((item,i)=><Fragment key={current*size+i}>{render(item)}</Fragment>)}</div>
- <FolioPager count={items.length} size={size} page={current} setPage={setPage} label={label}/></>;
+export function FolioList<T>({items,size,label,render,className='entry-list',searchText}:{items:readonly T[];size:number;label:string;render:(item:T)=>ReactNode;className?:string;searchText?:(item:T)=>string}){
+ const [page,setPage]=useState(0),[query,setQuery]=useState('');
+ const filtered=searchText?items.filter(item=>searchText(item).toLowerCase().includes(query.trim().toLowerCase())):items;
+ const current=Math.min(page,Math.max(0,Math.ceil(filtered.length/size)-1));
+ return <>{searchText&&(items.length>size||query)&&<label className="folio-list-search">Find {label.toLowerCase()}<input aria-label={'Find '+label.toLowerCase()} value={query} placeholder="Search…" onChange={e=>{setQuery(e.target.value);setPage(0);}}/></label>}
+ <div className={className}>{filtered.slice(current*size,(current+1)*size).map((item,i)=><Fragment key={current*size+i}>{render(item)}</Fragment>)}</div>
+ {query&&!filtered.length&&<p>No matches. <button type="button" onClick={()=>{setQuery('');setPage(0);}}>Clear search</button></p>}
+ <FolioPager count={filtered.length} size={size} page={current} setPage={setPage} label={label}/></>;
 }
