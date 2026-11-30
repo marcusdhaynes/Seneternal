@@ -5,23 +5,51 @@
 import * as THREE from 'three';
 import {installTabletopReflections} from '../lib/Dice3DLighting';
 import type {TomeDesign} from './Pseudo3DBook';
+import {bookCoverArtworkUrl,bookCoverRevision,loadCoverImage} from '../lib/bookCoverArtwork';
 
 const themes:Record<TomeDesign,{leather:string;dark:string;foil:string;paper:string;strap?:boolean;glyph:string}>={
   tiny:{leather:'#753039',dark:'#341d26',foil:'#dfba76',paper:'#ead8b7',glyph:'✦'},
-  dragon:{leather:'#16465b',dark:'#071d2c',foil:'#d2b77a',paper:'#f2e6cf',glyph:'✧'},
+  dragon:{leather:'#153e3b',dark:'#081b19',foil:'#d6ad68',paper:'#b9955d',glyph:'✧'},
   journal:{leather:'#713044',dark:'#2c1625',foil:'#e5bbaa',paper:'#e7d7bf',glyph:'❖'},
   arcane:{leather:'#573a28',dark:'#25180f',foil:'#f3cd83',paper:'#eee0bb',glyph:'✴'},
   strapped:{leather:'#65402d',dark:'#2d1d17',foil:'#cda873',paper:'#ebdfc6',strap:true,glyph:'◆'}
 };
-const cache=new Map<TomeDesign,Promise<HTMLCanvasElement>>();
+const cache=new Map<TomeDesign,{revision:number;promise:Promise<HTMLCanvasElement>}>();
 export function getBookCanvas(design:TomeDesign):Promise<HTMLCanvasElement>{
-  let cached=cache.get(design);
-  if(!cached){
-    cached=Promise.resolve().then(()=>renderBook(design));
-    cache.set(design,cached);
-    cached.catch(()=>{if(cache.get(design)===cached)cache.delete(design);});
+  const revision=design==='dragon'?bookCoverRevision():0;
+  const cached=cache.get(design);
+  if(cached?.revision===revision)return cached.promise;
+  const promise=(async()=>{
+    const reference=design==='dragon'?await loadCoverImage(bookCoverArtworkUrl()).catch(()=>null):null;
+    try{return renderBook(design,reference);}
+    catch(error){if(reference)return referenceCoverFallback(reference);throw error;}
+  })();
+  const entry={revision,promise};cache.set(design,entry);
+  promise.catch(()=>{if(cache.get(design)===entry)cache.delete(design);});
+  return promise;
+}
+/** Match the actual artwork even on devices without a spare WebGL context.
+ * The physical interaction target is still owned by Pseudo3DBook. */
+function referenceCoverFallback(reference:HTMLImageElement):HTMLCanvasElement{
+  const canvas=document.createElement('canvas');canvas.width=1800;canvas.height=2376;
+  const g=canvas.getContext('2d');if(!g)throw Error('Cover canvas unavailable');
+  g.scale(1.8,1.8);
+  g.shadowColor='#06100d99';g.shadowBlur=24;g.shadowOffsetY=12;
+  g.fillStyle='#102a28';g.beginPath();g.roundRect(82,68,836,1184,24);g.fill();
+  g.shadowColor='transparent';
+  g.fillStyle='#6f502c';g.fillRect(139,1198,754,33);
+  for(let i=0;i<28;i++){g.fillStyle=i%3===0?'#d7b37b':'#967040';g.fillRect(140,1200+i,750,.65);}
+  const spine=g.createLinearGradient(82,0,156,0);
+  spine.addColorStop(0,'#091b1a');spine.addColorStop(.4,'#305955');spine.addColorStop(.75,'#183e3b');spine.addColorStop(1,'#071b19');
+  g.fillStyle=spine;g.beginPath();g.roundRect(82,68,80,1170,25);g.fill();
+  for(const y of [158,269,485,793,1012,1163]){
+    const band=g.createLinearGradient(0,y-9,0,y+9);
+    band.addColorStop(0,'#66431b');band.addColorStop(.3,'#e9c88b');band.addColorStop(.6,'#b58444');band.addColorStop(1,'#5e3c1d');
+    g.fillStyle=band;g.fillRect(85,y-9,74,18);
   }
-  return cached;
+  g.save();g.beginPath();g.roundRect(147,68,771,1168,24);g.clip();
+  g.drawImage(reference,147,68,771,1168);g.restore();
+  return canvas;
 }
 function roundedCover(width:number,height:number,radius:number):THREE.Shape{
   const s=new THREE.Shape(),x=width/2,y=height/2,r=radius;
@@ -97,7 +125,7 @@ function decoratedCover(style:typeof themes[TomeDesign]):THREE.CanvasTexture{
   t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;
   t.magFilter=THREE.LinearFilter;t.anisotropy=16;return t;
 }
-function renderBook(design:TomeDesign):HTMLCanvasElement{
+function renderBook(design:TomeDesign,reference:HTMLImageElement|null=null):HTMLCanvasElement{
   const style=themes[design];
   const scene=new THREE.Scene();
   installTabletopReflections(scene);
@@ -155,8 +183,9 @@ function renderBook(design:TomeDesign):HTMLCanvasElement{
   };
   const page=mesh(new THREE.BoxGeometry(1.70,2.41,.183),paper,.060,0,.154);
   // Layered fore-edge bands provide actual dimensional page texture.
-  for(let i=0;i<24;i++){
-    const z=.073+i*.0065;
+  const leafCount=reference?44:24;
+  for(let i=0;i<leafCount;i++){
+    const z=.073+i*.156/leafCount;
     mesh(new THREE.BoxGeometry(.006,2.36,.002),i%3===0?leaf:paper,.916,0,z);
     mesh(new THREE.BoxGeometry(1.66,.006,.002),i%4===0?leaf:paper,.06,-1.211,z);
   }
@@ -169,20 +198,41 @@ function renderBook(design:TomeDesign):HTMLCanvasElement{
   mesh(board(),[leather,deep],0,0,.252);
   // Subtle leather hinge and curved sewn spine with five raised bands.
   mesh(new THREE.CylinderGeometry(.125,.13,2.53,32),leather,-.89,0,.18);
-  mesh(new THREE.BoxGeometry(.024,2.50,.014),goldMuted,-.728,0,.330);
-  for(const y of [-1.15,-.96,.96,1.15]){
-    mesh(new THREE.CylinderGeometry(.132,.132,.036,32),goldMuted,-.89,y,.18);
+  if(!reference)mesh(new THREE.BoxGeometry(.024,2.50,.014),goldMuted,-.728,0,.330);
+  for(const y of reference?[-1.16,-.91,-.49,.24,.86,1.12]:[-1.15,-.96,.96,1.15]){
+    mesh(new THREE.CylinderGeometry(.132,.132,reference?.048:.036,32),goldMuted,-.89,y,.18);
+    if(reference){
+      mesh(new THREE.CylinderGeometry(.134,.134,.009,32),gold,-.89,y-.021,.18);
+      mesh(new THREE.CylinderGeometry(.134,.134,.009,32),gold,-.89,y+.021,.18);
+    }
   }
   // Filigree is embossed on the actual horizontal top-cover plane.
-  const foiling=decoratedCover(style);
-  const foilMat=new THREE.MeshBasicMaterial({map:foiling,transparent:true,
-    depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
-  mesh(new THREE.PlaneGeometry(1.76,2.49),foilMat,.016,0,.340);
+  // The approved cover is an actual image texture, not a recreation of
+  // its lettering or decoration. Use unlit sRGB to preserve its baked
+  // engraving, patina and highlights; the solid edges still receive 3D light.
+  let foiling:THREE.Texture;
+  if(reference){
+    foiling=new THREE.Texture(reference);foiling.needsUpdate=true;
+    foiling.colorSpace=THREE.SRGBColorSpace;
+    foiling.minFilter=THREE.LinearMipmapLinearFilter;foiling.magFilter=THREE.LinearFilter;
+    foiling.generateMipmaps=true;foiling.anisotropy=16;
+    const face=new THREE.MeshBasicMaterial({map:foiling,toneMapped:false,side:THREE.DoubleSide});
+    // Preserve the approved image's aspect ratio within the existing board.
+    const faceWidth=1.83,faceHeight=faceWidth*reference.naturalHeight/reference.naturalWidth;
+    mesh(new THREE.PlaneGeometry(faceWidth,Math.min(2.64,faceHeight)),face,.045,0,.340);
+  }else{
+    foiling=decoratedCover(style);
+    const foilMat=new THREE.MeshBasicMaterial({map:foiling,transparent:true,
+      depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
+    mesh(new THREE.PlaneGeometry(1.76,2.49),foilMat,.016,0,.340);
+  }
   // Gilded board edges and head/tail bands are independent solid geometry.
   for(const y of [-1.321,1.321]){
     mesh(new THREE.BoxGeometry(1.64,.025,.014),goldMuted,.085,y,.310);
   }
-  for(const y of [-1.20,1.20]){
+  // Reference corner guards are already in the approved artwork. Never
+  // obscure the engraved brass with the old plain square fittings.
+  if(!reference)for(const y of [-1.20,1.20]){
     for(const x of [-.77,.76]){
       mesh(new THREE.BoxGeometry(.125,.098,.021),gold,x,y,.352);
     }

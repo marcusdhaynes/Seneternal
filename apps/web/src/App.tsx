@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
+import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
 import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './lib/settingsBookScale';
 import {UpdateBanner,UpdatesSection} from './updates';
@@ -219,6 +220,9 @@ export default function App(){
   const [bookDesign,setBookDesign]=useState<'tiny'|'dragon'|'journal'|'arcane'|'strapped'>(()=>(localStorage.getItem('seneternal.book.design') as 'tiny'|'dragon'|'journal'|'arcane'|'strapped')||'dragon');
   // The physical tome always rests on exposed tabletop space and retains
   // its user-adjusted location across games, modes and app sections.
+  const [coverRevision,setCoverRevision]=useState(bookCoverRevision);
+  const [coverBusy,setCoverBusy]=useState(false);
+  const [coverMessage,setCoverMessage]=useState('');
   const [bookDock,setBookDock]=useState<BookDock>(()=>initialBookPlacement().dock);
   const [bookOffset,setBookOffset]=useState<BookOffset>(()=>initialBookPlacement().offset);
   const [tableMaterials,setTableMaterials]=useState<TableMaterials>(()=>{
@@ -845,7 +849,7 @@ export default function App(){
         onClick={shareRoom} title="Share invitation"><Link2 size={16}/></button>}
     </div>
     <div className="table-world">
-      <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookDock={bookDock} bookOffset={bookOffset} onBookMove={point=>{
+      <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} onBookMove={point=>{
           writeReceipt('Move','Book · '+Math.round(bookOffset.x)+','+Math.round(bookOffset.y)+
             ' → '+Math.round(point.x)+','+Math.round(point.y),'Reposition');
           setBookOffset(point);
@@ -1214,7 +1218,7 @@ export default function App(){
                   <label>Cover Design
                     <select value={bookDesign} onChange={e=>setBookDesign(e.target.value as typeof bookDesign)}>
                       <option value="tiny">Tiny Tome · Leather &amp; Brass</option>
-                      <option value="dragon">Dragon Codex · Azure Enamel</option>
+                      <option value="dragon">Seneternal · Antique Teal &amp; Brass</option>
                       <option value="journal">Campaign Journal · Crimson</option>
                       <option value="arcane">Arcane Notebook · Gold Sigil</option>
                       <option value="strapped">Strapped Journal · Aged Hide</option>
@@ -1222,6 +1226,24 @@ export default function App(){
                   </label>
                   <button type="button" className="reader-secondary"
                     onClick={()=>{setBookDock('free');setBookOffset({x:0,y:0});}}>Reset Book Position</button>
+                  {bookDesign==='dragon'&&<div className="folio-cover-artwork">
+                    <label>High-resolution cover artwork
+                      <input type="file" accept="image/png,image/jpeg,image/webp" disabled={coverBusy}
+                        onChange={async e=>{
+                          const file=e.currentTarget.files?.[0];e.currentTarget.value='';
+                          if(!file)return;setCoverBusy(true);setCoverMessage('');
+                          try{
+                            const saved=await installBookCoverArtwork(file);
+                            setCoverRevision(bookCoverRevision());
+                            setCoverMessage(saved?'Full-resolution artwork applied and saved.':'Artwork applied for this session; browser storage is full.');
+                          }catch(error){setCoverMessage(error instanceof Error?error.message:String(error));}
+                          finally{setCoverBusy(false);}
+                        }}/>
+                    </label>
+                    {hasCustomBookCover()&&<button type="button" className="reader-secondary" onClick={()=>{resetBookCoverArtwork();setCoverRevision(bookCoverRevision());setCoverMessage('Original cover restored.');}}>Restore approved cover</button>}
+                    {coverMessage&&<small role="status">{coverMessage}</small>}
+                    <small>Optional: replace the bundled cover texture with a higher-resolution copy. This affects the antique teal cover on this device only.</small>
+                  </div>}
                   <p>The book is always visible; drag it anywhere on the table.</p>
                 </div>
               </details>

@@ -1,14 +1,15 @@
 import {Container, Graphics, Rectangle, Sprite, Text, Texture} from 'pixi.js';
+import {bookCoverRevision} from '../lib/bookCoverArtwork';
 
 export type TomeDesign = 'tiny'|'dragon'|'journal'|'arcane'|'strapped';
 
 /** Cache the real 3D artwork across Pixi scene rebuilds. Without a
  * synchronous image, dice rolls and drawer toggles briefly display the
  * procedural fallback cover while an already-cached promise resolves. */
-const bookCoverTextures=new Map<TomeDesign,Texture>();
+const bookCoverTextures=new Map<TomeDesign,{revision:number;texture:Texture}>();
 const palettes: Record<TomeDesign, {leather:number;shadow:number;foil:number;edge:number;paper:number}> = {
   tiny:{leather:0x84383b,shadow:0x321c21,foil:0xe4b970,edge:0xb15d5a,paper:0xead7b6},
-  dragon:{leather:0x15536c,shadow:0x081e2b,foil:0x9de7ee,edge:0x246980,paper:0xe8d9b8},
+  dragon:{leather:0x153e3b,shadow:0x081b19,foil:0xd6ad68,edge:0x31534c,paper:0xc9a36e},
   journal:{leather:0x79283c,shadow:0x2c1024,foil:0xe49cb2,edge:0xa94c63,paper:0xe8d5b9},
   arcane:{leather:0x5a3a21,shadow:0x27170d,foil:0xf0d08a,edge:0x825735,paper:0xe9dabe},
   strapped:{leather:0x77452d,shadow:0x2c1b15,foil:0xc6a17a,edge:0xa06742,paper:0xead9b7}
@@ -158,10 +159,13 @@ export function makePseudo3DBook(design:TomeDesign,width:number,height:number):C
     body.visible=false;mark.visible=false;caption.visible=false;
     book.addChildAt(art,0);
   };
+  const revision=design==='dragon'?bookCoverRevision():0;
   const cachedTexture=bookCoverTextures.get(design);
-  if(cachedTexture)showCover(cachedTexture);
+  if(cachedTexture?.revision===revision)showCover(cachedTexture.texture);
   else void import('./Book3D').then(({getBookCanvas})=>getBookCanvas(design)).then(canvas=>{
-    let texture=bookCoverTextures.get(design);
+    if(design==='dragon'&&revision!==bookCoverRevision())return;
+    const cached=bookCoverTextures.get(design);
+    let texture=cached?.revision===revision?cached.texture:undefined;
     if(!texture){
       texture=Texture.from(canvas);
       // Preserve the book's fine engraved lettering during camera zoom.
@@ -170,7 +174,7 @@ export function makePseudo3DBook(design:TomeDesign,width:number,height:number):C
       texture.source.mipmapFilter='linear';
       texture.source.maxAnisotropy=8;
       texture.source.autoGenerateMipmaps=true;
-      bookCoverTextures.set(design,texture);
+      bookCoverTextures.set(design,{revision,texture});
     }
     showCover(texture);
   }).catch(()=>{/* WebGL disabled: keep procedural fallback cover. */});

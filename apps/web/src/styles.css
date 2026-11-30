@@ -4075,3 +4075,8 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .reader-open-book .folio-list-search input{width:100%;padding:6px;border:1px solid #ad8757;border-radius:4px;background:#fff3d9;color:#432e1c}
 .reader-open-book .settings-navigation .settings-nav-group.has-search button small{font-size:9px}
 .reader-open-book .reader-chapter-index>button:focus-visible,.reader-open-book .folio-pager button:focus-visible{outline:2px solid #446f58;outline-offset:2px}
+
+/* The cover import stays in the existing fixed Book & Interface leaf. */
+.reader-open-book .folio-cover-artwork{display:grid;gap:5px;margin-top:9px;padding:8px 0;border-top:1px solid #b8956488}
+.reader-open-book .folio-cover-artwork small{font:11px/1.4 system-ui;color:#60472f}
+.reader-open-book .folio-cover-artwork input[type=file]{max-width:100%;font-size:12px}
