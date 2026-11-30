@@ -46,3 +46,16 @@ test('spine and brass corners follow the shared hardcover dimensions',()=>{
  assert.doesNotMatch(book,/ridge.scale.set\(-sx\*\.85/);
  assert.match(book,/rounded\(x-38,y,63,h,24\)/);
 });
+
+test('approved top-down folio replaces the entire default sprite, not just an overlay',()=>{
+ const book=read('components/Book3D.ts').toString(),folio=read('components/ApprovedClosedFolio.ts').toString();
+ assert.match(book,/if\(design==='dragon'&&!custom\)return paintApprovedFolio\(makeLeather\(themes\[design\]\)\)/);
+ assert.match(folio,/canvas.width=1800;canvas.height=2376/);
+ assert.match(folio,/rnd\(X,Y,BW,BH,R\);g.clip\(\)/);
+ assert.match(folio,/lettering\('SENETERNAL'/);
+ assert.match(folio,/lettering\('THE TABLETOP'/);
+ assert.match(folio,/lettering\('COMPANION'/);
+ assert.match(folio,/for\(let i=0;i<8;i\+\+\)/);
+ assert.match(folio,/g.createPattern\(leather,'repeat'\)/);
+ assert.doesNotMatch(folio,/drawImage\(/);
+});

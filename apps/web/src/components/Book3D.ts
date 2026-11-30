@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {installTabletopReflections} from '../lib/Dice3DLighting';
 import {specialtyMaterialPixels} from '../lib/specialtyMaterial';
+import {paintApprovedFolio,APPROVED_FOLIO_WIDTH,APPROVED_FOLIO_HEIGHT} from './ApprovedClosedFolio';
 import type {TomeDesign} from './Pseudo3DBook';
 import {bookCoverArtworkUrl,bookCoverRevision,hasCustomBookCover,loadCoverImage} from '../lib/bookCoverArtwork';
 
@@ -23,6 +24,10 @@ export function getBookCanvas(design:TomeDesign):Promise<HTMLCanvasElement>{
    // A user-selected print is optional. The default never decodes the old
    // low-resolution reference photograph.
    const custom=design==='dragon'&&hasCustomBookCover()?await loadCoverImage(bookCoverArtworkUrl()).catch(()=>null):null;
+   // The approved top-down design is the entire closed object, not a
+   // photograph inset onto a second board. Alternate and custom covers
+   // retain their existing physical 3D material renderer.
+   if(design==='dragon'&&!custom)return paintApprovedFolio(makeLeather(themes[design]));
    const surfaces=makeCoverSurfaces(themes[design],custom);
    try{return renderBook(design,surfaces);}
    catch{return renderFallback(themes[design],surfaces);}
