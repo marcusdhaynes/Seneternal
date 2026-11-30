@@ -147,6 +147,10 @@ function createTablePaintLayers():TablePaintLayers{
     objects:new RenderLayer()};
 }
 const FONT='Inter, ui-sans-serif, system-ui, sans-serif';
+// Printed pigment, not the core's saturated UI indicator colors.
+// Keep the four row identities (blue, green, gold, rose) recognizable.
+const PRINTED_ZONE_INK=[0xb4c9d1,0xb5c9aa,0xdac397,0xd5b2b0] as const;
+const PRINTED_ZONE_CLOTH=[0x34454b,0x39483d,0x494436,0x493d40] as const;
 // Pixi book gestures and DOM camera gestures must share one pointer guard.
 let activeBookPointer:number|null=null;
 const COLORS={wood:0x79593b,woodDark:0x342b23,felt:0x183d39,line:0x426761,gold:0xd6b681};
@@ -339,7 +343,7 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
     thread.position.set(x+6,y+6);
     thread.tileScale.set(80/texture.width);
     thread.tilePosition.set(seed*13,seed*7);
-    thread.alpha=matte.opacity*.62;
+    thread.alpha=matte.opacity*.42;
     thread.eventMode='none';mat.addChild(thread);
   }
   if(sandy.enabled&&sandy.opacity>0){
@@ -387,8 +391,8 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
     // Both exposed outer edges and 4-unit gaps between regions are embossed.
     const outside=new Graphics()
       .roundRect(x-1,y-1,w+2,h+2,8)
-      .stroke({color:isCenterColumn?0xd7cbac:0x36554b,
-        alpha:section.bevelOpacity*.68,width:2.2})
+      .stroke({color:isCenterColumn?0xb1a78e:0x767f70,
+        alpha:section.bevelOpacity*.46,width:1.1})
       .roundRect(x-2,y-2,w+4,h+4,9)
       .stroke({color:0x000000,alpha:section.bevelOpacity*.36,width:1.8});
     outside.eventMode='none';mat.addChild(outside);
@@ -586,11 +590,17 @@ function drawTcgMats(
     const backingBottom=isEnemy
       ?TCG_MAT_HEIGHT/2
       :TCG_MAT_HEIGHT/2+4;
-    surface.addChild(new Graphics()
+    // A physical stitched mat backing, with a tight contact edge. In
+    // versus mode keep the established divider and exact backing bounds.
+    const backing=new Graphics()
       .roundRect(-TCG_MAT_WIDTH/2-4,backingTop,TCG_MAT_WIDTH+8,
         backingBottom-backingTop,duel?7:12)
-      .fill({color:0x101e1a,alpha:.82})
-      .stroke({color:0x466059,width:1,alpha:.46}));
+      .fill({color:0x161b19})
+      .stroke({color:0x080e0c,width:1.7,alpha:.84})
+      .roundRect(-TCG_MAT_WIDTH/2-2,backingTop+2,TCG_MAT_WIDTH+4,
+        backingBottom-backingTop-4,duel?5:10)
+      .stroke({color:0x9a9580,width:.9,alpha:.55});
+    backing.eventMode='none';surface.addChild(backing);
     // Two empty trays are siblings of the mat pockets in the SAME transformed
     // container, so Castle/Eye/ordinary views all carry them automatically.
     if(seat===viewerSeat||seatActor){
@@ -709,18 +719,19 @@ function drawTcgMats(
       const w=cell.width,h=cell.height;
       const merged=cell.column===1&&cell.lastRow>cell.row;
       const isCenterColumn=cell.column===1;
-      const accent=TCG_ROW_COLORS[merged&&cell.row===0&&cell.lastRow===2?1:cell.row];
+      const row=merged&&cell.row===0&&cell.lastRow===2?1:cell.row;
+      const accent=PRINTED_ZONE_INK[row]??TCG_ROW_COLORS[cell.row];
+      const cloth=PRINTED_ZONE_CLOTH[row]??0x3a413d;
       const section=seatPlaymat.sections[playmatSectionIndex(cell.row,cell.column)];
+      // The pocket now resembles a real fabric-lined insert with a
+      // thin rubber edge, instead of an illuminated black UI panel.
       const base=new Graphics()
-        .roundRect(x,y,w,h,8).fill({color:0x00050a,alpha:.98})
-        // Only the CENTER battlefield/Hand pockets retain colored lines.
-        // Side (outer) columns use a subdued neutral border, not yellow.
-        .stroke({color:isCenterColumn?accent:0x253d36,
-          width:merged?2:1,alpha:isCenterColumn?(merged?.7:.3):.32})
+        .roundRect(x,y,w,h,8).fill({color:0x151b19})
+        .stroke({color:0x0b110e,width:1.3,alpha:.85})
         .roundRect(x+2,y+2,w-4,h-4,6)
-        .fill({color:isCenterColumn?accent:0x253d36,
-          alpha:isCenterColumn?(merged?.13:.055):.025})
-        .stroke({color:0x071915,width:1.8,alpha:.90});
+        .fill({color:isCenterColumn?cloth:0x3a413c})
+        .stroke({color:isCenterColumn?accent:0x9f9b87,
+          width:merged?1.2:.8,alpha:isCenterColumn?.40:.28});
       base.eventMode='none';surface.addChild(base);
       const spanImage=seatPlaymat.imageMode==='span';
       const imageId=spanImage?seatPlaymat.spanningImageId:section.imageId;
@@ -733,19 +744,18 @@ function drawTcgMats(
         const grid=new Graphics();
         for(let gx=x+10;gx<x+w-5;gx+=10)grid.moveTo(gx,y+5).lineTo(gx,y+h-5);
         for(let gy=y+10;gy<y+h-5;gy+=10)grid.moveTo(x+5,gy).lineTo(x+w-5,gy);
-        grid.stroke({color:accent,alpha:merged?.08:.03,width:.5});
+        grid.stroke({color:accent,alpha:merged?.065:.025,width:.5});
         grid.eventMode='none';surface.addChild(grid);
       }
       const regionName=handPlayMode&&seat===viewerSeat&&cell.row===3&&cell.column===1&&cell.lastRow===3
         ?'PLAY 00':tcgRegionLabel(cell.row,cell.column,cell.lastRow);
       const text=label(regionName,(cell.column!==1?8:merged?12:10)*regionTextScale,accent, 'bold');
-      text.style.fontFamily='Orbitron, '+FONT;
-      // Keep the etched letter edges crisp while a wider, soft shadow
-      // falls off gradually across busy felt textures and artwork.
-      // This affects only playmat zone labels, not cards or HUD text.
-      text.style.stroke={color:0x091a18,width:2.8,join:'round'};
-      text.style.dropShadow={color:0x020b09,alpha:.92,blur:5.5,distance:1.6,angle:Math.PI/2};
-      text.alpha=merged?1:.94;text.eventMode='none';
+      // High-definition printed lettering. No electronic glow or broad
+      // drop shadow; the restrained dark keyline protects custom artwork.
+      text.style.fontFamily=FONT;
+      text.style.letterSpacing=.6;
+      text.style.stroke={color:0x202923,width:.65,join:'round'};
+      text.alpha=1;text.eventMode='none';
       // Center EVERY center-column label. Side labels face toward the
       // middle: left reads one way, right reads the opposite way.
       text.position.set(x+w/2,y+h/2);

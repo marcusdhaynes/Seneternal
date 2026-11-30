@@ -10,11 +10,12 @@ test('bundled emerald felt uses the supplied image rather than a procedural subs
   assert.equal(buffer.subarray(8,12).toString('ascii'),'WEBP');
   assert.equal(buffer.length,9448,'Embedded WebP must be complete and untruncated');
 });
-test('the supplied emerald felt is available as a Table material and the default Floor',()=>{
+test('the supplied emerald felt remains available for Table and Floor',()=>{
   const materials=readFileSync(new URL('../../../apps/web/src/lib/tableMaterials.ts',import.meta.url),'utf8');
   assert.match(materials,/emerald-felt-tile/);
   assert.match(materials,/Emerald Felt · Supplied Repeating Pattern/);
-  assert.match(materials,/floor:'emerald-felt-tile'/);
+  assert.match(materials,/floor:'slate'/);
+  assert.match(materials,/id:'emerald-felt-tile'/);
 });
 test('the supplied image is GPU-tiled rather than stretched across the tabletop',()=>{
   const canvas=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');

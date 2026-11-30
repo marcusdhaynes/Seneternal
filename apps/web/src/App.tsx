@@ -209,13 +209,14 @@ export default function App(){
     try{
       const saved=JSON.parse(localStorage.getItem('seneternal.table.materials.v1')||'null');
       const normalized=normalizeTableMaterials(saved);
-      // A previous release silently saved its three default materials.
-      // Upgrade ONLY that untouched slate-floor combination to the user's
-      // requested emerald tile; preserve every customized material choice.
-      if(saved?.table==='emerald-felt'&&saved?.rim==='walnut'&&saved?.floor==='slate'&&
-        !localStorage.getItem('seneternal.floor.default-tile.migrated.v1')){
-        localStorage.setItem('seneternal.floor.default-tile.migrated.v1','1');
-        return {...normalized,floor:'emerald-felt-tile'};
+      // One-time migration of the old all-default green-on-green room.
+      // Explicitly different material combinations and custom floor images
+      // remain unchanged. The former emerald floor remains selectable.
+      const key='seneternal.floor.realism.migrated.v2';
+      if(!localStorage.getItem(key)){
+        localStorage.setItem(key,'1');
+        if(saved?.table==='emerald-felt'&&saved?.rim==='walnut'&&saved?.floor==='emerald-felt-tile')
+          return {...normalized,floor:'slate'};
       }
       return normalized;
     }catch{return {...DEFAULT_TABLE_MATERIALS};}

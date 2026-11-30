@@ -72,3 +72,36 @@ export function wovenFeltCanvas(size:number,base:readonly [number,number,number]
   data.data.set(wovenFeltPixels(size,base,seed));ctx.putImageData(data,0,0);
   return canvas;
 }
+
+/** Bake distinct curved wool staples into the already-generated albedo.
+ * Three batched paths, with wrapped edges; zero runtime lighting cost.
+ * The random pattern is stable at every quality and across board rebuilds.
+ */
+export function addWoolNap(canvas:HTMLCanvasElement,seed=713):void{
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  const size=canvas.width,scale=size/512;
+  const count=14500;
+  for(let layer=0;layer<3;layer++){
+    let state=(seed+layer*911)>>>0;
+    const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+    ctx.beginPath();
+    for(let i=0;i<count;i++){
+      const x=random()*size,y=random()*size;
+      const direction=(random()-.5)*Math.PI*.95+(i%5===0?Math.PI*.5:0);
+      const length=(2.1+random()*5.4)*scale;
+      const dx=Math.cos(direction)*length,dy=Math.sin(direction)*length;
+      const bend=(random()-.5)*length*.65;
+      const margin=length+2*scale;
+      const ox=x<margin?[0,size]:x>size-margin?[0,-size]:[0];
+      const oy=y<margin?[0,size]:y>size-margin?[0,-size]:[0];
+      for(const a of ox)for(const b of oy){
+        ctx.moveTo(x+a,y+b);
+        ctx.quadraticCurveTo(x+a+dx*.5-bend,y+b+dy*.5+bend,x+a+dx,y+b+dy);
+      }
+    }
+    ctx.lineCap='round';
+    ctx.lineWidth=[.68,.8,.4][layer]*scale;
+    ctx.strokeStyle=['rgba(2,13,8,.24)','rgba(183,208,168,.20)','rgba(226,228,190,.12)'][layer];
+    ctx.stroke();
+  }
+}

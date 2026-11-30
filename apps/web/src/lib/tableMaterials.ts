@@ -1,7 +1,7 @@
 import {Texture} from 'pixi.js';
 import {STONE_TILE_SIZES,stoneFloorCanvas} from './stoneFloor';
 import {TIMBER_TILE_SIZES,timberCanvas} from './timberGrain';
-import {FELT_TILE_SIZES,wovenFeltCanvas} from './wovenFelt';
+import {FELT_TILE_SIZES,wovenFeltCanvas,addWoolNap} from './wovenFelt';
 import {EMERALD_FELT_REFERENCE_URL} from './emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './grayFeltReference';
 import {GENERATED_MATERIAL_ATLAS_URI,GENERATED_MATERIAL_SLOTS,isGeneratedMaterial} from './generatedMaterialAtlas';
@@ -22,7 +22,7 @@ export interface TableMaterials {
   floor:TableMaterialId;
 }
 export const DEFAULT_TABLE_MATERIALS:TableMaterials={
-  table:'emerald-felt',rim:'walnut',floor:'emerald-felt-tile'
+  table:'emerald-felt',rim:'walnut',floor:'slate'
 };
 export const TABLE_MATERIAL_OPTIONS:{id:TableMaterialId;label:string}[]=[
   {id:'emerald-felt',label:'Emerald billiard felt'},
@@ -124,7 +124,9 @@ function configureSampling(texture:Texture):Texture{
 let pocketFelt:Texture|null=null;
 export function playmatFeltTexture():Texture{
   if(!pocketFelt||pocketFelt.destroyed){
-    pocketFelt=configureSampling(Texture.from(wovenFeltCanvas(256,[39,48,43],231)));
+    const canvas=wovenFeltCanvas(256,[39,48,43],231);
+    addWoolNap(canvas,231);
+    pocketFelt=configureSampling(Texture.from(canvas));
   }
   return pocketFelt;
 }
@@ -198,6 +200,7 @@ export function tableMaterialTexture(
   // noise or a giant upscaled image. Bypass the legacy double canvas path.
   if(id==='emerald-felt'||id==='burgundy-felt'||id==='midnight-felt'){
     const canvas=wovenFeltCanvas(FELT_TILE_SIZES[quality],colors[id]);
+    addWoolNap(canvas);
     const texture=configureSampling(Texture.from(canvas));
     detailedCache.set(key,texture);
     return texture;

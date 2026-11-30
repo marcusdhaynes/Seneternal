@@ -22,11 +22,11 @@ test('stone tile is opaque, deterministic and seamlessly repeats grout boundarie
   assert.deepEqual(STONE_TILE_SIZES,{balanced:512,high:1024,ultra:2048});
   assert.throws(()=>stoneFloorPixels(4096,base));
 });
-test('room shadow is a cached noninteractive sprite and stone choices stay opt-in',()=>{
+test('room shadow is cached and charcoal slate is the distinct default floor',()=>{
   const source=(file)=>readFileSync(new URL('../../../apps/web/src/'+file,import.meta.url),'utf8');
   const mat=source('lib/tableMaterials.ts');
   assert.match(mat,/stoneFloorCanvas\(STONE_TILE_SIZES\[quality\],colors\[id\],id==='marble'\)/);
-  assert.match(mat,/table:'emerald-felt',rim:'walnut',floor:'emerald-felt-tile'/);
+  assert.match(mat,/table:'emerald-felt',rim:'walnut',floor:'slate'/);
   const table=source('components/TableCanvas.tsx');
   assert.match(table,/if\(!roomShadowTexture\|\|roomShadowTexture\.destroyed\)/);
   assert.match(table,/roomShadowTexture=Texture\.from\(canvas\)/);
