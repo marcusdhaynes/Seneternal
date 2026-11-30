@@ -1,5 +1,6 @@
 import {Container,Graphics,Sprite,Text} from 'pixi.js';
 import {physicalControlTexture} from './PhysicalPlaymatControl';
+import {drawerPalette} from './RealisticSideDrawer';
 import {RADIAL_ACTIONS,RADIAL_CATEGORIES,type RadialAction} from '../lib/radialWheel';
 
 /** Native Pixi radial: a real child of the player's playmat container.
@@ -22,6 +23,12 @@ export function makePlaymatRadial(
  let activeCategory=1;
  let holdTimer:number|undefined;
  const children:Container[]=[];
+ const palette=drawerPalette(finish);
+ const rgb=(hex:string)=>parseInt(hex.slice(1),16);
+ const mix=(a:number,b:number,t:number)=>{
+   const channel=(shift:number)=>Math.round(((a>>shift)&255)*(1-t)+((b>>shift)&255)*t);
+   return (channel(16)<<16)|(channel(8)<<8)|channel(0);
+ };
  const sector=(inner:number,outer:number,start:number,end:number,color:number,stroke:number)=>{
    const g=new Graphics();
    const angle=(deg:number)=>((deg-90)*Math.PI/180);
@@ -34,8 +41,22 @@ export function makePlaymatRadial(
    g.closePath().fill(color).stroke({color:stroke,width:Math.max(.5,radius*.008)});
    return g;
  };
+ // Individual machined wedge keys: stationary socket, metal bevel,
+ // recessed hardwood/enamel face and thin shadowed seams.
+ const key=(inner:number,outer:number,start:number,end:number,active:boolean)=>{
+   const depth=outer-inner, gap=1.25;
+   const dark=rgb(palette.deep),metal=rgb(palette.hardware),patina=rgb(palette.hardwareDark);
+   const face=active?0x294a38:mix(rgb(palette.base),dark,.52);
+   const root=sector(inner,outer,start,end,0x110e0b,0x0a0908);
+   const rim=sector(inner+depth*.035,outer-depth*.035,start+gap*.4,end-gap*.4,patina,metal);
+   const cap=sector(inner+depth*.14,outer-depth*.14,start+gap,end-gap,face,mix(face,dark,.6));
+   const upper=sector(inner+depth*.16,inner+depth*.24,start+gap,end-gap,mix(face,active?0x8aab8b:rgb(palette.highlight),.46),face);
+   const lower=sector(outer-depth*.24,outer-depth*.16,start+gap,end-gap,mix(face,0x0d100c,.65),face);
+   for(const layer of [rim,cap,upper,lower]){layer.eventMode='none';root.addChild(layer);}
+   return root;
+ };
  const txt=(value:string,x:number,y:number,size:number)=>{
-   const t=new Text({text:value,style:{fontFamily:'Arial, sans-serif',fontSize:size,fontWeight:'bold',fill:0xfff6f0,align:'center',stroke:{color:0x20172f,width:Math.max(.3,size*.025)}}});
+   const t=new Text({text:value,style:{fontFamily:'Arial, sans-serif',fontSize:size,fontWeight:'bold',fill:0xf5e3ba,align:'center',stroke:{color:0x17130f,width:Math.max(.3,size*.025)}}});
    t.anchor.set(.5);t.position.set(x,y);t.eventMode='none';
    return t;
  };
@@ -46,10 +67,11 @@ export function makePlaymatRadial(
    const add=(child:Container)=>{wheel.addChild(child);children.push(child);};
    if(!collapsed){
      // The lower half of the same 30%-mat-width action semicircle.
-     add(new Graphics().arc(0,0,radius,0,Math.PI).lineTo(0,0).closePath().fill({color:0x0c1016,alpha:.42}));
+     add(new Graphics().arc(0,1,radius,0,Math.PI).lineTo(0,1).closePath().fill({color:0x080806,alpha:.65}));
+     add(new Graphics().arc(0,0,radius*.985,0,Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)}));
      for(let i=0;i<3;i++){
        const start=90+i*60;
-       const inner=sector(radius*.335,radius*.61,start,start+60,i===activeCategory?0x456450:0x392d24,0xc0a170);
+       const inner=key(radius*.335,radius*.61,start,start+60,i===activeCategory);
        inner.eventMode='static';inner.cursor='pointer';
        inner.on('pointerdown',e=>{e.stopPropagation();activeCategory=i;draw();});
        add(inner);
@@ -58,9 +80,9 @@ export function makePlaymatRadial(
        for(let j=0;j<3;j++){
          const action=RADIAL_ACTIONS[i][j];
          const begin=start+j*20,end=begin+20;
-         const outer=sector(radius*.635,radius*.96,begin,end,i===activeCategory?0x30463a:0x2a2520,0x927a54);
+         const outer=key(radius*.635,radius*.96,begin,end,i===activeCategory);
          outer.eventMode='static';outer.cursor='pointer';
-         outer.on('pointerover',()=>{outer.tint=0xffe4b8;});
+         outer.on('pointerover',()=>{outer.tint=0xe8dcc1;});
          outer.on('pointerout',()=>{outer.tint=0xffffff;});
          outer.on('pointerdown',event=>{event.stopPropagation();choose(action.id);});
          add(outer);
@@ -70,7 +92,7 @@ export function makePlaymatRadial(
        }
      }
    }
-   const center=new Graphics().circle(0,0,radius*.32).fill(0x30231c).stroke({color:0xbda275,width:Math.max(1,radius*.015)});
+   const center=new Graphics().circle(0,0,radius*.32).fill(0x100e0b);
    const centerFace=new Sprite({texture:physicalControlTexture(finish,collapsed)});
    centerFace.anchor.set(.5);centerFace.width=radius*.64;centerFace.height=radius*.64;
    centerFace.eventMode='none';center.addChild(centerFace);
