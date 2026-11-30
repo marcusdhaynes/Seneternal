@@ -10,7 +10,7 @@ import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
-import {playmatZoomAssist} from '../lib/playmatZoomAssist';
+import {playmatZoomAssist,ownMatZoomIntent,centeredMatPan} from '../lib/playmatZoomAssist';
 /** Hover-expanded book covers must paint above the player drawer, table and
  * every other interface layer. Keep the real cover as the only hit target
  * and mirror its enlarged appearance in a pointer-transparent body overlay. */
@@ -4203,12 +4203,19 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let cameraSight:{zoom:number;panX:number;panY:number}|null=null;
     let wheelSettleTimer:number|null=null;
     let lastWheelZoomIn=false;
+    let ownMatZoomPending=false;
+    let ownMatSettleTimer:number|null=null;
+    const cancelMatSettle=()=>{
+      ownMatZoomPending=false;
+      if(ownMatSettleTimer!==null){window.clearTimeout(ownMatSettleTimer);ownMatSettleTimer=null;}
+    };
     const interruptFocus=()=>{
       if(activeFocusAnimation.current!==null){
         cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;
       }
     };
-    const animateTo=(zoom:number,panX:number,panY:number)=>{
+    const animateTo=(zoom:number,panX:number,panY:number,rememberSight=true)=>{
+      cancelMatSettle();
       const w=host.clientWidth,h=host.clientHeight;
       // Locked opponent mode may need to show up to twelve mats at once.
       // Permit a below-normal fit scale ONLY there; the standard camera
@@ -4217,7 +4224,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         ?Math.min(48,Math.max(.12,Number.isFinite(zoom)?zoom:1))
         :clampTableZoom(zoom);
       const bounded=clampTablePan(panX,panY,targetZoom,w,h);
-      cameraSight={zoom:targetZoom,panX:bounded.panX,panY:bounded.panY};
+      if(rememberSight)cameraSight={zoom:targetZoom,panX:bounded.panX,panY:bounded.panY};
       const from={...camera.current};
       interruptFocus();
       const started=performance.now(),duration=360;
@@ -4513,6 +4520,29 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       selectView({kind:'versus',opponent:target});
       requestAnimationFrame(()=>focusOpponent.current());
     };
+    // Finish an intentional self-mat zoom at the true geometric center,
+    // at the user's chosen magnification. No game coordinates are moved.
+    const settleOwnMat=()=>{
+      if(!ownMatZoomPending)return;
+      if(pointers.current.size>=2)return; // Finish only after the pinch ends.
+      ownMatZoomPending=false;
+      const current=session.current,kind=viewRef.current.kind;
+      if(!current||currentKind.current!=='tcg'||(kind!=='overview'&&kind!=='self'))return;
+      const origin=tcgMatOrigin(seatRef.current);
+      const projected=current.board.toGlobal(new Point(origin.x,origin.y));
+      const c=camera.current,w=host.clientWidth,h=host.clientHeight;
+      if(w<=0||h<=0)return;
+      const target=centeredMatPan(w,h,projected.x,projected.y,c.panX,c.panY);
+      const bounded=clampTablePan(target.panX,target.panY,c.zoom,w,h);
+      if(Math.hypot(bounded.panX-c.panX,bounded.panY-c.panY)<.05)return;
+      animateTo(c.zoom,bounded.panX,bounded.panY,false);
+    };
+    const scheduleMatSettle=()=>{
+      if(ownMatSettleTimer!==null)window.clearTimeout(ownMatSettleTimer);
+      ownMatSettleTimer=window.setTimeout(()=>{
+        ownMatSettleTimer=null;settleOwnMat();
+      },180);
+    };
     const zoomAt=(x:number,y:number,ratio:number)=>{
       const current=session.current;if(!current||!Number.isFinite(ratio)||ratio<=0)return;
       interruptFocus();
@@ -4524,6 +4554,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const minimum=isFocused?battleMinZoom.current:MIN_TABLE_ZOOM;
       const before=c.zoom;
       const after=Math.min(48,Math.max(minimum,before*ratio));
+      if(ratio<1)cancelMatSettle();
       if(after===before)return;
       const localX=(x-scene.x)/scene.scale.x;
       const localY=(y-scene.y)/scene.scale.y;
@@ -4541,14 +4572,30 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const previousScale=scene.scale.x;
         const step=newScale/previousScale;
         const nextX=x+(projected.x-x)*step,nextY=y+(projected.y-y)*step;
-        const ownMatUnderPointer=Math.abs(x-projected.x)<=TCG_MAT_WIDTH*previousScale*.56
-          &&Math.abs(y-projected.y)<=TCG_MAT_HEIGHT*previousScale*.56;
-        const assist=playmatZoomAssist(host.clientWidth,host.clientHeight,nextX,nextY,after/before,ownMatUnderPointer);
+        // Convert the pointer into actual mat-local coordinates. This
+        // works for every seat rotation, unlike a screen-axis bounding box.
+        const boardPoint=current.board.toLocal(new Point(x,y));
+        const local=tcgMatLocal(boardPoint.x,boardPoint.y,seatRef.current);
+        const ownMatUnderPointer=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
+        if(ownMatUnderPointer){
+          ownMatZoomPending=true;
+          scheduleMatSettle();
+        }else if(!ownMatZoomPending){
+          cancelMatSettle();
+        }else{
+          // Maintain intent over an ongoing wheel/pinch burst, even if the
+          // assisted movement temporarily shifts the mat under the pointer.
+          scheduleMatSettle();
+        }
+        const assist=playmatZoomAssist(host.clientWidth,host.clientHeight,nextX,nextY,after/before,ownMatZoomPending);
         c.panX+=assist.x;c.panY+=assist.y;
+      }else if(after>before){
+        cancelMatSettle();
       }
       updateView.current();
     };
-    const pan=(dx:number,dy:number)=>{
+    const pan=(dx:number,dy:number,fromPinch=false)=>{
+      if(!fromPinch)cancelMatSettle();
       interruptFocus();
       camera.current.panX+=dx;camera.current.panY+=dy;
       updateView.current();
@@ -4579,6 +4626,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const down=(event:PointerEvent)=>{
       if(activeBookPointer===event.pointerId)return; // Book dragging never pans or clears the table.
       if(onCardMenu(event.target))return; // Menu taps never initiate tabletop pan.
+      cancelMatSettle();
       // A click anywhere else on the tabletop discards a pending roll.
       // Pixi receives source-die pointerdown first and marks dicePointer,
       // so tapping another die adds to the queue rather than clearing it.
@@ -4646,7 +4694,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const newDistance=Math.hypot(c.x-d.x,c.y-d.y);
           const target=coordinates({clientX:oldCenter.x,clientY:oldCenter.y});
           if(oldDistance>5&&newDistance>5)zoomAt(target.x,target.y,newDistance/oldDistance);
-          pan(newCenter.x-oldCenter.x,newCenter.y-oldCenter.y);
+          pan(newCenter.x-oldCenter.x,newCenter.y-oldCenter.y,true);
           return;
         }
       }
@@ -4662,16 +4710,18 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const up=(event:PointerEvent)=>{
       if(controlPointer.current===event.pointerId)controlPointer.current=null;
       pointers.current.delete(event.pointerId);
+      if(ownMatZoomPending&&pointers.current.size<2)scheduleMatSettle();
       if(panPointer.current?.id===event.pointerId){
         panPointer.current=null;
         host.classList.remove('is-panning');
-        if(pointers.current.size===0)maybeSettleToSight();
+        if(pointers.current.size===0&&!ownMatZoomPending)maybeSettleToSight();
       }
       if(host.hasPointerCapture(event.pointerId)){
         try{host.releasePointerCapture(event.pointerId);}catch{/* Capture already released. */}
       }
     };
     const blur=()=>{
+      cancelMatSettle();interruptFocus();
       if(wheelSettleTimer!==null){window.clearTimeout(wheelSettleTimer);wheelSettleTimer=null;}
       panPointer.current=null;
       pointers.current.clear();
@@ -4721,7 +4771,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     function preventMenu(event:MouseEvent){event.preventDefault();}
     return()=>{
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
-      interruptFocus();focusMyMat.current=()=>{};focusOpponent.current=()=>{};resetCamera.current=()=>{};eyeTapHandler.current=()=>{};eyeHoldHandler.current=()=>{};castleTapHandler.current=()=>{};castleHoldHandler.current=()=>{};castleFocusHandler.current=()=>{};cycleOpponentHandler.current=()=>{};toggleRelationHandler.current=()=>{};
+      cancelMatSettle();interruptFocus();focusMyMat.current=()=>{};focusOpponent.current=()=>{};resetCamera.current=()=>{};eyeTapHandler.current=()=>{};eyeHoldHandler.current=()=>{};castleTapHandler.current=()=>{};castleHoldHandler.current=()=>{};castleFocusHandler.current=()=>{};cycleOpponentHandler.current=()=>{};toggleRelationHandler.current=()=>{};
       host.removeEventListener('wheel',wheel);
       host.removeEventListener('pointerdown',selectOpponent,true);
       host.removeEventListener('pointerdown',down);
