@@ -91,11 +91,34 @@ export class EngravedMedallions{
        if(w<.025||tx<0||tx>=N||ty<0||ty>=N)continue;
        const target=(ty*N+tx)*4,alpha=Math.min(1,w*2.7);
        for(let c=0;c<3;c++){
-         const lit=Math.min(255,source[i+c]+(hovered?[42,76,92][c]*w:0));
+         const lit=Math.min(255,source[i+c]+(hovered?[105,165,205]:[80,125,155])[c]*w);
          dst[target+c]=Math.round(dst[target+c]*(1-alpha)+lit*alpha);
        }
      }
      out.ctx.putImageData(frame,0,0);
+     // Build the illumination from the actual centered engraving mask,
+     // not the button image. Screen blending leaves the brass untouched.
+     const glow=canvas();
+     const emission=glow.ctx.createImageData(N,N);
+     for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+       const tx=x+dx,ty=y+dy,w=weights[y*N+x];
+       if(w<.035||tx<0||tx>=N||ty<0||ty>=N)continue;
+       const i=(ty*N+tx)*4;
+       emission.data[i]=255;emission.data[i+1]=hovered?190:145;
+       emission.data[i+2]=hovered?75:35;
+       emission.data[i+3]=Math.round(255*Math.min(1,w*(hovered?1.8:1.45)));
+     }
+     glow.ctx.putImageData(emission,0,0);
+     out.ctx.save();
+     out.ctx.beginPath();out.ctx.arc(FACE_X,FACE_Y,N*.365,0,Math.PI*2);out.ctx.clip();
+     out.ctx.globalCompositeOperation='screen';
+     out.ctx.globalAlpha=hovered?.95:.72;
+     out.ctx.filter=hovered?'blur(7px)':'blur(4px)';
+     out.ctx.drawImage(glow.c,0,0);
+     out.ctx.filter='none';
+     out.ctx.globalAlpha=hovered?.85:.60;
+     out.ctx.drawImage(glow.c,0,0);
+     out.ctx.restore();
      (hovered?this.hover:this.normal).set(kind,texture(out.c));
    }
    if(kind!=='eye')return;
@@ -140,15 +163,23 @@ export class EngravedMedallions{
    for(let i=0;i<alpha.length;i++)alpha[i]=rgba[i*4+3];
    const bounds=pixelBounds(alpha,N,N,128);
    const shift=bounds?centerOffset(bounds,N/2,N/2):{x:0,y:0};
+   ctx.save();
+   // Limit the emitted light to the wooden inlay, not the brass casing.
+   ctx.beginPath();ctx.arc(FACE_X,FACE_Y,N*.365,0,Math.PI*2);ctx.clip();
    ctx.translate(FACE_X+shift.x,FACE_Y+shift.y);ctx.scale(N/34,N/34);
    ctx.lineJoin='round';ctx.lineCap='round';
-   // Engraved groove, warm reflected bloom, then the fine luminous core.
    ctx.strokeStyle='#241006';ctx.lineWidth=2.15;ctx.stroke(path);
-   ctx.shadowColor=hover?'#ff980b':'#db6a09';ctx.shadowBlur=hover?15:8;
-   ctx.strokeStyle=hover?'#ffad32':active?'#ffad41':'#e48929';
-   ctx.lineWidth=hover?1.55:1.25;ctx.stroke(path);
-   ctx.shadowBlur=0;ctx.strokeStyle=hover?'#fff3c8':active?'#ffe2a0':'#ffd08a';
-   ctx.lineWidth=hover?.78:.58;ctx.stroke(path);
+   // Hot amber halo, saturated luminous edge and a nearly white core.
+   // Two glow passes make even the small fixed-size controls legible.
+   ctx.shadowColor=hover?'#ffb52b':'#ff8b06';ctx.shadowBlur=hover?26:19;
+   ctx.strokeStyle=hover?'#ffb83e':active?'#ffae29':'#ff9d16';
+   ctx.lineWidth=hover?2.15:1.85;ctx.stroke(path);
+   ctx.shadowBlur=hover?13:10;
+   ctx.strokeStyle=hover?'#ffe69a':'#ffd273';
+   ctx.lineWidth=hover?1.65:1.42;ctx.stroke(path);
+   ctx.shadowBlur=0;ctx.strokeStyle=hover?'#fffdf2':active?'#fff8d6':'#fff4bf';
+   ctx.lineWidth=hover?1.18:.98;ctx.stroke(path);
+   ctx.restore();
    const t=texture(c);this.cache.set(key,t);return t;
  }
 }
