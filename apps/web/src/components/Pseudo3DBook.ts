@@ -1,6 +1,7 @@
 import {Container, Graphics, Rectangle, Sprite, Text, Texture} from 'pixi.js';
-import {bookCoverRevision} from '../lib/bookCoverArtwork';
+import {bookCoverRevision,hasCustomBookCover} from '../lib/bookCoverArtwork';
 
+export const bookSolidBounds=new WeakMap<Container,Rectangle>();
 export type TomeDesign = 'tiny'|'dragon'|'journal'|'arcane'|'strapped';
 
 /** Cache the real 3D artwork across Pixi scene rebuilds. Without a
@@ -181,5 +182,8 @@ export function makePseudo3DBook(design:TomeDesign,width:number,height:number):C
   // Collision-free hit rectangle is exclusively for selecting this object.
   book.eventMode='static';book.cursor='grab';
   book.hitArea=new Rectangle(-width*.56,-height*.54,width*1.12,height*1.08);
+  // Actual approved hardcover silhouette, excluding transparent padding and shadow.
+  if(design==='dragon'&&!hasCustomBookCover())bookSolidBounds.set(book,new Rectangle(-width*724*2.24*1.06/3600,-height*500*2.24*1.06/2376,width*724*2.24*1.06/1800,height*992*2.24*1.06/2376));
+  else bookSolidBounds.set(book,new Rectangle(-width*.5,-height*.5,width,height));
   return book;
 }

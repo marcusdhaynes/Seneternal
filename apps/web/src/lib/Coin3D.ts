@@ -177,19 +177,19 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         barrier((book.left+book.right)/2,height-(book.top+book.bottom)/2,18,w,h,36);
     }
     for(const piece of opt.solids.slice(-100)){
-      const radius=clamp(piece.radius,3,100);
+      const radius=Math.max(.5,piece.radius);
       if(![piece.x,piece.y].every(Number.isFinite))continue;
       const shape=piece.kind==='coin'
-        ?new CANNON.Cylinder(radius,radius,3.5,24):new CANNON.Sphere(radius*.83);
+        ?new CANNON.Cylinder(radius,radius,radius*.15,48):new CANNON.Sphere(radius);
       const fixed=new CANNON.Body({mass:0,material:solid});
       if(piece.kind==='coin')
         fixed.addShape(shape,undefined,new CANNON.Quaternion().setFromAxisAngle(
           new CANNON.Vec3(1,0,0),Math.PI/2));
       else fixed.addShape(shape);
-      fixed.position.set(piece.x,height-piece.y,piece.kind==='coin'?1.75:radius*.83);
+      fixed.position.set(piece.x,height-piece.y,piece.kind==='coin'?radius*.075:radius);
       world.addBody(fixed);
     }
-    const radius=clamp(opt.radius,7,40),thickness=clamp(radius*.15,1.7,5.2);
+    const radius=Math.max(.5,opt.radius),thickness=radius*.15;
     const mesh=coinMesh(radius,thickness,opt,resources);scene.add(mesh);
     const body=new CANNON.Body({mass:.042,material:metal,linearDamping:.09,
       angularDamping:.11,allowSleep:true,sleepSpeedLimit:.55,sleepTimeLimit:.72});
@@ -237,7 +237,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       if(ended||finished)return;
       try{
         const dt=Math.min(.05,(now-previous)/1000);previous=now;
-        world.step(1/120,dt,8);
+        world.step(1/240,dt,16);
         // With an overhead orthographic camera, pure Z motion is hidden.
         // Apply the camera's shallow-pitch projection so the real altitude
         // is visibly separated from its ground contact shadow.

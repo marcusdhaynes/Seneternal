@@ -7,7 +7,8 @@ const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const finite=(n:number)=>Number.isFinite(n);
 const valid=(o:DragObstacle)=>[o.left,o.right,o.top,o.bottom,o.radius].every(finite)&&
   o.left<=o.right&&o.top<=o.bottom&&o.radius>=0;
-const EPSILON=.2;
+export const CONTACT_CLEARANCE=.001;
+const EPSILON=CONTACT_CLEARANCE;
 /** Rounded-rectangle/disc contact; zero-size rectangles represent dice or coins. */
 export function overlapsDragObstacle(p:DragPoint,o:DragObstacle):boolean{
   const nearX=clamp(p.x,o.left,o.right),nearY=clamp(p.y,o.top,o.bottom);
@@ -26,14 +27,14 @@ function depenetrate(start:DragPoint,obstacles:readonly DragObstacle[]):DragPoin
     const x=clamp(p.x,o.left,o.right),y=clamp(p.y,o.top,o.bottom);
     const dx=p.x-x,dy=p.y-y,len=Math.hypot(dx,dy);
     if(len>1e-6){
-      const push=o.radius+EPSILON+.005-len;
+      const push=o.radius+EPSILON+.0001-len;
       p={x:p.x+dx/len*push,y:p.y+dy/len*push};
     }else{
       const edges=[
-        {x:o.left-o.radius-EPSILON-.005,y:p.y},
-        {x:o.right+o.radius+EPSILON+.005,y:p.y},
-        {x:p.x,y:o.top-o.radius-EPSILON-.005},
-        {x:p.x,y:o.bottom+o.radius+EPSILON+.005}];
+        {x:o.left-o.radius-EPSILON-.0001,y:p.y},
+        {x:o.right+o.radius+EPSILON+.0001,y:p.y},
+        {x:p.x,y:o.top-o.radius-EPSILON-.0001},
+        {x:p.x,y:o.bottom+o.radius+EPSILON+.0001}];
       // Stable order breaks ties consistently instead of oscillating.
       edges.sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y));
       p=edges[0];
@@ -55,19 +56,25 @@ export function slideDrag(start:DragPoint,target:DragPoint,raw:readonly DragObst
   const distance=Math.min(dist,Math.max(0,maxTravel));
   if(distance<.00001)return p;
   const goal={x:p.x+dx*distance/dist,y:p.y+dy*distance/dist};
-  const steps=Math.max(1,Math.ceil(distance/2.5));
+  const steps=Math.max(1,Math.ceil(distance/1.25));
   const increment={x:(goal.x-p.x)/steps,y:(goal.y-p.y)/steps};
   for(let i=0;i<steps;i++){
     const whole={x:p.x+increment.x,y:p.y+increment.y};
     if(free(whole,obstacles)){p=whole;continue;}
-    // Advance only the component that does not penetrate a solid.
-    // An almost-horizontal move into a wall STAYS against that wall; a
-    // diagonal move slides along it without forcing an arbitrary route.
+    // Resolve the final fraction of the movement to physical contact.
+    const approach=(from:DragPoint,to:DragPoint):DragPoint=>{
+      if(free(to,obstacles))return to;
+      let lo=0,hi=1;
+      for(let n=0;n<16;n++){
+        const t=(lo+hi)/2,q={x:from.x+(to.x-from.x)*t,y:from.y+(to.y-from.y)*t};
+        if(free(q,obstacles))lo=t;else hi=t;
+      }
+      return {x:from.x+(to.x-from.x)*lo,y:from.y+(to.y-from.y)*lo};
+    };
+    p=approach(p,whole);
     const xFirst=Math.abs(increment.x)>=Math.abs(increment.y);
-    const first=xFirst?{x:p.x+increment.x,y:p.y}:{x:p.x,y:p.y+increment.y};
-    if(free(first,obstacles))p=first;
-    const second=xFirst?{x:p.x,y:p.y+increment.y}:{x:p.x+increment.x,y:p.y};
-    if(free(second,obstacles))p=second;
+    p=approach(p,xFirst?{x:whole.x,y:p.y}:{x:p.x,y:whole.y});
+    p=approach(p,xFirst?{x:p.x,y:whole.y}:{x:whole.x,y:p.y});
   }
   return p;
 }
@@ -81,3 +88,7 @@ export const dieAgainstBook=(book:{left:number;right:number;top:number;bottom:nu
 export const dieAgainstDie=(die:DragPoint,radius:number):DragObstacle=>({
   left:die.x,right:die.x,top:die.y,bottom:die.y,radius
 });
+
+/** Actual visible coin face (34px), excluding shadow and hover magnification. */
+export const coinContactRadius=(size:number)=>17*1.08*Math.max(.75,Math.min(1.3,size));
+export const dieContactRadius=(sides:number)=>sides===2?13.4:sides===100?14:13.7;

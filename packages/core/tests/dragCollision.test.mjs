@@ -63,3 +63,17 @@ test('invalid collider cannot produce NaN drag coordinates',()=>{
   assert.deepEqual(slideDrag({x:0,y:0},target,
     [{left:0,right:NaN,top:0,bottom:1,radius:8}]),target);
 });
+
+test('contact closes the last fraction of a drag step',()=>{
+ for(const r of [1,7,17,39]){
+ const o=dieAgainstBook({left:0,right:30,top:-40,bottom:40},r);
+ const end=slideDrag({x:-100,y:0},{x:100,y:0},[o]);
+ assert.ok(Math.abs(end.x+r)<.002,JSON.stringify(end));separated(end,o);
+ }
+});
+test('different size coins touch without a visible gap',()=>{
+ for(const [a,b] of [[8,16],[15,22],[3,5]]){
+ const o=dieAgainstDie({x:0,y:0},a+b),p=slideDrag({x:-100,y:0},{x:100,y:0},[o]);
+ assert.ok(Math.abs(p.x+a+b)<.002);separated(p,o);
+ }
+});

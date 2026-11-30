@@ -9,7 +9,7 @@ export interface CollisionRect {left:number;top:number;right:number;bottom:numbe
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 export function stepDicePhysics(bodies:DiceBody[],dt:number,width:number,height:number,
   trays:readonly CollisionRect[]):void {
-  const step=clamp(dt,0,1/30),margin=2;
+  const step=clamp(dt,0,1/30),margin=.001;
   for(const b of bodies){
     if(b.fixed)continue;
     const beforeX=b.x,beforeY=b.y;
@@ -56,7 +56,7 @@ export function stepDicePhysics(bodies:DiceBody[],dt:number,width:number,height:
         ny=edge===2?-1:edge===3?1:0;
         d=0;
       }else{nx/=d;ny/=d;}
-      const adjust=b.radius-d+0.5;
+      const adjust=b.radius-d+.001;
       b.x+=nx*adjust;b.y+=ny*adjust;
       const normal=b.vx*nx+b.vy*ny;
       if(normal<0){
@@ -76,7 +76,7 @@ export function stepDicePhysics(bodies:DiceBody[],dt:number,width:number,height:
     const nx=d>1e-5?dx/d:1,ny=d>1e-5?dy/d:0;
     const invA=a.fixed?0:1/a.mass,invB=b.fixed?0:1/b.mass,sum=invA+invB;
     if(sum<=0)continue;
-    const penetration=(target-d+0.3)/sum;
+    const penetration=(target-d+.001)/sum;
     a.x-=nx*penetration*invA;a.y-=ny*penetration*invA;
     b.x+=nx*penetration*invB;b.y+=ny*penetration*invB;
     const relative=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;

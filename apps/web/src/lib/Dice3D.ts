@@ -43,7 +43,7 @@ export interface Dice3DOptions {
   gentleDrop?:boolean;
   /** Source was picked up and released at this exact screen coordinate. */
   heldRelease?:boolean;
-  trays:Dice3DRect[];obstacles:{x:number;y:number;sides?:number;scale?:number}[];
+  trays:Dice3DRect[];obstacles:{x:number;y:number;sides?:number;scale?:number;radius?:number;kind?:'die'|'coin'}[];
   /** Physical book footprint(s) in CSS pixels, supplied by the Pixi scene. */
   books?:Dice3DRect[];
   done:(results:Dice3DResult[])=>void;
@@ -173,12 +173,12 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     if(!Number.isFinite(oldDie.x)||!Number.isFinite(oldDie.y))continue;
     const scale=Number.isFinite(oldDie.scale)?Math.max(.08,Math.min(4,oldDie.scale??1)):1;
     const sides=Number.isFinite(oldDie.sides)?Math.max(2,oldDie.sides??6):6;
-    const radius=radiusFor(sides)*scale;
-    const settled=new CANNON.Body({mass:0,material:dieMat,
-      collisionFilterGroup:DIE_COLLISION_LAYER,
-      collisionFilterMask:DIE_COLLISION_LAYER,
-      shape:new CANNON.Sphere(Math.max(5,radius*.78))});
-    settled.position.set(oldDie.x,h-oldDie.y,Math.max(5,radius*.78));
+    const radius=Math.max(.5,oldDie.radius??radiusFor(sides)*scale);
+    const isCoin=oldDie.kind==='coin'||sides===2,thickness=radius*.15;
+    const settled=new CANNON.Body({mass:0,material:dieMat,collisionFilterGroup:DIE_COLLISION_LAYER,collisionFilterMask:DIE_COLLISION_LAYER});
+    if(isCoin)settled.addShape(new CANNON.Cylinder(radius,radius,thickness,48),undefined,new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1,0,0),Math.PI/2));
+    else settled.addShape(new CANNON.Sphere(radius));
+    settled.position.set(oldDie.x,h-oldDie.y,isCoin?thickness/2:radius);
     world.addBody(settled);
   }
   // Every newly thrown die is a dynamic body that can strike its peers.
@@ -309,7 +309,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       previous=now;
       currentScreenBounds=visibleViewport();
       moveScreenWalls(currentScreenBounds);
-      world.step(1/60,dt,4);
+      world.step(1/240,dt,16);
       for(const obj of objects){
         const b=obj.body,m=obj.mesh;
         // Apply to every integration, BEFORE painting; at no point can the

@@ -110,8 +110,8 @@ import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
   EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
-import {makePseudo3DBook} from './Pseudo3DBook';
-import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,type DragObstacle} from '../lib/dragCollision';
+import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
+import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
 import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_COLORS,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
@@ -437,7 +437,7 @@ function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;t
   const visit=(node:Container)=>{
     if(!node.visible)return;
     if(node.label==='seneternal-physical-book'&&node.hitArea instanceof Rectangle){
-      const hit=node.hitArea;
+      const hit=bookSolidBounds.get(node)??node.hitArea;
       let left=hit.x,right=hit.x+hit.width;
       // A docked book is stencil-clipped when the drawer retracts.
       // Clip collision bounds by the same exposed local edge.
@@ -456,6 +456,21 @@ function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;t
   visit(root);return colliders;
 }
 type BookSolidContacts=(mat:Container,halfWidth:number,halfHeight:number)=>DragObstacle[];
+const physicalRadii=new WeakMap<Container,number>();
+function solidRadius(piece:Container){return physicalRadii.get(piece)??0;}
+function projectedRadius(piece:Container,sx:number,sy:number){
+ const p=piece.toGlobal(new Point(0,0)),q=piece.toGlobal(new Point(1,0)),r=piece.toGlobal(new Point(0,1));
+ return solidRadius(piece)*Math.max(Math.hypot((q.x-p.x)*sx,(q.y-p.y)*sy),Math.hypot((r.x-p.x)*sx,(r.y-p.y)*sy));
+}
+function projectedSolid(piece:Container,sx:number,sy:number){
+ if(piece.destroyed||!piece.visible||!solidRadius(piece))return null;
+ const p=piece.toGlobal(new Point(0,0));return {x:p.x*sx,y:p.y*sy,radius:projectedRadius(piece,sx,sy)};
+}
+function solidDragObstacles(board:Container,pieces:ReadonlyMap<string,Container>,sx:number,sy:number,radius:number,exclude?:string){
+ const result=visibleBookColliders(board,sx,sy).map(book=>dieAgainstBook(book,radius));
+ for(const [id,piece] of pieces){if(id===exclude)continue;const other=projectedSolid(piece,sx,sy);if(other)result.push(dieAgainstDie(other,radius+other.radius));}
+ return result;
+}
 function placePersistentBook(mat:Container,layers:TablePaintLayers,
   design:Props['bookDesign'],offset:Props['bookOffset'],state:GameState,
   readonly:boolean,onOpen:()=>void,onMove:Props['onBookMove'],
@@ -1454,7 +1469,12 @@ function coinDomVisual(value:number|string,sign:1|-1,source:boolean,style:CoinAp
   return root;
 }
 function createPiece(o:TableObject,isSelected:boolean,coinStyle:CoinAppearance,isHeldStack=false){
-  const box=new Container();box.position.set(o.x,o.y);box.eventMode=o.locked?'none':'static';box.cursor=o.locked?'default':'grab';
+  const box=new Container();
+  if(o.tokenCoin)physicalRadii.set(box,coinContactRadius(coinStyle.size));
+  else if(o.kind==='die')physicalRadii.set(box,o.throwDice?dieContactRadius(o.sides??6):23.5);
+  else if(o.kind==='miniature')physicalRadii.set(box,27);
+  else if(o.kind==='marker'||o.kind==='token')physicalRadii.set(box,27.5);
+  box.position.set(o.x,o.y);box.eventMode=o.locked?'none':'static';box.cursor=o.locked?'default':'grab';
   // Diffuse overhead contact shading, not the old oversized oval/rectangle.
   const shadow=new Graphics();
   if(o.kind==='die'){
@@ -1466,7 +1486,7 @@ function createPiece(o:TableObject,isSelected:boolean,coinStyle:CoinAppearance,i
   }
   shadow.eventMode='none';box.addChild(shadow);
   if(o.tokenCoin){
-    box.hitArea=new Circle(0,0,17*coinStyle.size*1.08);
+    box.hitArea=new Circle(0,0,coinContactRadius(coinStyle.size));
     const artwork=makeCoin(o.coinText??o.value??1,coinStyle,false,o.tokenSign??1,o.color,o.coinText!==undefined);
     artwork.eventMode='none';
     for(const child of artwork.children)child.eventMode='none';
@@ -1979,19 +1999,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(rect.width<=0||rect.height<=0)return false;
     const sx=rect.width/app.renderer.width,sy=rect.height/app.renderer.height;
     const center=piece.toGlobal(new Point(0,0));
-    const edge=piece.toGlobal(new Point(1,0));
-    const radius=Math.max(7,Math.min(40,16*
-      Math.hypot(edge.x-center.x,edge.y-center.y)*Math.max(sx,sy)));
+    const radius=projectedRadius(piece,sx,sy);
     const books=visibleBookColliders(current.board,sx,sy);
     const solids=[...visuals.current.entries()].flatMap(([otherId,visual])=>{
       if(otherId===id||visual.destroyed)return [];
       const obj=currentState.current.objects.find(o=>o.id===otherId);
       if(!obj||(obj.kind!=='die'&&!obj.throwDice&&!obj.tokenCoin))return [];
-      const p=visual.toGlobal(new Point(0,0));
-      const v=visual.toGlobal(new Point(1,0));
-      return [{x:p.x*sx,y:p.y*sy,
-        radius:(obj.tokenCoin?12:15)*Math.hypot(v.x-p.x,v.y-p.y)*Math.max(sx,sy),
-        kind:obj.tokenCoin?'coin' as const:'die' as const}];
+      const solid=projectedSolid(visual,sx,sy);
+      return solid?[{...solid,kind:obj.tokenCoin?'coin' as const:'die' as const}]:[];
     });
     const firstParent=piece.parent;
     let completed=false,stopFlight:()=>void=()=>{};
@@ -2137,11 +2152,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const aimY=automaticAim?defaultY:dy;
     const obstacles=[...visuals.current.entries()].flatMap(([id,visual])=>{
       const obj=currentState.current.objects.find(o=>o.id===id);
-      if(!obj||(obj.kind!=='die'&&!obj.throwDice))return [];
-      const point=visual.toGlobal(new Point(0,0));
-      const edge=visual.toGlobal(new Point(1,0));
-      return [{...convert(point),sides:obj.sides??6,
-        scale:Math.hypot(edge.x-point.x,edge.y-point.y)*Math.max(sx,sy)}];
+      if(!obj)return [];
+      const solid=projectedSolid(visual,sx,sy);
+      return solid?[{...solid,sides:obj.sides??6,kind:obj.tokenCoin?'coin' as const:'die' as const}]:[];
     }).slice(-60);
     diceQuantitiesRef.current={};setDiceQuantities({});
     for(const sides of DICE_TYPES)staticDice3D.current?.setSourceQuantity(sides,0);
@@ -2233,11 +2246,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const books=visibleBookColliders(board,sx,sy);
     const obstacles=[...visuals.current.entries()].flatMap(([otherId,piece])=>{
       const other=currentState.current.objects.find(o=>o.id===otherId);
-      if(otherId===id||!other||(other.kind!=='die'&&!other.throwDice))return [];
-      const point=piece.toGlobal(new Point(0,0));
-      const edge=piece.toGlobal(new Point(1,0));
-      return [{...toScreen(point),sides:other.sides??6,
-        scale:Math.hypot(edge.x-point.x,edge.y-point.y)*Math.max(sx,sy)}];
+      if(otherId===id||!other)return [];
+      const solid=projectedSolid(piece,sx,sy);
+      return solid?[{...solid,sides:other.sides??6,kind:other.tokenCoin?'coin' as const:'die' as const}]:[];
     }).slice(-60);
     const parent=visual.parent??board;
     let rerollCommitted=false;
@@ -2632,7 +2643,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const unit=mat.toLocal(piece.toGlobal(new Point(1,0)));
           const scale=Math.hypot(unit.x-center.x,unit.y-center.y);
           if(!Number.isFinite(scale)||scale<=0)continue;
-          const radius=(object.tokenCoin?17:object.throwDice?15:14)*scale;
+          const radius=solidRadius(piece)*scale;
+          if(radius<=0)continue;
           result.push(bookAgainstDie(center,radius,halfWidth,halfHeight));
         }
         return result;
@@ -2902,6 +2914,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             held.held=true;
             if(held.timer!==undefined)window.clearTimeout(held.timer);
             const ghost=new Container();
+            physicalRadii.set(ghost,dieContactRadius(sides));
             ghost.eventMode='none';
             ghost.position.copyFrom(board.toLocal(source.toGlobal(new Point(0,0))));
             board.addChild(ghost);
@@ -3011,7 +3024,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
                 ?null:{type:'source',index,x,y});
             }
           }:undefined;
-          const ghost=makeCoin(isEditable?faces[index]:value,coinAppearance,false,sign,color,isEditable);
+          const ghost=new Container();
+          ghost.addChild(makeCoin(isEditable?faces[index]:value,coinAppearance,false,sign,color,isEditable));
+          physicalRadii.set(ghost,coinContactRadius(coinAppearance.size));
+          ghost.position.copyFrom(source.position);
           ghost.visible=false;ghost.alpha=.85;mat.addChild(ghost);
           paintLayers.objects.attach(ghost);
           const ghostEl=showCoinAboveArtwork(ghost,isEditable?faces[index]:value,sign,false,color,isEditable);
@@ -3605,6 +3621,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(!d||d.pointerId!==e.pointerId)return;
       dicePointer.current=null;
       if(d.timer!==undefined)window.clearTimeout(d.timer);
+      const actual=d.ghost&&!d.ghost.destroyed?d.ghost.toGlobal(new Point(0,0)):null;
       if(d.ghost&&!d.ghost.destroyed)d.ghost.destroy({children:true});
       staticDice3D.current?.setEntries(staticDiceEntries.current);
       staticDice3D.current?.sync(true);
@@ -3634,7 +3651,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(!canvasRect)return;
       throwDiceNow.current(d.sides,flick?gesture.dx:0,flick?gesture.dy:0,
         flick?gesture.durationMs:120,
-        {x:e.clientX-canvasRect.left,y:e.clientY-canvasRect.top},
+        actual&&session.current?{x:actual.x*canvasRect.width/session.current.app.renderer.width,y:actual.y*canvasRect.height/session.current.app.renderer.height}:
+          {x:e.clientX-canvasRect.left,y:e.clientY-canvasRect.top},
         !flick);
     };
     const move=(e:PointerEvent)=>{
@@ -3653,7 +3671,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(!rect.width||!rect.height)return;
       const point=new Point((e.clientX-rect.left)*app.renderer.width/rect.width,
         (e.clientY-rect.top)*app.renderer.height/rect.height);
-      d.ghost.position.copyFrom(session.current.board.toLocal(point,app.stage));
+      const sx=rect.width/app.renderer.width,sy=rect.height/app.renderer.height;
+      const start=d.ghost.toGlobal(new Point(0,0));
+      const obstacles=solidDragObstacles(session.current.board,visuals.current,sx,sy,projectedRadius(d.ghost,sx,sy));
+      const safe=slideDrag({x:start.x*sx,y:start.y*sy},{x:point.x*sx,y:point.y*sy},obstacles);
+      d.ghost.position.copyFrom(session.current.board.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage));
       staticDice3D.current?.sync();
     };
     const up=(e:PointerEvent)=>end(e,true);
@@ -3686,17 +3708,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const from=piece.toGlobal(new Point(0,0));
       const start={x:from.x*sx,y:from.y*sy};
       const destination={x:e.clientX-rect.left,y:e.clientY-rect.top};
-      const books=visibleBookColliders(current.board,sx,sy);
-      const otherDice=[...visuals.current.entries()].flatMap(([id,other])=>{
-        if(id===active.id||other.destroyed||
-          !currentState.current.objects.find(obj=>obj.id===id)?.throwDice)return [];
-        const point=other.toGlobal(new Point(0,0));
-        return [{x:point.x*sx,y:point.y*sy}];
-      });
-      const colliders:DragObstacle[]=[
-        ...books.map(book=>dieAgainstBook(book,13)),
-        ...otherDice.map(d=>dieAgainstDie(d,25))
-      ];
+      const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,projectedRadius(piece,sx,sy),active.id);
       // A held die glides around the book and other dice, preserving
       // tangential pointer motion rather than stopping at first contact.
       const ending=slideDrag(start,destination,colliders);
@@ -3832,20 +3844,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const host=mount.current;
       if(!host){dispose();placeAt(at);return;}
       const px=at.x*sx,py=at.y*sy;
-      const axis=d.ghost.toGlobal(new Point(1,0));
-      const radius=Math.max(7,Math.min(40,
-        Math.hypot(axis.x-at.x,axis.y-at.y)*16*Math.max(sx,sy)));
+      const radius=projectedRadius(d.ghost,sx,sy);
       const books=visibleBookColliders(current.board,sx,sy);
       const solids=[...visuals.current.entries()].flatMap(([id,piece])=>{
         const object=currentState.current.objects.find(o=>o.id===id);
         if(!object||piece.destroyed||
           (object.kind!=='die'&&!object.throwDice&&!object.tokenCoin))return [];
-        const center=piece.toGlobal(new Point(0,0));
-        const edge=piece.toGlobal(new Point(1,0));
-        const scale=Math.hypot(edge.x-center.x,edge.y-center.y)*Math.max(sx,sy);
-        return [{x:center.x*sx,y:center.y*sy,
-          radius:(object.tokenCoin?12:15)*scale,
-          kind:object.tokenCoin?'coin' as const:'die' as const}];
+        const solid=projectedSolid(piece,sx,sy);
+        return solid?[{...solid,kind:object.tokenCoin?'coin' as const:'die' as const}]:[];
       });
       let committed=false;
       let stopFlight:()=>void=()=>{};
@@ -3892,19 +3898,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const sx=rect.width/current.app.renderer.width,
         sy=rect.height/current.app.renderer.height;
       const center=d.ghost.toGlobal(new Point(0,0));
-      const edge=d.ghost.toGlobal(new Point(1,0));
-      const radius=Math.max(7,Math.min(38,
-        16*Math.hypot(edge.x-center.x,edge.y-center.y)*Math.max(sx,sy)));
-      const colliders:DragObstacle[]=visibleBookColliders(current.board,sx,sy)
-        .map(book=>dieAgainstBook(book,radius));
-      for(const [id,piece] of visuals.current){
-        const other=currentState.current.objects.find(o=>o.id===id);
-        if(!other||piece.destroyed||
-          (other.kind!=='die'&&!other.throwDice&&!other.tokenCoin))continue;
-        const spot=piece.toGlobal(new Point(0,0));
-        colliders.push(dieAgainstDie({x:spot.x*sx,y:spot.y*sy},
-          radius+(other.tokenCoin?10:14)*(other.scale??1)));
-      }
+      const radius=projectedRadius(d.ghost,sx,sy);
+      const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,radius);
       const placed=slideDrag({x:center.x*sx,y:center.y*sy},
         {x:at.x*sx,y:at.y*sy},colliders);
       const local=d.mat.toLocal(new Point(placed.x/sx,placed.y/sy),current.app.stage);
@@ -3990,17 +3985,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           sy=rect.height/current.app.renderer.height;
         const moving=d.visual.toGlobal(new Point(0,0));
         const goal=parent.toGlobal(new Point(candidateX,candidateY));
-        const ownRadius=movedObject.tokenCoin?11:Math.max(9,13*(movedObject.scale??1));
-        const colliders:DragObstacle[]=visibleBookColliders(current.board,sx,sy)
-          .map(book=>dieAgainstBook(book,ownRadius));
-        for(const [id,piece] of visuals.current){
-          if(id===d.id||piece.destroyed)continue;
-          const other=currentState.current.objects.find(o=>o.id===id);
-          if(!other||(!['die','miniature','marker','token'].includes(other.kind)&&!other.throwDice&&!other.tokenCoin))continue;
-          const p=piece.toGlobal(new Point(0,0));
-          colliders.push(dieAgainstDie({x:p.x*sx,y:p.y*sy},
-            ownRadius+(other.tokenCoin?11:14)*(other.scale??1)));
-        }
+        const ownRadius=projectedRadius(d.visual,sx,sy);
+        const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,ownRadius,d.id);
         const next=slideDrag({x:moving.x*sx,y:moving.y*sy},
           {x:goal.x*sx,y:goal.y*sy},colliders);
         const local=parent.toLocal(new Point(next.x/sx,next.y/sy),current.app.stage);
