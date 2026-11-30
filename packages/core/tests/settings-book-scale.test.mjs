@@ -7,7 +7,7 @@ test('all desktop books maximize size within BOTH viewport axes with original pr
   const bw=SETTINGS_FOLIO_WIDTH*scale,bh=SETTINGS_FOLIO_HEIGHT*scale;
   assert.ok(bw<=w+1e-8,`horizontal fit ${width}x${height}`);
   assert.ok(bh<=h+1e-8,`vertical fit ${width}x${height}`);
-  assert.ok(Math.abs(bw/bh-1.4)<1e-8);
+  assert.ok(Math.abs(bw/bh-1.775)<1e-8);
   assert.ok(Math.abs(bw-w)<1e-8||Math.abs(bh-h)<1e-8,'at least one axis fills the usable space');
  }
  assert.equal(settingsBookScale(680,900,700),1);

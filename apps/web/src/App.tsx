@@ -1003,10 +1003,12 @@ export default function App(){
       <div className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(SETTINGS_FOLIO_WIDTH*settingsScale)+'px','--scaled-book-height':(SETTINGS_FOLIO_HEIGHT*settingsScale)+'px'} as CSSProperties}>
       <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}>
         <div className="reader-cover-board" aria-hidden="true"/>
-        <div className="reader-page-stack" aria-hidden="true"/>
+        <div className="reader-page-stack" aria-hidden="true"><i className="folio-leaf-edge left"/><i className="folio-leaf-edge right"/><i className="folio-leaf-tail left"/><i className="folio-leaf-tail right"/></div>
+        <div className="folio-metalwork" aria-hidden="true">{(['tl','tr','bl','br'] as const).map(corner=><i key={corner} className={'folio-metal-corner '+corner}/>)}</div>
         <div className="unified-tome-tabs" role="tablist" aria-label="Tome sections">{(['seneternal','games','settings'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={book===tab} className={book===tab?'active':''} onClick={()=>setBook(tab)}>{tab==='seneternal'?'Seneternal':tab==='games'?'Games':'Settings'}</button>)}</div>
         <div className="reader-spread">
           <section className="reader-page reader-page-left" aria-label="Left page">
+            <div className="folio-page-frame" aria-hidden="true">{(['tl','tr','bl','br'] as const).map(corner=><i key={corner} className={'folio-ink-corner '+corner}/>)}</div>
             <div className="reader-page-topline"><span>✦ &nbsp; SENETERNAL &nbsp; ✦</span><span>VOL. {book==='seneternal'?'I':book==='games'?'II':'III'}</span></div>
             <header className="reader-header">
               <span className="reader-mark">S</span>
@@ -1053,6 +1055,7 @@ export default function App(){
           </section>
           <div className="reader-spine-gutter" aria-hidden="true"/>
           <section className="reader-page reader-page-right" aria-label="Right page">
+            <div className="folio-page-frame" aria-hidden="true">{(['tl','tr','bl','br'] as const).map(corner=><i key={corner} className={'folio-ink-corner '+corner}/>)}</div>
             <header className="reader-right-header">
               <span>{book==='seneternal'?'THE TABLETOP MANUAL':book==='games'?'GAMES & SESSIONS':'CUSTOMIZATION & CONTROLS'}</span>
               <button className="reader-close" onClick={()=>setBook(null)} aria-label="Close book"><X size={20}/></button>

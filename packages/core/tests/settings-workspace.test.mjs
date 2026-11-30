@@ -38,7 +38,7 @@ test('every book volume uses one proportional desktop folio shell',()=>{
  assert.match(app,/new ResizeObserver\(measure\)/);
  assert.match(app,/--scaled-book-width/);
  assert.match(app,/--scaled-book-height/);
- assert.match(css,/width:1120px;height:800px;max-height:none;max-width:none/);
+ assert.match(css,/width:1420px;height:800px;max-height:none;max-width:none/);
  assert.match(css,/transform:scale\(var\(--settings-book-scale,1\)\)/);
  assert.match(css,/transform-origin:top left/);
  assert.match(css,/body>\.reader-backdrop\.enlarged-book-backdrop\{[\s\S]*?align-items:center;\s*justify-content:center;\s*overflow:hidden;/);
