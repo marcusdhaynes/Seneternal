@@ -1,3 +1,5 @@
+import {wovenFeltPixels} from './wovenFelt.ts';
+
 /**
  * High-density material detail pass. Built once on selection and cached by
  * material+quality; all tabletop frames use the resulting GPU texture.
@@ -47,22 +49,27 @@ export function detailFabric(
   if(!ctx)throw Error('High-resolution felt canvas unavailable');
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   ctx.drawImage(image,0,0,size,size);
-  const rng=seeded(hashSeed(seedText));
-  const count=Math.round(size*size*.012);
-  // Two independent fine-fiber layers give soft felt naps visible at deep
-  // zoom, without a giant static texture download or per-frame shading.
-  for(let layer=0;layer<2;layer++){
-    ctx.strokeStyle=layer===0?'rgba(238,244,225,.095)':'rgba(0,17,12,.125)';
-    ctx.lineWidth=layer===0?.57:.68;
-    ctx.beginPath();
-    for(let i=0;i<count;i++){
-      const x=rng()*size,y=rng()*size;
-      const a=rng()*6.283185307179586;
-      const len=.7+rng()*2.15;
-      wrappedPath(ctx,size,x,y,Math.cos(a)*len,Math.sin(a)*len);
+  // Reconstruct convincing native-pixel fibres over the original color
+  // map instead of magnifying the low-resolution source and adding sparse
+  // almost invisible strokes. Preserve the supplied pattern and hue.
+  const data=ctx.getImageData(0,0,size,size);
+  const pixels=data.data;
+  const detailSize=Math.min(2048,size);
+  const relief=wovenFeltPixels(detailSize,[128,128,128],hashSeed(seedText));
+  const step=detailSize/size;
+  // High-quality micro-detail is baked directly into the existing albedo.
+  // No second GPU texture, live shader, or additional draw call.
+  for(let y=0;y<size;y++){
+    const row=Math.floor(y*step)*detailSize;
+    for(let x=0;x<size;x++){
+      const i=(y*size+x)*4,j=(row+Math.floor(x*step))*4;
+      const lift=(relief[j+1]-128)*1.15;
+      pixels[i]=pixels[i]+lift*.82;
+      pixels[i+1]=pixels[i+1]+lift;
+      pixels[i+2]=pixels[i+2]+lift*.87;
     }
-    ctx.stroke();
   }
+  ctx.putImageData(data,0,0);
   return canvas;
 }
 /** Repaint the visual microstructure at native resolution. Original albedo
