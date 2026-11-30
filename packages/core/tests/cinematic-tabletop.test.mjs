@@ -14,8 +14,10 @@ test('physical objects share studio reflections without changing geometry or int
     assert.match(source(file),/installTabletopReflections\(scene\)/);
   }
   const book=source('components/Book3D.ts');
-  assert.match(book,/bumpMap:leatherGrain/);
-  assert.match(book,/leatherGrain\.dispose\(\)/);
+  assert.match(book,/bumpMap:grainMap/);
+  assert.match(book,/bumpMap, bumpScale|bumpMap,bumpScale/);
+  assert.match(book,/maps=\[texture\(surfaces.canvas,true\),texture\(surfaces.leather,true\),texture\(surfaces.grain\)/);
+  assert.match(book,/for\(const map of maps\)map.dispose\(\)/);
   assert.match(source('components/CoinArt.ts'),/reeding\.eventMode='none'/);
 });
 test('table, card and mat detail is noninteractive and uses cached lighting',()=>{
