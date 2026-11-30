@@ -1,4 +1,5 @@
 import {Texture} from 'pixi.js';
+import {playmatWeaveCanvas,playmatEdgeCanvas,playmatGlossCanvas} from './playmatCloth';
 import {specialtyMaterialCanvas} from './specialtyMaterial';
 import {STONE_TILE_SIZES,stoneFloorCanvas} from './stoneFloor';
 import {TIMBER_TILE_SIZES,timberCanvas} from './timberGrain';
@@ -139,11 +140,23 @@ function configureSampling(texture:Texture):Texture{
 let pocketFelt:Texture|null=null;
 export function playmatFeltTexture():Texture{
   if(!pocketFelt||pocketFelt.destroyed){
-    const canvas=wovenFeltCanvas(256,[39,48,43],231);
-    addWoolNap(canvas,231);
-    pocketFelt=configureSampling(Texture.from(canvas));
+    pocketFelt=configureSampling(Texture.from(playmatWeaveCanvas()));
   }
   return pocketFelt;
+}
+// Dimensions are fixed by the core's mat and merge geometry. A bounded
+// cache holds only these reusable shapes, not one texture per player.
+const playmatEdgeCache=new Map<string,Texture>();
+export function playmatEdgeTexture(w:number,h:number,r:number,binding=false):Texture{
+  const key=[w,h,r,binding].join(':');
+  const old=playmatEdgeCache.get(key);if(old&&!old.destroyed)return old;
+  const texture=configureSampling(Texture.from(playmatEdgeCanvas(w,h,r,binding)));
+  playmatEdgeCache.set(key,texture);return texture;
+}
+let playmatGloss:Texture|null=null;
+export function playmatGlossTexture():Texture{
+  if(!playmatGloss||playmatGloss.destroyed)playmatGloss=Texture.from(playmatGlossCanvas());
+  return playmatGloss;
 }
 let emeraldTexturePromise:Promise<Texture>|null=null;
 let grayTexturePromise:Promise<Texture>|null=null;

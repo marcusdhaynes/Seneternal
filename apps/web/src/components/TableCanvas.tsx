@@ -100,7 +100,7 @@ import {fallbackDiceResults,type RollFallbackResult} from '../lib/diceFallback';
 import {expandDiceSources} from '../lib/diceSourceExpansion';
 import {DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,diceRackLocations} from '../lib/diceCoordinates';
 import {tableBookHome} from '../lib/bookDrawerPlacement';
-import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,releaseUnusedMaterialTextures,tableMaterialTexture,playmatFeltTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
+import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,releaseUnusedMaterialTextures,tableMaterialTexture,playmatFeltTexture,playmatEdgeTexture,playmatGlossTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
 // The coin simulator is in the initial bundle. Deploying a new build must
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
 import {tossCoin3D} from '../lib/Coin3D';
@@ -150,7 +150,7 @@ const FONT='Inter, ui-sans-serif, system-ui, sans-serif';
 // Printed pigment, not the core's saturated UI indicator colors.
 // Keep the four row identities (blue, green, gold, rose) recognizable.
 const PRINTED_ZONE_INK=[0xb4c9d1,0xb5c9aa,0xdac397,0xd5b2b0] as const;
-const PRINTED_ZONE_CLOTH=[0x34454b,0x39483d,0x494436,0x493d40] as const;
+const PRINTED_ZONE_CLOTH=[0x42555d,0x485b4c,0x5b5140,0x59484c] as const;
 // Pixi book gestures and DOM camera gestures must share one pointer guard.
 let activeBookPointer:number|null=null;
 const COLORS={wood:0x79593b,woodDark:0x342b23,felt:0x183d39,line:0x426761,gold:0xd6b681};
@@ -329,21 +329,23 @@ function drawerLabel(text:string,size=8.8){
  * Textures are drawn over the optional background image but under the label.
  */
 function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
-  section:PlaymatSectionStyle,seed:number,isCenterColumn:boolean){
+  section:PlaymatSectionStyle,seed:number,isCenterColumn:boolean,cloth:number,hasArtwork:boolean){
   const matte=section.textureLayers.matte;
   const sandy=section.textureLayers.sandy;
   const glossy=section.textureLayers.glossy;
   const finish=new Graphics();
   finish.eventMode='none';
-  if(matte.enabled&&matte.opacity>0){
-    // One reusable 256px texture, not hundreds of tessellated thread
-    // segments per pocket. Keep artwork and custom colors visible below.
+  // The base cloth is physical even when extra matte finish is disabled.
+  // Imported artwork keeps its original colors and only receives optional
+  // fine fabric modulation. One shared neutral texture serves every seat.
+  if(!hasArtwork||(matte.enabled&&matte.opacity>0)){
     const texture=playmatFeltTexture();
-    const thread=new TilingSprite({texture,width:Math.max(1,w-12),height:Math.max(1,h-12)});
-    thread.position.set(x+6,y+6);
-    thread.tileScale.set(80/texture.width);
+    const thread=new TilingSprite({texture,width:Math.max(1,w-8),height:Math.max(1,h-8)});
+    thread.position.set(x+4,y+4);
+    thread.tileScale.set(72/texture.width);
     thread.tilePosition.set(seed*13,seed*7);
-    thread.alpha=matte.opacity*.42;
+    thread.tint=hasArtwork?0xffffff:cloth;
+    thread.alpha=hasArtwork?matte.opacity*.18:matte.enabled?.80+matte.opacity*.20:.80;
     thread.eventMode='none';mat.addChild(thread);
   }
   if(sandy.enabled&&sandy.opacity>0){
@@ -357,17 +359,16 @@ function addPlaymatFinish(mat:Container,x:number,y:number,w:number,h:number,
     finish.fill({color:0xc7d2b9,alpha:sandy.opacity*.6});
   }
   if(glossy.enabled&&glossy.opacity>0){
-    const band=Math.max(9,h*.21);
-    finish.roundRect(x+5,y+5,w-10,band,5)
-      .fill({color:0xfff2d7,alpha:glossy.opacity*.13});
-    finish.moveTo(x+8,y+band+6).lineTo(x+w-8,y+band+6)
-      .stroke({color:0xd2e9df,alpha:glossy.opacity*.50,width:1});
-    finish.moveTo(x+8,y+h-8).lineTo(x+w-8,y+h-8)
-      .stroke({color:0x051910,alpha:glossy.opacity*.28,width:3});
+    const sheen=new Sprite({texture:playmatGlossTexture()});
+    sheen.position.set(x+5,y+5);sheen.width=w-10;sheen.height=h-10;
+    sheen.alpha=glossy.opacity;sheen.eventMode='none';mat.addChild(sheen);
   }
   mat.addChild(finish);
+  const edge=new Sprite({texture:playmatEdgeTexture(w,h,8)});
+  edge.position.set(x,y);edge.width=w;edge.height=h;
+  edge.eventMode='none';mat.addChild(edge);
   if(section.innerShadow){
-    const depth=section.shadowOpacity;
+    const depth=section.shadowOpacity*.62;
     const shadow=new Graphics()
       .roundRect(x+3,y+3,w-6,h-6,5)
       .stroke({color:0x000000,alpha:depth*.7,width:5})
@@ -601,6 +602,12 @@ function drawTcgMats(
         backingBottom-backingTop-4,duel?5:10)
       .stroke({color:0x9a9580,width:.9,alpha:.55});
     backing.eventMode='none';surface.addChild(backing);
+    // A stitched perimeter and narrow rubber edge are part of the physical
+    // mat, with no extra geometry outside the established duel divider.
+    const binding=new Sprite({texture:playmatEdgeTexture(TCG_MAT_WIDTH+8,backingBottom-backingTop,duel?7:12,true)});
+    binding.position.set(-TCG_MAT_WIDTH/2-4,backingTop);
+    binding.width=TCG_MAT_WIDTH+8;binding.height=backingBottom-backingTop;
+    binding.eventMode='none';surface.addChild(binding);
     // Two empty trays are siblings of the mat pockets in the SAME transformed
     // container, so Castle/Eye/ordinary views all carry them automatically.
     if(seat===viewerSeat||seatActor){
@@ -737,7 +744,7 @@ function drawTcgMats(
       const imageId=spanImage?seatPlaymat.spanningImageId:section.imageId;
       const image=seatPlaymat.images[imageId];
       if(image)addPlaymatImage(surface,base,x,y,w,h,image,spanImage);
-      addPlaymatFinish(surface,x,y,w,h,section,seat*12+cell.row*3+cell.column,isCenterColumn);
+      addPlaymatFinish(surface,x,y,w,h,section,seat*12+cell.row*3+cell.column,isCenterColumn,isCenterColumn?cloth:0x3a413c,Boolean(image));
       // Remove colored grid lines from both OUTER columns. Keep the
       // colored guide lines in the middle playing area unchanged.
       if(isCenterColumn){
