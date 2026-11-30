@@ -260,7 +260,7 @@ export function tableMaterialTexture(
       const at=(y*size+x)*4,grain=rand()-.5;
       const woodGrain=wood?Math.sin((y+noiseBand[y]*28+Math.sin(x*.012)*18)*.095)*13+
         Math.sin((y+noiseBand[y]*12)*.31)*5:0;
-      const marbleVein=id==='marble'?Math.sin((x+y*.46+Math.sin(y*.02)*30)*.029)*8:0;
+      const marbleVein=id.includes('marble')?Math.sin((x+y*.46+Math.sin(y*.02)*30)*.029)*8:0;
       const texture=isFelt?grain*16:wood?grain*10+woodGrain:
         stone?grain*19+marbleVein:glass?grain*3:grain*11+Math.sin(y*.21+noiseBand[y])*3;
       const light=1+Math.sin(x/size*Math.PI)*.045-
@@ -287,12 +287,12 @@ export function tableMaterialTexture(
       ctx.lineWidth=.6+rand()*1.2;ctx.stroke();
     }
   }else if(stone){
-    for(let i=0;i<(id==='marble'?18:140);i++){
+    for(let i=0;i<(id.includes('marble')?18:140);i++){
       const x=rand()*size,y=rand()*size;
       ctx.beginPath();ctx.moveTo(x,y);
       ctx.bezierCurveTo(x+30,y-25,x-60,y-110,x+75,y-165);
-      ctx.strokeStyle=id==='marble'?'#606a6c36':'#b7c6c326';
-      ctx.lineWidth=(id==='marble'?1.7:.6)+rand()*1.4;ctx.stroke();
+      ctx.strokeStyle=id.includes('marble')?'#606a6c36':'#b7c6c326';
+      ctx.lineWidth=(id.includes('marble')?1.7:.6)+rand()*1.4;ctx.stroke();
     }
   }else if(glass){
     const shine=ctx.createLinearGradient(0,0,size,size);
