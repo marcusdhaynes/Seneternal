@@ -5,7 +5,7 @@ import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHori
 import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
 import {runLua,SAMPLE_LUA} from '@seneternal/lua';
 import TableCanvas from './components/TableCanvas';
-import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
+import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,materialFamily,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
 import {EMERALD_FELT_REFERENCE_URL} from './lib/emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './lib/grayFeltReference';
 import {formatActionDisplay} from './lib/actionDisplay';
@@ -281,6 +281,17 @@ export default function App(){
   const [settingsPage,setSettingsPage]=useState<SettingsPage>('appearance');
   const [settingsSearch,setSettingsSearch]=useState('');
   const [materialSearch,setMaterialSearch]=useState('');
+  const [materialFilter,setMaterialFilter]=useState<'all'|'felt'|'wood'|'stone'|'leather'|'metal'|'glass'|'custom'>('all');
+  const visibleMaterials=TABLE_MATERIAL_OPTIONS.filter(material=>{
+    if(material.id==='custom-pattern'&&materialPreviewSurface!=='floor')return false;
+    const family=material.id==='custom-pattern'?'custom':materialFamily(material.id);
+    return (materialFilter==='all'||materialFilter===family)&&
+      (material.label+' '+material.id).toLowerCase().includes(materialSearch.trim().toLowerCase());
+  });
+  const chooseMaterialSurface=(surface:keyof TableMaterials)=>{
+    setMaterialPreviewSurface(surface);
+    if(materialFilter==='custom'&&surface!=='floor')setMaterialFilter('all');
+  };
   const settingsContentRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{settingsContentRef.current?.scrollTo({top:0});},[settingsPage,book]);
   const activeSettings=SETTINGS_ITEMS.find(item=>item.id===settingsPage)!;
@@ -1001,12 +1012,12 @@ export default function App(){
                 <Tabs items={[{id:'all',label:'All Games'},{id:'recent',label:'Recent'},{id:'library',label:'Library'},{id:'tools',label:'Table Tools'}]} active={gamesPage} change={v=>setGamesPage(v as GamePage)}/>
               </nav>}
               {book==='settings'&&<nav className="settings-navigation" aria-label="Settings categories">
-                <label className="settings-search"><Search size={15}/><input value={settingsSearch} onChange={e=>setSettingsSearch(e.target.value)} placeholder="Find a setting…" aria-label="Find a settings category"/></label>
+                <label className="settings-search"><Search size={15}/><input value={settingsSearch} onChange={e=>setSettingsSearch(e.target.value)} placeholder="Find a setting…" aria-label="Find a settings category" onKeyDown={e=>{if(e.key==='Enter'&&settingsQuery){const first=SETTINGS_ITEMS.find(matchesSetting);if(first){setSettingsPage(first.id);setSettingsSearch('');}}}}/>{settingsSearch&&<button type="button" className="settings-clear-search" aria-label="Clear settings search" onClick={()=>setSettingsSearch('')}><X size={13}/></button>}</label>
                 {SETTINGS_GROUPS.map(group=>{
                   const items=group.items.filter(matchesSetting);
-                  return items.length>0&&<div className="settings-nav-group" key={group.name}>
+                  return items.length>0&&<div className={'settings-nav-group'+(settingsQuery?' has-search':'')} key={group.name}>
                     <h2>{group.name}</h2>
-                    {items.map(item=><button type="button" key={item.id} aria-current={settingsPage===item.id?'page':undefined} onClick={()=>{setSettingsPage(item.id);setSettingsSearch('');}}>
+                    {items.map(item=><button type="button" key={item.id} aria-current={settingsPage===item.id?'page':undefined} title={item.description} onClick={()=>{setSettingsPage(item.id);setSettingsSearch('');}}>
                       <span>{item.label}<small>{item.description}</small></span><ChevronRight size={14}/>
                     </button>)}
                   </div>;
@@ -1079,7 +1090,7 @@ export default function App(){
             </>}
           </>}
           {book==='settings'&&<>
-            <div className="settings-page-heading"><div><h2>{activeSettings.label}</h2><p>{activeSettings.description}</p></div><small>Preferences save automatically</small></div>
+            <div className="settings-page-heading"><div><h2>{activeSettings.label}</h2><p>{activeSettings.description}</p></div><small>{['appearance','playmat','pieces','interface','general'].includes(settingsPage)?'Preferences save automatically':''}</small></div>
             {settingsPage==='appearance'&&<>
               <div className="seneternal-table-material-settings seneternal-surface-panel">
                 <div className="seneternal-settings-section-heading">
@@ -1095,44 +1106,38 @@ export default function App(){
                     <option value="ultra">Ultra · up to 4096 px</option>
                   </select>
                 </label>
-                <div className="seneternal-surface-grid">
+                <div className="seneternal-surface-grid settings-surface-picker" role="group" aria-label="Material destination">
                   {(['table','rim','floor'] as const).map(surface=>
-                    <label className="seneternal-surface-field" key={surface}>
-                      <span className="seneternal-settings-field-title">{surface==='table'?'Table':surface==='rim'?'Rim':'Floor'}</span>
-                      <span className="seneternal-surface-preview" aria-hidden="true"
-                        style={materialSwatchStyle(tableMaterials[surface],customFloorPattern)}>
-                        <span>{TABLE_MATERIAL_OPTIONS.find(item=>item.id===tableMaterials[surface])?.label??'Custom'}</span>
-                      </span>
-                      <select aria-label={surface+' material'} value={tableMaterials[surface]}
-                        onChange={e=>setTableMaterials(current=>({
-                          ...current,[surface]:e.target.value as TableMaterials[typeof surface]
-                        }))}>
-                        {TABLE_MATERIAL_OPTIONS.filter(material=>
-                          material.id!=='custom-pattern'||surface==='floor').map(material=>
-                          <option key={material.id} value={material.id}>{material.label}</option>)}
-                      </select>
-                    </label>)}
+                    <button type="button" key={surface}
+                      aria-pressed={materialPreviewSurface===surface} className={'settings-surface-choice'+(materialPreviewSurface===surface?' is-active':'')}
+                      onClick={()=>chooseMaterialSurface(surface)}>
+                      <span className="seneternal-surface-preview" aria-hidden="true" style={materialSwatchStyle(tableMaterials[surface],customFloorPattern)}/>
+                      <span className="settings-surface-info"><strong>{surface==='table'?'Table':surface==='rim'?'Rim':'Floor'}</strong><small>{TABLE_MATERIAL_OPTIONS.find(item=>item.id===tableMaterials[surface])?.label??'Custom'}</small></span>
+                      {materialPreviewSurface===surface&&<Check size={13}/>}
+                    </button>)}
                 </div>
                 <div className="seneternal-material-gallery">
                   <div className="seneternal-material-gallery-heading">
                     <strong>Material Gallery</strong>
-                    <label className="settings-search material-search"><Search size={13}/><input value={materialSearch} onChange={e=>setMaterialSearch(e.target.value)} placeholder="Filter materials…" aria-label="Filter materials"/></label>
+                    <span className="settings-result-count" aria-live="polite">{visibleMaterials.length} finishes</span>
                   </div>
-                  <div className="seneternal-material-targets" role="group" aria-label="Material destination">
-                    {(['table','rim','floor'] as const).map(surface=>
-                      <button type="button" key={surface}
-                        aria-pressed={materialPreviewSurface===surface}
-                        className={materialPreviewSurface===surface?'is-active':''}
-                        onClick={()=>setMaterialPreviewSurface(surface)}>
-                        {surface==='table'?'Table':surface==='rim'?'Rim':'Floor'}
-                      </button>)}
+                  <label className="settings-inline-field">Selected {materialPreviewSurface}
+                    <select aria-label={materialPreviewSurface+' material'} value={tableMaterials[materialPreviewSurface]}
+                      onChange={e=>setTableMaterials(current=>({...current,[materialPreviewSurface]:e.target.value as TableMaterialId}))}>
+                      {TABLE_MATERIAL_OPTIONS.filter(material=>material.id!=='custom-pattern'||materialPreviewSurface==='floor').map(material=>
+                        <option key={material.id} value={material.id}>{material.label}</option>)}
+                    </select>
+                  </label>
+                  <div className="settings-material-filter">
+                    <label className="settings-search material-search"><Search size={13}/><input value={materialSearch} onChange={e=>setMaterialSearch(e.target.value)} placeholder="Filter materials…" aria-label="Filter materials"/>{materialSearch&&<button type="button" className="settings-clear-search" aria-label="Clear material search" onClick={()=>setMaterialSearch('')}><X size={13}/></button>}</label>
+                    <select aria-label="Material family" value={materialFilter} onChange={e=>setMaterialFilter(e.target.value as typeof materialFilter)}>
+                      {([['all','All finishes'],['felt','Wool felt'],['wood','Wood'],['stone','Stone'],['leather','Leather'],['metal','Metal'],['glass','Glass'],...(materialPreviewSurface==='floor'?[['custom','Custom']]:[])]).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+                    </select>
                   </div>
+                  {visibleMaterials.length===0&&<p className="settings-empty">No matching finishes. <button type="button" onClick={()=>{setMaterialSearch('');setMaterialFilter('all');}}>Clear filters</button></p>}
                   <div className="seneternal-material-options" role="radiogroup"
                     aria-label={'Choose '+materialPreviewSurface+' texture'}>
-                    {TABLE_MATERIAL_OPTIONS
-                      .filter(material=>(material.id!=='custom-pattern'||materialPreviewSurface==='floor')&&
-                        (material.label+' '+material.id).toLowerCase().includes(materialSearch.trim().toLowerCase()))
-                      .map(material=>{
+                    {visibleMaterials.map(material=>{
                         const checked=tableMaterials[materialPreviewSurface]===material.id;
                         return <button type="button" role="radio"
                           key={material.id} aria-checked={checked}
@@ -1208,11 +1213,11 @@ export default function App(){
                   onChange={e=>setHandPlayMode(e.target.checked)}/> Use Play 00 hand layout</label>
               </div>
               <div className="reader-block"><h3>Play mode</h3><div className="tool-buttons">{(['sandbox','turn-based','asynchronous'] as PlayMode[]).map(m=><button className={game.mode===m?'highlight':''} key={m} onClick={()=>takeAction('SET_MODE',{mode:m})}>{m==='sandbox'?'Live Sandbox':m==='turn-based'?'Turn Based':'Asynchronous'}</button>)}</div></div>
-              <div className="reader-block"><h3>Current table</h3><p>{nameFor(game.kind)} · {game.objects.length} objects · {history.length} moves</p><button className="reader-secondary" onClick={returnToEmpty}>Clear view and open an empty table</button></div>
-            <details className="seneternal-settings-fold"><summary>Dice &amp; Coin Interactions <span className="seneternal-settings-summary-hint">Hold, throw, lifetime</span></summary>
+              <details className="seneternal-settings-fold settings-session"><summary>Current table <span className="seneternal-settings-summary-hint">{nameFor(game.kind)} · {game.objects.length} objects</span></summary><div className="seneternal-settings-fold-body"><p>{history.length} recorded moves</p><button className="reader-secondary" onClick={returnToEmpty}>Clear view and open an empty table</button></div></details>
+            <details className="seneternal-settings-fold" open><summary>Dice &amp; Coin Interactions <span className="seneternal-settings-summary-hint">Hold, throw, lifetime</span></summary>
   <div className="seneternal-settings-fold-body">              <div className="reader-block">
                 <h3>Die interactions</h3>
-                <p>Hold a loose die, move it naturally with the cursor, then release to reroll; it stops against the physical book or another die. A quick click repeats the result bubble. Holding a source die without moving resets that die's selected count to zero. Loose dice slowly fade out after the selected time; source dice stay in the box.</p>
+                <p>Hold a loose die to reroll it; click to repeat its result. Hold a source die to reset its count.</p>
                 <label>Hold to pick up — {(diceHoldMs/1000).toFixed(2)} seconds
                   <input type="range" min={100} max={1000} step={50} value={diceHoldMs}
                     onChange={e=>setDiceHoldMs(Number(e.target.value))}/>
@@ -1301,7 +1306,7 @@ export default function App(){
                 </button>
               </div></div>
   </details>
-  <details className="seneternal-settings-fold"><summary>Coins <span className="seneternal-settings-summary-hint">Finish, shine and size</span></summary>
+  <details className="seneternal-settings-fold" open><summary>Coins <span className="seneternal-settings-summary-hint">Finish, shine and size</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block"><h3>Token coins</h3>
                 <p>The upper 1 coin is an editable inscription: click its number and type digits, commas, + or −. It has no radial. The lower 10 coin retains the radial for duplication, arithmetic and color. Drag either to place a matching coin. Small cabinet handles retract each drawer.</p>
                 <label>Editable coin inscription

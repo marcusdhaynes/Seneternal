@@ -130,6 +130,7 @@ function LiveMatPreview({appearance,merges,seat,onToggle}:{
 
 export default function PlaymatEditor({appearance,setAppearance,merges,seat,inform}:Props){
   const [url,setUrl]=useState('');
+  const [editorTab,setEditorTab]=useState<'finish'|'artwork'|'placement'>('finish');
   const [busy,setBusy]=useState(false);
   const selected=appearance.selectedSections;
   const sample=appearance.sections[selected[0]??0];
@@ -242,35 +243,12 @@ export default function PlaymatEditor({appearance,setAppearance,merges,seat,info
         </div>
         <LiveMatPreview appearance={appearance} merges={merges} seat={seat} onToggle={toggleSection}/>
         <div className="mat-pane-bar mat-preview-hint">Select zones to customize</div>
-        <div className="mat-inline-image">
-          <h3>Background Image</h3>
-          <div className="mat-image-modes" role="group" aria-label="Background Image Layout">
-            <button type="button" aria-pressed={appearance.imageMode==='repeat'}
-              className={appearance.imageMode==='repeat'?'selected':''}
-              onClick={()=>setImageMode('repeat')}>Repeat Per Section</button>
-            <button type="button" aria-pressed={appearance.imageMode==='span'}
-              className={appearance.imageMode==='span'?'selected':''}
-              onClick={()=>setImageMode('span')}>Span Entire Playmat</button>
-          </div>
-          <div className="mat-input-row">
-            <input value={url} type="url" placeholder="Image URL" aria-label="Background Image URL"
-              onChange={e=>setUrl(e.target.value)}/>
-            <button disabled={!canApplyImage||!url.trim()} onClick={()=>applyImage(url)}>Apply</button>
-          </div>
-          <div className="mat-input-row">
-            <label className="mat-upload-control">
-              {busy?'Processing…':'Upload Image'}
-              <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!canApplyImage||busy}
-                onChange={e=>{void upload(e.target.files?.[0]);e.target.value='';}}/>
-            </label>
-            <button disabled={!currentImage} onClick={removeImage}>Remove Image</button>
-          </div>
-          <span className="mat-image-hint">{appearance.imageMode==='span'
-            ?'One Continuous Image Across All 12 Sections'
-            :'Repeat The Image Within Each Selected Section'} · Textures &amp; Effects Always On Top</span>
-        </div>
       </section>
       <div className="mat-editor-controls">
+        <div className="settings-segmented mat-editor-tabs" role="group" aria-label="Playmat editor section">
+          {([['finish','Finish'],['artwork','Artwork'],['placement','Placement']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={editorTab===id} onClick={()=>setEditorTab(id)}>{label}</button>)}
+        </div>
+        {editorTab==='finish'&&<>
         <section className="mat-editor-pane">
           <div className="mat-pane-bar"><h3>Textures</h3><span>Independent Layers</span></div>
           {textureKinds.map(key=>{
@@ -321,16 +299,44 @@ export default function PlaymatEditor({appearance,setAppearance,merges,seat,info
             </label>
           </div>
         </section>
-        <section className="mat-editor-pane mat-editor-snapping">
+        </>}
+        {editorTab==='artwork'&&<section className="mat-editor-pane">
+        <div className="mat-inline-image">
+          <h3>Background Image</h3>
+          <div className="mat-image-modes" role="group" aria-label="Background Image Layout">
+            <button type="button" aria-pressed={appearance.imageMode==='repeat'}
+              className={appearance.imageMode==='repeat'?'selected':''}
+              onClick={()=>setImageMode('repeat')}>Repeat Per Section</button>
+            <button type="button" aria-pressed={appearance.imageMode==='span'}
+              className={appearance.imageMode==='span'?'selected':''}
+              onClick={()=>setImageMode('span')}>Span Entire Playmat</button>
+          </div>
+          <div className="mat-input-row">
+            <input value={url} type="url" placeholder="Image URL" aria-label="Background Image URL"
+              onChange={e=>setUrl(e.target.value)}/>
+            <button disabled={!canApplyImage||!url.trim()} onClick={()=>applyImage(url)}>Apply</button>
+          </div>
+          <div className="mat-input-row">
+            <label className="mat-upload-control">
+              {busy?'Processing…':'Upload Image'}
+              <input type="file" accept="image/png,image/jpeg,image/webp" disabled={!canApplyImage||busy}
+                onChange={e=>{void upload(e.target.files?.[0]);e.target.value='';}}/>
+            </label>
+            <button disabled={!currentImage} onClick={removeImage}>Remove Image</button>
+          </div>
+          <span className="mat-image-hint">{appearance.imageMode==='span'
+            ?'One Continuous Image Across All 12 Sections'
+            :'Repeat The Image Within Each Selected Section'} · Textures &amp; Effects Always On Top</span>
+        </div>
+        </section>}
+        {editorTab==='placement'&&<section className="mat-editor-pane mat-editor-snapping">
           <h3>Card placement</h3>
           <label className="mat-compact-check">
             <input type="checkbox" checked={appearance.freePlacement}
               onChange={e=>setAppearance(prev=>({...prev,freePlacement:e.target.checked}))}/>
             Disable Snapping in PLAY and HAND
           </label>
-          <span>Place cards anywhere horizontally in separate zones, or freely
-            in both directions inside merged zones. Cards stay within the
-            zone's boundaries; dropping near the edge gently fits them inside.</span>
+          <span>Free movement within zone boundaries; merged zones allow movement in both directions.</span>
           <label className="mat-compact-check">
             <input type="checkbox" checked={appearance.snapMerged}
               disabled={appearance.freePlacement}
@@ -338,7 +344,7 @@ export default function PlaymatEditor({appearance,setAppearance,merges,seat,info
             Snap Merged Sections
           </label>
           {appearance.freePlacement&&<span>Unavailable while free placement is on.</span>}
-        </section>
+        </section>}
       </div>
     </div>
   </div>;

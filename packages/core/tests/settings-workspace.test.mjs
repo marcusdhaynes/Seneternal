@@ -15,6 +15,12 @@ test('settings has ten focused categories, responsive navigation and working fil
  assert.match(css,/\.settings-mobile-navigation/);
  assert.match(css,/\.settings-workspace/);
  assert.match(app,/setSettingsPage\('playmat'\)/);
+ assert.match(app,/chooseMaterialSurface\(surface\)/);
+ assert.match(app,/visibleMaterials\.map\(material=>/);
+ assert.match(app,/aria-label="Material family"/);
+ assert.match(app,/aria-label="Clear settings search"/);
+ assert.match(src('components/PlaymatEditor.tsx'),/editorTab==='artwork'/);
+ assert.match(src('components/PlaymatEditor.tsx'),/editorTab==='placement'/);
 });
 test('core settings callbacks and actions remain accessible',()=>{
  const app=src('App.tsx');
