@@ -48,7 +48,7 @@ test('Eye/Castle divider follows camera panning without a duplicate stroke',()=>
   assert.match(styles,/\.opponent-battle-divider\s*\{[^}]*top:50%/s);
   assert.ok(table.includes('battleDividerRef.current.style.transform='));
   assert.ok(table.includes('${c.panY}px'));
-  const gestures=table.split('const pan=(dx:number,dy:number)=>{')[1].split('const up=(event:PointerEvent)=>{')[0];
+  const gestures=table.split(/const pan=\(dx:number,dy:number(?:,fromPinch=false)?\)=>\{/)[1].split('const up=(event:PointerEvent)=>{')[0];
   assert.ok(!gestures.includes('if(isBattleView(viewRef.current.kind))return;'));
   assert.ok(!table.includes('c.panX=0;c.panY=0;'));
   const between=table.split('if(duelOpponent!==null||castleActive){')[1]

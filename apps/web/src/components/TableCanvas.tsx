@@ -10,7 +10,7 @@ import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
-import {playmatZoomAssist,ownMatZoomIntent,centeredMatPan} from '../lib/playmatZoomAssist';
+import {playmatZoomAssist,ownMatZoomIntent,centeredMatPan,ownMatNearCenter} from '../lib/playmatZoomAssist';
 /** Hover-expanded book covers must paint above the player drawer, table and
  * every other interface layer. Keep the real cover as the only hit target
  * and mirror its enlarged appearance in a pointer-transparent body overlay. */
@@ -4535,6 +4535,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const target=centeredMatPan(w,h,projected.x,projected.y,c.panX,c.panY);
       const bounded=clampTablePan(target.panX,target.panY,c.zoom,w,h);
       if(Math.hypot(bounded.panX-c.panX,bounded.panY-c.panY)<.05)return;
+      // Do not change the user's chosen magnification. At low zoom the
+      // viewport boundary can limit centering; subsequent inward zooms
+      // keep correcting toward the exact same geometric target.
       animateTo(c.zoom,bounded.panX,bounded.panY,false);
     };
     const scheduleMatSettle=()=>{
@@ -4577,7 +4580,13 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const boardPoint=current.board.toLocal(new Point(x,y));
         const local=tcgMatLocal(boardPoint.x,boardPoint.y,seatRef.current);
         const ownMatUnderPointer=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
-        if(ownMatUnderPointer){
+        // A player already looking near the center of their own mat
+        // need not put the cursor over a particular card or felt cell.
+        const ownMatIntended=ownMatUnderPointer||(
+          ownMatNearCenter(host.clientWidth,host.clientHeight,projected.x,projected.y)
+          &&ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH*1.2,TCG_MAT_HEIGHT*1.2)
+        );
+        if(ownMatIntended){
           ownMatZoomPending=true;
           scheduleMatSettle();
         }else if(!ownMatZoomPending){
@@ -4626,7 +4635,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const down=(event:PointerEvent)=>{
       if(activeBookPointer===event.pointerId)return; // Book dragging never pans or clears the table.
       if(onCardMenu(event.target))return; // Menu taps never initiate tabletop pan.
-      cancelMatSettle();
+      cancelMatSettle();interruptFocus();
       // A click anywhere else on the tabletop discards a pending roll.
       // Pixi receives source-die pointerdown first and marks dicePointer,
       // so tapping another die adds to the queue rather than clearing it.
