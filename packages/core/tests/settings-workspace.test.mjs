@@ -28,3 +28,12 @@ test('core settings callbacks and actions remain accessible',()=>{
   assert.ok(app.includes(name),name);
  }
 });
+
+test('settings uses the full viewport width without resizing other book volumes',()=>{
+ const app=src('App.tsx'),css=src('styles.css');
+ assert.match(app,/book==='settings'\?' settings-backdrop':''/);
+ assert.match(css,/body>\.reader-backdrop\.settings-backdrop\{\s*box-sizing:border-box;\s*padding-inline:6px/);
+ assert.match(css,/\.reader\.reader-open-book\.unified-tome\.settings-workspace\{\s*width:100%;\s*max-width:none;/);
+ assert.match(css,/width:min\(1120px,calc\(100vw - 30px\)\)/);
+ assert.match(css,/grid-template-columns:clamp\(180px,22vw,250px\) 16px minmax\(0,1fr\)/);
+});

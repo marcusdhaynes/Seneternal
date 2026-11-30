@@ -3650,3 +3650,25 @@ body:has(.reader-backdrop) > :is(
   .settings-surface-info small{font-size:9px}
   .settings-page-heading h2{font-size:19px}
 }
+
+/* Settings alone expands to the viewport, leaving a tiny safety inset
+   for the physical cover's shadow. Keep the other books at their normal size. */
+body>.reader-backdrop.settings-backdrop{
+  box-sizing:border-box;
+  padding-inline:6px;
+}
+.reader.reader-open-book.unified-tome.settings-workspace{
+  width:100%;
+  max-width:none;
+  flex:1 1 100%;
+  min-width:0;
+}
+.reader-open-book.settings-workspace .reader-spread{
+  grid-template-columns:clamp(180px,22vw,250px) 16px minmax(0,1fr);
+}
+@media(max-width:700px){
+  body>.reader-backdrop.settings-backdrop{padding-inline:4px}
+  .reader-open-book.settings-workspace .reader-spread{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
