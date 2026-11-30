@@ -48,7 +48,40 @@ export function detailFabric(
   const ctx=canvas.getContext('2d',{alpha:false});
   if(!ctx)throw Error('High-resolution felt canvas unavailable');
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  ctx.drawImage(image,0,0,size,size);
+  // Recover local edge contrast at the source's own resolution first.
+  // This is a small bounded pass, not a filter on every displayed frame.
+  let albedo=image;
+  const sourceWidth=image instanceof HTMLImageElement?image.naturalWidth:
+    image instanceof HTMLCanvasElement?image.width:0;
+  const sourceHeight=image instanceof HTMLImageElement?image.naturalHeight:
+    image instanceof HTMLCanvasElement?image.height:0;
+  if(sourceWidth>2&&sourceHeight>2&&sourceWidth<=1024&&sourceHeight<=1024){
+    const native=document.createElement('canvas');
+    native.width=sourceWidth;native.height=sourceHeight;
+    const g=native.getContext('2d',{alpha:false});
+    if(g){
+      g.drawImage(image,0,0);
+      const original=g.getImageData(0,0,sourceWidth,sourceHeight);
+      const sharpened=g.createImageData(sourceWidth,sourceHeight);
+      sharpened.data.set(original.data);
+      const a=original.data,b=sharpened.data;
+      for(let y=0;y<sourceHeight;y++){
+        const up=((y+sourceHeight-1)%sourceHeight)*sourceWidth;
+        const down=((y+1)%sourceHeight)*sourceWidth;
+        for(let x=0;x<sourceWidth;x++){
+          const i=(y*sourceWidth+x)*4;
+          const left=(y*sourceWidth+(x+sourceWidth-1)%sourceWidth)*4;
+          const right=(y*sourceWidth+(x+1)%sourceWidth)*4;
+          for(let c=0;c<3;c++){
+            const blur=(a[left+c]+a[right+c]+a[(up+x)*4+c]+a[(down+x)*4+c])*.25;
+            b[i+c]=a[i+c]+Math.max(-8,Math.min(8,(a[i+c]-blur)*.55));
+          }
+        }
+      }
+      g.putImageData(sharpened,0,0);albedo=native;
+    }
+  }
+  ctx.drawImage(albedo,0,0,size,size);
   // Reconstruct convincing native-pixel fibres over the original color
   // map instead of magnifying the low-resolution source and adding sparse
   // almost invisible strokes. Preserve the supplied pattern and hue.
