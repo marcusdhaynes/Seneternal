@@ -11,14 +11,22 @@ test('actual approved reference is bundled with a verified WebP blob',()=>{
  const sha=createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex');
  assert.equal(sha,'f7940d76cf59f8604d0ad1fc43cad2cc549c534b');
 });
-test('approved artwork replaces procedural front decorations while preserving physical book and local high-res option',()=>{
+test('the default cover uses continuous physical materials, modeled hardware and a matching fallback',()=>{
  const book=read('components/Book3D.ts').toString(),pseudo=read('components/Pseudo3DBook.ts').toString();
  const art=read('lib/bookCoverArtwork.ts').toString(),app=read('App.tsx').toString();
- assert.match(book,/new THREE.Texture\(reference\)/);
- assert.match(book,/map:foiling,toneMapped:false/);
- assert.match(book,/if\(!reference\)for\(const y of \[-1.20,1.20\]\)/);
- assert.match(book,/referenceCoverFallback\(reference\)/);
- assert.match(book,/leafCount=reference\?44:24/);
+ assert.match(book,/design==='dragon'&&hasCustomBookCover\(\)/);
+ assert.doesNotMatch(book,/new THREE.Texture\(reference\)/);
+ assert.doesNotMatch(book,/referenceCoverFallback/);
+ assert.match(book,/new THREE.ShapeGeometry\(shape,16\)/);
+ assert.match(book,/uv.setXY\(i,pos.getX\(i\)\/BOARD_W\+\.5,pos.getY\(i\)\/BOARD_H\+\.5\)/);
+ assert.match(book,/mesh\(surface,face,0,0,\.3232\)/);
+ assert.match(book,/new THREE.MeshPhysicalMaterial\(\{map:coverMap,bumpMap,bumpScale:\.022,metalnessMap/);
+ assert.match(book,/drawFoilStencil\(mask.ctx,style\)/);
+ assert.match(book,/new THREE.ExtrudeGeometry\(plate,/);
+ assert.match(book,/new THREE.TubeGeometry/);
+ assert.match(book,/new THREE.SphereGeometry\(\.026/);
+ assert.match(book,/for\(let i=0;i<52;i\+\+\)/);
+ assert.match(book,/renderFallback\(themes\[design\],surfaces\)/);
  assert.match(pseudo,/book.hitArea=new Rectangle\(-width\*\.56,-height\*\.54,width\*1\.12,height\*1\.08\)/);
  assert.match(pseudo,/bookCoverTextures\.set\(design,\{revision,texture\}\)/);
  assert.match(art,/localStorage.setItem\(KEY,custom\)/);

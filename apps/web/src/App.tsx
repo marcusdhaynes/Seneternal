@@ -1227,7 +1227,7 @@ export default function App(){
                   <button type="button" className="reader-secondary"
                     onClick={()=>{setBookDock('free');setBookOffset({x:0,y:0});}}>Reset Book Position</button>
                   {bookDesign==='dragon'&&<div className="folio-cover-artwork">
-                    <label>High-resolution cover artwork
+                    <label>Optional custom cover print
                       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={coverBusy}
                         onChange={async e=>{
                           const file=e.currentTarget.files?.[0];e.currentTarget.value='';
@@ -1240,9 +1240,9 @@ export default function App(){
                           finally{setCoverBusy(false);}
                         }}/>
                     </label>
-                    {hasCustomBookCover()&&<button type="button" className="reader-secondary" onClick={()=>{resetBookCoverArtwork();setCoverRevision(bookCoverRevision());setCoverMessage('Original cover restored.');}}>Restore approved cover</button>}
+                    {hasCustomBookCover()&&<button type="button" className="reader-secondary" onClick={()=>{resetBookCoverArtwork();setCoverRevision(bookCoverRevision());setCoverMessage('Native sculpted cover restored.');}}>Restore sculpted cover</button>}
                     {coverMessage&&<small role="status">{coverMessage}</small>}
-                    <small>Optional: replace the bundled cover texture with a higher-resolution copy. This affects the antique teal cover on this device only.</small>
+                    <small>The default cover uses sculpted leather and brass. A personal image is optional and printed directly on the cover material on this device only.</small>
                   </div>}
                   <p>The book is always visible; drag it anywhere on the table.</p>
                 </div>
