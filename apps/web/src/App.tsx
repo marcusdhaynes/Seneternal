@@ -1096,7 +1096,7 @@ export default function App(){
                     aria-label={'Choose '+materialPreviewSurface+' texture'}>
                     {TABLE_MATERIAL_OPTIONS
                       .filter(material=>material.id!=='custom-pattern'||materialPreviewSurface==='floor')
-                      .slice().sort((a,b)=>Number(isGeneratedMaterial(b.id))-Number(isGeneratedMaterial(a.id)))
+                      .slice()
                       .map(material=>{
                         const checked=tableMaterials[materialPreviewSurface]===material.id;
                         return <button type="button" role="radio"
