@@ -307,6 +307,30 @@ function woodenControl(radius:number,finish:string,active=false):Sprite{
   face.eventMode='none';
   return face;
 }
+// These are the actual approved medallions, isolated from the reference
+// artwork rather than redrawn. Preserve their original colors, relief,
+// glow and aspect ratio. Decode before the first tabletop frame.
+const approvedViewControlUrls={
+  castle:new URL('./castle-medallion.webp',import.meta.url).href,
+  eye:new URL('./eye-medallion.webp',import.meta.url).href
+};
+type ApprovedViewControl=keyof typeof approvedViewControlUrls;
+const approvedViewTextures:Partial<Record<ApprovedViewControl,Texture>>={};
+async function preloadApprovedViewControl(kind:ApprovedViewControl){
+  const texture=await Assets.load<Texture>(approvedViewControlUrls[kind]);
+  texture.source.autoGenerateMipmaps=true;
+  texture.source.maxAnisotropy=8;
+  approvedViewTextures[kind]=texture;
+}
+function approvedViewControl(kind:ApprovedViewControl,radius:number,finish:string):Sprite{
+  const texture=approvedViewTextures[kind];
+  if(!texture||texture.destroyed)return woodenControl(radius,finish);
+  const face=new Sprite({texture});
+  face.anchor.set(.5);
+  face.width=radius*2+2;face.height=radius*2+2;
+  face.eventMode='none';
+  return face;
+}
 function label(text:string,size:number,color:number,weight:'normal'|'bold'='normal'){
   const t=new Text({text,resolution:Math.min(4,Math.max(2,window.devicePixelRatio||1)),style:{fontFamily:FONT,fontSize:size,fill:color,fontWeight:weight,align:'center'}});t.anchor.set(.5);return t;
 }
@@ -967,10 +991,7 @@ function drawTcgMats(
       eye.hitArea=new Circle(0,0,VIEW_BUTTON_HIT_RADIUS);
       onEyeReady(eye);
       eye.cursor='pointer';
-      eye.addChild(woodenControl(VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
-      eye.addChild(new Graphics().ellipse(0,0,10,6).stroke({color:0xf4e4bd,width:1.8})
-        .circle(0,0,3.3).fill({color:0xf6e4c1})
-        .circle(1,-1,1.2).fill({color:0x3f5e53}));
+      eye.addChild(approvedViewControl('eye',VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
       // The pointer must remain almost motionless for the 250 ms hold.
       let pending:number|null=null;
       let pressedPointer:number|null=null;
@@ -1016,21 +1037,8 @@ function drawTcgMats(
       castle.eventMode='static';
       castle.cursor='pointer';
       castle.hitArea=new Circle(0,0,VIEW_BUTTON_HIT_RADIUS);
-      castle.addChild(woodenControl(VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut',castleActive));
+      castle.addChild(approvedViewControl('castle',VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
       onCastleReady(castle);
-      const castleMark=new Graphics();
-      // Crenellated wall with two towers and a dark arched gate.
-      castleMark
-        .rect(-10,-7,5,5).rect(-3,-7,6,5).rect(5,-7,5,5)
-        .fill(0xf4e4bd)
-        .rect(-10,-3,20,12).fill(0xf4e4bd)
-        .rect(-12,-10,7,5).rect(5,-10,7,5).fill(0xf4e4bd)
-        .rect(-12,-6,7,15).rect(5,-6,7,15).fill(0xf4e4bd)
-        .roundRect(-3,2,6,8,3).fill(rgb(drawerPalette(seatPlaymat.sideBoxStyle??'walnut').deep))
-        .moveTo(-12,9).lineTo(12,9)
-        .stroke({color:0xf4e4bd,width:1.4});
-      castleMark.eventMode='none';
-      castle.addChild(castleMark);
       // Tap retains the existing enter/exit behavior. A stationary
       // 250-ms hold toggles Castle Single / All without also tapping.
       let castleTimer:number|null=null;
@@ -1072,11 +1080,6 @@ function drawTcgMats(
       });
       castle.on('pointerupoutside',()=>{castlePointer=null;cancelCastleTimer();});
       castle.on('pointercancel',()=>{castlePointer=null;cancelCastleTimer();});
-      // The inner glyph stays the same in both views; this tiny corner
-      // label makes the current Castle mode visible even with no allies.
-      const modeMark=label(castleMode==='focus'?'•':castleMode==='single'?'1':'∞',9,0xf9e0a7,'bold');
-      modeMark.position.set(11,11);modeMark.eventMode='none';
-      castle.addChild(modeMark);
       controls.addChild(castle);
       layers.buttons.attach(castle);
       // The gear circle is CENTERED on the exact bottom-right corner
@@ -2377,6 +2380,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // A decode failure for one preset must not hide the other.
       const textureLoads=await Promise.allSettled([
         preloadEmeraldFeltTexture(),preloadGrayFeltTexture(),
+        preloadApprovedViewControl('castle'),preloadApprovedViewControl('eye'),
         ...(customFloorPattern?[preloadCustomFloorTexture(customFloorPattern)]:[])
       ]);
       for(const result of textureLoads)if(result.status==='rejected')
