@@ -6,7 +6,10 @@ test('playmat hardware uses the same cached physical finish in Pixi and DOM',()=
  const t=read('components/TableCanvas.tsx'),p=read('components/PhysicalPlaymatControl.ts');
  assert.match(t,/texture:physicalControlTexture\(finish,active\)/);
  assert.match(t,/physicalControlImage\(finish,held\)/);
- assert.match(p,/c\.width=c\.height=192/);
+ const size=Number(p.match(/const SIZE=(\d+)/)?.[1]);
+ assert.ok(Number.isInteger(size)&&size>=192&&size<=320,'shared texture resolution is bounded');
+ assert.match(p,/c\.width=c\.height=SIZE/);
+ assert.match(p,/ctx\.scale\(SIZE\/WORLD,SIZE\/WORLD\)/);
  assert.match(p,/drawerPalette\(finish\)/);
  assert.match(p,/cache\.get\(key\)/);
  assert.match(p,/autoGenerateMipmaps=true/);
