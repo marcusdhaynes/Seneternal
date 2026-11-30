@@ -325,6 +325,7 @@ async function preloadApprovedViewControl(kind:ApprovedViewControl){
   texture.source.maxAnisotropy=8;
   approvedViewTextures[kind]=texture;
   await engravedMedallions.loadReference(kind,approvedViewControlUrls[kind]);
+  approvedViewTextures[kind]=engravedMedallions.referenceNormal(kind)??texture;
 }
 function approvedViewControl(kind:ApprovedViewControl,radius:number,finish:string):Sprite{
   const texture=approvedViewTextures[kind];

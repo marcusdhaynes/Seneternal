@@ -12,7 +12,8 @@ const styles=readFileSync(new URL('../../../apps/web/src/styles.css',import.meta
 test('merge, Eye, Castle, stack controls all use the same SMALL 16px diameter',()=>{
   assert.equal(2*(VIEW_BUTTON_RADIUS+1),WOODEN_CONTROL_WORLD_DIAMETER);
   assert.equal(EYE_CONTROL_DIAMETER_PX,16);
-  assert.match(table,/woodenControl\(VIEW_BUTTON_RADIUS,seatPlaymat\.sideBoxStyle\?\?'walnut',merged\)/);
+  assert.match(table,/addEngravedControl\(marker,merged\?'minus':'plus',VIEW_BUTTON_RADIUS,merged\)/);
+  assert.match(table,/face\.width=radius\*2\+2;face\.height=radius\*2\+2/);
   assert.match(table,/createEyeStyleCounter\(count,playmat\.sideBoxStyle/);
   assert.match(styles,/width:var\(--seneternal-control-size,16px\)!important/);
   assert.ok(!styles.includes('width:34px!important;height:34px!important'));
