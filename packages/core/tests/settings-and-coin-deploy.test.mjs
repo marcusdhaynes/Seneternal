@@ -6,14 +6,16 @@ const app=readFileSync(new URL('../../../apps/web/src/App.tsx',import.meta.url),
 const canvas=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
 const workflow=readFileSync(new URL('../../../.github/workflows/deploy-dreamhost.yml',import.meta.url),'utf8');
 
-test('one Appearance location contains Table, Rim and Floor and every other visual category',()=>{
-  assert.match(app,/id:'appearance',label:'Appearance'/);
+test('appearance categories separate surfaces, playmat, pieces and interface',()=>{
+  assert.match(app,/id:'appearance',label:'Table & surfaces'/);
   assert.match(app,/\['table','rim','floor'\] as const/);
   for(const section of ['Table Surfaces','Book','Playmat &amp; Trays','Dice','Coins','Button Appearance']){
     assert.ok(app.includes(section),'Missing appearance setting: '+section);
   }
-  assert.doesNotMatch(app,/settingsPage==='playmat'/);
-  assert.match(app,/id:'general',label:'Controls'/);
+  assert.match(app,/settingsPage==='playmat'/);
+  assert.match(app,/settingsPage==='pieces'/);
+  assert.match(app,/settingsPage==='interface'/);
+  assert.match(app,/id:'general',label:'Controls & player'/);
 });
 test('secondary settings and help are compact expandable details',()=>{
   for(const item of ['Camera &amp; View Guide','Stacks &amp; Selection Guide',

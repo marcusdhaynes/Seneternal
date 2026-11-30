@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const src=(path)=>readFileSync(new URL('../../../apps/web/src/'+path,import.meta.url),'utf8');
+test('settings has ten focused categories, responsive navigation and working filters',()=>{
+ const app=src('App.tsx'),css=src('styles.css');
+ for(const id of ['appearance','playmat','pieces','interface','general','deckbuilder','multiplayer','help','scripting','updates']){
+   assert.ok(app.includes("id:'"+id+"'"),id);
+   assert.ok(app.includes("settingsPage==='"+id+"'"),id);
+ }
+ assert.match(app,/settingsSearch\.trim\(\)\.toLowerCase\(\)/);
+ assert.match(app,/materialSearch\.trim\(\)\.toLowerCase\(\)/);
+ assert.match(app,/settingsContentRef\.current\?\.scrollTo\(\{top:0\}\)/);
+ assert.match(app,/aria-label="Settings category"/);
+ assert.match(css,/\.settings-mobile-navigation/);
+ assert.match(css,/\.settings-workspace/);
+ assert.match(app,/setSettingsPage\('playmat'\)/);
+});
+test('core settings callbacks and actions remain accessible',()=>{
+ const app=src('App.tsx');
+ for(const name of ['setTableMaterials','setTextureQuality','setBookDesign','setBookOffset','setLabelScale','setPlaymat','setDiceAppearance','setCoinAppearance','setMergeOpacity','setMergeHoverMs','setPlayerName','setSeat','setHandHoldView','setHoldSelectStacks','setCardViewHoldMs','setAutoDeselect','setDeselectMs','setHandPlayMode','setDiceHoldMs','createOnlineTable','joinEnteredTable','testRelay','executeLua','UpdatesSection','returnToEmpty']){
+  assert.ok(app.includes(name),name);
+ }
+});

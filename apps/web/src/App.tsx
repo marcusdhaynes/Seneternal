@@ -8,7 +8,6 @@ import TableCanvas from './components/TableCanvas';
 import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
 import {EMERALD_FELT_REFERENCE_URL} from './lib/emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './lib/grayFeltReference';
-import {GENERATED_MATERIAL_ATLAS_URI} from './lib/generatedMaterialAtlas';
 import {formatActionDisplay} from './lib/actionDisplay';
 import {mergeReceipt,parseReplayFile,receiptForCommand,receiptTimestamp,RECEIPT_SCHEMA,
   type ReceiptRow} from './lib/actionReceipt';
@@ -50,7 +49,24 @@ function initialBookPlacement():{dock:BookDock;offset:BookOffset}{
   return {dock:'free',offset:{x:0,y:0}};
 }
 type GamePage = 'all'|'recent'|'library'|'tools';
-type SettingsPage = 'appearance'|'general'|'deckbuilder'|'multiplayer'|'scripting';
+const SETTINGS_GROUPS=[
+  {name:'Appearance',items:[
+    {id:'appearance',label:'Table & surfaces',description:'Materials, floor, resolution',keywords:'texture quality gallery wood rim felt slate custom image'},
+    {id:'playmat',label:'Playmat & trays',description:'Artwork, fabric, placement',keywords:'labels shadows bevels wood boxes snapping merged sections'},
+    {id:'pieces',label:'Dice & coins',description:'Sets, finishes, sizes',keywords:'die overrides token inscription shine rim depth'},
+    {id:'interface',label:'Book & interface',description:'Cover, buttons, hover',keywords:'position merge transparency opacity delay'}]},
+  {name:'Gameplay',items:[
+    {id:'general',label:'Controls & player',description:'Seat, gestures, game mode',keywords:'name select hold deselect dice pickup hand reset table'},
+    {id:'deckbuilder',label:'Deckbuilder',description:'Build and import decks',keywords:'cards load'},
+    {id:'multiplayer',label:'Play together',description:'Host, join, saved rooms',keywords:'online relay server invitation connection'}]},
+  {name:'System',items:[
+    {id:'help',label:'Help & guides',description:'Camera, stacks, dice',keywords:'zoom pan eye castle instructions shortcuts'},
+    {id:'scripting',label:'Advanced',description:'Lua scripting',keywords:'code worker execute'},
+    {id:'updates',label:'Updates & version',description:'Installed build and updates',keywords:'release refresh check version'}]}
+] as const;
+type SettingsItem=typeof SETTINGS_GROUPS[number]['items'][number];
+type SettingsPage=SettingsItem['id'];
+const SETTINGS_ITEMS=SETTINGS_GROUPS.flatMap<SettingsItem>(group=>[...group.items]);
 type SavedSession = {id:string;title:string;updated:number;initial:GameState;game:GameState;history:EventRecord[];seat?:number;
   redoStack?:EventRecord[];receipt?:ReceiptRow[]};
 const KINDS:{id:GameKind;label:string;description:string;symbol:string}[]=[
@@ -263,6 +279,14 @@ export default function App(){
   const [tcgStudioOpen,setTcgStudioOpen]=useState(false);
   const [gamesPage,setGamesPage]=useState<GamePage>('all');
   const [settingsPage,setSettingsPage]=useState<SettingsPage>('appearance');
+  const [settingsSearch,setSettingsSearch]=useState('');
+  const [materialSearch,setMaterialSearch]=useState('');
+  const settingsContentRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{settingsContentRef.current?.scrollTo({top:0});},[settingsPage,book]);
+  const activeSettings=SETTINGS_ITEMS.find(item=>item.id===settingsPage)!;
+  const settingsQuery=settingsSearch.trim().toLowerCase();
+  const matchesSetting=(item:SettingsItem)=>
+    settingsQuery.split(/\s+/).every(word=>(item.label+' '+item.description+' '+item.keywords).toLowerCase().includes(word));
   const [selected,setSelected]=useState<string|null>(null);
   const [seat,setSeat]=useState(()=>restored?.seat??0);
   const [mergeOpacity,setMergeOpacity]=useState(()=>storedPreference(MERGE_OPACITY_KEY,MERGE_OPACITY_DEFAULT,.05,.5));
@@ -803,7 +827,7 @@ export default function App(){
           setSeat(saved.seat??seat);
         }else inform('No saved play session yet.');
       }}/>}
-        onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('appearance');}}
+        onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
         onDrawMat={()=>takeAction('DRAW',{matSeat:seat})}
         onDrawReserve={()=>takeAction('DRAW',{matSeat:seat,source:'RESERVE'})}
         onCardAction={(id,action)=>{
@@ -948,7 +972,7 @@ export default function App(){
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
       mergeHoverMs={mergeHoverMs} onMergeHoverMs={setMergeHoverMs}/>}
     {book&&createPortal(<div className="reader-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
-      <section className={"reader unified-tome reader-open-book tome-"+bookDesign} role="dialog" aria-modal="true" aria-label={book+' book'}>
+      <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}>
         <div className="reader-cover-board" aria-hidden="true"/>
         <div className="reader-page-stack" aria-hidden="true"/>
         <div className="unified-tome-tabs" role="tablist" aria-label="Tome sections">{(['seneternal','games','settings'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={book===tab} className={book===tab?'active':''} onClick={()=>setBook(tab)}>{tab==='seneternal'?'Seneternal':tab==='games'?'Games':'Settings'}</button>)}</div>
@@ -976,9 +1000,23 @@ export default function App(){
                 <h2>Browse the collection</h2>
                 <Tabs items={[{id:'all',label:'All Games'},{id:'recent',label:'Recent'},{id:'library',label:'Library'},{id:'tools',label:'Table Tools'}]} active={gamesPage} change={v=>setGamesPage(v as GamePage)}/>
               </nav>}
-              {book==='settings'&&<nav className="reader-chapter-index reader-volume-navigation" aria-label="Settings chapters">
-                <h2>Settings</h2>
-                <Tabs items={[{id:'appearance',label:'Appearance'},{id:'general',label:'Controls'},{id:'deckbuilder',label:'Deckbuilder'},{id:'multiplayer',label:'Play Together'},{id:'scripting',label:'Advanced'}]} active={settingsPage} change={v=>setSettingsPage(v as SettingsPage)}/>
+              {book==='settings'&&<nav className="settings-navigation" aria-label="Settings categories">
+                <label className="settings-search"><Search size={15}/><input value={settingsSearch} onChange={e=>setSettingsSearch(e.target.value)} placeholder="Find a setting…" aria-label="Find a settings category"/></label>
+                {SETTINGS_GROUPS.map(group=>{
+                  const items=group.items.filter(matchesSetting);
+                  return items.length>0&&<div className="settings-nav-group" key={group.name}>
+                    <h2>{group.name}</h2>
+                    {items.map(item=><button type="button" key={item.id} aria-current={settingsPage===item.id?'page':undefined} onClick={()=>{setSettingsPage(item.id);setSettingsSearch('');}}>
+                      <span>{item.label}<small>{item.description}</small></span><ChevronRight size={14}/>
+                    </button>)}
+                  </div>;
+                })}
+                {!SETTINGS_ITEMS.some(matchesSetting)&&<p className="settings-no-results">No matching categories. Try “dice”, “texture” or “server”.</p>}
+                <label className="settings-mobile-navigation">Category
+                  <select value={settingsPage} onChange={e=>setSettingsPage(e.target.value as SettingsPage)} aria-label="Settings category">
+                    {SETTINGS_GROUPS.map(group=><optgroup key={group.name} label={group.name}>{group.items.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>)}
+                  </select>
+                </label>
               </nav>}
               <div className="reader-seal" aria-hidden="true"><span>✧</span><strong>S</strong><span>✧</span></div>
             </div>
@@ -990,8 +1028,7 @@ export default function App(){
               <span>{book==='seneternal'?'THE TABLETOP MANUAL':book==='games'?'GAMES & SESSIONS':'CUSTOMIZATION & CONTROLS'}</span>
               <button className="reader-close" onClick={()=>setBook(null)} aria-label="Close book"><X size={20}/></button>
             </header>
-            <div className={book==='settings'?'reader-content seneternal-settings-content':'reader-content'}
-              style={book==='settings'?{'--seneternal-material-atlas':`url("${GENERATED_MATERIAL_ATLAS_URI}")`} as CSSProperties:undefined}>
+            <div ref={book==='settings'?settingsContentRef:undefined} className={book==='settings'?'reader-content seneternal-settings-content':'reader-content'}>
           {book==='seneternal'&&<div className="guide">
             <p className="intro">Your tabletop. Your rules. Your player name and seat tab contains three books.</p>
             <div className="guide-grid">
@@ -1042,10 +1079,8 @@ export default function App(){
             </>}
           </>}
           {book==='settings'&&<>
+            <div className="settings-page-heading"><div><h2>{activeSettings.label}</h2><p>{activeSettings.description}</p></div><small>Preferences save automatically</small></div>
             {settingsPage==='appearance'&&<>
-              <div className="reader-heading seneternal-settings-heading">
-                <div><h2>Appearance</h2><p>Everything that changes how the table looks. Saved automatically.</p></div>
-              </div>
               <div className="seneternal-table-material-settings seneternal-surface-panel">
                 <div className="seneternal-settings-section-heading">
                   <h3>Table Surfaces</h3>
@@ -1081,7 +1116,7 @@ export default function App(){
                 <div className="seneternal-material-gallery">
                   <div className="seneternal-material-gallery-heading">
                     <strong>Material Gallery</strong>
-                    <span>Preview and apply a texture</span>
+                    <label className="settings-search material-search"><Search size={13}/><input value={materialSearch} onChange={e=>setMaterialSearch(e.target.value)} placeholder="Filter materials…" aria-label="Filter materials"/></label>
                   </div>
                   <div className="seneternal-material-targets" role="group" aria-label="Material destination">
                     {(['table','rim','floor'] as const).map(surface=>
@@ -1095,8 +1130,8 @@ export default function App(){
                   <div className="seneternal-material-options" role="radiogroup"
                     aria-label={'Choose '+materialPreviewSurface+' texture'}>
                     {TABLE_MATERIAL_OPTIONS
-                      .filter(material=>material.id!=='custom-pattern'||materialPreviewSurface==='floor')
-                      .slice()
+                      .filter(material=>(material.id!=='custom-pattern'||materialPreviewSurface==='floor')&&
+                        (material.label+' '+material.id).toLowerCase().includes(materialSearch.trim().toLowerCase()))
                       .map(material=>{
                         const checked=tableMaterials[materialPreviewSurface]===material.id;
                         return <button type="button" role="radio"
@@ -1132,7 +1167,9 @@ export default function App(){
                   </div>
                 </details>
               </div>
-              <details className="seneternal-settings-fold">
+            </>}
+            {settingsPage==='interface'&&<>
+              <details className="seneternal-settings-fold" open>
                 <summary>Book <span className="seneternal-settings-summary-hint">Cover and position</span></summary>
                 <div className="seneternal-settings-fold-body reader-block">
                   <label>Cover Design
@@ -1150,13 +1187,12 @@ export default function App(){
                 </div>
               </details>
             </>}
-            {settingsPage==='general'&&<><div className="reader-heading"><div><h2>Controls &amp; Player</h2><p>Drag, zoom, card gestures and game rules. Appearance is managed separately.</p></div></div>
-              <div className="reader-block"><h3>Player</h3><label>Display name<input value={playerName} maxLength={32} onChange={e=>setPlayerName(e.target.value)}/></label><label>My seat<select value={seat} onChange={e=>setSeat(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i}>Player {String(i+1).padStart(2,'0')}</option>)}</select></label></div>
-              <details className="seneternal-settings-fold"><summary>Camera &amp; View Guide</summary><p>Scroll the mouse wheel or two-finger touchpad to zoom. Pinch with two fingers on a touchscreen. After zooming in, click and drag empty tabletop space (left mouse button) or drag with one finger to pan. The camera cannot move beyond the area visible at startup. At maximum zoom-out, camera panning is locked. Dragging a card moves the card instead. Middle-mouse drag and Shift + scroll also pan. Press + / − to zoom and 0 to reset. Double-clicking does not change the zoom. The Eye on the top line of your Play 03 zone focuses it; hold for 0.25 seconds to choose an opponent. In Opponent Mode, each other visible player's mat has two circular controls whose centers sit directly on the top line of its Play 03 zone, from that player's perspective: Sword (Enemy, across the divider) and Shield (Ally, alongside you, facing the same way). Your own Play 03 zone has an evenly centered Eye/Castle pair directly on its top boundary. The Eye works exactly as before. Tap Castle to open or close the divided battlefield; unclassified seats disappear. Hold Castle for 0.25 seconds to switch BOTH sides together between Single View (one Ally and one Enemy, each with independent left/right cycling arrows) and All View (all Allies and all Enemies in their respective optimized grids). Click an Ally or Enemy mat to focus that player on their side without changing the opposite side's All grid or existing focus. Focus both sides to display only your full-size mat, one Ally, and one Enemy, with each focused player's relation buttons and same-side cycling arrows. Focus is neither All nor Single, and the next Castle hold continues the previous mode toggle. Your mat remains full-size and fixed to the left in both views, with existing spacing preserved; Enemies stay above the divider. Click Sword or Shield on the specific player's mat to change that player's relationship. They are mutually exclusive, toggle off on a second click, and are remembered separately per opponent on this browser. Eye is strictly one-on-one with the selected opponent always across the divide, regardless of Ally or Enemy classification. Castle always shows marked Enemies across from you and marked Allies beside you; All View shows both groups in grids, while Single View shows one player from each group with independent left/right arrows. Without a Sword or Shield selection, a chosen Eye opponent appears across from you by default.  The left and right circular arrows centered on the opponent's exact side borders between rows 2 and 3 cycle through opponents by their full-table seat positions: left counter-clockwise, right clockwise, skipping your seat. Eye and Castle views initially fit the complete playmat and attached action radial. Mouse wheel, touchpad pinch, touch pinch, or + may zoom in; − may zoom back out only to that fitted view, never farther. Drag-to-pan remains locked in opponent views. Eye, Castle, merge buttons and stack counters are all uniformly small (16 pixels), fixed in screen size at every zoom level, and remain attached to their playmat positions. Cards and match controls remain interactive. The player areas fill the screen, and the Eye and Castle remain merge-button-sized along the top line of Play 03. All PLAY and HAND rows have six additional half-slot card anchors between their original seven horizontal positions. Player names and seat numbers stay tucked behind the top and bottom screen edges: hover over a small, semi-transparent caret tab for 0.25 seconds to reveal its compact name/seat label. Tag transparency uses the merge-button setting. They stay open while hovered and retract 1 second after the pointer leaves, unless clicked to pin. Tap the eye again for the full table or hold it to return to your mat alone. Vector mats stay sharp; raster card art is limited by its source image resolution.</p></details>
+            {settingsPage==='general'&&<>
+              <div className="reader-block settings-field-grid"><h3>Player</h3><label>Display name<input value={playerName} maxLength={32} onChange={e=>setPlayerName(e.target.value)}/></label><label>My seat<select value={seat} onChange={e=>setSeat(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i}>Player {String(i+1).padStart(2,'0')}</option>)}</select></label></div>
               <div className="reader-block">
                 <h3>Card gestures and selections</h3>
                 <label><input type="checkbox" checked={handHoldView}
-                  onChange={e=>setHandHoldView(e.target.checked)}/> Held Hand View — show my hand close to me, fanned along the bottom of the screen (Arena / Tabletop Simulator style). Drag a card into the playmat to play it.</label>
+                  onChange={e=>setHandHoldView(e.target.checked)}/> Fan held cards along the bottom of the screen</label>
                 <label><input type="checkbox" checked={holdSelectStacks}
                   onChange={e=>setHoldSelectStacks(e.target.checked)}/> Hold-to-select stacks instead of hold-to-inspect cards</label>
                 <label>Card-view hold time — {cardViewHoldMs} ms
@@ -1169,19 +1205,12 @@ export default function App(){
                     disabled={!autoDeselect} value={deselectMs}
                     onChange={e=>setDeselectMs(Number(e.target.value))}/></label>
                 <label><input type="checkbox" checked={handPlayMode}
-                  onChange={e=>setHandPlayMode(e.target.checked)}/> Play 00 hand layout: screen at upper-left; compact purple action controls at upper-right</label>
+                  onChange={e=>setHandPlayMode(e.target.checked)}/> Use Play 00 hand layout</label>
               </div>
-              <details className="seneternal-settings-fold"><summary>Stacks &amp; Selection Guide</summary>
-                <p>A stationary <strong>0.25-second hold</strong> starts selection mode. Tap more cards or stacks once to add them; tap selected cards to remove them. Drag any selected card to move the entire selection together. A small <strong>13 px</strong> breakaway threshold resists accidental motion.</p>
-                <p>Use the fixed radial at the bottom center of your playmat to apply actions to selected cards. Hold its center to collapse or expand the wheel.</p>
-              </details>
               <div className="reader-block"><h3>Play mode</h3><div className="tool-buttons">{(['sandbox','turn-based','asynchronous'] as PlayMode[]).map(m=><button className={game.mode===m?'highlight':''} key={m} onClick={()=>takeAction('SET_MODE',{mode:m})}>{m==='sandbox'?'Live Sandbox':m==='turn-based'?'Turn Based':'Asynchronous'}</button>)}</div></div>
               <div className="reader-block"><h3>Current table</h3><p>{nameFor(game.kind)} · {game.objects.length} objects · {history.length} moves</p><button className="reader-secondary" onClick={returnToEmpty}>Clear view and open an empty table</button></div>
             <details className="seneternal-settings-fold"><summary>Dice &amp; Coin Interactions <span className="seneternal-settings-summary-hint">Hold, throw, lifetime</span></summary>
-  <div className="seneternal-settings-fold-body"><details className="seneternal-settings-fold"><summary>Right Drawer Instructions</summary>
-                <p>Flip Coin, D04, D06, D08, D10, D12, D20 and D100 are permanent in the right drawer alongside the two coin generators. The book stays visible on the table, independent of the drawers. Tap a die to select one, tap repeatedly to increase its count (maximum 20). Select different dice to combine them. Drag any selected die to throw the entire selection with natural motion, screen and tray wall rebounds, and collisions between the dice. Reaching 20 automatically throws the selection. All selected dice participate in one throw, and their individual rolls are calculated and logged. The centered face displays the combined result; inspect a thrown die for its individual results.</p>
-              </details>
-              <div className="reader-block">
+  <div className="seneternal-settings-fold-body">              <div className="reader-block">
                 <h3>Die interactions</h3>
                 <p>Hold a loose die, move it naturally with the cursor, then release to reroll; it stops against the physical book or another die. A quick click repeats the result bubble. Holding a source die without moving resets that die's selected count to zero. Loose dice slowly fade out after the selected time; source dice stay in the box.</p>
                 <label>Hold to pick up — {(diceHoldMs/1000).toFixed(2)} seconds
@@ -1195,8 +1224,19 @@ export default function App(){
               </div></div>
 </details>
 </>}
-            {settingsPage==='appearance'&&<>
-  <details className="seneternal-settings-fold"><summary>Playmat &amp; Trays <span className="seneternal-settings-summary-hint">Labels, wood and artwork</span></summary>
+            {settingsPage==='help'&&<>
+              <details className="seneternal-settings-fold"><summary>Camera &amp; View Guide</summary><p>Scroll the mouse wheel or two-finger touchpad to zoom. Pinch with two fingers on a touchscreen. After zooming in, click and drag empty tabletop space (left mouse button) or drag with one finger to pan. The camera cannot move beyond the area visible at startup. At maximum zoom-out, camera panning is locked. Dragging a card moves the card instead. Middle-mouse drag and Shift + scroll also pan. Press + / − to zoom and 0 to reset. Double-clicking does not change the zoom. The Eye on the top line of your Play 03 zone focuses it; hold for 0.25 seconds to choose an opponent. In Opponent Mode, each other visible player's mat has two circular controls whose centers sit directly on the top line of its Play 03 zone, from that player's perspective: Sword (Enemy, across the divider) and Shield (Ally, alongside you, facing the same way). Your own Play 03 zone has an evenly centered Eye/Castle pair directly on its top boundary. The Eye works exactly as before. Tap Castle to open or close the divided battlefield; unclassified seats disappear. Hold Castle for 0.25 seconds to switch BOTH sides together between Single View (one Ally and one Enemy, each with independent left/right cycling arrows) and All View (all Allies and all Enemies in their respective optimized grids). Click an Ally or Enemy mat to focus that player on their side without changing the opposite side's All grid or existing focus. Focus both sides to display only your full-size mat, one Ally, and one Enemy, with each focused player's relation buttons and same-side cycling arrows. Focus is neither All nor Single, and the next Castle hold continues the previous mode toggle. Your mat remains full-size and fixed to the left in both views, with existing spacing preserved; Enemies stay above the divider. Click Sword or Shield on the specific player's mat to change that player's relationship. They are mutually exclusive, toggle off on a second click, and are remembered separately per opponent on this browser. Eye is strictly one-on-one with the selected opponent always across the divide, regardless of Ally or Enemy classification. Castle always shows marked Enemies across from you and marked Allies beside you; All View shows both groups in grids, while Single View shows one player from each group with independent left/right arrows. Without a Sword or Shield selection, a chosen Eye opponent appears across from you by default.  The left and right circular arrows centered on the opponent's exact side borders between rows 2 and 3 cycle through opponents by their full-table seat positions: left counter-clockwise, right clockwise, skipping your seat. Eye and Castle views initially fit the complete playmat and attached action radial. Mouse wheel, touchpad pinch, touch pinch, or + may zoom in; − may zoom back out only to that fitted view, never farther. Drag-to-pan remains locked in opponent views. Eye, Castle, merge buttons and stack counters are all uniformly small (16 pixels), fixed in screen size at every zoom level, and remain attached to their playmat positions. Cards and match controls remain interactive. The player areas fill the screen, and the Eye and Castle remain merge-button-sized along the top line of Play 03. All PLAY and HAND rows have six additional half-slot card anchors between their original seven horizontal positions. Player names and seat numbers stay tucked behind the top and bottom screen edges: hover over a small, semi-transparent caret tab for 0.25 seconds to reveal its compact name/seat label. Tag transparency uses the merge-button setting. They stay open while hovered and retract 1 second after the pointer leaves, unless clicked to pin. Tap the eye again for the full table or hold it to return to your mat alone. Vector mats stay sharp; raster card art is limited by its source image resolution.</p></details>
+              <details className="seneternal-settings-fold"><summary>Stacks &amp; Selection Guide</summary>
+                <p>A stationary <strong>0.25-second hold</strong> starts selection mode. Tap more cards or stacks once to add them; tap selected cards to remove them. Drag any selected card to move the entire selection together. A small <strong>13 px</strong> breakaway threshold resists accidental motion.</p>
+                <p>Use the fixed radial at the bottom center of your playmat to apply actions to selected cards. Hold its center to collapse or expand the wheel.</p>
+              </details>
+<details className="seneternal-settings-fold"><summary>Right Drawer Instructions</summary>
+                <p>Flip Coin, D04, D06, D08, D10, D12, D20 and D100 are permanent in the right drawer alongside the two coin generators. The book stays visible on the table, independent of the drawers. Tap a die to select one, tap repeatedly to increase its count (maximum 20). Select different dice to combine them. Drag any selected die to throw the entire selection with natural motion, screen and tray wall rebounds, and collisions between the dice. Reaching 20 automatically throws the selection. All selected dice participate in one throw, and their individual rolls are calculated and logged. The centered face displays the combined result; inspect a thrown die for its individual results.</p>
+              </details>
+
+            </>}
+            {settingsPage==='playmat'&&<>
+  <details className="seneternal-settings-fold" open><summary>Playmat &amp; Trays <span className="seneternal-settings-summary-hint">Labels, wood and artwork</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block"><h3>Playmat label size</h3>
                 <label htmlFor="playmat-label-scale">Label scale — {Math.round(labelScale*100)}%
                 <input id="playmat-label-scale" type="range" min={75} max={200} step={5}
@@ -1215,7 +1255,9 @@ export default function App(){
               </div><PlaymatEditor appearance={playmat} setAppearance={setPlaymat}
                 merges={viewedGame.centerMerges??[]} seat={seat} inform={inform}/></div>
   </details>
-  <details className="seneternal-settings-fold"><summary>Dice <span className="seneternal-settings-summary-hint">Sets and individual finishes</span></summary>
+            </>}
+            {settingsPage==='pieces'&&<>
+  <details className="seneternal-settings-fold" open><summary>Dice <span className="seneternal-settings-summary-hint">Sets and individual finishes</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block seneternal-dice-appearance-settings">
                 <h3>Dice Appearance</h3>
                 <p>Choose the finish for every die and the flip coin. Styles use lightweight, procedurally rendered materials—no texture downloads. The same finish appears in the tray, during 3D rolls, and after landing.</p>
@@ -1234,8 +1276,8 @@ export default function App(){
                       <span>{theme.name}</span>
                     </button>)}
                 </div>
-                <h4>Individual die designs</h4>
-                <p>Optional overrides let each die have its own appearance. “Use set” follows the selected theme above.</p>
+                <details className="seneternal-settings-fold settings-nested"><summary>Individual die designs <span className="seneternal-settings-summary-hint">Optional overrides</span></summary><div className="seneternal-settings-fold-body">
+                <p>“Use set” follows the selected theme above.</p>
                 <div className="seneternal-dice-per-die">
                   {DICE_SIDES.map(sides=><label key={sides}>
                     <span>{diceLabel(sides)}</span>
@@ -1252,6 +1294,7 @@ export default function App(){
                     </select>
                   </label>)}
                 </div>
+                </div></details>
                 <button type="button" className="reader-secondary"
                   onClick={()=>setDiceAppearance({all:DEFAULT_DICE_APPEARANCE.all,overrides:{}})}>
                   Reset dice designs
@@ -1288,7 +1331,9 @@ export default function App(){
                 <button className="reader-secondary" onClick={()=>setCoinAppearance(DEFAULT_COIN_APPEARANCE)}>Restore coin appearance</button>
               </div></div>
   </details>
-  <details className="seneternal-settings-fold"><summary>Button Appearance <span className="seneternal-settings-summary-hint">Opacity and hover</span></summary>
+            </>}
+            {settingsPage==='interface'&&<>
+  <details className="seneternal-settings-fold" open><summary>Button Appearance <span className="seneternal-settings-summary-hint">Opacity and hover</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block">
                 <h3>TCG center-section controls</h3>
                 <p>On your playmat, hover over a small circular + button between the four middle sections. After the hover delay, click to combine neighboring sections into a larger, freely usable area. Use Playmat → Card placement to switch between precise snap slots and boundary-contained free placement. Hover and click − to separate the sections again.</p>
@@ -1307,10 +1352,9 @@ export default function App(){
               </div></div>
   </details>
 </>}
-            {settingsPage==='deckbuilder'&&<div className="reader-block"><h2>Deckbuilder</h2><p>Build, import, and load decks directly onto the table.</p><button className="reader-primary" onClick={()=>{setBook(null);setTcgStudioOpen(true);}}>Open Deckbuilder</button></div>}
+            {settingsPage==='deckbuilder'&&<div className="reader-block"><h3>Deck workspace</h3><p>Build, import, and load decks directly onto the table.</p><button className="reader-primary" onClick={()=>{setBook(null);setTcgStudioOpen(true);}}>Open Deckbuilder</button></div>}
             {settingsPage==='multiplayer'&&<div className="seneternal-play-together">
-              <div className="reader-heading"><div><h2>Play Together</h2>
-                <p>Create a table, share its link, and pick up any game later. No accounts needed for invited friends.</p></div></div>
+              <p className="settings-inline-note">Create or join a table using an invitation link. Invited friends do not need accounts.</p>
               <section className="seneternal-multi-status" aria-live="polite">
                 <span className={'seneternal-multi-status-led '+(isConnected?'online':endpoint?'waiting':'missing')}/>
                 <div><strong>{isConnected?'Connected to '+room:endpoint?'Ready for multiplayer':'Online hosting not connected'}</strong>
@@ -1374,14 +1418,14 @@ export default function App(){
                 </div>
               </details>
             </div>}
-            {settingsPage==='scripting'&&<><div className="reader-heading"><div><h2>Lua scripting</h2><p>Run experimental local game scripts in an isolated worker.</p></div></div>
+            {settingsPage==='scripting'&&<>
               <div className="reader-block"><label>Lua script<textarea rows={12} className="code-edit" spellCheck={false} value={script} onChange={e=>setScript(e.target.value)}/></label><button className="reader-secondary" onClick={executeLua}><Play size={16}/> Run script</button><p>{scriptOutput||'Ready to execute.'}</p></div>
               <p className="reader-footnote"><ShieldCheck size={15}/> Untrusted public scripts need stricter per-game limits before production multiplayer.</p>
             </>}
-            <details className="seneternal-settings-fold seneternal-updates-fold">
+            {settingsPage==='updates'&&<details className="seneternal-settings-fold seneternal-updates-fold" open>
                 <summary>Updates &amp; Version</summary>
                 <div className="seneternal-settings-fold-body"><UpdatesSection/></div>
-              </details>
+              </details>}
           </>}
             </div>
             <footer className="reader-footer"><span>✧ &nbsp; SENETERNAL LIBRARY &nbsp; ✧</span><span>— {book==='seneternal'?'2':book==='games'?'4':'6'} —</span></footer>

@@ -13,6 +13,8 @@ interface Props {
 const textureKinds:PlaymatTextureKind[]=['matte','sandy','glossy'];
 const textureTitles:Record<PlaymatTextureKind,string>={matte:'Matte',sandy:'Sandy / Gravel',glossy:'Glossy'};
 const asColor=(hex:number)=>'#'+hex.toString(16).padStart(6,'0');
+const printedInk=[0xb4c9d1,0xb5c9aa,0xdac397,0xd5b2b0];
+const printedCloth=['#42555d','#485b4c','#5b5140','#59484c'];
 
 function LiveMatPreview({appearance,merges,seat,onToggle}:{
   appearance:PlaymatAppearance;merges:readonly number[];seat:number;
@@ -38,14 +40,14 @@ function LiveMatPreview({appearance,merges,seat,onToggle}:{
       </pattern>
     </defs>
     <rect x={-4} y={-4} width={TCG_MAT_WIDTH+8} height={TCG_MAT_HEIGHT+8}
-      rx="12" fill="#101e1a" stroke="#466059" strokeOpacity=".46"/>
+      rx="12" fill="#161b19" stroke="#9a9580" strokeOpacity=".55"/>
     {regions.map((region)=>{
       const local=tcgMatLocal(region.x,region.y,seat);
       const x=local.x+TCG_MAT_WIDTH/2-region.width/2;
       const y=local.y+TCG_MAT_HEIGHT/2-region.height/2;
       const w=region.width,h=region.height;
       const section=appearance.sections[playmatSectionIndex(region.row,region.column)];
-      const accent=asColor(TCG_ROW_COLORS[region.row]);
+      const accent=asColor(printedInk[region.row]??TCG_ROW_COLORS[region.row]);
       const middle=region.column===1;
       const clip=id+'-region-'+region.row+'-'+region.column;
       const merged=region.column===1&&region.lastRow>region.row;
@@ -56,11 +58,11 @@ function LiveMatPreview({appearance,merges,seat,onToggle}:{
       const textRotation=region.column===0?-90:region.column===2?90:0;
       return <g key={clip} pointerEvents="none">
         <defs><clipPath id={clip}><rect x={x+2} y={y+2} width={w-4} height={h-4} rx="6"/></clipPath></defs>
-        <rect x={x} y={y} width={w} height={h} rx="8" fill="#00050a"
+        <rect x={x} y={y} width={w} height={h} rx="8" fill="#151b19"
           stroke={middle?accent:'#253d36'}
           strokeOpacity={middle?(merged?.7:.3):.32} strokeWidth={merged?2:1}/>
         <rect x={x+2} y={y+2} width={w-4} height={h-4} rx="6"
-          fill={middle?accent:'#253d36'} fillOpacity={middle?(merged?.13:.055):.025}/>
+          fill={middle?printedCloth[region.row]:'#3a413c'}/>
         <g clipPath={'url(#'+clip+')'}>
           {image&&<image href={image}
             x={spansImage?0:x+2} y={spansImage?0:y+2}
@@ -102,7 +104,7 @@ function LiveMatPreview({appearance,merges,seat,onToggle}:{
             stroke="black" fill="none" strokeWidth="1.8" strokeOpacity={section.bevelOpacity*.36}/>
         </>}
         <text x={x+w/2} y={y+h/2} transform={textRotation?'rotate('+textRotation+' '+(x+w/2)+' '+(y+h/2)+')':undefined}
-          textAnchor="middle" dominantBaseline="central" fontFamily="Orbitron, Inter, sans-serif"
+          textAnchor="middle" dominantBaseline="central" fontFamily="Inter, system-ui, sans-serif"
           fontWeight="bold" fontSize={region.column!==1?8:merged?12:10}
           fill={accent} opacity={merged?1:.6}>{tcgRegionLabel(region.row,region.column,region.lastRow)}</text>
       </g>;
@@ -227,7 +229,7 @@ export default function PlaymatEditor({appearance,setAppearance,merges,seat,info
   };
   return <div className="playmat-editor">
     <div className="mat-editor-heading">
-      <div><h2>Playmat Settings</h2><p>Your Mat Only · Saved To Your Player Identity · Not Shared With Opponents</p></div>
+      <div><h2>Playmat Settings</h2><p>Personal settings · saved to your player identity</p></div>
       <button className="mat-mini-button" onClick={()=>setAppearance(defaultPlaymatAppearance())}>Reset All</button>
     </div>
     <div className="mat-editor-layout">
@@ -239,7 +241,7 @@ export default function PlaymatEditor({appearance,setAppearance,merges,seat,info
           <button onClick={()=>setAppearance(prev=>({...prev,selectedSections:[]}))}>None</button>
         </div>
         <LiveMatPreview appearance={appearance} merges={merges} seat={seat} onToggle={toggleSection}/>
-        <div className="mat-pane-bar mat-preview-hint">Click Sections To Customize · Preview Updates Instantly</div>
+        <div className="mat-pane-bar mat-preview-hint">Select zones to customize</div>
         <div className="mat-inline-image">
           <h3>Background Image</h3>
           <div className="mat-image-modes" role="group" aria-label="Background Image Layout">
