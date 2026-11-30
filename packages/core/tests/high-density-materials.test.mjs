@@ -25,11 +25,14 @@ test('all three table surfaces receive true quality-tiered materials with repeat
   assert.match(materials,/detailFabric\(image,texturePixelSize\(quality\),id\)/);
   assert.match(materials,/texture\.source\.maxAnisotropy=8/);
 });
-test('quality selection is saved and high resolution is default for new sessions',()=>{
+test('quality selection is saved and balanced resolution is default for new sessions',()=>{
   const app=readFileSync(new URL('../../../apps/web/src/App.tsx',import.meta.url),'utf8');
   assert.match(app,/seneternal\.texture\.quality\.v1/);
   assert.match(app,/setTextureQuality\(e\.target\.value as TextureQuality\)/);
-  assert.match(app,/2048 px \(Default\)/);
+  assert.match(app,/1024 px \(Default\)/);
+  assert.match(app,/localStorage\.getItem\('seneternal\.texture\.quality\.v1'\)\?\?'balanced'/);
+  assert.match(app,/High · up to 2048 px/);
+  assert.match(app,/Ultra · up to 4096 px/);
   assert.match(app,/2048\/Math\.max\(bitmap\.width,bitmap\.height\)/);
 });
 test('book, coin and dice face textures have real higher-resolution pixel allocations',()=>{
