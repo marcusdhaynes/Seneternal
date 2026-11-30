@@ -33,7 +33,7 @@ test('web texture budgets and reusable playmat layer are explicit',()=>{
   assert.deepEqual(FELT_TILE_SIZES,{balanced:512,high:1024,ultra:2048});
   const source=(file)=>readFileSync(new URL('../../../apps/web/src/'+file,import.meta.url),'utf8');
   const mat=source('lib/tableMaterials.ts'),table=source('components/TableCanvas.tsx');
-  assert.match(mat,/wovenFeltCanvas\(FELT_TILE_SIZES\[quality\],colors\[id\]\)/);
+  assert.match(mat,/wovenFeltCanvas\(size,colors\[id\]/);
   assert.match(mat,/wovenFeltCanvas\(256,\[39,48,43\],231\)/);
   assert.match(table,/const texture=playmatFeltTexture\(\)/);
   assert.match(table,/thread\.eventMode='none'/);

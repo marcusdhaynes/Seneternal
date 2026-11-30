@@ -77,10 +77,9 @@ export function wovenFeltCanvas(size:number,base:readonly [number,number,number]
  * Three batched paths, with wrapped edges; zero runtime lighting cost.
  * The random pattern is stable at every quality and across board rebuilds.
  */
-export function addWoolNap(canvas:HTMLCanvasElement,seed=713):void{
+export function addWoolNap(canvas:HTMLCanvasElement,seed=713,count=14500):void{
   const ctx=canvas.getContext('2d');if(!ctx)return;
   const size=canvas.width,scale=size/512;
-  const count=14500;
   for(let layer=0;layer<3;layer++){
     let state=(seed+layer*911)>>>0;
     const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};

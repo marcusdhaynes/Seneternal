@@ -1,12 +1,12 @@
 import {Texture} from 'pixi.js';
+import {specialtyMaterialCanvas} from './specialtyMaterial';
 import {STONE_TILE_SIZES,stoneFloorCanvas} from './stoneFloor';
 import {TIMBER_TILE_SIZES,timberCanvas} from './timberGrain';
 import {FELT_TILE_SIZES,wovenFeltCanvas,addWoolNap} from './wovenFelt';
 import {EMERALD_FELT_REFERENCE_URL} from './emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './grayFeltReference';
-import {GENERATED_MATERIAL_ATLAS_URI,GENERATED_MATERIAL_SLOTS,isGeneratedMaterial} from './generatedMaterialAtlas';
 export {GENERATED_MATERIAL_SLOTS,isGeneratedMaterial,generatedPreviewStyle,type GeneratedMaterialId} from './generatedMaterialAtlas';
-import {detailFabric,detailProcedural,normalizeTextureQuality,texturePixelSize,type TextureQuality} from './materialDetail';
+import {detailFabric,normalizeTextureQuality,texturePixelSize,type TextureQuality} from './materialDetail';
 export {normalizeTextureQuality,texturePixelSize,type TextureQuality} from './materialDetail';
 
 /** Independent, GPU-cached materials for the tabletop, its wooden rim and
@@ -15,7 +15,8 @@ export type TableMaterialId =
   'emerald-felt'|'burgundy-felt'|'midnight-felt'|'walnut'|'oak'|
   'mahogany'|'slate'|'marble'|'leather'|'obsidian-glass'|'custom-pattern'|'emerald-felt-tile'|'gray-felt-tile'|
   'premium-emerald-felt'|'premium-gray-felt'|'premium-burgundy-felt'|'premium-navy-felt'|
-  'premium-walnut'|'premium-oak'|'premium-mahogany'|'brushed-brass'|'premium-slate-tiles'|'premium-ivory-marble';
+  'premium-walnut'|'premium-oak'|'premium-mahogany'|'brushed-brass'|'premium-slate-tiles'|'premium-ivory-marble'|
+  'forest-felt'|'olive-felt'|'charcoal-felt'|'royal-purple-felt'|'sand-felt'|'crimson-felt'|'teal-felt'|'ebony-wood'|'rosewood-wood'|'maple-wood'|'cherry-wood'|'ash-wood'|'blue-slate'|'sandstone-slate'|'black-marble'|'rose-marble'|'travertine-slate'|'black-leather'|'oxblood-leather'|'brushed-copper'|'brushed-steel'|'brushed-bronze'|'smoked-glass';
 export interface TableMaterials {
   table:TableMaterialId;
   rim:TableMaterialId;
@@ -37,16 +38,39 @@ export const TABLE_MATERIAL_OPTIONS:{id:TableMaterialId;label:string}[]=[
   {id:'marble',label:'Ivory veined marble'},
   {id:'leather',label:'Cognac full-grain leather'},
   {id:'obsidian-glass',label:'Smoked obsidian glass'},
-  {id:'premium-emerald-felt',label:'Premium Emerald Felt · Generated'},
-  {id:'premium-gray-felt',label:'Premium Charcoal Felt · Generated'},
-  {id:'premium-burgundy-felt',label:'Premium Burgundy Felt · Generated'},
-  {id:'premium-navy-felt',label:'Premium Midnight Felt · Generated'},
-  {id:'premium-walnut',label:'Dark Walnut Wood · Generated'},
-  {id:'premium-oak',label:'Honey Oak Wood · Generated'},
-  {id:'premium-mahogany',label:'Polished Mahogany · Generated'},
-  {id:'brushed-brass',label:'Antique Brushed Brass · Generated'},
-  {id:'premium-slate-tiles',label:'Dark Slate Tiles · Generated'},
-  {id:'premium-ivory-marble',label:'Ivory Marble · Generated'},
+  {id:'premium-emerald-felt',label:'Championship Emerald Wool · Fine finish'},
+  {id:'premium-gray-felt',label:'Championship Charcoal Wool · Fine finish'},
+  {id:'premium-burgundy-felt',label:'Championship Burgundy Wool · Fine finish'},
+  {id:'premium-navy-felt',label:'Championship Midnight Wool · Fine finish'},
+  {id:'premium-walnut',label:'Dark Walnut Wood · Fine finish'},
+  {id:'premium-oak',label:'Honey Oak Wood · Fine finish'},
+  {id:'premium-mahogany',label:'Polished Mahogany · Fine finish'},
+  {id:'brushed-brass',label:'Antique Brushed Brass · Fine finish'},
+  {id:'premium-slate-tiles',label:'Dark Slate Tiles · Fine finish'},
+  {id:'premium-ivory-marble',label:'Ivory Marble · Fine finish'},
+  {id:'forest-felt',label:'Forest green wool felt'},
+  {id:'olive-felt',label:'Olive tournament wool'},
+  {id:'charcoal-felt',label:'Charcoal wool felt'},
+  {id:'royal-purple-felt',label:'Royal amethyst wool'},
+  {id:'sand-felt',label:'Warm sand wool felt'},
+  {id:'crimson-felt',label:'Crimson tournament wool'},
+  {id:'teal-felt',label:'Deep teal wool felt'},
+  {id:'ebony-wood',label:'Satin ebony'},
+  {id:'rosewood-wood',label:'Indian rosewood'},
+  {id:'maple-wood',label:'Natural maple'},
+  {id:'cherry-wood',label:'Warm cherry hardwood'},
+  {id:'ash-wood',label:'Smoked ash'},
+  {id:'blue-slate',label:'Blue-gray slate'},
+  {id:'sandstone-slate',label:'Warm sandstone tiles'},
+  {id:'black-marble',label:'Nero marble'},
+  {id:'rose-marble',label:'Rose marble'},
+  {id:'travertine-slate',label:'Ivory travertine tiles'},
+  {id:'black-leather',label:'Black full-grain leather'},
+  {id:'oxblood-leather',label:'Oxblood full-grain leather'},
+  {id:'brushed-copper',label:'Brushed copper'},
+  {id:'brushed-steel',label:'Brushed gunmetal steel'},
+  {id:'brushed-bronze',label:'Antique brushed bronze'},
+  {id:'smoked-glass',label:'Smoked blue glass'},
   {id:'custom-pattern',label:'My repeating floor pattern'}
 ];
 const colors:Record<TableMaterialId,[number,number,number]>={
@@ -59,7 +83,30 @@ const colors:Record<TableMaterialId,[number,number,number]>={
   'premium-burgundy-felt':[89,15,29],'premium-navy-felt':[11,30,61],
   'premium-walnut':[85,47,29],'premium-oak':[188,120,46],
   'premium-mahogany':[112,33,19],'brushed-brass':[172,123,43],
-  'premium-slate-tiles':[62,63,65],'premium-ivory-marble':[224,215,196]
+  'premium-slate-tiles':[62,63,65],'premium-ivory-marble':[224,215,196],
+  'forest-felt':[35,68,44],
+  'olive-felt':[91,103,53],
+  'charcoal-felt':[48,52,55],
+  'royal-purple-felt':[70,44,91],
+  'sand-felt':[167,145,104],
+  'crimson-felt':[119,37,43],
+  'teal-felt':[25,81,84],
+  'ebony-wood':[42,30,24],
+  'rosewood-wood':[105,53,43],
+  'maple-wood':[184,150,103],
+  'cherry-wood':[137,77,46],
+  'ash-wood':[99,93,79],
+  'blue-slate':[56,69,83],
+  'sandstone-slate':[139,113,85],
+  'black-marble':[44,45,48],
+  'rose-marble':[168,126,121],
+  'travertine-slate':[172,155,128],
+  'black-leather':[40,38,36],
+  'oxblood-leather':[96,35,36],
+  'brushed-copper':[170,94,62],
+  'brushed-steel':[102,115,121],
+  'brushed-bronze':[134,104,67],
+  'smoked-glass':[30,47,57]
 };
 export function materialPreviewColor(id:TableMaterialId):string{
   return '#'+colors[id].map(c=>Math.max(0,Math.min(255,c)).toString(16).padStart(2,'0')).join('');
@@ -77,38 +124,6 @@ export function normalizeTableMaterials(value:unknown):TableMaterials{
 const cache=new Map<TableMaterialId,Texture>();
 const detailedCache=new Map<string,Texture>();
 const referenceImages=new Map<TableMaterialId,HTMLImageElement>();
-const generatedBaseTiles=new Map<string,HTMLCanvasElement>();
-let generatedAtlasImage:HTMLImageElement|null=null;
-let generatedAtlasPending:Promise<void>|null=null;
-/** Decode one offline 5×2 atlas before the Pixi scene builds. */
-export function preloadGeneratedMaterialAtlas():Promise<void>{
-  if(generatedAtlasImage)return Promise.resolve();
-  if(generatedAtlasPending)return generatedAtlasPending;
-  generatedAtlasPending=(async()=>{
-    const image=new Image();
-    image.src=GENERATED_MATERIAL_ATLAS_URI;
-    if(typeof image.decode==='function')await image.decode();
-    else await new Promise<void>((resolve,reject)=>{
-      image.onload=()=>resolve();image.onerror=()=>reject(Error('Generated material atlas failed to load'));
-    });
-    if(image.naturalWidth!==640||image.naturalHeight!==256)
-      throw Error('Unexpected generated material atlas dimensions');
-    generatedAtlasImage=image;
-  })().catch(error=>{generatedAtlasPending=null;throw error;});
-  return generatedAtlasPending;
-}
-function generatedBaseTile(id:keyof typeof GENERATED_MATERIAL_SLOTS):HTMLCanvasElement|null{
-  if(!generatedAtlasImage)return null;
-  const existing=generatedBaseTiles.get(id);
-  if(existing)return existing;
-  const {column,row}=GENERATED_MATERIAL_SLOTS[id];
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
-  const context=canvas.getContext('2d',{alpha:false});
-  if(!context)return null;
-  context.drawImage(generatedAtlasImage,column*128,row*128,128,128,0,0,128,128);
-  generatedBaseTiles.set(id,canvas);
-  return canvas;
-}
 /** GPU-friendly trilinear/mipmap sampling also eliminates sparkle at zoomed
  * out angles, while anisotropic sampling retains grain clarity at a tilt. */
 function configureSampling(texture:Texture):Texture{
@@ -182,13 +197,41 @@ export function preloadGrayFeltTexture():Promise<Texture>{
   });
   return grayTexturePromise;
 }
-function random(seed:number):()=>number{
-  let value=seed>>>0;
-  return ()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};
+/** All stock presets use native material generators. Legacy IDs remain
+ * valid so saved rooms and settings need no destructive migration. */
+export function materialFamily(id:TableMaterialId):'felt'|'wood'|'stone'|'leather'|'metal'|'glass'{
+  if(id.includes('felt'))return 'felt';
+  if(/walnut|oak|mahogany|wood/.test(id))return 'wood';
+  if(/slate|marble|custom-pattern/.test(id))return 'stone';
+  if(id.includes('leather'))return 'leather';
+  if(id.startsWith('brushed-'))return 'metal';
+  return 'glass';
 }
-const clamp=(n:number)=>Math.min(255,Math.max(0,Math.round(n)));
-/** Full material generator. Balanced=1K, High=2K, Ultra=4K.
- * Individual surfaces are cached and never regenerated per animation frame. */
+function nativeMaterialCanvas(id:TableMaterialId,size:number,preview=false):HTMLCanvasElement{
+  const family=materialFamily(id);
+  const seed=Array.from(id).reduce((n,ch)=>Math.imul(n,31)+ch.charCodeAt(0),121);
+  if(family==='felt'){
+    const canvas=wovenFeltCanvas(size,colors[id],id==='emerald-felt'?713:seed);
+    addWoolNap(canvas,id==='emerald-felt'?713:seed,preview?900:14500);
+    return canvas;
+  }
+  if(family==='wood'){
+    const woodSeed=id==='walnut'?841:id==='oak'?431:id==='mahogany'?193:seed;
+    return timberCanvas(size,colors[id],woodSeed);
+  }
+  if(family==='stone')return stoneFloorCanvas(size,colors[id],id.includes('marble'));
+  return specialtyMaterialCanvas(size,colors[id],family,seed);
+}
+const previewCache=new Map<TableMaterialId,string>();
+/** A small actual material sample, not a generic gradient or old atlas.
+ * Generate once per gallery entry; never allocate full-quality GPU maps
+ * for unselected materials. */
+export function materialPreviewImage(id:TableMaterialId):string{
+  const cached=previewCache.get(id);if(cached)return cached;
+  const canvas=nativeMaterialCanvas(id,128,true);
+  const url=canvas.toDataURL('image/webp',.82);
+  previewCache.set(id,url);return url;
+}
 export function tableMaterialTexture(
   id:TableMaterialId,requestedQuality:TextureQuality='high'
 ):Texture{
@@ -196,127 +239,23 @@ export function tableMaterialTexture(
   const key=id+':'+quality;
   const existing=detailedCache.get(key);
   if(existing&&!existing.destroyed)return existing;
-  // The default play surface is real wool-like microstructure, not white
-  // noise or a giant upscaled image. Bypass the legacy double canvas path.
-  if(id==='emerald-felt'||id==='burgundy-felt'||id==='midnight-felt'){
-    const canvas=wovenFeltCanvas(FELT_TILE_SIZES[quality],colors[id]);
-    addWoolNap(canvas);
-    const texture=configureSampling(Texture.from(canvas));
-    detailedCache.set(key,texture);
-    return texture;
-  }
-  if(id==='walnut'||id==='oak'||id==='mahogany'){
-    const seed=id==='walnut'?841:id==='oak'?431:193;
-    const canvas=timberCanvas(TIMBER_TILE_SIZES[quality],colors[id],seed);
-    const texture=configureSampling(Texture.from(canvas));
-    detailedCache.set(key,texture);
-    return texture;
-  }
-  if(id==='slate'||id==='marble'){
-    const canvas=stoneFloorCanvas(STONE_TILE_SIZES[quality],colors[id],id==='marble');
-    const texture=configureSampling(Texture.from(canvas));
-    detailedCache.set(key,texture);
-    return texture;
-  }
-  if(isGeneratedMaterial(id)){
-    const base=generatedBaseTile(id);
-    if(base){
-      const size=texturePixelSize(quality);
-      const detailed=id.includes('felt')?detailFabric(base,size,id):
-        detailProcedural(base,id,size);
-      const texture=configureSampling(Texture.from(detailed));
-      detailedCache.set(key,texture);
-      return texture;
-    }
-    // If image decoding is temporarily unavailable, fall through to the
-    // existing deterministic material generator rather than displaying white.
-  }
+  let canvas:HTMLCanvasElement;
+  const family=materialFamily(id);
+  // Preserve the user's supplied images as their actual albedo. Enhance
+  // those references with the same native wool staple finish.
   if(id==='emerald-felt-tile'||id==='gray-felt-tile'){
     const image=referenceImages.get(id);
-    if(!image)return cache.get(id)??Texture.WHITE;
-    // Original supplied artwork remains the albedo. Additional microscopic
-    // felt fibers are drawn at actual 2K/4K resolution instead of scaling
-    // the former 256/512px color map and calling it restored detail.
-    const canvas=detailFabric(image,texturePixelSize(quality),id);
-    const output=configureSampling(Texture.from(canvas));
-    detailedCache.set(key,output);
-    return output;
-  }
-  const size=1024,canvas=document.createElement('canvas');
-  canvas.width=canvas.height=size;
-  const ctx=canvas.getContext('2d',{alpha:false});
-  if(!ctx)throw Error('Table material canvas unavailable');
-  const c=colors[id],isFelt=id.includes('felt'),
-    wood=['walnut','oak','mahogany'].some(type=>id.includes(type)),
-    stone=id.includes('slate')||id.includes('marble'),glass=id==='obsidian-glass';
-  const seed=Array.from(id).reduce((n,ch)=>Math.imul(n,31)+ch.charCodeAt(0),121);
-  const rand=random(seed);
-  const pixels=ctx.createImageData(size,size),data=pixels.data;
-  const noiseBand=new Float32Array(size);
-  let wander=0;
-  for(let y=0;y<size;y++){
-    wander=wanderNoise(wander,rand);
-    noiseBand[y]=wander;
-  }
-  for(let y=0;y<size;y++){
-    for(let x=0;x<size;x++){
-      const at=(y*size+x)*4,grain=rand()-.5;
-      const woodGrain=wood?Math.sin((y+noiseBand[y]*28+Math.sin(x*.012)*18)*.095)*13+
-        Math.sin((y+noiseBand[y]*12)*.31)*5:0;
-      const marbleVein=id.includes('marble')?Math.sin((x+y*.46+Math.sin(y*.02)*30)*.029)*8:0;
-      const texture=isFelt?grain*16:wood?grain*10+woodGrain:
-        stone?grain*19+marbleVein:glass?grain*3:grain*11+Math.sin(y*.21+noiseBand[y])*3;
-      const light=1+Math.sin(x/size*Math.PI)*.045-
-        Math.abs(y-size*.45)/size*.045;
-      data[at]=clamp(c[0]*light+texture);
-      data[at+1]=clamp(c[1]*light+texture);
-      data[at+2]=clamp(c[2]*light+texture);
-      data[at+3]=255;
-    }
-  }
-  ctx.putImageData(pixels,0,0);
-  if(isFelt){
-    for(let i=0;i<12500;i++){
-      const x=rand()*size,y=rand()*size;
-      ctx.fillStyle=rand()>.52?'#e7d9a70d':'#020b090e';
-      ctx.fillRect(x,y,.4+rand()*1.2,.4+rand()*2.4);
-    }
-  }else if(wood){
-    for(let i=0;i<300;i++){
-      const x=rand()*size,y=rand()*size;
-      ctx.beginPath();ctx.moveTo(x,y);
-      ctx.bezierCurveTo(x-9,y+40,x+8,y+90,x+(rand()-.5)*14,y+190);
-      ctx.strokeStyle=i%3===0?'#ffe5b111':'#0d070b18';
-      ctx.lineWidth=.6+rand()*1.2;ctx.stroke();
-    }
-  }else if(stone){
-    for(let i=0;i<(id.includes('marble')?18:140);i++){
-      const x=rand()*size,y=rand()*size;
-      ctx.beginPath();ctx.moveTo(x,y);
-      ctx.bezierCurveTo(x+30,y-25,x-60,y-110,x+75,y-165);
-      ctx.strokeStyle=id.includes('marble')?'#606a6c36':'#b7c6c326';
-      ctx.lineWidth=(id.includes('marble')?1.7:.6)+rand()*1.4;ctx.stroke();
-    }
-  }else if(glass){
-    const shine=ctx.createLinearGradient(0,0,size,size);
-    shine.addColorStop(0,'#ffffff12');shine.addColorStop(.34,'#ffffff03');
-    shine.addColorStop(.43,'#c4f7ff20');shine.addColorStop(.54,'#ffffff00');
-    shine.addColorStop(1,'#0000003a');
-    ctx.fillStyle=shine;ctx.fillRect(0,0,size,size);
+    if(image){
+      canvas=detailFabric(image,texturePixelSize(quality),id);
+      addWoolNap(canvas);
+    }else return cache.get(id)??Texture.WHITE;
   }else{
-    for(let i=0;i<2600;i++){
-      const x=rand()*size,y=rand()*size;
-      ctx.beginPath();ctx.arc(x,y,.2+rand()*.95,0,Math.PI*2);
-      ctx.fillStyle='#090a0b18';ctx.fill();
-    }
+    const size=family==='felt'?FELT_TILE_SIZES[quality]:
+      family==='wood'?TIMBER_TILE_SIZES[quality]:STONE_TILE_SIZES[quality];
+    canvas=nativeMaterialCanvas(id,size);
   }
-  const detailed=detailProcedural(canvas,id,texturePixelSize(quality));
-  const texture=configureSampling(Texture.from(detailed));
-  detailedCache.set(key,texture);
-  return texture;
-}
-function wanderNoise(value:number,rand:()=>number):number{
-  return Math.max(-1,Math.min(1,value+(rand()-.5)*.12));
+  const texture=configureSampling(Texture.from(canvas));
+  detailedCache.set(key,texture);return texture;
 }
 
 /** Decode custom high-resolution imagery before constructing a Pixi sprite.

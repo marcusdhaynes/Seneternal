@@ -13,7 +13,7 @@ test('premium tabletop uses printed textile colors, crisp ink and physical backi
 });
 test('wool staples are baked and floor migration only affects the old default combination',()=>{
   const materials=source('lib/tableMaterials.ts');
-  assert.match(materials,/addWoolNap\(canvas\)/);
+  assert.match(materials,/addWoolNap\(canvas,id==='emerald-felt'\?713:seed/);
   assert.match(materials,/addWoolNap\(canvas,231\)/);
   assert.match(materials,/floor:'slate'/);
   const app=source('App.tsx');

@@ -5,7 +5,7 @@ import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHori
 import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
 import {runLua,SAMPLE_LUA} from '@seneternal/lua';
 import TableCanvas from './components/TableCanvas';
-import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,generatedPreviewStyle,isGeneratedMaterial,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
+import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
 import {EMERALD_FELT_REFERENCE_URL} from './lib/emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './lib/grayFeltReference';
 import {GENERATED_MATERIAL_ATLAS_URI} from './lib/generatedMaterialAtlas';
@@ -29,23 +29,11 @@ type Book = 'seneternal'|'games'|'settings';
 type BookDock='left'|'right'|'free'|'hidden';
 function materialSwatchStyle(id:TableMaterialId,custom:string|null):CSSProperties{
   const base=materialPreviewColor(id);
-  if(isGeneratedMaterial(id))return {...generatedPreviewStyle(id),backgroundColor:base};
-  if(id==='emerald-felt-tile'||id==='gray-felt-tile'){
-    const image=id==='emerald-felt-tile'?EMERALD_FELT_REFERENCE_URL:GRAY_FELT_REFERENCE_URL;
-    return {backgroundColor:base,backgroundImage:`url("${image}")`,backgroundSize:'cover'};
-  }
   if(id==='custom-pattern'&&custom)
     return {backgroundColor:base,backgroundImage:`url("${custom}")`,backgroundSize:'cover'};
-  if(id==='slate'||id==='marble'){
-    const seam=id==='slate'?'#12191c88':'#847e7366';
-    return {backgroundColor:base,
-      backgroundImage:`linear-gradient(90deg,${seam} 1px,transparent 1px),linear-gradient(0deg,${seam} 1px,transparent 1px),linear-gradient(138deg,#ffffff13,transparent 35%,#00000013 65%,transparent)`,
-      backgroundSize:'50% 50%,50% 50%,100% 100%'};
-  }
-  const wood=['walnut','oak','mahogany'].includes(id);
-  return {backgroundColor:base,
-    backgroundImage:wood?'repeating-linear-gradient(2deg,transparent 0px,#1208071e 2px,transparent 5px),linear-gradient(120deg,#ffffff12,transparent 65%)':
-      'radial-gradient(circle at 20% 30%,#ffffff23,transparent 55%),repeating-linear-gradient(30deg,transparent 0px,#0000000d 2px,transparent 5px)'};
+  const image=id==='emerald-felt-tile'?EMERALD_FELT_REFERENCE_URL:
+    id==='gray-felt-tile'?GRAY_FELT_REFERENCE_URL:materialPreviewImage(id);
+  return {backgroundColor:base,backgroundImage:`url("${image}")`,backgroundSize:'cover'};
 }
 type BookOffset={x:number;y:number};
 const BOOK_POSITION_KEY='seneternal.book.position.v3';

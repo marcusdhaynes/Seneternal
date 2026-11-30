@@ -26,25 +26,24 @@ test('ten generated material images are actually bundled, intact and offline',()
   assert.equal(isGeneratedMaterial('marble'),false);
   assert.equal(generatedPreviewStyle('premium-mahogany').backgroundPosition,'25% 100%');
 });
-test('material renderer uses actual generated albedo, plus high-DPI material-specific detail',()=>{
+test('legacy material IDs now route to high-definition native generators',()=>{
   const materials=readFileSync(new URL('../../../apps/web/src/lib/tableMaterials.ts',import.meta.url),'utf8');
   const detail=readFileSync(new URL('../../../apps/web/src/lib/materialDetail.ts',import.meta.url),'utf8');
   const canvas=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
   for(const id of Object.keys(GENERATED_MATERIAL_SLOTS)){
     assert.ok(materials.includes(`id:'${id}'`),'Missing registered material '+id);
   }
-  assert.match(materials,/preloadGeneratedMaterialAtlas\(\)/);
-  assert.match(materials,/drawImage\(generatedAtlasImage,column\*128,row\*128,128,128,0,0,128,128\)/);
-  assert.match(materials,/detailFabric\(base,size,id\)/);
-  assert.match(materials,/detailProcedural\(base,id,size\)/);
+  assert.match(materials,/nativeMaterialCanvas\(id,size\)/);
+  assert.match(materials,/materialFamily\(id\)/);
+  assert.match(materials,/specialtyMaterialCanvas\(size,colors\[id\],family,seed\)/);
   assert.match(detail,/id\.includes\('brass'\)/);
-  assert.match(canvas,/preloadGeneratedMaterialAtlas\(\)/);
+  assert.doesNotMatch(canvas,/preloadGeneratedMaterialAtlas\(\)/);
 });
 test('Settings previews all generated materials and selects Table, Rim and Floor independently',()=>{
   const app=readFileSync(new URL('../../../apps/web/src/App.tsx',import.meta.url),'utf8');
   const css=readFileSync(new URL('../../../apps/web/src/styles.css',import.meta.url),'utf8');
   assert.match(app,/seneternal-material-gallery/);
-  assert.match(app,/generatedPreviewStyle\(id\)/);
+  assert.match(app,/materialPreviewImage\(id\)/);
   assert.match(app,/materialPreviewSurface/);
   assert.match(app,/role="radiogroup"/);
   assert.match(app,/role="radio"/);

@@ -21,7 +21,7 @@ test('all three table surfaces receive true quality-tiered materials with repeat
   assert.match(canvas,/new TilingSprite\(\{texture,width:BOARD_W,height:BOARD_W\}\)/);
   assert.match(canvas,/const pixelScale=targetTileWidth\/Math.max\(1,texture.width\)/);
   assert.match(canvas,/preloadCustomFloorTexture\(customFloorPattern\)/);
-  assert.match(materials,/detailProcedural\(canvas,id,texturePixelSize\(quality\)\)/);
+  assert.match(materials,/nativeMaterialCanvas\(id,size\)/);
   assert.match(materials,/detailFabric\(image,texturePixelSize\(quality\),id\)/);
   assert.match(materials,/texture\.source\.maxAnisotropy=8/);
 });

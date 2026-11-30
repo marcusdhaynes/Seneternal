@@ -31,7 +31,7 @@ test('periodic hardwood does not create a hard edge at the tile boundary',()=>{
 });
 test('table uses cached raster occlusion, timber materials and noninteractive trim',()=>{
   const src=(file)=>readFileSync(new URL('../../../apps/web/src/'+file,import.meta.url),'utf8');
-  assert.match(src('lib/tableMaterials.ts'),/timberCanvas\(TIMBER_TILE_SIZES\[quality\],colors\[id\],seed\)/);
+  assert.match(src('lib/tableMaterials.ts'),/timberCanvas\(size,colors\[id\],woodSeed\)/);
   const table=src('components/TableCanvas.tsx');
   assert.match(table,/feltRecessTexture=Texture\.from\(canvas\)/);
   assert.match(table,/if\(!feltRecessTexture\|\|feltRecessTexture\.destroyed\)/);
