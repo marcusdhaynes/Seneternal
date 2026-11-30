@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {playmatZoomAssist,ownMatZoomIntent,centeredMatPan,ownMatNearCenter} from '../../../apps/web/src/lib/playmatZoomAssist.ts';
+import {playmatZoomAssist,ownMatZoomIntent,centeredMatPan,ownMatNearCenter,matViewportCoverage,matZoomPolicy} from '../../../apps/web/src/lib/playmatZoomAssist.ts';
 test('inward zoom gently assists horizontal alignment, with vertical bias only over the mat',()=>{
  const a=playmatZoomAssist(1000,800,560,450,1.2,true);
  assert.ok(a.x<-10&&a.x>-30);assert.ok(a.y<-10&&a.y>-25);
@@ -44,4 +44,28 @@ test('near-center intent is limited to the central viewport',()=>{
  assert.equal(ownMatNearCenter(1000,800,700,500),true);
  assert.equal(ownMatNearCenter(1000,800,900,500),false);
  assert.equal(ownMatNearCenter(1000,800,500,750),false);
+});
+
+const intent={onOwn:true,nearOwn:true,nearCenter:true,explicitOther:false,continuing:true};
+test('viewport-dependent full mat fit releases zoom for detail inspection',()=>{
+ for(const [w,h] of [[1920,1080],[390,844],[1024,768]]){
+   const scale=Math.min(w/580,h/388);
+   assert.ok(Math.abs(matViewportCoverage(w,h,580,388,scale)-1)<1e-10);
+   assert.equal(matZoomPolicy({...intent,beforeCoverage:1.05,afterCoverage:1.3}).assist,false);
+ }
+});
+test('own-mat approach strengthens, then large wheel steps hand off at fit',()=>{
+ const early=matZoomPolicy({...intent,beforeCoverage:.3,afterCoverage:.36});
+ const late=matZoomPolicy({...intent,beforeCoverage:.75,afterCoverage:.9});
+ assert.ok(early.assist&&early.settle&&late.gain>early.gain);
+ const crossing=matZoomPolicy({...intent,beforeCoverage:.8,afterCoverage:1.2});
+ assert.equal(crossing.gain,1);
+ assert.equal(crossing.settle,false);
+ assert.ok(Math.abs(crossing.approachFraction-1/1.2)<1e-10);
+});
+test('other mats and table objects override retained zoom intent immediately',()=>{
+ assert.equal(matZoomPolicy({...intent,explicitOther:true,beforeCoverage:.6,afterCoverage:.8}).assist,false);
+ assert.equal(matZoomPolicy({...intent,onOwn:false,nearOwn:false,nearCenter:false,beforeCoverage:.6,afterCoverage:.8}).assist,false);
+ assert.equal(matZoomPolicy({...intent,onOwn:false,nearOwn:true,beforeCoverage:.6,afterCoverage:.8}).assist,true);
+ assert.equal(matZoomPolicy({...intent,beforeCoverage:.8,afterCoverage:.7}).assist,false);
 });

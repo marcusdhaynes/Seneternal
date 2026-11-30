@@ -10,7 +10,7 @@ import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
-import {playmatZoomAssist,ownMatZoomIntent,centeredMatPan,ownMatNearCenter} from '../lib/playmatZoomAssist';
+import {ownMatZoomIntent,centeredMatPan,ownMatNearCenter,matViewportCoverage,matZoomPolicy} from '../lib/playmatZoomAssist';
 /** Hover-expanded book covers must paint above the player drawer, table and
  * every other interface layer. Keep the real cover as the only hit target
  * and mirror its enlarged appearance in a pointer-transparent body overlay. */
@@ -4204,9 +4204,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let wheelSettleTimer:number|null=null;
     let lastWheelZoomIn=false;
     let ownMatZoomPending=false;
+    let lastMatZoomPointer:{x:number;y:number}|null=null;
     let ownMatSettleTimer:number|null=null;
     const cancelMatSettle=()=>{
       ownMatZoomPending=false;
+      lastMatZoomPointer=null;
       if(ownMatSettleTimer!==null){window.clearTimeout(ownMatSettleTimer);ownMatSettleTimer=null;}
     };
     const interruptFocus=()=>{
@@ -4532,6 +4534,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const projected=current.board.toGlobal(new Point(origin.x,origin.y));
       const c=camera.current,w=host.clientWidth,h=host.clientHeight;
       if(w<=0||h<=0)return;
+      // At detail magnifications, never pull the user's chosen region away.
+      if(matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,current.scene.scale.x)>1.02)return;
       const target=centeredMatPan(w,h,projected.x,projected.y,c.panX,c.panY);
       const bounded=clampTablePan(target.panX,target.panY,c.zoom,w,h);
       if(Math.hypot(bounded.panX-c.panX,bounded.panY-c.panY)<.05)return;
@@ -4574,30 +4578,50 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const projected=current.board.toGlobal(new Point(origin.x,origin.y));
         const previousScale=scene.scale.x;
         const step=newScale/previousScale;
-        const nextX=x+(projected.x-x)*step,nextY=y+(projected.y-y)*step;
-        // Convert the pointer into actual mat-local coordinates. This
-        // works for every seat rotation, unlike a screen-axis bounding box.
+        // Inspect the actual world position under the cursor before any
+        // camera transform is applied. Explicit opponent/object targets
+        // always beat inferred intent, including during a wheel burst.
         const boardPoint=current.board.toLocal(new Point(x,y));
         const local=tcgMatLocal(boardPoint.x,boardPoint.y,seatRef.current);
-        const ownMatUnderPointer=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
-        // A player already looking near the center of their own mat
-        // need not put the cursor over a particular card or felt cell.
-        const ownMatIntended=ownMatUnderPointer||(
-          ownMatNearCenter(host.clientWidth,host.clientHeight,projected.x,projected.y)
-          &&ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH*1.2,TCG_MAT_HEIGHT*1.2)
-        );
-        if(ownMatIntended){
-          ownMatZoomPending=true;
-          scheduleMatSettle();
-        }else if(!ownMatZoomPending){
-          cancelMatSettle();
-        }else{
-          // Maintain intent over an ongoing wheel/pinch burst, even if the
-          // assisted movement temporarily shifts the mat under the pointer.
-          scheduleMatSettle();
+        const onOwn=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
+        const nearOwn=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH*1.4,TCG_MAT_HEIGHT*1.4);
+        const onOpponent=opponentAtTablePoint(boardPoint.x,boardPoint.y,seatRef.current)!==null;
+        let externalObject=false;
+        if(!onOwn&&!onOpponent){
+          for(const piece of visuals.current.values()){
+            if(piece.destroyed||!piece.visible)continue;
+            const hit=piece.toLocal(new Point(x,y));
+            if(piece.hitArea?.contains(hit.x,hit.y)){externalObject=true;break;}
+            if(!piece.hitArea){
+              const b=piece.getLocalBounds();
+              if(hit.x>=b.minX&&hit.x<=b.maxX&&hit.y>=b.minY&&hit.y<=b.maxY){
+                externalObject=true;break;
+              }
+            }
+          }
         }
-        const assist=playmatZoomAssist(host.clientWidth,host.clientHeight,nextX,nextY,after/before,ownMatZoomPending);
-        c.panX+=assist.x;c.panY+=assist.y;
+        const w=host.clientWidth,h=host.clientHeight;
+        const beforeCoverage=matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,previousScale);
+        const afterCoverage=matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,newScale);
+        const stablePointer=lastMatZoomPointer!==null&&Math.hypot(x-lastMatZoomPointer.x,y-lastMatZoomPointer.y)<=Math.min(w,h)*.055;
+        const nearCenter=ownMatNearCenter(w,h,projected.x,projected.y)
+          &&Math.abs(x-w/2)<=w*.25&&Math.abs(y-h/2)<=h*.25;
+        const policy=matZoomPolicy({beforeCoverage,afterCoverage,onOwn,nearOwn,nearCenter,
+          explicitOther:onOpponent||externalObject,continuing:ownMatZoomPending&&stablePointer});
+        if(policy.assist){
+          // Split a large wheel step at full-mat fit. Center the approach
+          // portion; leave any remaining magnification cursor-anchored.
+          const approachStep=step*policy.approachFraction;
+          const approachX=x+(projected.x-x)*approachStep;
+          const approachY=y+(projected.y-y)*approachStep;
+          const remaining=step/approachStep;
+          const gain=policy.gain;
+          c.panX+=(w/2-approachX)*gain*remaining;
+          c.panY+=(h/2-approachY)*gain*remaining;
+          if(policy.settle){
+            ownMatZoomPending=true;lastMatZoomPointer={x,y};scheduleMatSettle();
+          }else cancelMatSettle();
+        }else cancelMatSettle();
       }else if(after>before){
         cancelMatSettle();
       }

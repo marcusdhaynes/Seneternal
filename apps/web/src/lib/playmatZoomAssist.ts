@@ -30,3 +30,29 @@ export function centeredMatPan(width:number,height:number,centerX:number,centerY
 export function ownMatNearCenter(width:number,height:number,x:number,y:number){
  return width>0&&height>0&&Math.abs(x-width/2)<=width*.24&&Math.abs(y-height/2)<=height*.24;
 }
+
+/** Fraction of the limiting viewport dimension occupied by the mat.
+ * Coverage 1 is full-mat fit, independent of zoom level, DPI and aspect. */
+export function matViewportCoverage(width:number,height:number,matWidth:number,matHeight:number,scale:number){
+ if(width<=0||height<=0||matWidth<=0||matHeight<=0||scale<=0)return 0;
+ return Math.max(matWidth*scale/width,matHeight*scale/height);
+}
+type MatZoomInput={beforeCoverage:number;afterCoverage:number;onOwn:boolean;nearOwn:boolean;
+ nearCenter:boolean;explicitOther:boolean;continuing:boolean};
+/** Approach-only centering. Full-fit is the handoff to ordinary detail zoom.
+ * Explicit foreign targets override every heuristic and previous intent. */
+export function matZoomPolicy(input:MatZoomInput){
+ const {beforeCoverage:b,afterCoverage:a,onOwn,nearOwn,nearCenter,explicitOther,continuing}=input;
+ const none={assist:false,settle:false,gain:0,approachFraction:1};
+ if(explicitOther||b<=0||a<=b||b>=1)return none;
+ if(!(onOwn||(nearOwn&&(nearCenter||continuing))||(nearCenter&&continuing)))return none;
+ const approach=Math.min(a,1);
+ const ratio=approach/b;
+ const approachFraction=ratio/(a/b);
+ // The assist becomes increasingly magnetic as the whole mat fills
+ // the viewport, then releases at the fit threshold.
+ const closeness=Math.max(0,Math.min(1,(approach-.55)/.45));
+ const rate=1.65+closeness*2.6;
+ const gain=approach>=1?1:Math.min(.65,1-Math.exp(-Math.log(ratio)*rate));
+ return {assist:true,settle:a<=1.02,gain,approachFraction};
+}
