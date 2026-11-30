@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const src=(path)=>readFileSync(new URL('../../../apps/web/src/'+path,import.meta.url),'utf8');
-test('settings has ten focused categories, responsive navigation and working filters',()=>{
+test('settings has direct focused categories, responsive navigation and working filters',()=>{
  const app=src('App.tsx'),css=src('styles.css');
  for(const id of ['appearance','playmat','pieces','interface','general','deckbuilder','multiplayer','help','scripting','updates']){
    assert.ok(app.includes("id:'"+id+"'"),id);
@@ -10,13 +10,13 @@ test('settings has ten focused categories, responsive navigation and working fil
  }
  assert.match(app,/settingsSearch\.trim\(\)\.toLowerCase\(\)/);
  assert.match(app,/materialSearch\.trim\(\)\.toLowerCase\(\)/);
- assert.match(app,/settingsContentRef\.current\?\.scrollTo\(\{top:0\}\)/);
+ assert.match(app,/<FolioFit>/);
  assert.match(app,/aria-label="Settings category"/);
  assert.match(css,/\.settings-mobile-navigation/);
  assert.match(css,/\.settings-workspace/);
  assert.match(app,/setSettingsPage\('playmat'\)/);
  assert.match(app,/chooseMaterialSurface\(surface\)/);
- assert.match(app,/visibleMaterials\.map\(material=>/);
+ assert.match(app,/visibleMaterials\.slice\(/);
  assert.match(app,/aria-label="Material family"/);
  assert.match(app,/aria-label="Clear settings search"/);
  assert.match(src('components/PlaymatEditor.tsx'),/editorTab==='artwork'/);

@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
+import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
 import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './lib/settingsBookScale';
 import {UpdateBanner,UpdatesSection} from './updates';
 import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHorizontal,Globe2,Layers,Link2,Minus,Package,Play,Plus,RotateCw,Save,Search,Settings2,ShieldCheck,Shuffle,SkipForward,Trash2,Upload,Users,Wifi,WifiOff,X,Zap} from 'lucide-react';
@@ -49,17 +50,25 @@ function initialBookPlacement():{dock:BookDock;offset:BookOffset}{
   }catch{/* Storage is optional. */}
   return {dock:'free',offset:{x:0,y:0}};
 }
-type GamePage = 'all'|'recent'|'library'|'tools';
+type GamePage = 'all'|'recent'|'library'|'import'|'export'|'miniature'|'storage'|'tools'|'tcg-tools'|'starter'|'history';
 const SETTINGS_GROUPS=[
   {name:'Appearance',items:[
-    {id:'appearance',label:'Table & surfaces',description:'Materials, floor, resolution',keywords:'texture quality gallery wood rim felt slate custom image'},
-    {id:'playmat',label:'Playmat & trays',description:'Artwork, fabric, placement',keywords:'labels shadows bevels wood boxes snapping merged sections'},
-    {id:'pieces',label:'Dice & coins',description:'Sets, finishes, sizes',keywords:'die overrides token inscription shine rim depth'},
+    {id:'appearance',label:'Table & surfaces',description:'Materials, floor, resolution',keywords:'texture quality gallery wood rim felt slate'},
+    {id:'floor-image',label:'Custom floor',description:'Import a repeating image',keywords:'upload custom floor tile pattern'},
+    {id:'playmat',label:'Playmat & trays',description:'Artwork, fabric, placement',keywords:'shadows bevels snapping merged sections'},
+    {id:'mat-trays',label:'Mat labels & trays',description:'Label scale and wood finish',keywords:'labels wood boxes'},
+    {id:'pieces',label:'Dice designs',description:'Sets and finishes',keywords:'die theme appearance'},
+    {id:'dice-individual',label:'Individual dice',description:'Per-die overrides',keywords:'die overrides'},
+    {id:'coins',label:'Coins',description:'Finish, size and inscription',keywords:'token inscription shine rim depth'},
     {id:'interface',label:'Book & interface',description:'Cover, buttons, hover',keywords:'position merge transparency opacity delay'}]},
   {name:'Gameplay',items:[
-    {id:'general',label:'Controls & player',description:'Seat, gestures, game mode',keywords:'name select hold deselect dice pickup hand reset table'},
+    {id:'general',label:'Controls & player',description:'Seat, gestures, game mode',keywords:'name select hold deselect hand'},
+    {id:'dice-controls',label:'Dice interactions',description:'Hold and lifetime',keywords:'dice pickup throw coin'},
+    {id:'session',label:'Current table',description:'Session and reset',keywords:'reset clear table moves'},
     {id:'deckbuilder',label:'Deckbuilder',description:'Build and import decks',keywords:'cards load'},
-    {id:'multiplayer',label:'Play together',description:'Host, join, saved rooms',keywords:'online relay server invitation connection'}]},
+    {id:'multiplayer',label:'Play together',description:'Create, join and invite',keywords:'online invitation'},
+    {id:'rooms',label:'Saved rooms',description:'Resume online games',keywords:'online saved rooms'},
+    {id:'hosting',label:'Online hosting',description:'Server connection',keywords:'relay server connection hosting'}]},
   {name:'System',items:[
     {id:'help',label:'Help & guides',description:'Camera, stacks, dice',keywords:'zoom pan eye castle instructions shortcuts'},
     {id:'scripting',label:'Advanced',description:'Lua scripting',keywords:'code worker execute'},
@@ -279,6 +288,8 @@ export default function App(){
 
   const [tcgStudioOpen,setTcgStudioOpen]=useState(false);
   const [gamesPage,setGamesPage]=useState<GamePage>('all');
+  const [manualChapter,setManualChapter]=useState(1);
+  const [materialPage,setMaterialPage]=useState(0);
   const [settingsPage,setSettingsPage]=useState<SettingsPage>('appearance');
   const [settingsSearch,setSettingsSearch]=useState('');
   const [materialSearch,setMaterialSearch]=useState('');
@@ -293,7 +304,7 @@ export default function App(){
     setMaterialPreviewSurface(surface);
     if(materialFilter==='custom'&&surface!=='floor')setMaterialFilter('all');
   };
-  const settingsContentRef=useRef<HTMLDivElement>(null);
+
   const settingsBackdropRef=useRef<HTMLDivElement>(null);
   const [settingsScale,setSettingsScale]=useState(1);
   useLayoutEffect(()=>{
@@ -310,7 +321,7 @@ export default function App(){
     window.addEventListener('resize',measure);
     return ()=>{observer.disconnect();window.removeEventListener('resize',measure);};
   },[book]);
-  useEffect(()=>{settingsContentRef.current?.scrollTo({top:0});},[settingsPage,book]);
+  useEffect(()=>{setMaterialPage(0);},[materialSearch,materialFilter,materialPreviewSurface]);
   const activeSettings=SETTINGS_ITEMS.find(item=>item.id===settingsPage)!;
   const settingsQuery=settingsSearch.trim().toLowerCase();
   const matchesSetting=(item:SettingsItem)=>
@@ -396,7 +407,7 @@ export default function App(){
   const [playerName,setPlayerName]=useState(()=>localStorage.getItem('seneternal.name')||'Player');
   const [onlineStatus,setOnlineStatus]=useState(()=>endpoint?'Ready to connect':'Hosting not configured · local table only');
   const [joinInput,setJoinInput]=useState(()=>new URLSearchParams(window.location.search).get('room')||'');
-  const [showHosting,setShowHosting]=useState(()=>!endpoint);
+  const [,setShowHosting]=useState(()=>!endpoint);
   const [hostingBusy,setHostingBusy]=useState(false);
   const [hostingHealth,setHostingHealth]=useState<'untested'|'ready'|'error'>('untested');
   const [createAfterSetup,setCreateAfterSetup]=useState(false);
@@ -584,7 +595,7 @@ export default function App(){
     if(!invitation)return;
     const address=params.get('relay')||endpoint;
     if(address)joinRoom({room:invitation,endpoint:address});
-    else{setBook('settings');setSettingsPage('multiplayer');setOnlineStatus('Invite received · configure your relay to join');}
+    else{setBook('settings');setSettingsPage('hosting');setOnlineStatus('Invite received · configure your relay to join');}
   },[]);
   useEffect(()=>()=>connection.current?.close(),[]);
   useEffect(()=>{
@@ -1014,7 +1025,7 @@ export default function App(){
               <span className="reader-mark">S</span>
               <div><span className="reader-eyebrow">THE SENETERNAL LIBRARY · VOLUME {book==='seneternal'?'01':book==='games'?'02':'03'}</span><h1>{book==='seneternal'?'Seneternal':book==='games'?'Games':'Settings'}</h1></div>
             </header>
-            <div className="reader-left-content">
+            <div className="reader-left-content"><FolioFit>
               <div className="reader-engraving" aria-hidden="true"><span>❧</span><i/><span>❧</span></div>
               <p className="reader-left-kicker">{book==='seneternal'?'The tabletop companion':book==='games'?'The games collection':'The settings folio'}</p>
               <p className="reader-lead">{book==='seneternal'?'Your tabletop. Your rules. A living guide to the world of Seneternal.':
@@ -1023,13 +1034,13 @@ export default function App(){
               <div className="reader-printed-rule" aria-hidden="true"><span>✦</span></div>
               {book==='seneternal'&&<nav className="reader-chapter-index" aria-label="Manual chapters">
                 <h2>Contents</h2>
-                {['Start with Games','Move & zoom','Your seat & books','Individual TCG mats','Bring your own games','Multiplayer'].map((chapter,i)=>
-                  <button type="button" key={chapter} onClick={()=>document.getElementById('seneternal-guide-'+(i+1))?.scrollIntoView({behavior:'smooth',block:'start'})}>
+                {['Start with Games','Move & zoom','Your seat & books','Individual TCG mats','Bring your own games','Multiplayer','Eye & opponents','Castle & teams','Card actions'].map((chapter,i)=>
+                  <button type="button" key={chapter} aria-current={manualChapter===i+1?'page':undefined} onClick={()=>setManualChapter(i+1)}>
                     <span>{String(i+1).padStart(2,'0')}</span><span>{chapter}</span><span className="reader-index-dots" aria-hidden="true"/></button>)}
               </nav>}
               {book==='games'&&<nav className="reader-chapter-index reader-volume-navigation" aria-label="Game chapters">
                 <h2>Browse the collection</h2>
-                <Tabs items={[{id:'all',label:'All Games'},{id:'recent',label:'Recent'},{id:'library',label:'Library'},{id:'tools',label:'Table Tools'}]} active={gamesPage} change={v=>setGamesPage(v as GamePage)}/>
+                <Tabs items={[{id:'all',label:'All Games'},{id:'recent',label:'Recent tables'},{id:'library',label:'Game library'},{id:'import',label:'Import game'},{id:'export',label:'Export game'},{id:'miniature',label:'Add miniature'},{id:'storage',label:'Upload storage'},{id:'tools',label:'Table tools'},{id:'tcg-tools',label:'TCG tools'},{id:'starter',label:'Starter deck'},{id:'history',label:'History & replay'}]} active={gamesPage} change={v=>setGamesPage(v as GamePage)}/>
               </nav>}
               {book==='settings'&&<nav className="settings-navigation" aria-label="Settings categories">
                 <label className="settings-search"><Search size={15}/><input value={settingsSearch} onChange={e=>setSettingsSearch(e.target.value)} placeholder="Find a setting…" aria-label="Find a settings category" onKeyDown={e=>{if(e.key==='Enter'&&settingsQuery){const first=SETTINGS_ITEMS.find(matchesSetting);if(first){setSettingsPage(first.id);setSettingsSearch('');}}}}/>{settingsSearch&&<button type="button" className="settings-clear-search" aria-label="Clear settings search" onClick={()=>setSettingsSearch('')}><X size={13}/></button>}</label>
@@ -1050,7 +1061,7 @@ export default function App(){
                 </label>
               </nav>}
               <div className="reader-seal" aria-hidden="true"><span>✧</span><strong>S</strong><span>✧</span></div>
-            </div>
+            </FolioFit></div>
             <footer className="reader-page-number"><span>SENETERNAL · YOUR TABLETOP, YOUR RULES</span><span>— {book==='seneternal'?'1':book==='games'?'3':'5'} —</span></footer>
           </section>
           <div className="reader-spine-gutter" aria-hidden="true"/>
@@ -1060,18 +1071,21 @@ export default function App(){
               <span>{book==='seneternal'?'THE TABLETOP MANUAL':book==='games'?'GAMES & SESSIONS':'CUSTOMIZATION & CONTROLS'}</span>
               <button className="reader-close" onClick={()=>setBook(null)} aria-label="Close book"><X size={20}/></button>
             </header>
-            <div ref={book==='settings'?settingsContentRef:undefined} className={book==='settings'?'reader-content seneternal-settings-content':'reader-content'}>
+            <div className={book==='settings'?'reader-content seneternal-settings-content':'reader-content'}><FolioFit>
           {book==='seneternal'&&<div className="guide">
             <p className="intro">Your tabletop. Your rules. Your player name and seat tab contains three books.</p>
             <div className="guide-grid">
-              <article id="seneternal-guide-1"><span>01</span><h3>Start with Games</h3><p>Open the Games book to choose a game type, resume a recent table, or load a community game from your library.</p></article>
-              <article id="seneternal-guide-2"><span>02</span><h3>Move &amp; zoom</h3><p>Drag pieces across the felt. Mouse-wheel scroll or two-finger touchpad scrolling zooms around the pointer. Pinch on a touchscreen to zoom. Click and drag empty table space to move the camera; grab a card to move only that card. Double-click the table (or press 0) to reset the view.</p></article>
-              <article id="seneternal-guide-3"><span>03</span><h3>Your seat &amp; books</h3><p>The compact gold Player ## tab tucks against the bottom of the screen. Clicking it expands the drawer upward and outward: the gold tag stays on top, with the books below. The green section and any custom display name appear only when expanded; the extra word Player is omitted from that green name label. Click the tag again to collapse it. Hovering does nothing. Choose your seat in Settings.</p></article>
-              <article id="seneternal-guide-4"><span>04</span><h3>Individual TCG mats</h3><p>Every seat has its own four-row mat with seven original horizontal card slots in each PLAY and HAND row plus six in-between positions, for 13 selectable positions per row. Tap the Eye centered on the top line of your Play 03 zone to focus it. Hold it for 0.25 seconds, then select any opponent to bring both mats together in a full-height opposing view: theirs above, yours below, separated by the battlefield divider. Other players have a small retractable name/seat tag. Your own gold Player ## tab rises when clicked, revealing Seneternal, Games, and Settings underneath it. The green book section stays concealed when collapsed. There is no caret, hover activation, auto-close timer, or separate bookshelf. In Opponent Mode, every other visible player's mat has a Sword and Shield pair whose circle centers sit directly on the Play 03 zone's top boundary from that player's perspective. Tap that player's Sword to mark them as an Enemy across the divider, or their Shield to place them beside you facing your direction. The Eye and Castle sit side by side, evenly centered on the top line of your Play 03 zone, with each circle straddling that line. The Eye keeps its original tap-and-hold controls and shows a one-on-one view with exactly one selected opponent always across from you; Castle defaults to All View: every marked Ally is placed in an optimally scaled grid to the right of your full-size mat, which stays anchored on the left. Hold Castle for 0.25 seconds to toggle BOTH groups to Single View: one Ally beside you and one Enemy across the divider. Both have left/right arrows that cycle independently through their own teammates or opponents. Hold Castle again to return BOTH groups to All View. In Castle All View, click an Ally mat to focus just that Ally while all Enemies remain in their unchanged All grid; click an Enemy mat to focus just that Enemy while all Allies remain as they were. You may focus both sides independently, leaving exactly three mats: yours, one Ally, and one Enemy. Each focused mat has its Sword/Shield and same-role left/right arrows. Focus is neither Single nor All; tap Castle to leave or hold Castle to resume toggling from the previous broad mode. Marked Enemies remain opposite you above the divider in both modes, and unclassified players stay hidden. Tap Castle to enter or leave the battlefield. Only one of Sword or Shield can be selected; tap the active icon again to clear it. Each opponent keeps their own setting. Eye always places the one selected opponent across the divider, even when marked Ally; only Castle puts all marked allies beside you and all marked enemies across from you. Use the circular left/right arrows centered on the selected opponent mat’s left and right edges to cycle counter-clockwise or clockwise through the numbered seats. While facing an opponent the camera is fixed—dragging or zooming the view is disabled, but cards can still be moved. Tap the eye again for the full table, or hold it to return to your mat alone. Hover over + or − to join or separate center sections. All changes can be replayed. The mat retains the original LOCATIONS, RESERVE, WAIT, RESOURCE, LEADERS, DECK, DISCARD and REMOVE pockets, three PLAY rows and HAND. Use the DECK arrow or D to draw; select a card and press T to tap/untap or F to flip. Drop a card or token into your REMOVE pocket to remove it.</p></article>
-              <article id="seneternal-guide-5"><span>05</span><h3>Bring your own games</h3><p>Import JSON game packs and externally hosted sprite sheets. Large creator files stay on their own hosting.</p></article>
-              <article id="seneternal-guide-6"><span>06</span><h3>Multiplayer</h3><p>Click Play together to create a table, invite friends with one link, and resume any saved seat from the same browser. Online games need a separately hosted WebSocket relay; shared progress is saved there.</p></article>
+              {manualChapter===1&&<article id="seneternal-guide-1"><span>01</span><h3>Start with Games</h3><p>Open the Games book to choose a game type, resume a recent table, or load a community game from your library.</p></article>}
+              {manualChapter===2&&<article id="seneternal-guide-2"><span>02</span><h3>Move &amp; zoom</h3><p>Drag pieces across the felt. Mouse-wheel scroll or two-finger touchpad scrolling zooms around the pointer. Pinch on a touchscreen to zoom. Click and drag empty table space to move the camera; grab a card to move only that card. Double-click the table (or press 0) to reset the view.</p></article>}
+              {manualChapter===3&&<article id="seneternal-guide-3"><span>03</span><h3>Your seat &amp; books</h3><p>The compact gold Player ## tab tucks against the bottom of the screen. Clicking it expands the drawer upward and outward: the gold tag stays on top, with the books below. The green section and any custom display name appear only when expanded; the extra word Player is omitted from that green name label. Click the tag again to collapse it. Hovering does nothing. Choose your seat in Settings.</p></article>}
+              {manualChapter===4&&<article id="seneternal-guide-4"><span>04</span><h3>Individual TCG mats</h3><p>Every seat has four rows, with 13 selectable card positions in each PLAY and HAND row (seven original slots plus six half-slots). Tap Eye to focus your mat. Hold for 0.25 seconds and choose an opponent to face them. Use + / − to merge or separate central regions. The mat includes LOCATIONS, RESERVE, WAIT, RESOURCE, LEADERS, DECK, DISCARD and REMOVE pockets.</p><div className="folio-topic-links"><button onClick={()=>setManualChapter(7)}>Eye &amp; opponents</button><button onClick={()=>setManualChapter(8)}>Castle &amp; teams</button><button onClick={()=>setManualChapter(9)}>Card actions</button></div></article>}
+              {manualChapter===7&&<article id="seneternal-guide-7"><span>07</span><h3>Eye &amp; opponents</h3><p>Hold Eye for 0.25 seconds, then choose an opponent to place their mat across the battlefield divider. Left/right arrows cycle seats. Eye always shows the selected opponent across the divider, even if marked Ally. Tap Eye to return to the full table; hold it to return to your mat alone. Drag-to-pan is locked in opponent views; cards remain interactive.</p></article>}
+              {manualChapter===8&&<article id="seneternal-guide-8"><span>08</span><h3>Castle &amp; teams</h3><p>Tap Castle to enter or leave the battlefield. Mark opponents using Sword (Enemy, above the divider) or Shield (Ally, alongside you). Tap an active icon to clear it; relationships are remembered individually. Castle defaults to All View. Hold Castle for 0.25 seconds to switch both groups to Single View; hold again to restore All View. Each group has independent cycling arrows. Click a mat in All View to focus that player without changing the other group. Unclassified players stay hidden; your mat stays full-size at left.</p></article>}
+              {manualChapter===9&&<article id="seneternal-guide-9"><span>09</span><h3>Card actions</h3><p>Press D or the DECK arrow to draw, T to tap or untap, F to flip. Drag a card or token into REMOVE to remove it. Hold a card for 0.25 seconds to select stacks; click additional cards to add or remove them. Drag the selection together. Use the action radial for rotation, scale, shuffle, send and locking. Changes are undoable and replayable.</p></article>}
+              {manualChapter===5&&<article id="seneternal-guide-5"><span>05</span><h3>Bring your own games</h3><p>Import JSON game packs and externally hosted sprite sheets. Large creator files stay on their own hosting.</p></article>}
+              {manualChapter===6&&<article id="seneternal-guide-6"><span>06</span><h3>Multiplayer</h3><p>Click Play together to create a table, invite friends with one link, and resume any saved seat from the same browser. Online games need a separately hosted WebSocket relay; shared progress is saved there.</p></article>}
             </div>
-            <button className="reader-primary" onClick={()=>{setBook('games');setGamesPage('all');}}>Open Games <ChevronRight size={17}/></button>
+            <div className="folio-topic-links"><button disabled={manualChapter===1} onClick={()=>setManualChapter(n=>n-1)}>Previous chapter</button><button disabled={manualChapter===9} onClick={()=>setManualChapter(n=>n+1)}>Next chapter</button><button className="reader-primary" onClick={()=>{setBook('games');setGamesPage('all');}}>Open Games <ChevronRight size={17}/></button></div>
           </div>}
           {book==='games'&&<>
             {gamesPage==='all'&&<><div className="reader-heading"><div><h2>Choose a game</h2><p>Make the table yours. Your selection loads directly onto the felt.</p></div><label className="book-search"><Search size={15}/><input placeholder="Search games…" value={search} onChange={e=>setSearch(e.target.value)}/></label></div>
@@ -1079,36 +1093,34 @@ export default function App(){
                 <span className="game-symbol">{k.symbol}</span><span><strong>{k.label}</strong><small>{k.description}</small></span><ChevronRight size={18}/></button>)}</div>
             </>}
             {gamesPage==='recent'&&<><div className="reader-heading"><div><h2>Recent tables</h2><p>Continue any locally saved tabletop session.</p></div></div>
-              {recent.length?<div className="entry-list">{recent.map(s=><button key={s.id} onClick={()=>loadRecent(s)}><Layers size={21}/><span><strong>{s.title}</strong><small>{s.game.objects.length} objects · {s.history.length} moves · {new Date(s.updated).toLocaleString()}</small></span><ChevronRight size={19}/></button>)}</div>:<p className="reader-empty">No recent games. Start one from All Games to save it here.</p>}
+              {recent.length?<FolioList items={recent} size={5} label="Recent tables" render={s=><button key={s.id} onClick={()=>loadRecent(s)}><Layers size={21}/><span><strong>{s.title}</strong><small>{s.game.objects.length} objects · {s.history.length} moves · {new Date(s.updated).toLocaleString()}</small></span><ChevronRight size={19}/></button>}/>:<p className="reader-empty">No recent games. Start one from All Games to save it here.</p>}
               <button className="reader-secondary" onClick={returnToEmpty}>Return to an empty table</button>
             </>}
             {gamesPage==='library'&&<>
               <div className="reader-heading"><div><h2>Game library</h2><p>Community game packs and your own creations.</p></div></div>
-              {packs.length?<div className="entry-list">{packs.map(p=><button key={p.id} onClick={()=>loadPack(p)}><BookOpen size={21}/><span><strong>{p.name}</strong><small>{p.author} · {nameFor(p.kind)} · {p.objects.length} objects</small></span><ChevronRight size={19}/></button>)}</div>:<p className="reader-empty">Your library is empty. Import a game to add it here.</p>}
-              <div className="reader-block"><h3>Import a game</h3><p>Use a direct HTTPS link to a Seneternal JSON game pack, or select one from your device.</p>
+              {packs.length?<FolioList items={packs} size={5} label="Game packs" render={p=><button key={p.id} onClick={()=>loadPack(p)}><BookOpen size={21}/><span><strong>{p.name}</strong><small>{p.author} · {nameFor(p.kind)} · {p.objects.length} objects</small></span><ChevronRight size={19}/></button>}/>:<p className="reader-empty">Your library is empty. Import a game to add it here.</p>}
+            </>}
+            {gamesPage==='import'&&<div className="reader-block"><h3>Import a game</h3><p>Use a direct HTTPS link to a Seneternal JSON game pack, or select one from your device.</p>
                 <div className="field-row"><input value={packUrl} onChange={e=>setPackUrl(e.target.value)} placeholder="https://your-storage/game.json"/><button onClick={importRemote}>Import URL</button></div>
                 <label className="file-picker"><Upload size={18}/> Import JSON game pack <input type="file" accept=".json,application/json" onChange={importLocal}/></label>
-              </div>
-              <details className="reader-details"><summary>Export your current game</summary><div><label>Game name<input value={packTitle} onChange={e=>setPackTitle(e.target.value)}/></label><button className="reader-secondary" onClick={exportGame}><Download size={16}/> Export portable game pack</button></div></details>
-              <details className="reader-details"><summary>Add a sprite-based miniature</summary><div><label>Miniature name<input value={assetName} onChange={e=>setAssetName(e.target.value)}/></label><label>Image URLs (one per line)<textarea rows={3} value={spriteUrls} onChange={e=>setSpriteUrls(e.target.value)} placeholder="https://your-storage/frame-00.webp"/></label><button className="reader-secondary" onClick={addSprite}><Plus size={16}/> Place miniature on table</button></div></details>
-              <details className="reader-details"><summary>Upload to your own storage</summary><div><p>Files go directly from your browser to your storage provider, not to Seneternal. Provide a short-lived presigned PUT URL.</p><label>Signed upload URL<input type="password" value={signedUrl} onChange={e=>setSignedUrl(e.target.value)}/></label><label className="file-picker"><Upload size={16}/>{uploadFile?uploadFile.name:'Choose file'}<input type="file" accept=".json,.png,.webp,.glb,.gltf,.zip" onChange={e=>setUploadFile(e.target.files?.[0]||null)}/></label><button className="reader-secondary" onClick={uploadDirect}>Upload directly</button></div></details>
-            </>}
+              </div>}
+            {gamesPage==='export'&&<details className="reader-details" open><summary>Export your current game</summary><div><label>Game name<input value={packTitle} onChange={e=>setPackTitle(e.target.value)}/></label><button className="reader-secondary" onClick={exportGame}><Download size={16}/> Export portable game pack</button></div></details>}
+            {gamesPage==='miniature'&&<details className="reader-details" open><summary>Add a sprite-based miniature</summary><div><label>Miniature name<input value={assetName} onChange={e=>setAssetName(e.target.value)}/></label><label>Image URLs (one per line)<textarea rows={3} value={spriteUrls} onChange={e=>setSpriteUrls(e.target.value)} placeholder="https://your-storage/frame-00.webp"/></label><button className="reader-secondary" onClick={addSprite}><Plus size={16}/> Place miniature on table</button></div></details>}
+            {gamesPage==='storage'&&<details className="reader-details" open><summary>Upload to your own storage</summary><div><p>Files go directly from your browser to your storage provider, not to Seneternal. Provide a short-lived presigned PUT URL.</p><label>Signed upload URL<input type="password" value={signedUrl} onChange={e=>setSignedUrl(e.target.value)}/></label><label className="file-picker"><Upload size={16}/>{uploadFile?uploadFile.name:'Choose file'}<input type="file" accept=".json,.png,.webp,.glb,.gltf,.zip" onChange={e=>setUploadFile(e.target.files?.[0]||null)}/></label><button className="reader-secondary" onClick={uploadDirect}>Upload directly</button></div></details>}
             {gamesPage==='tools'&&<><div className="reader-heading"><div><h2>Table tools</h2><p>All tabletop actions live inside your books.</p></div></div>
               <div className="tool-section"><h3>Place an object</h3><div className="tool-buttons"><button onClick={()=>takeAction('ADD',{object:{id:createId(),kind:'card',name:'New card',x:BOARD_CENTER,y:BOARD_CENTER,faceUp:true,color:'#b49acb'}})}><Plus size={17}/> Card</button><button onClick={()=>takeAction('ADD',{object:{id:createId(),kind:'token',name:'Token',x:BOARD_CENTER,y:BOARD_CENTER,color:'#b1bb8c'}})}><Plus size={17}/> Token</button><button onClick={()=>takeAction('ADD',{object:{id:createId(),kind:'die',name:'D6',x:BOARD_CENTER,y:BOARD_CENTER,color:'#dbd8c4',sides:6,value:1}})}><Dices size={17}/> Die</button><button onClick={placeDeckBox} title="Place a small top-down raised deck box on your table"><Package size={17}/> Deck box</button></div></div>
               <div className="tool-section"><h3>Game commands</h3><div className="tool-buttons"><button onClick={()=>takeAction('DRAW')}><Layers size={17}/> Draw</button><button onClick={()=>takeAction('SHUFFLE',{seed:Date.now()%10000000})}><Shuffle size={17}/> Shuffle</button><button onClick={botMove}><Zap size={17}/> Bot move</button><button onClick={()=>takeAction('NEXT_TURN')}><SkipForward size={17}/> End turn</button><button onClick={undo}><ArrowLeft size={17}/> Undo</button></div></div>
               <div className="tool-section"><h3>{activeObject?'Selected: '+activeObject.name:'Selected object'}</h3>{activeObject?<div className="tool-buttons"><button onClick={()=>takeAction('ROTATE',{id:selected,degrees:-30})}><RotateCw size={16}/> −30°</button><button onClick={()=>takeAction('ROTATE',{id:selected,degrees:30})}><RotateCw size={16}/> +30°</button><button onClick={()=>takeAction('FLIP',{id:selected})}><FlipHorizontal size={16}/> Flip</button><button onClick={()=>takeAction('CLONE',{id:selected,newId:createId()})}><Copy size={16}/> Clone</button>{activeObject.kind==='die'&&<button onClick={()=>takeAction('ROLL',{id:selected,seed:Date.now()})}><Dices size={16}/> Roll</button>}<button onClick={()=>{takeAction('DELETE',{id:selected});setSelected(null);}}><Trash2 size={16}/> Remove</button></div>:<p>Click a piece on the table to select it, then reopen this book.</p>}</div>
-              {game.kind==='tcg'&&<details className="reader-details"><summary>TCG playmat controls</summary><div>
-                <p><strong>Hold one card for 0.25 seconds without moving</strong> to start selection mode (a whole stack can be selected together). Then simply <strong>tap/click other cards or stacks once</strong> to add them; tap a selected one to remove it from the selection. Drag any selected card to move the entire group in one undoable action. There's a small 13-pixel resistance before cards start moving, to prevent accidental drags.</p>
-                <p><strong>Hold a selected card for 0.25 seconds</strong> to open the smaller two-ring action wheel over that card, then slide to the desired action and release. After a first hold, sliding also opens the wheel rather than dragging the selection accidentally. The inner rings are Position, Scale, Location. Their three outer actions, in order, are <strong>−45°, Flip, +45°</strong>; <strong>−50%, Original, +50%</strong>; and <strong>Shuffle, Send, Lock/Unlock</strong>. Send lets you choose Hand, Deck Top, Deck Bottom, Discard, or Play. Every wheel action applies to all selected cards together. Clear Selection ends selection mode.</p>
-                <p>Regular gestures are preserved: <strong>tap/click</strong> to select, <strong>drag</strong> to move one card, <strong>hold then drag</strong> to move a whole stack, and <strong>double-tap/double-click</strong> to tap/untap. A trackpad two-finger click or mouse right-click also opens the wheel directly; the existing keyboard and other card controls remain available.</p>
-                <p>The card menu offers Flip, Inspect, rotate ±90°/180°, counters +/−, duplicate, remove, and—on TCG cards—send to hand, deck top/bottom, or discard. On the deck pile, Draw and Shuffle are available too. Removing a card requires confirmation. Pinch on a touchscreen or scroll with two fingers on a touchpad to zoom the TABLE; drag empty felt to pan. In Eye and Castle matches the camera remains locked, but card gestures still work. The ↓ button on DECK draws a card with one touch. All changes are undoable and replayable.</p>
+            </>}
+            {gamesPage==='tcg-tools'&&game.kind==='tcg'&&<details className="reader-details" open><summary>TCG playmat controls</summary><div>
+                <p>Hold a card to select; tap others to add/remove. Drag the selection together. Hold selected cards for the radial. <button className="reader-secondary" onClick={()=>{setBook('seneternal');setManualChapter(9);}}>Card action guide</button></p>
                 <div className="tool-buttons"><button onClick={()=>takeAction('DRAW',{matSeat:seat})}>Draw from my mat</button>{activeObject?.kind==='card'&&<><button onClick={()=>takeAction('ROTATE',{id:selected,degrees:activeObject.rotation%180>=90?-90:90})}>Tap / untap</button><button onClick={()=>takeAction('FLIP',{id:selected})}>Flip selected card</button></>}</div>
                 {(['Basic','Positive','Negative'] as const).map((kind,k)=><div key={kind}><h4>{kind} tokens</h4><div className="tool-buttons">{(k===0?['#FF3B30','#FF9500','#FFCC00','#4CD964','#007AFF','#5856D6','#FF2D55','#8E8E93']:k===1?['#A57C00','#FF006E','#5856D6','#007AFF','#FF3B30','#4CD964']:['#FF9500','#00FF87','#5856D6','#00F5FF','#FF006E','#8E8E93']).map((color,i)=>{const symbol=k===0?'■':k===1?['★','ϟ','↑','◆','♥','●'][i]:['△','⬡','Ⅱ','○','◇','⌛'][i];return <button key={color} aria-label={kind+' token '+(i+1)} style={{color:k===0?'#111':color,background:k===0?color:k===1?'#fff':'#0a0a0a',borderColor:color}} onClick={()=>{const cell=tcgMatCells(seat).find(c=>c.row===2&&c.column===1)!;takeAction('ADD',{object:{id:createId(),kind:'token',name:kind+' '+symbol,color,x:cell.x,y:cell.y,matSeat:seat}});}}>{symbol}</button>;})}</div></div>)}
               </div></details>}
-              <details className="reader-details"><summary>Build a starter TCG deck</summary><div><label>Deck name<input value={deckName} onChange={e=>setDeckName(e.target.value)}/></label>{cards.map((card,i)=><div key={i} className="card-editor-row"><span>{card.name}</span><button aria-label={'Remove '+card.name} onClick={()=>setCards(a=>a.filter((_,j)=>j!==i))}><X size={13}/></button><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.max(1,c.amount-1)}:c))}><Minus size={13}/></button><strong>{card.amount}</strong><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.min(60,c.amount+1)}:c))}><Plus size={13}/></button></div>)}<div className="field-row"><input value={cardName} onChange={e=>setCardName(e.target.value)} placeholder="Card name"/><button onClick={()=>{if(cardName.trim()){setCards(a=>[...a,{name:cardName.trim(),amount:1}]);setCardName('');}}}>Add</button></div><button className="reader-secondary" onClick={createDeck}>Load deck onto table</button></div></details>
-              <details className="reader-details"><summary>Move history and replay</summary><div><p>{history.length} actions recorded in compact command format.</p><div className="history-entries">{history.slice(-10).reverse().map(h=><button key={h.id} onClick={()=>{setReplayAt(h.seq);setBook(null);}}>{h.seq}. {h.type.toLowerCase().replaceAll('_',' ')}</button>)}</div>{replayAt!==null&&<button className="reader-secondary" onClick={()=>setReplayAt(null)}>Exit replay</button>}<button className="reader-secondary" onClick={exportReceipt}><Download size={15}/> Export moves</button></div></details>
+            {gamesPage==='tcg-tools'&&game.kind!=='tcg'&&<p>Open a Trading Card Game to use these tools.</p>}
+            {gamesPage==='starter'&&<details className="reader-details" open><summary>Build a starter TCG deck</summary><div><label>Deck name<input value={deckName} onChange={e=>setDeckName(e.target.value)}/></label><FolioList items={cards.map((card,i)=>({card,i}))} size={5} label="Deck cards" render={({card,i})=><div key={i} className="card-editor-row"><span>{card.name}</span><button aria-label={'Remove '+card.name} onClick={()=>setCards(a=>a.filter((_,j)=>j!==i))}><X size={13}/></button><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.max(1,c.amount-1)}:c))}><Minus size={13}/></button><strong>{card.amount}</strong><button onClick={()=>setCards(a=>a.map((c,j)=>i===j?{...c,amount:Math.min(60,c.amount+1)}:c))}><Plus size={13}/></button></div>}/><div className="field-row"><input value={cardName} onChange={e=>setCardName(e.target.value)} placeholder="Card name"/><button onClick={()=>{if(cardName.trim()){setCards(a=>[...a,{name:cardName.trim(),amount:1}]);setCardName('');}}}>Add</button></div><button className="reader-secondary" onClick={createDeck}>Load deck onto table</button></div></details>}
+            {gamesPage==='history'&&<details className="reader-details" open><summary>Move history and replay</summary><div><p>{history.length} actions recorded in compact command format.</p><div className="history-entries"><FolioList items={history.slice().reverse()} size={6} label="Recorded moves" render={h=><button key={h.id} onClick={()=>{setReplayAt(h.seq);setBook(null);}}>{h.seq}. {h.type.toLowerCase().replaceAll('_',' ')}</button>}/></div>{replayAt!==null&&<button className="reader-secondary" onClick={()=>setReplayAt(null)}>Exit replay</button>}<button className="reader-secondary" onClick={exportReceipt}><Download size={15}/> Export moves</button></div></details>}
               <button className="reader-primary" onClick={()=>setBook(null)}>Return to table <ChevronRight size={16}/></button>
-            </>}
           </>}
           {book==='settings'&&<>
             <div className="settings-page-heading"><div><h2>{activeSettings.label}</h2><p>{activeSettings.description}</p></div><small>{['appearance','playmat','pieces','interface','general'].includes(settingsPage)?'Preferences save automatically':''}</small></div>
@@ -1158,7 +1170,7 @@ export default function App(){
                   {visibleMaterials.length===0&&<p className="settings-empty">No matching finishes. <button type="button" onClick={()=>{setMaterialSearch('');setMaterialFilter('all');}}>Clear filters</button></p>}
                   <div className="seneternal-material-options" role="radiogroup"
                     aria-label={'Choose '+materialPreviewSurface+' texture'}>
-                    {visibleMaterials.map(material=>{
+                    {visibleMaterials.slice(Math.min(materialPage,Math.max(0,Math.ceil(visibleMaterials.length/12)-1))*12,Math.min(materialPage,Math.max(0,Math.ceil(visibleMaterials.length/12)-1))*12+12).map(material=>{
                         const checked=tableMaterials[materialPreviewSurface]===material.id;
                         return <button type="button" role="radio"
                           key={material.id} aria-checked={checked}
@@ -1171,9 +1183,11 @@ export default function App(){
                           {checked&&<Check size={13} aria-hidden="true"/>}
                         </button>;
                       })}
-                  </div>
+                  </div><FolioPager count={visibleMaterials.length} size={12} page={materialPage} setPage={setMaterialPage} label="Material gallery"/>
                 </div>
-                <details className="seneternal-settings-fold seneternal-settings-inside">
+              </div>
+            </>}
+            {settingsPage==='floor-image'&&<details className="seneternal-settings-fold seneternal-settings-inside" open>
                   <summary>Custom Floor Image <span className="seneternal-settings-summary-hint">Import a repeating tile</span></summary>
                   <div className="seneternal-settings-fold-body">
                     <label className="seneternal-floor-pattern-picker">
@@ -1191,9 +1205,7 @@ export default function App(){
                     {tableMaterials.floor==='custom-pattern'&&!customFloorPattern&&
                       <p>Choose a tile. Slate is displayed until an image is selected.</p>}
                   </div>
-                </details>
-              </div>
-            </>}
+                </details>}
             {settingsPage==='interface'&&<>
               <details className="seneternal-settings-fold" open>
                 <summary>Book <span className="seneternal-settings-summary-hint">Cover and position</span></summary>
@@ -1234,8 +1246,9 @@ export default function App(){
                   onChange={e=>setHandPlayMode(e.target.checked)}/> Use Play 00 hand layout</label>
               </div>
               <div className="reader-block"><h3>Play mode</h3><div className="tool-buttons">{(['sandbox','turn-based','asynchronous'] as PlayMode[]).map(m=><button className={game.mode===m?'highlight':''} key={m} onClick={()=>takeAction('SET_MODE',{mode:m})}>{m==='sandbox'?'Live Sandbox':m==='turn-based'?'Turn Based':'Asynchronous'}</button>)}</div></div>
-              <details className="seneternal-settings-fold settings-session"><summary>Current table <span className="seneternal-settings-summary-hint">{nameFor(game.kind)} · {game.objects.length} objects</span></summary><div className="seneternal-settings-fold-body"><p>{history.length} recorded moves</p><button className="reader-secondary" onClick={returnToEmpty}>Clear view and open an empty table</button></div></details>
-            <details className="seneternal-settings-fold" open><summary>Dice &amp; Coin Interactions <span className="seneternal-settings-summary-hint">Hold, throw, lifetime</span></summary>
+            </>}
+            {settingsPage==='session'&&<details className="seneternal-settings-fold settings-session" open><summary>Current table <span className="seneternal-settings-summary-hint">{nameFor(game.kind)} · {game.objects.length} objects</span></summary><div className="seneternal-settings-fold-body"><p>{history.length} recorded moves</p><button className="reader-secondary" onClick={returnToEmpty}>Clear view and open an empty table</button></div></details>}
+            {settingsPage==='dice-controls'&&<details className="seneternal-settings-fold" open><summary>Dice &amp; Coin Interactions <span className="seneternal-settings-summary-hint">Hold, throw, lifetime</span></summary>
   <div className="seneternal-settings-fold-body">              <div className="reader-block">
                 <h3>Die interactions</h3>
                 <p>Hold a loose die to reroll it; click to repeat its result. Hold a source die to reset its count.</p>
@@ -1248,10 +1261,9 @@ export default function App(){
                   Use Undo or return it to the drawer before the deadline to
                   remove or recover it. Source generators never disappear.</p>
               </div></div>
-</details>
-</>}
+</details>}
             {settingsPage==='help'&&<>
-              <details className="seneternal-settings-fold"><summary>Camera &amp; View Guide</summary><p>Scroll the mouse wheel or two-finger touchpad to zoom. Pinch with two fingers on a touchscreen. After zooming in, click and drag empty tabletop space (left mouse button) or drag with one finger to pan. The camera cannot move beyond the area visible at startup. At maximum zoom-out, camera panning is locked. Dragging a card moves the card instead. Middle-mouse drag and Shift + scroll also pan. Press + / − to zoom and 0 to reset. Double-clicking does not change the zoom. The Eye on the top line of your Play 03 zone focuses it; hold for 0.25 seconds to choose an opponent. In Opponent Mode, each other visible player's mat has two circular controls whose centers sit directly on the top line of its Play 03 zone, from that player's perspective: Sword (Enemy, across the divider) and Shield (Ally, alongside you, facing the same way). Your own Play 03 zone has an evenly centered Eye/Castle pair directly on its top boundary. The Eye works exactly as before. Tap Castle to open or close the divided battlefield; unclassified seats disappear. Hold Castle for 0.25 seconds to switch BOTH sides together between Single View (one Ally and one Enemy, each with independent left/right cycling arrows) and All View (all Allies and all Enemies in their respective optimized grids). Click an Ally or Enemy mat to focus that player on their side without changing the opposite side's All grid or existing focus. Focus both sides to display only your full-size mat, one Ally, and one Enemy, with each focused player's relation buttons and same-side cycling arrows. Focus is neither All nor Single, and the next Castle hold continues the previous mode toggle. Your mat remains full-size and fixed to the left in both views, with existing spacing preserved; Enemies stay above the divider. Click Sword or Shield on the specific player's mat to change that player's relationship. They are mutually exclusive, toggle off on a second click, and are remembered separately per opponent on this browser. Eye is strictly one-on-one with the selected opponent always across the divide, regardless of Ally or Enemy classification. Castle always shows marked Enemies across from you and marked Allies beside you; All View shows both groups in grids, while Single View shows one player from each group with independent left/right arrows. Without a Sword or Shield selection, a chosen Eye opponent appears across from you by default.  The left and right circular arrows centered on the opponent's exact side borders between rows 2 and 3 cycle through opponents by their full-table seat positions: left counter-clockwise, right clockwise, skipping your seat. Eye and Castle views initially fit the complete playmat and attached action radial. Mouse wheel, touchpad pinch, touch pinch, or + may zoom in; − may zoom back out only to that fitted view, never farther. Drag-to-pan remains locked in opponent views. Eye, Castle, merge buttons and stack counters are all uniformly small (16 pixels), fixed in screen size at every zoom level, and remain attached to their playmat positions. Cards and match controls remain interactive. The player areas fill the screen, and the Eye and Castle remain merge-button-sized along the top line of Play 03. All PLAY and HAND rows have six additional half-slot card anchors between their original seven horizontal positions. Player names and seat numbers stay tucked behind the top and bottom screen edges: hover over a small, semi-transparent caret tab for 0.25 seconds to reveal its compact name/seat label. Tag transparency uses the merge-button setting. They stay open while hovered and retract 1 second after the pointer leaves, unless clicked to pin. Tap the eye again for the full table or hold it to return to your mat alone. Vector mats stay sharp; raster card art is limited by its source image resolution.</p></details>
+              <details className="seneternal-settings-fold"><summary>Camera &amp; View Guide</summary><p>Wheel, touchpad or pinch zooms; drag empty felt to pan. + / − zoom, 0 resets. The Eye and Castle controls focus opponents or arrange teams; pan remains locked while facing them. Open the manual for the full controls.</p><div className="folio-topic-links"><button onClick={()=>{setBook('seneternal');setManualChapter(7);}}>Eye &amp; opponents</button><button onClick={()=>{setBook('seneternal');setManualChapter(8);}}>Castle &amp; teams</button></div></details>
               <details className="seneternal-settings-fold"><summary>Stacks &amp; Selection Guide</summary>
                 <p>A stationary <strong>0.25-second hold</strong> starts selection mode. Tap more cards or stacks once to add them; tap selected cards to remove them. Drag any selected card to move the entire selection together. A small <strong>13 px</strong> breakaway threshold resists accidental motion.</p>
                 <p>Use the fixed radial at the bottom center of your playmat to apply actions to selected cards. Hold its center to collapse or expand the wheel.</p>
@@ -1261,7 +1273,7 @@ export default function App(){
               </details>
 
             </>}
-            {settingsPage==='playmat'&&<>
+            {settingsPage==='mat-trays'&&<>
   <details className="seneternal-settings-fold" open><summary>Playmat &amp; Trays <span className="seneternal-settings-summary-hint">Labels, wood and artwork</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block"><h3>Playmat label size</h3>
                 <label htmlFor="playmat-label-scale">Label scale — {Math.round(labelScale*100)}%
@@ -1278,17 +1290,18 @@ export default function App(){
                   <option value="ebony">Ebony</option>
                   <option value="mahogany">Mahogany</option>
                 </select>
-              </div><PlaymatEditor appearance={playmat} setAppearance={setPlaymat}
-                merges={viewedGame.centerMerges??[]} seat={seat} inform={inform}/></div>
+              </div></div>
   </details>
             </>}
+            {settingsPage==='playmat'&&<PlaymatEditor appearance={playmat} setAppearance={setPlaymat}
+                merges={viewedGame.centerMerges??[]} seat={seat} inform={inform}/>}
             {settingsPage==='pieces'&&<>
   <details className="seneternal-settings-fold" open><summary>Dice <span className="seneternal-settings-summary-hint">Sets and individual finishes</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block seneternal-dice-appearance-settings">
                 <h3>Dice Appearance</h3>
                 <p>Choose the finish for every die and the flip coin. Styles use lightweight, procedurally rendered materials—no texture downloads. The same finish appears in the tray, during 3D rolls, and after landing.</p>
                 <div className="seneternal-dice-theme-grid" role="group" aria-label="Dice designs">
-                  {DICE_THEMES.map(theme=>
+                  <FolioList items={DICE_THEMES} size={8} label="Dice themes" className="folio-dice-grid" render={theme=>
                     <button type="button" key={theme.id}
                       className={'seneternal-dice-theme-card'+(diceAppearance.all===theme.id?' selected':'')}
                       aria-pressed={diceAppearance.all===theme.id}
@@ -1300,9 +1313,10 @@ export default function App(){
                         color:theme.ink
                       }} aria-hidden="true">20</span>
                       <span>{theme.name}</span>
-                    </button>)}
-                </div>
-                <details className="seneternal-settings-fold settings-nested"><summary>Individual die designs <span className="seneternal-settings-summary-hint">Optional overrides</span></summary><div className="seneternal-settings-fold-body">
+                    </button>}/>
+                </div><button type="button" className="reader-secondary" onClick={()=>setDiceAppearance({all:DEFAULT_DICE_APPEARANCE.all,overrides:{}})}>Reset dice designs</button></div></div></details></>}
+            {settingsPage==='dice-individual'&&<>
+                <details className="seneternal-settings-fold settings-nested" open><summary>Individual die designs <span className="seneternal-settings-summary-hint">Optional overrides</span></summary><div className="seneternal-settings-fold-body">
                 <p>“Use set” follows the selected theme above.</p>
                 <div className="seneternal-dice-per-die">
                   {DICE_SIDES.map(sides=><label key={sides}>
@@ -1325,8 +1339,8 @@ export default function App(){
                   onClick={()=>setDiceAppearance({all:DEFAULT_DICE_APPEARANCE.all,overrides:{}})}>
                   Reset dice designs
                 </button>
-              </div></div>
-  </details>
+            </>}
+            {settingsPage==='coins'&&<>
   <details className="seneternal-settings-fold" open><summary>Coins <span className="seneternal-settings-summary-hint">Finish, shine and size</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block"><h3>Token coins</h3>
                 <p>The upper 1 coin is an editable inscription: click its number and type digits, commas, + or −. It has no radial. The lower 10 coin retains the radial for duplication, arithmetic and color. Drag either to place a matching coin. Small cabinet handles retract each drawer.</p>
@@ -1416,15 +1430,16 @@ export default function App(){
                 </div>
                 <small>Shared pieces and seats are saved automatically. Leaving does not erase your place.</small>
               </section>}
-              {onlineRoomsList.length>0&&<section className="seneternal-saved-rooms">
+            </div>}
+            {settingsPage==='rooms'&&<section className="seneternal-saved-rooms">
                 <h3>Continue a saved game</h3>
-                {onlineRoomsList.map(previous=><button type="button" key={previous.endpoint+'|'+previous.room}
+                <FolioList items={onlineRoomsList} size={6} label="Saved rooms" render={previous=><button type="button" key={previous.endpoint+'|'+previous.room}
                   onClick={()=>joinRoom({room:previous.room,endpoint:previous.endpoint})}>
                   <RotateCw size={15}/><span>{previous.room}</span><small>{previous.seat===null?'Spectator':'Seat '+((previous.seat??0)+1)}</small>
-                </button>)}
+                </button>}/>
               </section>}
-              <details className="seneternal-hosting-panel" open={showHosting}
-                onToggle={event=>setShowHosting(event.currentTarget.open)}>
+              {settingsPage==='hosting'&&<details className="seneternal-hosting-panel" open
+                >
                 <summary><Settings2 size={15}/><span>{endpoint?'Multiplayer connection settings':'Set up online hosting once'}</span>
                   <small>{endpoint?'Edit or test server':'Required to create online rooms'}</small></summary>
                 <div className="seneternal-hosting-body">
@@ -1442,8 +1457,7 @@ export default function App(){
                   {hostingHealth==='error'&&<small className="seneternal-hosting-error">Unable to connect. Check the server's /health page and deployment status.</small>}
                   <small>Uses secure WSS for real-time play, with HTTPS fallback for compatible VPN and firewall connections.</small>
                 </div>
-              </details>
-            </div>}
+              </details>}
             {settingsPage==='scripting'&&<>
               <div className="reader-block"><label>Lua script<textarea rows={12} className="code-edit" spellCheck={false} value={script} onChange={e=>setScript(e.target.value)}/></label><button className="reader-secondary" onClick={executeLua}><Play size={16}/> Run script</button><p>{scriptOutput||'Ready to execute.'}</p></div>
               <p className="reader-footnote"><ShieldCheck size={15}/> Untrusted public scripts need stricter per-game limits before production multiplayer.</p>
@@ -1453,7 +1467,7 @@ export default function App(){
                 <div className="seneternal-settings-fold-body"><UpdatesSection/></div>
               </details>}
           </>}
-            </div>
+            </FolioFit></div>
             <footer className="reader-footer"><span>✧ &nbsp; SENETERNAL LIBRARY &nbsp; ✧</span><span>— {book==='seneternal'?'2':book==='games'?'4':'6'} —</span></footer>
           </section>
         </div>
