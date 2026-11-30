@@ -33,13 +33,14 @@ test('every book volume uses one proportional desktop folio shell',()=>{
  const app=src('App.tsx'),css=src('styles.css');
  assert.match(app,/className="reader-backdrop enlarged-book-backdrop"/);
  assert.match(app,/className="reader-scale-shell"/);
- assert.match(app,/settingsBookScale\(available,window\.innerWidth\)/);
+ assert.match(app,/settingsBookScale\(availableWidth,availableHeight,window\.innerWidth\)/);
+ assert.match(app,/node\.clientHeight-parseFloat\(css\.paddingTop\)-parseFloat\(css\.paddingBottom\)/);
  assert.match(app,/new ResizeObserver\(measure\)/);
  assert.match(app,/--scaled-book-width/);
  assert.match(app,/--scaled-book-height/);
  assert.match(css,/width:1120px;height:800px;max-height:none;max-width:none/);
  assert.match(css,/transform:scale\(var\(--settings-book-scale,1\)\)/);
  assert.match(css,/transform-origin:top left/);
- assert.match(css,/overflow-y:auto;overflow-x:hidden/);
+ assert.match(css,/body>\.reader-backdrop\.enlarged-book-backdrop\{[\s\S]*?align-items:center;\s*justify-content:center;\s*overflow:hidden;/);
  assert.match(css,/--control-enamel/);
 });

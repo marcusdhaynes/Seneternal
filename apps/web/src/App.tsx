@@ -1,6 +1,6 @@
-import {useEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
+import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
-import {settingsBookScale} from './lib/settingsBookScale';
+import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './lib/settingsBookScale';
 import {UpdateBanner,UpdatesSection} from './updates';
 import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHorizontal,Globe2,Layers,Link2,Minus,Package,Play,Plus,RotateCw,Save,Search,Settings2,ShieldCheck,Shuffle,SkipForward,Trash2,Upload,Users,Wifi,WifiOff,X,Zap} from 'lucide-react';
 import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
@@ -296,13 +296,14 @@ export default function App(){
   const settingsContentRef=useRef<HTMLDivElement>(null);
   const settingsBackdropRef=useRef<HTMLDivElement>(null);
   const [settingsScale,setSettingsScale]=useState(1);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!book)return;
     const node=settingsBackdropRef.current;if(!node)return;
     const measure=()=>{
       const css=getComputedStyle(node);
-      const available=node.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
-      setSettingsScale(settingsBookScale(available,window.innerWidth));
+      const availableWidth=node.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+      const availableHeight=node.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom);
+      setSettingsScale(settingsBookScale(availableWidth,availableHeight,window.innerWidth));
     };
     measure();
     const observer=new ResizeObserver(measure);observer.observe(node);
@@ -999,7 +1000,7 @@ export default function App(){
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
       mergeHoverMs={mergeHoverMs} onMergeHoverMs={setMergeHoverMs}/>}
     {book&&createPortal(<div ref={settingsBackdropRef} className="reader-backdrop enlarged-book-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
-      <div className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(1120*settingsScale)+'px','--scaled-book-height':(800*settingsScale)+'px'} as CSSProperties}>
+      <div className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(SETTINGS_FOLIO_WIDTH*settingsScale)+'px','--scaled-book-height':(SETTINGS_FOLIO_HEIGHT*settingsScale)+'px'} as CSSProperties}>
       <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}>
         <div className="reader-cover-board" aria-hidden="true"/>
         <div className="reader-page-stack" aria-hidden="true"/>

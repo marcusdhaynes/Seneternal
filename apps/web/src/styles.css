@@ -3651,20 +3651,22 @@ body:has(.reader-backdrop) > :is(
   .settings-page-heading h2{font-size:19px}
 }
 
-/* Every open book tab uses one physical 1120 × 800 desktop folio.
-   The explicit shell reserves the scaled bounds; transforms enlarge all
-   descendants uniformly, without relying on CSS zoom or flex shrink. */
+/* Fit the complete physical folio to BOTH viewport dimensions.
+   Only the paper pages scroll; the cover and tabs always stay on screen. */
 body>.reader-backdrop.enlarged-book-backdrop{
   box-sizing:border-box;
-  padding:12px 8px;
-  display:block;
-  overflow-y:auto;overflow-x:hidden;
+  padding:16px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
   overscroll-behavior:contain;
-  scrollbar-gutter:stable;
+  scrollbar-gutter:auto;
 }
 .reader-scale-shell{
   position:relative;
-  margin:0 auto;
+  flex:none;
+  margin:0;
   width:var(--scaled-book-width,1120px);
   height:var(--scaled-book-height,800px);
 }
@@ -3684,7 +3686,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
   }
 }
 @media(max-width:700px){
-  body>.reader-backdrop.enlarged-book-backdrop{padding:4px;display:flex;align-items:center;scrollbar-gutter:auto}
+  body>.reader-backdrop.enlarged-book-backdrop{padding:8px;display:flex;align-items:center;scrollbar-gutter:auto}
   .reader-scale-shell{width:100%;height:auto;min-width:0}
   .reader-scale-shell>.reader.reader-open-book.unified-tome{width:100%;max-width:none}
   .reader-open-book.settings-workspace .reader-spread{grid-template-columns:minmax(0,1fr)}
