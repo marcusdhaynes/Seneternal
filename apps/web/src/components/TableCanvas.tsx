@@ -111,7 +111,7 @@ import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
-import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
+import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
 import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_COLORS,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
@@ -457,6 +457,26 @@ function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;t
 }
 type BookSolidContacts=(mat:Container,halfWidth:number,halfHeight:number)=>DragObstacle[];
 const physicalRadii=new WeakMap<Container,number>();
+const sourceCoinOrigins=new WeakMap<Container,Container>();
+const DRAWER_COIN_LABEL='seneternal-solid-drawer-coin';
+/** Source coins are scene accessories, not persisted TableObjects. Walk
+ * their live scene nodes so contact follows drawer motion and camera zoom. */
+function drawerCoinNodes(root:Container):Container[]{
+ const result:Container[]=[];
+ const visit=(node:Container)=>{
+  if(node.destroyed||!node.visible)return;
+  if(node.label===DRAWER_COIN_LABEL&&node.parent?.label==='seneternal-right-drawer'){
+   const exposed=node.x+node.parent.x+solidRadius(node)>TCG_MAT_WIDTH/2+4;
+   if(exposed)result.push(node);
+   return;
+  }
+  for(const child of node.children)if(child instanceof Container)visit(child);
+ };
+ visit(root);return result;
+}
+function drawerCoinSolids(root:Container,sx:number,sy:number){
+ return drawerCoinNodes(root).flatMap(piece=>{const p=projectedSolid(piece,sx,sy);return p?[{...p,kind:'coin' as const}]:[];});
+}
 function solidRadius(piece:Container){return physicalRadii.get(piece)??0;}
 function projectedRadius(piece:Container,sx:number,sy:number){
  const p=piece.toGlobal(new Point(0,0)),q=piece.toGlobal(new Point(1,0)),r=piece.toGlobal(new Point(0,1));
@@ -466,8 +486,18 @@ function projectedSolid(piece:Container,sx:number,sy:number){
  if(piece.destroyed||!piece.visible||!solidRadius(piece))return null;
  const p=piece.toGlobal(new Point(0,0));return {x:p.x*sx,y:p.y*sy,radius:projectedRadius(piece,sx,sy)};
 }
-function solidDragObstacles(board:Container,pieces:ReadonlyMap<string,Container>,sx:number,sy:number,radius:number,exclude?:string){
+function solidDragObstacles(board:Container,pieces:ReadonlyMap<string,Container>,sx:number,sy:number,radius:number,exclude?:string,emerging?:Container){
  const result=visibleBookColliders(board,sx,sy).map(book=>dieAgainstBook(book,radius));
+ const origin=emerging?sourceCoinOrigins.get(emerging):undefined;
+ for(const source of drawerCoinNodes(board)){
+  const other=projectedSolid(source,sx,sy);if(!other)continue;
+  if(origin===source&&emerging){
+   const p=emerging.toGlobal(new Point(0,0));
+   if(leavingCoinSource({x:p.x*sx,y:p.y*sy},other,radius,other.radius))continue;
+   sourceCoinOrigins.delete(emerging);
+  }
+  result.push(dieAgainstDie(other,radius+other.radius));
+ }
  for(const [id,piece] of pieces){if(id===exclude)continue;const other=projectedSolid(piece,sx,sy);if(other)result.push(dieAgainstDie(other,radius+other.radius));}
  return result;
 }
@@ -733,6 +763,7 @@ function drawTcgMats(
             source.eventMode='none';
             const coin=makeCoin(value,coinStyle,true,1,index===0?'#c4d8d9':'#d8b979',index===0);
             coin.scale.set(.68);source.addChild(coin);
+            source.label=DRAWER_COIN_LABEL;physicalRadii.set(source,17*.68);
             const mark=drawerLabel(index===0?'∞':'∑',index===0?17.6:8.8);
             mark.position.set(0,18);
             source.addChild(mark);
@@ -2010,6 +2041,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const solid=projectedSolid(visual,sx,sy);
       return solid?[{...solid,kind:obj.tokenCoin?'coin' as const:'die' as const}]:[];
     });
+    solids.push(...drawerCoinSolids(current.board,sx,sy));
     const firstParent=piece.parent;
     let completed=false,stopFlight:()=>void=()=>{};
     const land=(result:{x:number;y:number;heads:boolean;rotation:number})=>{
@@ -2158,6 +2190,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const solid=projectedSolid(visual,sx,sy);
       return solid?[{...solid,sides:obj.sides??6,kind:obj.tokenCoin?'coin' as const:'die' as const}]:[];
     }).slice(-60);
+    obstacles.push(...drawerCoinSolids(board,sx,sy).map(solid=>({...solid,sides:2})));
     diceQuantitiesRef.current={};setDiceQuantities({});
     for(const sides of DICE_TYPES)staticDice3D.current?.setSourceQuantity(sides,0);
     for(const {body,count} of diceBadges.current.values()){
@@ -2252,6 +2285,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const solid=projectedSolid(piece,sx,sy);
       return solid?[{...solid,sides:other.sides??6,kind:other.tokenCoin?'coin' as const:'die' as const}]:[];
     }).slice(-60);
+    obstacles.push(...drawerCoinSolids(board,sx,sy).map(solid=>({...solid,sides:2})));
     const parent=visual.parent??board;
     let rerollCommitted=false;
     const commitReroll=(results:RollFallbackResult[])=>{
@@ -2649,6 +2683,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(radius<=0)continue;
           result.push(bookAgainstDie(center,radius,halfWidth,halfHeight));
         }
+        for(const piece of drawerCoinNodes(board)){
+          const center=mat.toLocal(piece.toGlobal(new Point(0,0)));
+          const unit=mat.toLocal(piece.toGlobal(new Point(1,0)));
+          const radius=solidRadius(piece)*Math.hypot(unit.x-center.x,unit.y-center.y);
+          if(radius>0)result.push(bookAgainstDie(center,radius,halfWidth,halfHeight));
+        }
         return result;
       });
     duelLayers.current=seatGroups;
@@ -2954,7 +2994,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const isEditable=index===0;
         // Accommodate enlarged user-selected coin sizes, without allowing
         // either coin/overlay to break through the drawer sidewalls.
-        const sourceScale=Math.min(.72,.68/Math.max(.75,Math.min(1.3,coinAppearance.size)));
+        const sourceScale=drawerCoinScale(coinAppearance.size);
+        source.label=DRAWER_COIN_LABEL;
+        physicalRadii.set(source,coinContactRadius(coinAppearance.size)*sourceScale);
         const color=coinSources.colors[isEditable?1:0]??(isEditable?'#c4d8d9':'#d8b979');
         const face=makeCoin(isEditable?faces[index]:value,coinAppearance,true,1,color,isEditable);
         face.scale.set(face.scale.x*sourceScale);
@@ -2978,7 +3020,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // The coin mesh internally clamps appearance.size; hit detection
         // must use that same clamp so small custom sizes remain clickable.
         const visibleSize=Math.max(.75,Math.min(1.3,coinAppearance.size));
-        const sourceRadius=17.5*visibleSize*1.08*sourceScale;
+        const sourceRadius=solidRadius(source);
         source.hitArea=new Circle(0,0,sourceRadius);
         const sideAt=(global:Point):1|-1|0=>{
           const here=source.toLocal(global);
@@ -3029,6 +3071,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const ghost=new Container();
           ghost.addChild(makeCoin(isEditable?faces[index]:value,coinAppearance,false,sign,color,isEditable));
           physicalRadii.set(ghost,coinContactRadius(coinAppearance.size));
+          sourceCoinOrigins.set(ghost,source);
           ghost.position.copyFrom(source.position);
           ghost.visible=false;ghost.alpha=.85;mat.addChild(ghost);
           paintLayers.objects.attach(ghost);
@@ -3855,6 +3898,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const solid=projectedSolid(piece,sx,sy);
         return solid?[{...solid,kind:object.tokenCoin?'coin' as const:'die' as const}]:[];
       });
+      solids.push(...drawerCoinSolids(current.board,sx,sy));
       let committed=false;
       let stopFlight:()=>void=()=>{};
       const land=(position:{x:number;y:number;heads:boolean;rotation:number})=>{
@@ -3901,9 +3945,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         sy=rect.height/current.app.renderer.height;
       const center=d.ghost.toGlobal(new Point(0,0));
       const radius=projectedRadius(d.ghost,sx,sy);
-      const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,radius);
+      const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,radius,undefined,d.ghost);
       const placed=slideDrag({x:center.x*sx,y:center.y*sy},
         {x:at.x*sx,y:at.y*sy},colliders);
+      const origin=sourceCoinOrigins.get(d.ghost);
+      if(origin){const other=projectedSolid(origin,sx,sy);if(!other||!leavingCoinSource(placed,other,radius,other.radius))sourceCoinOrigins.delete(d.ghost);}
       const local=d.mat.toLocal(new Point(placed.x/sx,placed.y/sy),current.app.stage);
       d.ghost.position.copyFrom(local);d.ghost.visible=true;
     };

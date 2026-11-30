@@ -83,3 +83,20 @@ test('flat coin cylinders cannot pass through each other',async()=>{
  const disk=(x,r,m,vx)=>{const b=new C.Body({mass:m});b.addShape(new C.Cylinder(r,r,r*.15,48),undefined,new C.Quaternion().setFromAxisAngle(new C.Vec3(1,0,0),Math.PI/2));b.position.set(x,0,2);b.velocity.set(vx,0,0);world.addBody(b);return b;};
  const a=disk(-40,10,1,80),b=disk(0,15,0,0);for(let i=0;i<240;i++)world.step(1/240);assert.ok(a.position.x<b.position.x-20);
 });
+
+test('fixed drawer coins use the visible scaled diameter and obstruct the hardcover',async()=>{
+ const {coinContactRadius,drawerCoinScale,leavingCoinSource}=await import('../../../apps/web/src/lib/dragCollision.ts');
+ for(const size of [.75,.9,1,1.3]){
+  const r=coinContactRadius(size)*drawerCoinScale(size),source={x:0,y:0};
+  assert.ok(r>0&&r<15);
+  const obstacle=bookAgainstDie(source,r,20,30);
+  const p=slideDrag({x:-100,y:0},{x:100,y:0},[obstacle]);
+  assert.ok(Math.abs(p.x+20+r)<.002);separated(p,obstacle);
+  const clone=coinContactRadius(size);
+  assert.equal(leavingCoinSource(source,source,clone,r),true);
+  assert.equal(leavingCoinSource({x:clone+r+.002,y:0},source,clone,r),false);
+  const other=dieAgainstDie(source,r+clone);
+  const back=slideDrag({x:60,y:0},{x:-60,y:0},[other]);
+  assert.ok(Math.abs(back.x-r-clone)<.002);separated(back,other);
+ }
+});

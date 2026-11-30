@@ -91,4 +91,10 @@ export const dieAgainstDie=(die:DragPoint,radius:number):DragObstacle=>({
 
 /** Actual visible coin face (34px), excluding shadow and hover magnification. */
 export const coinContactRadius=(size:number)=>17*1.08*Math.max(.75,Math.min(1.3,size));
+export const drawerCoinScale=(size:number)=>Math.min(.72,.68/Math.max(.75,Math.min(1.3,size)));
+/** The generator is stationary; only its newly spawned clone may exit
+ * its own footprint. Once separated, it becomes an ordinary obstacle. */
+export function leavingCoinSource(clone:DragPoint,source:DragPoint,cloneRadius:number,sourceRadius:number){
+ return Math.hypot(clone.x-source.x,clone.y-source.y)<cloneRadius+sourceRadius+.001;
+}
 export const dieContactRadius=(sides:number)=>sides===2?13.4:sides===100?14:13.7;
