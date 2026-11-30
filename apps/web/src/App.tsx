@@ -297,7 +297,7 @@ export default function App(){
   const settingsBackdropRef=useRef<HTMLDivElement>(null);
   const [settingsScale,setSettingsScale]=useState(1);
   useEffect(()=>{
-    if(book!=='settings')return;
+    if(!book)return;
     const node=settingsBackdropRef.current;if(!node)return;
     const measure=()=>{
       const css=getComputedStyle(node);
@@ -998,9 +998,9 @@ export default function App(){
       snapMerged={playmat.snapMerged}
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
       mergeHoverMs={mergeHoverMs} onMergeHoverMs={setMergeHoverMs}/>}
-    {book&&createPortal(<div ref={book==='settings'?settingsBackdropRef:undefined} className={'reader-backdrop'+(book==='settings'?' settings-backdrop':'')} onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
-      <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}
-        style={book==='settings'?{'--settings-book-scale':settingsScale} as CSSProperties:undefined}>
+    {book&&createPortal(<div ref={settingsBackdropRef} className="reader-backdrop enlarged-book-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
+      <div className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(1120*settingsScale)+'px','--scaled-book-height':(800*settingsScale)+'px'} as CSSProperties}>
+      <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}>
         <div className="reader-cover-board" aria-hidden="true"/>
         <div className="reader-page-stack" aria-hidden="true"/>
         <div className="unified-tome-tabs" role="tablist" aria-label="Tome sections">{(['seneternal','games','settings'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={book===tab} className={book===tab?'active':''} onClick={()=>setBook(tab)}>{tab==='seneternal'?'Seneternal':tab==='games'?'Games':'Settings'}</button>)}</div>
@@ -1454,6 +1454,7 @@ export default function App(){
           </section>
         </div>
       </section>
+      </div>
     </div>,document.body)}
     {replayAt!==null&&!book&&<button className="replay-return" onClick={()=>setReplayAt(null)}>Replay · Return to live table <X size={16}/></button>}
     {notice&&<div className="table-toast" role="status">{notice}<button aria-label="Dismiss" onClick={()=>setNotice('')}><X size={14}/></button></div>}

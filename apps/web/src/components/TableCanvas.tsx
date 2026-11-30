@@ -8,6 +8,7 @@ import {RADIAL_ACTIONS} from '../lib/radialWheel';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,drawerPalette} from './RealisticSideDrawer';
+import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 /** Hover-expanded book covers must paint above the player drawer, table and
  * every other interface layer. Keep the real cover as the only hit target
  * and mirror its enlarged appearance in a pointer-transparent body overlay. */
@@ -279,16 +280,12 @@ function createEyeStyleCounter(value:number,finish:string,selectable=true,held=f
   svg.setAttribute('width',String(EYE_CONTROL_DIAMETER_PX));
   svg.setAttribute('height',String(EYE_CONTROL_DIAMETER_PX));
   svg.setAttribute('aria-hidden','true');
-  const circle=(cx:number,cy:number,r:number,fill:string,stroke?:string,width?:number)=>{
-    const node=document.createElementNS(ns,'circle');
-    node.setAttribute('cx',String(cx));node.setAttribute('cy',String(cy));
-    node.setAttribute('r',String(r));node.setAttribute('fill',fill);
-    if(stroke){node.setAttribute('stroke',stroke);node.setAttribute('stroke-width',String(width??1));}
-    svg.appendChild(node);
-  };
-  circle(17,18,16.7,p.deep);
-  circle(17,17,15.5,held?p.highlight:p.base);
-  circle(17,17,15.15,'none',p.hardware,1.25);
+  // Identical manufactured finish to the native Pixi playmat hardware.
+  const face=document.createElementNS(ns,'image');
+  face.setAttribute('href',physicalControlImage(finish,held));
+  face.setAttribute('x','0');face.setAttribute('y','0');
+  face.setAttribute('width','34');face.setAttribute('height','34');
+  svg.appendChild(face);
    const text=document.createElementNS(ns,'text');
   const num=String(value);
   text.textContent=num;text.setAttribute('x','17');text.setAttribute('y','18');
@@ -301,16 +298,14 @@ function createEyeStyleCounter(value:number,finish:string,selectable=true,held=f
   svg.appendChild(text);button.appendChild(svg);
   return button;
 }
-function woodenControl(radius:number,finish:string,active=false):Graphics{
-  const p=drawerPalette(finish);
-  // A single clean rim and a subtle bevel. The previous concentric
-  // 5-ring stack + unfinished arc caused overdraw/stray scan lines as
-  // tiny controls were rescaled by the camera.
-  return new Graphics()
-    .circle(0,1.1,radius+1).fill({color:p.deep,alpha:.88})
-    .circle(0,0,radius).fill({color:active?p.highlight:p.base,alpha:1})
-    .circle(0,0,radius-.9).stroke({color:p.hardware,width:1.4,alpha:.98})
-    .circle(0,0,radius-3).stroke({color:p.deep,width:.8,alpha:.45});
+function woodenControl(radius:number,finish:string,active=false):Sprite{
+  const face=new Sprite({texture:physicalControlTexture(finish,active)});
+  face.anchor.set(.5);
+  // Preserve world-size, center and hit region; the backing raster includes
+  // a very small contact shadow within the existing diameter.
+  face.width=radius*2+2;face.height=radius*2+2;
+  face.eventMode='none';
+  return face;
 }
 function label(text:string,size:number,color:number,weight:'normal'|'bold'='normal'){
   const t=new Text({text,resolution:Math.min(4,Math.max(2,window.devicePixelRatio||1)),style:{fontFamily:FONT,fontSize:size,fill:color,fontWeight:weight,align:'center'}});t.anchor.set(.5);return t;

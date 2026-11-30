@@ -3651,39 +3651,44 @@ body:has(.reader-backdrop) > :is(
   .settings-page-heading h2{font-size:19px}
 }
 
-/* Settings: uniform optical enlargement, not a horizontally stretched
-   layout. Desktop uses the original 1120 × 800 folio proportions.
-   If width-based enlargement is taller than the display, the backdrop
-   scrolls rather than clipping the book or shrinking its controls. */
-body>.reader-backdrop.settings-backdrop{
+/* Every open book tab uses one physical 1120 × 800 desktop folio.
+   The explicit shell reserves the scaled bounds; transforms enlarge all
+   descendants uniformly, without relying on CSS zoom or flex shrink. */
+body>.reader-backdrop.enlarged-book-backdrop{
   box-sizing:border-box;
-  padding-inline:6px;
+  padding:12px 8px;
+  display:block;
+  overflow-y:auto;overflow-x:hidden;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
 }
-.reader.reader-open-book.unified-tome.settings-workspace{
-  width:100%;max-width:none;flex:1 1 100%;min-width:0;
+.reader-scale-shell{
+  position:relative;
+  margin:0 auto;
+  width:var(--scaled-book-width,1120px);
+  height:var(--scaled-book-height,800px);
 }
-.reader-open-book.settings-workspace .reader-spread{
-  grid-template-columns:minmax(180px,.34fr) 16px minmax(0,1fr);
+.reader.reader-open-book.unified-tome{
+  flex:none;
 }
-@media(min-width:1120px){
-  body>.reader-backdrop.settings-backdrop{
-    padding-block:12px;
-    align-items:flex-start;
-    overflow-y:auto;overflow-x:hidden;
-    scrollbar-gutter:stable;
-    overscroll-behavior:contain;
-  }
-  .reader.reader-open-book.unified-tome.settings-workspace{
+@media(min-width:701px){
+  .reader-scale-shell>.reader.reader-open-book.unified-tome{
+    position:absolute;top:0;left:0;
     width:1120px;height:800px;max-height:none;max-width:none;
-    flex:none;margin-block:auto;
-    zoom:var(--settings-book-scale,1);
+    transform:scale(var(--settings-book-scale,1));
+    transform-origin:top left;
+    animation:none;
+  }
+  .reader-open-book.settings-workspace .reader-spread{
+    grid-template-columns:250px 16px minmax(0,1fr);
   }
 }
 @media(max-width:700px){
-  body>.reader-backdrop.settings-backdrop{padding-inline:4px}
+  body>.reader-backdrop.enlarged-book-backdrop{padding:4px;display:flex;align-items:center;scrollbar-gutter:auto}
+  .reader-scale-shell{width:100%;height:auto;min-width:0}
+  .reader-scale-shell>.reader.reader-open-book.unified-tome{width:100%;max-width:none}
   .reader-open-book.settings-workspace .reader-spread{grid-template-columns:minmax(0,1fr)}
 }
-
 /* Realistic controls: pressed brass edges, satin enamel, subtle engraved
    typography and contact shadows. Shared finishes, no external images. */
 .reader-open-book.settings-workspace{

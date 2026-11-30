@@ -1,4 +1,5 @@
-import {Container,Graphics,Text} from 'pixi.js';
+import {Container,Graphics,Sprite,Text} from 'pixi.js';
+import {physicalControlTexture} from './PhysicalPlaymatControl';
 import {RADIAL_ACTIONS,RADIAL_CATEGORIES,type RadialAction} from '../lib/radialWheel';
 
 /** Native Pixi radial: a real child of the player's playmat container.
@@ -8,7 +9,8 @@ export function makePlaymatRadial(
  x:number,y:number,matWidth:number,
  choose:(action:RadialAction)=>void,
  onExpansion:(expanded:boolean)=>void,
- getSelectionLabel:()=>string
+ getSelectionLabel:()=>string,
+ finish='walnut'
 ):Container{
  const wheel=new Container();
  wheel.position.set(x,y);
@@ -47,7 +49,7 @@ export function makePlaymatRadial(
      add(new Graphics().arc(0,0,radius,0,Math.PI).lineTo(0,0).closePath().fill({color:0x0c1016,alpha:.42}));
      for(let i=0;i<3;i++){
        const start=90+i*60;
-       const inner=sector(radius*.335,radius*.61,start,start+60,i===activeCategory?0x714db6:0x28203c,0x8f78ac);
+       const inner=sector(radius*.335,radius*.61,start,start+60,i===activeCategory?0x456450:0x392d24,0xc0a170);
        inner.eventMode='static';inner.cursor='pointer';
        inner.on('pointerdown',e=>{e.stopPropagation();activeCategory=i;draw();});
        add(inner);
@@ -56,9 +58,9 @@ export function makePlaymatRadial(
        for(let j=0;j<3;j++){
          const action=RADIAL_ACTIONS[i][j];
          const begin=start+j*20,end=begin+20;
-         const outer=sector(radius*.635,radius*.96,begin,end,i===activeCategory?0x382853:0x120e1b,0x665080);
+         const outer=sector(radius*.635,radius*.96,begin,end,i===activeCategory?0x30463a:0x2a2520,0x927a54);
          outer.eventMode='static';outer.cursor='pointer';
-         outer.on('pointerover',()=>{outer.tint=0xc4a9ff;});
+         outer.on('pointerover',()=>{outer.tint=0xffe4b8;});
          outer.on('pointerout',()=>{outer.tint=0xffffff;});
          outer.on('pointerdown',event=>{event.stopPropagation();choose(action.id);});
          add(outer);
@@ -68,7 +70,10 @@ export function makePlaymatRadial(
        }
      }
    }
-   const center=new Graphics().circle(0,0,radius*.32).fill(0x1c142c).stroke({color:0xad94cf,width:Math.max(1,radius*.015)});
+   const center=new Graphics().circle(0,0,radius*.32).fill(0x30231c).stroke({color:0xbda275,width:Math.max(1,radius*.015)});
+   const centerFace=new Sprite({texture:physicalControlTexture(finish,collapsed)});
+   centerFace.anchor.set(.5);centerFace.width=radius*.64;centerFace.height=radius*.64;
+   centerFace.eventMode='none';center.addChild(centerFace);
    center.eventMode='static';center.cursor='pointer';
    center.on('pointerdown',event=>{
      event.stopPropagation();
