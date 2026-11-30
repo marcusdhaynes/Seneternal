@@ -9,6 +9,8 @@ import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
+import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
+import {playmatZoomAssist} from '../lib/playmatZoomAssist';
 /** Hover-expanded book covers must paint above the player drawer, table and
  * every other interface layer. Keep the real cover as the only hit target
  * and mirror its enlarged appearance in a pointer-transparent body overlay. */
@@ -114,7 +116,7 @@ import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
-import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_COLORS,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
+import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
 /** Position and size the action LCD in REAL CSS pixels. Scaling a tiny
  * rasterized DOM layer was the cause of blurry glyphs and SVG controls.
  * Snapping the edges to device pixels avoids half-pixel composites. */
@@ -316,11 +318,13 @@ const approvedViewControlUrls={
 };
 type ApprovedViewControl=keyof typeof approvedViewControlUrls;
 const approvedViewTextures:Partial<Record<ApprovedViewControl,Texture>>={};
+const engravedMedallions=new EngravedMedallions();
 async function preloadApprovedViewControl(kind:ApprovedViewControl){
   const texture=await Assets.load<Texture>(approvedViewControlUrls[kind]);
   texture.source.autoGenerateMipmaps=true;
   texture.source.maxAnisotropy=8;
   approvedViewTextures[kind]=texture;
+  await engravedMedallions.loadReference(kind,approvedViewControlUrls[kind]);
 }
 function approvedViewControl(kind:ApprovedViewControl,radius:number,finish:string):Sprite{
   const texture=approvedViewTextures[kind];
@@ -330,6 +334,27 @@ function approvedViewControl(kind:ApprovedViewControl,radius:number,finish:strin
   face.width=radius*2+2;face.height=radius*2+2;
   face.eventMode='none';
   return face;
+}
+function bindMedallionHover(owner:Container,face:Sprite,hover:Texture|undefined){
+  if(!hover)return;
+  const normal=face.texture;
+  owner.on('pointerover',()=>{face.texture=hover;});
+  const reset=()=>{face.texture=normal;};
+  owner.on('pointerout',reset);
+  owner.on('pointerupoutside',reset);
+  owner.on('pointercancel',reset);
+}
+function bindApprovedHover(owner:Container,kind:ApprovedViewControl){
+  const face=owner.children[0];
+  if(face instanceof Sprite)bindMedallionHover(owner,face,engravedMedallions.referenceHover(kind));
+}
+function addEngravedControl(owner:Container,kind:EngravedSymbol,radius:number,active=false){
+  const face=new Sprite({texture:engravedMedallions.texture(kind,active,false)});
+  face.anchor.set(.5);
+  face.width=radius*2+2;face.height=radius*2+2;
+  face.eventMode='none';
+  owner.addChild(face);
+  bindMedallionHover(owner,face,engravedMedallions.texture(kind,active,true));
 }
 function label(text:string,size:number,color:number,weight:'normal'|'bold'='normal'){
   const t=new Text({text,resolution:Math.min(4,Math.max(2,window.devicePixelRatio||1)),style:{fontFamily:FONT,fontSize:size,fill:color,fontWeight:weight,align:'center'}});t.anchor.set(.5);return t;
@@ -890,15 +915,8 @@ function drawTcgMats(
       marker.eventMode=seat===viewerSeat&&!readonly?'static':'none';
       marker.hitArea=new Circle(0,0,19);
       marker.cursor='default';
-      marker.addChild(woodenControl(VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut',merged));
-      // Merge artwork follows its owning mat, including Castle seat scaling.
+      addEngravedControl(marker,merged?'minus':'plus',VIEW_BUTTON_RADIUS,merged);
       onMergeReady(marker);
-      // Draw a geometric glyph with two rounded solid bars, never a
-      // font raster scaled under Eye/Castle camera transforms.
-      const sign=new Graphics()
-        .roundRect(-5.7,-1.5,11.4,3,1.5).fill(0xf4e1b9);
-      if(!merged)sign.roundRect(-1.5,-5.7,3,11.4,1.5).fill(0xf4e1b9);
-      sign.eventMode='none';marker.addChild(sign);
       if(seat===viewerSeat&&!readonly){
         let armed=false;
         let timer:number|null=null;
@@ -952,16 +970,11 @@ function drawTcgMats(
         button.eventMode='static';
         button.hitArea=new Circle(0,0,19);
         button.cursor='pointer';
-        button.addChild(woodenControl(16,seatPlaymat.sideBoxStyle??'walnut'));
         button.label='table-scale-control';
         onMergeReady(button);
-        // A 180-degree facing rotation makes a local right-arrow appear
-        // as a LEFT arrow on screen, and vice-versa.
+        // Preserve the local arrow direction on rotated opponent mats.
         const tip=allyHere?(left?-5:5):(left?5:-5);
-        const base=-tip*.8;
-        button.addChild(new Graphics()
-          .moveTo(base,-7).lineTo(tip,0).lineTo(base,7)
-          .stroke({color:0xf4e1b9,width:2.7,cap:'round',join:'round'}));
+        addEngravedControl(button,tip<0?'left':'right',16);
         button.on('pointerdown',e=>{
           if(e.button!==0)return;
           e.stopPropagation();onControlDown(e.pointerId);
@@ -992,6 +1005,7 @@ function drawTcgMats(
       onEyeReady(eye);
       eye.cursor='pointer';
       eye.addChild(approvedViewControl('eye',VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
+      bindApprovedHover(eye,'eye');
       // The pointer must remain almost motionless for the 250 ms hold.
       let pending:number|null=null;
       let pressedPointer:number|null=null;
@@ -1038,6 +1052,7 @@ function drawTcgMats(
       castle.cursor='pointer';
       castle.hitArea=new Circle(0,0,VIEW_BUTTON_HIT_RADIUS);
       castle.addChild(approvedViewControl('castle',VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
+      bindApprovedHover(castle,'castle');
       onCastleReady(castle);
       // Tap retains the existing enter/exit behavior. A stationary
       // 250-ms hold toggles Castle Single / All without also tapping.
@@ -1093,21 +1108,8 @@ function drawTcgMats(
       settings.eventMode='static';
       settings.cursor='pointer';
       settings.hitArea=new Circle(0,0,VIEW_BUTTON_HIT_RADIUS);
-      settings.addChild(woodenControl(VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
+      addEngravedControl(settings,'settings',VIEW_BUTTON_RADIUS);
       onMergeReady(settings);
-      // Eight-tooth fine-line gear, centered on the same 32-unit disk.
-      const gear=new Graphics();
-      for(let i=0;i<32;i++){
-        const angle=i*Math.PI/16-Math.PI/2;
-        const radius=i%4===1||i%4===2?10.8:8.2;
-        const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius;
-        if(i===0)gear.moveTo(x,y);else gear.lineTo(x,y);
-      }
-      gear.closePath().fill({color:0xf4e4bd});
-      gear.circle(0,0,4).fill(rgb(drawerPalette(seatPlaymat.sideBoxStyle??'walnut').deep))
-        .circle(0,0,2.8).stroke({color:0xf4e4bd,width:.85});
-      gear.eventMode='none';
-      settings.addChild(gear);
       settings.on('pointerdown',e=>{
         if(e.button!==0)return;
         e.stopPropagation();
@@ -1128,7 +1130,6 @@ function drawTcgMats(
         for(const choice of ['enemy','ally'] as const){
           const isSword=choice==='enemy';
           const active=relations[seat]===choice;
-          const palette=OPPONENT_RELATION_COLORS[choice];
           const button=new Container();
           const enemySide=opponentAcrossDivider(
             castleActive?'castle':'eye',relations[seat]??null);
@@ -1139,31 +1140,9 @@ function drawTcgMats(
           button.eventMode='static';
           button.cursor='pointer';
           button.hitArea=new Circle(0,0,OPPONENT_RELATION_BUTTON_HIT_RADIUS);
-          button.addChild(woodenControl(OPPONENT_RELATION_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut',active));
+          addEngravedControl(button,isSword?'sword':'shield',OPPONENT_RELATION_BUTTON_RADIUS,active);
           button.label='table-scale-control';
           onMergeReady(button);
-          const glyph=new Graphics();
-          if(isSword){
-            // Single upright sword: blade, crossguard, grip, pommel.
-            glyph.moveTo(-1,2).lineTo(6,-8).lineTo(9,-11)
-              .lineTo(8,-6).lineTo(1,3)
-              .stroke({color:0xf4e4bd,width:2,cap:'round',join:'round'});
-            glyph.moveTo(-6,-1).lineTo(3,6)
-              .moveTo(-2,3).lineTo(-7,9)
-              .stroke({color:0xf4e4bd,width:2.5,cap:'round',join:'round'});
-            glyph.circle(-8,10,1.7).fill(0xf4e4bd);
-          }else{
-            glyph.moveTo(0,-10).lineTo(8,-6).lineTo(7,3)
-              .quadraticCurveTo(4,9,0,11)
-              .quadraticCurveTo(-4,9,-7,3)
-              .lineTo(-8,-6).closePath()
-              .stroke({color:0xf4e4bd,width:2,join:'round'});
-            glyph.moveTo(0,-7).lineTo(0,8)
-              .stroke({color:0xf4e4bd,alpha:.55,width:1.2});
-          }
-          // Keep the icon oriented with the owner and their PLAY 03 row,
-          // exactly like the other markings on their playmat.
-          glyph.eventMode='none';button.addChild(glyph);
           button.on('pointerdown',e=>{
             if(e.button!==0)return;
             e.stopPropagation();
@@ -3559,10 +3538,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         draw.eventMode='static';
         draw.cursor='pointer';
         draw.hitArea=new Circle(0,0,VIEW_BUTTON_HIT_RADIUS);
-        draw.addChild(woodenControl(VIEW_BUTTON_RADIUS,playmat.sideBoxStyle??'walnut'));
-        const mark=label('↓',26,0xf4e1b9,'bold');
-        mark.eventMode='none';
-        draw.addChild(mark);
+        addEngravedControl(draw,'draw',VIEW_BUTTON_RADIUS);
         draw.on('pointerover',()=>{draw.alpha=Math.max(.68,mergeOpacity);});
         draw.on('pointerout',()=>{draw.alpha=mergeOpacity;});
         draw.on('pointerdown',e=>{e.stopPropagation();controlPointer.current=e.pointerId;});
@@ -4225,6 +4201,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     // will a short easing animation finish their intended alignment.
     let cameraSight:{zoom:number;panX:number;panY:number}|null=null;
     let wheelSettleTimer:number|null=null;
+    let lastWheelZoomIn=false;
     const interruptFocus=()=>{
       if(activeFocusAnimation.current!==null){
         cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;
@@ -4555,6 +4532,19 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const newScale=fit*after;
       c.panX=x-localX*newScale-(host.clientWidth/2-BOARD_CENTER*newScale);
       c.panY=y-localY*newScale-(host.clientHeight/2-BOARD_CENTER*newScale);
+      // Inward zoom only: bias the cursor-anchored result a little towards
+      // our own mat, never reposition a focused opponent or Castle layout.
+      if(after>before&&currentKind.current==='tcg'&&(kind==='overview'||kind==='self')){
+        const origin=tcgMatOrigin(seatRef.current);
+        const projected=current.board.toGlobal(new Point(origin.x,origin.y));
+        const previousScale=scene.scale.x;
+        const step=newScale/previousScale;
+        const nextX=x+(projected.x-x)*step,nextY=y+(projected.y-y)*step;
+        const ownMatUnderPointer=Math.abs(x-projected.x)<=TCG_MAT_WIDTH*previousScale*.56
+          &&Math.abs(y-projected.y)<=TCG_MAT_HEIGHT*previousScale*.56;
+        const assist=playmatZoomAssist(host.clientWidth,host.clientHeight,nextX,nextY,after/before,ownMatUnderPointer);
+        c.panX+=assist.x;c.panY+=assist.y;
+      }
       updateView.current();
     };
     const pan=(dx:number,dy:number)=>{
@@ -4570,17 +4560,19 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // Shift-scroll pans in every view; scroll/pinch zooms from the fitted minimum.
       const point=coordinates(event);
       const factor=event.deltaMode===1?16:event.deltaMode===2?host.clientHeight:1;
+      lastWheelZoomIn=false;
       if(event.shiftKey&&!event.ctrlKey){
         pan(-event.deltaY*factor,-event.deltaX*factor);
       }else{
         // Standard mouse wheel, high-resolution touchpad two-finger scroll,
         // and browser touchpad pinch (ctrlKey wheel) use the same camera.
+        lastWheelZoomIn=event.deltaY<0;
         zoomAt(point.x,point.y,Math.exp(-event.deltaY*factor*(event.ctrlKey?.009:.0018)));
       }
       // Wheel/trackpad have no pointer-up: settle only after input stops.
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
       wheelSettleTimer=window.setTimeout(()=>{
-        wheelSettleTimer=null;maybeSettleToSight();
+        wheelSettleTimer=null;if(!lastWheelZoomIn)maybeSettleToSight();
       },210);
     };
     const down=(event:PointerEvent)=>{
