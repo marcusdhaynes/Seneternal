@@ -88,7 +88,7 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
   legalities:Object.fromEntries(Object.entries(rec(x.legalities)).map(([k,v])=>[k,s(v)])),
   attributes:{Inkable:s(x.inkwell),Strength:s(x.strength),Willpower:s(x.willpower),Lore:s(x.lore),Movement:s(x.move_cost),
     Classifications:words(x.classifications).join('|'),Keywords:words(x.keywords).join('|')||extractLorcanaKeywords(s(x.text)).join('|'),
-    Franchise:words(x.franchise||x.story).join('|'),'Set Code':s(set.code)}
+    Franchise:words(x.franchise||x.story).join('|'),Artist:s(x.illustrator||x.artist),Flavor:s(x.flavor_text),'Set Code':s(set.code)}
  });
  if(game==='gundam')return card(game,x.product_id||x.card_number,x.name,{
   number:s(x.card_number),set:s(x.set_name||x.set_code),rarity:s(x.rarity),
@@ -414,6 +414,7 @@ export function enrichLorcanaCards(cards:CatalogCard[],source:unknown){
   }
   return {...c,legalities,attributes:{...c.attributes,
    Franchise:s(data.story)||c.attributes.Franchise,
+   Artist:s(data.artist)||c.attributes.Artist,Flavor:s(data.flavorText)||c.attributes.Flavor,
    Keywords:words(data.keywords).join('|')||c.attributes.Keywords,
    Classifications:words(data.subtypes).join('|')||c.attributes.Classifications,
    Movement:s(data.moveCost)||c.attributes.Movement}};

@@ -57,6 +57,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const [revealed,setRevealed]=useState(false),[hovered,setHovered]=useState(false);
  const [focused,setFocused]=useState(false);
  const [keepInfo,setKeepInfo]=useState(false);
+ const [imageAspect,setImageAspect]=useState(0);
  const title=splitCardName(card.name);
  const active=revealed||hovered||focused;
  const inspection=cardInspectState(inspectMode,active,Boolean(showImages&&card.image));
@@ -102,11 +103,11 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
    onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setFocused(true);}}
    onClick={e=>{if(e.detail===0)setRevealed(v=>!v);}}
    onKeyDown={e=>{if(e.key===' '){e.preventDefault();zoom();}}}>
-   {showImages&&card.image?<img ref={art} src={bestCardImage(card.image)} loading="lazy" decoding="async" alt={card.name} draggable={false}
+   {showImages&&card.image?<img ref={art} src={bestCardImage(card.image)} loading="lazy" decoding="async" alt={card.name} draggable={false} onLoad={e=>{const img=e.currentTarget;if(img.naturalHeight)setImageAspect(img.naturalWidth/img.naturalHeight);}}
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true"/>
-  {inspection.trace&&<div className="tcgb-card-trace"><StarlightCard card={card}/></div>}
+  {inspection.trace&&<div className="tcgb-card-trace"><div className="sl-aqueous-flow" aria-hidden="true"/><div className="sl-aqueous-flow sl-aqueous-flow-secondary" aria-hidden="true"/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
   <div className="tcgb-card-overlays">
    <header className="tcgb-card-title" aria-hidden={!infoActive} title={card.name}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
    <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>

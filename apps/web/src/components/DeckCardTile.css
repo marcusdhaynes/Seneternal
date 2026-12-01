@@ -115,35 +115,44 @@
 .tcgb-card-movement{font-size:.66em;line-height:1}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing{display:flex;align-items:center;align-content:start;justify-content:center;gap:.12em .35em;font-size:.95em}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing>span{display:inline;max-width:100%}
-.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;isolation:isolate;background:linear-gradient(145deg,#100923fa,#21113afa 52%,#0d071cfa);animation:tcgb-starlight-reveal .22s ease both}
+
+/* Actual semantic overlays. No effect is applied to the underlying illustration. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;isolation:isolate;background:#10071df5;animation:tcgb-starlight-reveal .24s ease both}
 @keyframes tcgb-starlight-reveal{from{opacity:0}to{opacity:1}}
-.tcgb-card-trace:before,.tcgb-card-trace:after{content:'';position:absolute;inset:-35%;z-index:0;background:radial-gradient(ellipse at 30% 42%,#9564c855,transparent 42%),radial-gradient(ellipse at 67% 58%,#42248488,transparent 45%),radial-gradient(ellipse at 45% 77%,#b98fe633,transparent 33%);filter:blur(12px);pointer-events:none;animation:tcgb-smoke-flow 8s ease-in-out infinite alternate}
-.tcgb-card-trace:after{animation-direction:alternate-reverse;animation-duration:11s;opacity:.65}
-.tcgb-starlight-card{position:absolute;inset:0;z-index:1;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:5cqw;line-height:1.15;text-shadow:0 0 .12em #fff,0 0 .36em #c8b8ff88;animation:tcgb-semantic-light 5s ease-in-out infinite alternate}
-@keyframes tcgb-semantic-light{from{text-shadow:0 0 .08em #fff,0 0 .2em #c8b8ff77}to{text-shadow:0 0 .12em #fff,0 0 .48em #e6d6ffbb}}
-.tcgb-starlight-card .sl-cost{position:absolute;left:4%;top:3%;width:15%;aspect-ratio:1;display:grid;place-items:center;font-size:1.75em;font-weight:800}
-.tcgb-starlight-card .sl-cost svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.tcgb-starlight-card .sl-name{position:absolute;left:5%;right:31%;top:53%;height:8.5%;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
-.tcgb-starlight-card .sl-name strong{font-size:1.13em;line-height:1.08}
-.tcgb-starlight-card .sl-name small{font-size:.85em}
-.tcgb-starlight-card .sl-stats{position:absolute;right:4%;top:54%;width:29%;height:7%;display:flex;align-items:center;justify-content:flex-end;gap:8%}
-.tcgb-starlight-card .sl-stat{position:relative;width:45%;aspect-ratio:1;display:grid;place-items:center;font-size:1.12em;font-weight:800}
-.tcgb-starlight-card .sl-stat svg{position:absolute;inset:0;width:100%;height:100%}
-.tcgb-starlight-card .sl-class{position:absolute;top:62%;left:5%;right:5%;height:5%;font-size:.72em;display:flex;align-items:center;gap:.35em}
-.tcgb-starlight-card .sl-rules{position:absolute;top:68%;bottom:8%;left:5%;right:14%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83em;line-height:1.18}
-.tcgb-starlight-card .sl-lore{position:absolute;right:3%;top:69%;bottom:9%;width:8%;display:flex;flex-direction:column;align-items:center;gap:.2em}
-.tcgb-starlight-card .sl-lore svg{width:75%;height:auto;max-height:18%;flex:none}
-.tcgb-starlight-card .sl-footer{position:absolute;bottom:2.5%;left:5%;right:5%;height:4%;display:flex;align-items:center;justify-content:space-between;font-size:.66em;gap:.3em}
-.tcgb-starlight-card .sl-footer img,.tcgb-starlight-card .sl-footer svg,.tcgb-starlight-card .sl-class img{width:1.1em!important;height:1.1em!important;filter:brightness(0) invert(1);flex:none}
-.tcgb-starlight-card .sl-ink{display:inline-flex;align-items:center;gap:.12em}
-.tcgb-starlight-card.sl-nonlorcana .sl-name{top:5%;left:5%;right:21%;height:12%}
-.tcgb-starlight-card.sl-nonlorcana .sl-cost{left:auto;right:4%}
-.tcgb-starlight-card.sl-nonlorcana .sl-stats{top:50%;left:5%;right:5%;width:auto;height:10%;justify-content:flex-end}
-.tcgb-starlight-card.sl-nonlorcana .sl-class{top:58%}
-.tcgb-starlight-card.sl-nonlorcana .sl-rules{top:64%;right:5%}
-.tcgb-starlight-card.sl-location .sl-name{top:39%;right:15%;height:12%}
-.tcgb-starlight-card.sl-location .sl-stats{top:50%;left:5%;right:5%;width:auto}
-.tcgb-starlight-card.sl-location .sl-class{top:58%}
-.tcgb-starlight-card.sl-location .sl-rules{top:64%}
+.tcgb-card-trace .sl-aqueous-flow{position:absolute;inset:-30%;z-index:0;background:radial-gradient(ellipse at 18% 25%,#a377dc99 0%,#53358c88 23%,transparent 48%),radial-gradient(ellipse at 70% 76%,#9d67cf88 0%,#352065aa 29%,transparent 55%),radial-gradient(ellipse at 70% 12%,#774da988 0%,transparent 42%);filter:blur(8px);will-change:transform;animation:sl-water-flow 4.8s ease-in-out infinite alternate}
+.tcgb-card-trace .sl-aqueous-flow-secondary{opacity:.8;animation:sl-water-flow 6.2s ease-in-out infinite alternate-reverse;animation-delay:-2.1s}
+@keyframes sl-water-flow{0%{transform:translate(-22%,-12%) rotate(-24deg) scale(1)}50%{transform:translate(16%,5%) rotate(9deg) scale(1.18)}100%{transform:translate(-6%,22%) rotate(30deg) scale(1.07)}}
+.tcgb-starlight-card{position:absolute;inset:0;z-index:1;color:#fff;font-family:'Arial Narrow',Arial,Helvetica,sans-serif;font-size:4.65cqw;line-height:1.13;text-shadow:0 0 .05em #fff,0 0 .23em #d4c3ff;animation:sl-pearl-light 3.2s ease-in-out infinite alternate}
+@keyframes sl-pearl-light{0%{text-shadow:0 0 .04em #fff,0 0 .16em #a9b9ff;filter:drop-shadow(0 0 .05em #b9c8ff55)}100%{text-shadow:0 0 .08em #fff,0 0 .38em #f2dbff;filter:drop-shadow(0 0 .14em #efdfffaa)}}
+.sl-registered-frame{position:absolute;container-type:size}
+.sl-template{position:absolute;inset:0;container-type:size}
+.sl-template.sl-rotate-location{width:100cqh;height:100cqw;left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%) rotate(90deg);container-type:normal}
+.sl-template-location{font-size:3.5cqw}
+.sl-zone{position:absolute;min-width:0;min-height:0;display:flex;align-items:flex-start;justify-content:flex-start}
+.sl-zone .sl-content{width:100%;min-width:0;overflow-wrap:anywhere;line-height:1.12}
+.sl-zone.sl-cost .sl-content,.sl-zone.sl-stats .sl-content,.sl-zone.sl-movement .sl-content,.sl-zone.sl-lore .sl-content{height:100%;display:flex;align-items:center;justify-content:center;gap:7%}
+.sl-cost-emblem,.sl-stat{position:relative;display:grid;place-items:center;height:100%;aspect-ratio:1;max-width:100%;font-weight:800}
+.sl-cost-emblem b{font-size:1.95em;z-index:1}
+.sl-cost-emblem img,.sl-stat svg{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:contain}
+.sl-cost-emblem img,.sl-inks img,.sl-footer img{filter:brightness(0) invert(1)}
+.sl-stat b{font-size:1.45em;z-index:1}
+.sl-zone.sl-name{align-items:center}
+.sl-name strong,.sl-name small{display:block}
+.sl-name strong{text-transform:uppercase;font-stretch:condensed;font-size:1.2em;line-height:1.02}
+.sl-name small{font-size:.85em;line-height:1.06}
+.sl-template-action .sl-name,.sl-template-song .sl-name,.sl-template-item .sl-name,.sl-template-location .sl-name{text-align:center}
+.sl-zone.sl-class{align-items:center;font-size:.8em}
+.sl-class .sl-content{display:flex;align-items:center;justify-content:center;position:relative;padding-inline:12%;text-align:center}
+.sl-inks{position:absolute;left:0;display:flex;gap:.1em;align-items:center}
+.sl-inks img,.sl-footer img,.sl-footer svg{width:1.2em!important;height:1.2em!important;object-fit:contain}
+.sl-rules{font-size:.84em;white-space:pre-wrap}
+.sl-rules em{display:block;margin-top:.4em;font-size:.9em}
+.sl-lore-stack{height:100%;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2%}
+.sl-lore-stack svg{width:80%;height:18%;min-height:0;flex:0 1 auto}
+.sl-footer{font-size:.64em}
+.sl-footer .sl-content{display:flex;align-items:center;justify-content:space-between;gap:.3em}
+.sl-footer .sl-content>span{max-width:43%}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible.quantity-visible .tcgb-card-quantity{opacity:1;visibility:visible;pointer-events:auto;transition-delay:0s}
-@media(prefers-reduced-motion:reduce){.tcgb-card-trace,.tcgb-card-trace:before,.tcgb-card-trace:after,.tcgb-starlight-card{animation:none!important}}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity button,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity span{animation:tcgb-pearl-flow 3.8s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.tcgb-card-trace{animation:none!important}.tcgb-card-trace .sl-aqueous-flow{animation-duration:20s}.tcgb-starlight-card{animation-duration:12s}}

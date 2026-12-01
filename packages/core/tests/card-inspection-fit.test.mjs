@@ -39,3 +39,10 @@ test('starlight renders only semantic text and symbols, never artwork',()=>{
  assert.match(trace,/info\.rules/);
  for(const symbol of ['strength','willpower','lore','movement','inkwell'])assert.ok(trace.includes(symbol));
 });
+
+test('starlight explicitly animates two smoke layers and real semantic glyphs',()=>{
+ assert.match(tile,/sl-aqueous-flow-secondary/);
+ assert.match(css,/animation:sl-water-flow 4\.8s/);
+ assert.match(css,/animation:sl-pearl-light 3\.2s/);
+ assert.match(src('StarlightCard.tsx'),/data-template=\{kind\}/);
+});
