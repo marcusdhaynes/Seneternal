@@ -4,6 +4,8 @@ import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,
 import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
+import {DeckSplitHandle} from './DeckSplitHandle';
+import {deckSplitColumns} from '../lib/deckSplit';
 import {InkIcon,RarityIcon} from './LorcanaIcons';
 import {matchesCardFilters,sortCards,toggleFilter,type CardFilters,type FilterKey} from '../lib/cardFilters';
 type Props={onClose:()=>void;onLoadOnTable:(deck:SavedDeck)=>void;initialGame?:TcgId;
@@ -36,7 +38,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [section,setSection]=useState('Main'),[page,setPage]=useState(1);
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
  const [view,setView]=useState<'cards'|'stats'|'import'>('cards');
- const [mobilePanel,setMobilePanel]=useState<'browse'|'deck'>('browse');
+ const [deckShare,setDeckShare]=useState(0);
+ const splitRef=useRef<HTMLDivElement>(null);
+ const [resizing,setResizing]=useState(false);
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [showImages,setShowImages]=useState(()=>{
@@ -213,6 +217,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   setDecks(prev=>[finished,...prev]);pickGame(target);setActiveId(finished.id);
   setImportStatus('Saved new '+configFor(target).name+' deck · '+
    importResolved.matched.length+' card lines');
+  setDeckShare(1);
   message('Imported deck · '+importResolved.matched.length+' matched, '+
    importResolved.missing.length+' unmatched');
   setImportPending(null);setImportResolved(null);setView('cards');
@@ -244,12 +249,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     onClick={()=>setSettingsOpen(v=>!v)} aria-label="Open TCG settings"><Settings2 size={16}/><span>Settings</span></button>
    <button title="Close" aria-label="Close TCG settings" onClick={onClose}><X size={19}/></button>
   </header>
-  <nav className="tcgb-mobile-navigation" aria-label="Mobile deck builder navigation">
-    <button className={mobilePanel==='browse'?'active':''} aria-pressed={mobilePanel==='browse'} onClick={()=>setMobilePanel('browse')}><Search size={17}/> Browse cards</button>
-    <button className={mobilePanel==='deck'?'active':''} aria-pressed={mobilePanel==='deck'} onClick={()=>setMobilePanel('deck')}><Layers size={17}/> My deck <span>{active?deckQuantity(active):0}</span></button>
-   </nav>
-  <div className={'tcgb-main tcgb-mobile-'+mobilePanel}>
-   <section className="tcgb-library">
+  <div ref={splitRef} className={'tcgb-main tcgb-split'+(resizing?' tcgb-resizing':'')} data-deck-share={deckShare===0?'closed':deckShare===1?'full':'split'} style={{gridTemplateColumns:deckSplitColumns(deckShare)}}>
+   <section className="tcgb-library" aria-hidden={deckShare===1?true:undefined}>
     <div className="tcgb-searchrow">
      <label className="tcgb-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search names, texts, effects, numbers…" aria-label="Search cards"/></label>
      {query&&<button onClick={()=>setQuery('')} aria-label="Clear Search"><X size={14}/></button>}
@@ -267,8 +268,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
        {showImages&&c.image?<img src={bestCardImage(c.image)} loading="lazy" alt={c.name}
           onError={e=>{const el=e.currentTarget;if(el.src!==c.image)el.src=c.image;}} />:<span>✦</span>}</button>
       <button className="tcgb-result-text" onClick={()=>chooseCard(c)}>
-       <strong>{c.name}</strong><small className="tcgb-result-meta">{[c.set,c.number].filter(Boolean).join(' · ')}{game==='lorcana'&&c.rarity&&<RarityIcon rarity={c.rarity} size={11}/>}</small>
-       <span className="tcgb-result-meta">{game==='lorcana'&&c.colors.map(ink=><InkIcon key={ink} ink={ink} size={12}/>)}{[c.type,c.colors.join('/')].filter(Boolean).join(' · ')}</span>
+       <strong>{c.name}</strong>
       </button>
       <div className="tcgb-gallery-counter"><button aria-label={"Remove one "+c.name} onClick={()=>add(c,-1)}>−</button><span>{active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}</span><button aria-label={"Add one "+c.name} onClick={()=>add(c,1)}>+</button></div>
      </div>)}
@@ -283,7 +283,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      <button disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>›</button>
     </nav></footer>
    </section>
-   <aside className="tcgb-deck">
+   <DeckSplitHandle share={deckShare} onChange={setDeckShare} onResizing={setResizing} container={splitRef}/>
+   <aside className="tcgb-deck" aria-hidden={deckShare===0?true:undefined}>
     <div className="tcgb-deckhead"><div className="tcgb-deckmeta">
      <label>Deck name<input maxLength={90} value={active?.name||''} onChange={e=>edit(d=>({...d,name:e.target.value,updated:Date.now()}))}/></label>
      <label>Format<select value={active?.format||config.formats[0]} onChange={e=>edit(d=>({...d,format:e.target.value,updated:Date.now()}))}>
@@ -302,7 +303,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     </nav></div>
     <div className="tcgb-deckbody">
      {view==='cards'&&<>{entries.map(e=><div className="tcgb-entry" key={e.card.id+e.section}>
-      <button onClick={()=>chooseCard(e.card)} className="tcgb-entry-label"><strong>{e.card.name}</strong><small>{e.card.set} · {e.card.number}</small></button>
+      <button onClick={()=>chooseCard(e.card)} className="tcgb-entry-label"><strong>{e.card.name}</strong></button>
       <div className="tcgb-counter"><button aria-label="Minus one" onClick={()=>add(e.card,-1,e.section)}>−</button>
        <span>{e.quantity}</span><button aria-label="Plus one" onClick={()=>add(e.card,1,e.section)}>+</button></div>
      </div>)}
