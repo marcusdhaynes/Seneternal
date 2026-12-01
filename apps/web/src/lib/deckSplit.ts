@@ -16,3 +16,13 @@ export function deckSplitColumns(value:number){
  const share=clampDeckShare(value);
  return 'minmax(0,1fr) '+DECK_RAIL_WIDTH+'px minmax(0,calc('+share*100+'% - '+share*DECK_RAIL_WIDTH+'px))';
 }
+
+/** Smooth, monotonic settle, with no overshoot or discontinuous endpoints. */
+export function deckSettleDuration(from:number,to:number){
+ return Math.min(270,Math.max(120,140+Math.abs(to-from)*120));
+}
+export function deckSettleFrame(from:number,to:number,elapsed:number,duration:number){
+ const t=Math.max(0,Math.min(1,duration>0?elapsed/duration:1));
+ if(t===1)return to;
+ return from+(to-from)*(1-Math.pow(1-t,3));
+}

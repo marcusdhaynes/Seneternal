@@ -4506,3 +4506,15 @@ body>.reader-backdrop.enlarged-book-backdrop{
  .tcg-builder[data-game] .tcgb-pickers{padding:0}
  .tcg-builder[data-game] .tcgb-settings-pane{inset:80px 0 0}
 }
+
+/* Divider movement is driven by one frame-coalesced layout write, not a
+   React render per input sample. Keep panel scroll geometry stable. */
+.tcg-builder[data-game] .tcgb-split{transition:none;contain:layout paint}
+.tcg-builder[data-game] .tcgb-split :is(.tcgb-results,.tcgb-deckbody){scrollbar-gutter:stable;overscroll-behavior:contain}
+.tcg-builder[data-game] .tcgb-split .tcgb-card-gallery{contain:layout paint}
+.tcg-builder[data-game] .tcgb-split.tcgb-resizing :is(.tcgb-result,.tcgb-thumb,.tcgb-deck-handle){transition:none}
+.tcg-builder[data-game] .tcgb-split.tcgb-resizing .tcgb-deck-handle{filter:none}
+.tcg-builder[data-game] .tcgb-split.tcgb-resizing :is(.tcgb-library,.tcgb-deck){pointer-events:none}
+@container(max-width:120px){
+ .tcg-builder[data-game] .tcgb-split :is(.tcgb-library,.tcgb-deck)>*{min-width:120px}
+}

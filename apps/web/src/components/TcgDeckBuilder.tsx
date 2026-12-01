@@ -41,7 +41,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [deckShare,setDeckShare]=useState(0);
  const splitRef=useRef<HTMLDivElement>(null);
  const builderRef=useRef<HTMLElement>(null);
- const [resizing,setResizing]=useState(false);
+
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [showImages,setShowImages]=useState(()=>{
@@ -250,7 +250,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     onClick={()=>setSettingsOpen(v=>!v)} aria-label="Open TCG settings"><Settings2 size={16}/><span>Settings</span></button>
    <button title="Close" aria-label="Close TCG settings" onClick={onClose}><X size={19}/></button>
   </header>
-  <div ref={splitRef} className={'tcgb-main tcgb-split'+(resizing?' tcgb-resizing':'')} data-deck-share={deckShare===0?'closed':deckShare===1?'full':'split'} style={{gridTemplateColumns:deckSplitColumns(deckShare)}}>
+  <div ref={splitRef} className="tcgb-main tcgb-split" data-deck-share={deckShare===0?'closed':deckShare===1?'full':'split'} style={{gridTemplateColumns:deckSplitColumns(deckShare)}}>
    <section className="tcgb-library" aria-hidden={deckShare===1?true:undefined}>
     <div className="tcgb-searchrow">
      <label className="tcgb-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search names, texts, effects, numbers…" aria-label="Search cards"/></label>
@@ -284,7 +284,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      <button disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>›</button>
     </nav></footer>
    </section>
-   <DeckSplitHandle share={deckShare} onChange={setDeckShare} onResizing={setResizing} container={splitRef}/>
+   <DeckSplitHandle share={deckShare} onChange={setDeckShare} container={splitRef}/>
    <aside className="tcgb-deck" aria-hidden={deckShare===0?true:undefined}>
     <div className="tcgb-deckhead"><div className="tcgb-deckmeta">
      <label>Deck name<input maxLength={90} value={active?.name||''} onChange={e=>edit(d=>({...d,name:e.target.value,updated:Date.now()}))}/></label>

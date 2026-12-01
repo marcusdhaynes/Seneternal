@@ -15,3 +15,12 @@ test('aesthetic pass 7: full-deck and full-browser states remove hidden panels',
 test('aesthetic pass 8: borderless artwork and three-pixel gallery gutters',()=>{assert.match(theme,/\.tcgb-results\.tcgb-card-gallery\{gap:3px!important;padding:3px!important/);assert.match(theme,/\.tcgb-card-gallery \.tcgb-result\{border:0!important;border-radius:0!important;background:transparent!important/);assert.match(app,/\[cardsPerRow,setCardsPerRow\]=useState\(3\)/);});
 test('aesthetic pass 9: only name and quantity controls on cards',()=>{const tile=app.slice(app.indexOf('matches.slice((page-1)*PAGE'),app.indexOf('{!matches.length&&'));assert.match(tile,/<strong>\{c.name\}<\/strong>/);assert.doesNotMatch(tile,/c\.rarity|c\.set|c\.number|c\.colors|c\.type/);assert.match(tile,/Remove one/);assert.match(tile,/Add one/);});
 test('aesthetic pass 10: theme includes menus, filters, details and responsive split',()=>{for(const part of ['tcgb-filter-panel','tcgb-view-menu','tcgb-settings-pane','tcgb-preview','tcgb-actions','tcgb-list-layout','tcgb-deckbody'])assert.ok(theme.includes(part),part);assert.match(theme,/@container\(max-width:340px\)/);});
+
+test('divider motion coalesces pointer samples into one frame and commits only settled values',()=>{
+ assert.match(handle,/pending.current=deckShareFromPointer/);
+ assert.match(handle,/if\(frame.current===null\)frame.current=requestAnimationFrame/);
+ assert.match(handle,/commit.current\(value\)/);
+ assert.doesNotMatch(handle,/onChange\(value\)/);
+ assert.match(handle,/left:rect.left,width:rect.width/);
+ assert.match(handle,/moving\?'split'/);
+});
