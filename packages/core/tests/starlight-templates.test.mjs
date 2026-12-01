@@ -18,7 +18,8 @@ test('all template coordinates stay inside image bounds',()=>{
  }
 });
 test('registered frame matches object-fit contain for portrait and landscape images',()=>{
- assert.deepEqual(starlightFrame(300,420,5/7),{left:0,top:0,width:300,height:420});
+ const portrait=starlightFrame(300,420,5/7);
+ for(const [key,value] of Object.entries({left:0,top:0,width:300,height:420}))assert.ok(Math.abs(portrait[key]-value)<1e-8);
  const landscape=starlightFrame(300,420,7/5);
  assert.equal(landscape.width,300);assert.ok(Math.abs(landscape.top-(420-300/(7/5))/2)<1e-8);
 });

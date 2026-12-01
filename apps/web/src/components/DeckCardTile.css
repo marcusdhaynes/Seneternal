@@ -156,3 +156,11 @@
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity button,
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity span{animation:tcgb-pearl-flow 3.8s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.tcgb-card-trace{animation:none!important}.tcgb-card-trace .sl-aqueous-flow{animation-duration:20s}.tcgb-starlight-card{animation-duration:12s}}
+
+/* Controls remain usable in trace mode without covering printed collector data. */
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{position:absolute;top:24%;left:10%;width:80%;height:clamp(18px,10cqw,29px)}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity:before{display:none}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke:before{animation:sl-water-flow 5.3s ease-in-out infinite alternate}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke:after{animation:sl-water-flow 7.1s ease-in-out infinite alternate-reverse}
+
+.tcgb-card-flavor{display:block;font-size:.9em;color:#e7d8f4;margin-top:.15em}

@@ -40,13 +40,13 @@ function CardInformation({card,onDetails}:{card:CatalogCard;onDetails:()=>void})
   <div className="tcgb-card-classifications" data-fit-slot>{info.classifications.join(' · ')}</div>
   <div className="tcgb-card-stats" data-fit-slot>{(card.game==='lorcana'?['Cost','Strength','Willpower','Lore'].map(label=>({label,value:info.stats.find(s=>s.label===label)?.value??''})):info.stats).map(stat=><div key={stat.label} data-empty={!stat.value&&!(stat.label==='Cost'&&info.inkable!==null)||undefined}>
    <span>{stat.value?stat.label:''}</span><strong>{stat.value}</strong>{stat.label==='Cost'&&info.stats.some(s=>s.label==='Movement')&&<small className="tcgb-card-movement">Move {info.stats.find(s=>s.label==='Movement')?.value}</small>}{stat.label==='Cost'&&info.inkable!==null&&<small className="tcgb-card-inkable"><InkwellIcon inkable={info.inkable} size={13}/>{info.inkable?'Inkable':'Uninkable'}</small>}</div>)}</div>
-  <div className="tcgb-card-rules" data-fit-slot>{info.rules}{!!info.keywords.length&&<div className="tcgb-card-keywords">{info.keywords.join(' · ')}</div>}</div>
+  <div className="tcgb-card-rules" data-fit-slot>{info.rules}{!!info.keywords.length&&<div className="tcgb-card-keywords">{info.keywords.join(' · ')}</div>}{card.attributes.Flavor&&<em className="tcgb-card-flavor">{card.attributes.Flavor}</em>}</div>
   <div className="tcgb-card-printing" data-fit-slot>
    {info.rarity&&<span className="tcgb-card-rarity">{card.game==='lorcana'&&<RarityIcon rarity={card.rarity} size={14}/>} {info.rarity}</span>}
    {info.printing&&<span>{info.printing}</span>}
    {!!info.franchise.length&&<span>{info.franchise.join(' · ')}</span>}
    {!!info.legality.length&&<span>{info.legality.map(x=>x.label+': '+x.value).join(' · ')}</span>}
-   {info.price&&<span>{info.price}</span>}
+   {info.price&&<span>{info.price}</span>}{card.attributes.Artist&&<span>{card.attributes.Artist}</span>}
   </div>
   <button type="button" className="tcgb-card-detail-link" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDetails();}}>Deck Notes &amp; Details</button>
  </div>;
