@@ -42,8 +42,8 @@ test('hover previews are transient and the actual surface changes only on click'
 });
 test('deckbox occupies mirrored book dock dimensions and participates in visible rigid collisions',()=>{
  const canvas=src('components/TableCanvas.tsx'),art=src('components/DrawerDeckbox.ts');
- assert.match(canvas,/makeDrawerDeckbox\(slot.width,slot.height\)/);
- assert.match(canvas,/deckbox.position.set\(-slot.x,slot.y\)/);
+ assert.match(canvas,/deckbox\?makeDrawerDeckbox\(width,height\)/);
+ assert.match(canvas,/slot=\{\.\.\.rightSlot,x:deckbox\?rightSlot.x:-rightSlot.x\}/);
  assert.match(canvas,/node.label==='seneternal-drawer-deckbox'/);
  assert.match(art,/sprite.width=width\*1.06;sprite.height=height\*1.06/);
 });

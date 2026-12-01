@@ -105,7 +105,19 @@ test('docked book follows drawer and free book uses scaled collision bounds',asy
  assert.match(table,/Math.max\(book.scale.x,targetScale\)/);
  assert.match(table,/getSolidContacts\(mat,halfWidth\*scale,halfHeight\*scale\)/);
  assert.match(table,/node.hitArea instanceof Rectangle/);
- assert.match(table,/onMove\(\{x:0,y:0\},'right'\)/);
+ assert.match(table,/onMove\(\{x:0,y:0\},deckbox\?'right':'left'\)/);
  assert.match(app,/setBookOffset\(point\);setBookDock\(dock\)/);
  assert.match(app,/aria-label="Book size outside drawer"/);
+});
+
+test('both drawer accessories share drag and collision behavior, but only the book scales',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=p=>readFileSync(new URL('../../../apps/web/src/'+p,import.meta.url),'utf8');
+ const table=src('components/TableCanvas.tsx'),app=src('App.tsx');
+ assert.match(app,/return \{dock:'left',offset:\{x:0,y:0\}\}/);
+ assert.match(table,/getSolidContacts,bookDock,bookFreeScale,seatDrawers.get\(-1\)/);
+ assert.match(table,/getSolidContacts,saved.dock,1,drawerGroup,true/);
+ assert.match(table,/deckbox\?\(_scale:number\)=>book.scale.set\(1\)/);
+ assert.match(table,/visibleBookColliders\(board,1,1,book,mat\)/);
+ assert.match(app,/onOpenDeckbuilder=\{\(\)=>\{setBook\(null\);setTcgStudioOpen\(true\);\}\}/);
 });

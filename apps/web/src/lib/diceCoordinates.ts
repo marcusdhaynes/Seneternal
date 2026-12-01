@@ -16,14 +16,18 @@ export const DICE_SOURCE_RACK_SCALE=.902;
 export const DICE_RACK_LABEL_OFFSET=19;
 export const DICE_RACK_LABEL_HEIGHT=15;
 export function diceRackLocations(
-  boxX:number,top:number
+  boxX:number,top:number,deckboxTop=top+213.5
 ):{x:number;y:number}[]{
-  // Two columns, four rows below the coin pair, above the book.
-  // Forty-ish units between rows keep both die and embossed label clear;
-  // start higher to preserve book clearance below the final label.
+  // Balance the actual visual edges, including the engraved captions.
+  const coinBottom=top+25+18+8.8;
+  const dieTop=14*DICE_SOURCE_RACK_SCALE;
+  const labelBottom=DICE_RACK_LABEL_OFFSET+DICE_RACK_LABEL_HEIGHT/2;
+  const rowHeight=dieTop+labelBottom;
+  const gap=(deckboxTop-coinBottom-4*rowHeight)/5;
+  const first=coinBottom+gap+dieTop;
   return Array.from({length:8},(_,i)=>({
     x:boxX+(i%2===0?-15:15),
-    y:top+68+Math.floor(i/2)*39
+    y:first+Math.floor(i/2)*(rowHeight+gap)
   }));
 }
 

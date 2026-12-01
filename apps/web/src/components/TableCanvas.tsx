@@ -140,7 +140,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'right'|'free')=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free');onOpenDeckbuilder:()=>void=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -485,14 +485,14 @@ function addPlaymatImage(mat:Container,base:Graphics,x:number,y:number,w:number,
 function bookDockGeometry(){
   const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
   const x=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth/2+3;
-  const labels=diceRackLocations(x,top);
-  const labelBottom=Math.max(...labels.map(p=>p.y))+DICE_RACK_LABEL_OFFSET+DICE_RACK_LABEL_HEIGHT/2;
+  // Keep the previous physical footprint independent of dice spacing.
+  const labelBottom=top+68+3*39+DICE_RACK_LABEL_OFFSET+DICE_RACK_LABEL_HEIGHT/2;
   return rightBookDock(x,top,TCG_MAT_HEIGHT/2,TCG_MAT.cardWidth,labelBottom);
 }
-function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;top:number;right:number;bottom:number}[]{
+function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number}[]{
   const colliders:{left:number;top:number;right:number;bottom:number}[]=[];
   const visit=(node:Container)=>{
-    if(!node.visible)return;
+    if(!node.visible||node===exclude)return;
     if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox')&&node.hitArea instanceof Rectangle){
       const hit=bookSolidBounds.get(node)??node.hitArea;
       let left=hit.x,right=hit.x+hit.width;
@@ -505,7 +505,7 @@ function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;t
       }
       if(left<right){
         const corners=[[left,hit.y],[right,hit.y],[right,hit.y+hit.height],[left,hit.y+hit.height]]
-          .map(([x,y])=>node.toGlobal(new Point(x,y)));
+          .map(([x,y])=>{const global=node.toGlobal(new Point(x,y));return relativeTo?relativeTo.toLocal(global):global;});
         colliders.push({left:Math.min(...corners.map(p=>p.x))*sx,right:Math.max(...corners.map(p=>p.x))*sx,
           top:Math.min(...corners.map(p=>p.y))*sy,bottom:Math.max(...corners.map(p=>p.y))*sy});
       }
@@ -610,15 +610,15 @@ function animatedBookScale(board:Container,key:string,book:Container,initialTarg
 function placePersistentBook(board:Container,bookKey:string,mat:Container,layers:TablePaintLayers,
   design:Props['bookDesign'],offset:Props['bookOffset'],state:GameState,
   readonly:boolean,onOpen:()=>void,onMove:Props['onBookMove'],
-  getSolidContacts:BookSolidContacts,dock:Props['bookDock'],freeScale:BookFreeScale,drawer?:Container):void{
-  const slot=bookDockGeometry(),width=slot.width,height=slot.height;
+  getSolidContacts:BookSolidContacts,dock:Props['bookDock'],freeScale:BookFreeScale,drawer?:Container,deckbox=false):void{
+  const rightSlot=bookDockGeometry(),slot={...rightSlot,x:deckbox?rightSlot.x:-rightSlot.x},width=slot.width,height=slot.height;
   const home=tableBookHome(TCG_MAT_WIDTH,TCG_MAT_HEIGHT,width*freeScale,height*freeScale);
-  const docked=Boolean(drawer&&dock==='right');
-  const book=makePseudo3DBook(design,width,height);
-  book.label='seneternal-physical-book';
-  const physical=bookSolidBounds.get(book)!;
+  const docked=Boolean(drawer&&(deckbox?dock==='right':dock==='left'||dock==='right'));
+  const book=deckbox?makeDrawerDeckbox(width,height):makePseudo3DBook(design,width,height);
+  book.label=deckbox?'seneternal-drawer-deckbox':'seneternal-physical-book';
+  const physical=bookSolidBounds.get(book)??new Rectangle(-width/2,-height/2,width,height);
   const halfWidth=physical.width/2,halfHeight=physical.height/2;
-  const resizeTo=animatedBookScale(board,bookKey,book,docked?1:freeScale);
+  const resizeTo=deckbox?(_scale:number)=>book.scale.set(1):animatedBookScale(board,bookKey,book,docked?1:freeScale);
   const attach=(toDrawer:boolean)=>{
     if(toDrawer&&drawer){
       if(book.parent===mat)layers.objects.detach(book);
@@ -630,6 +630,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
   attach(docked);
   if(!docked)book.position.set(home.x+offset.x,home.y+offset.y);
   if(readonly){book.eventMode='none';return;}
+  book.eventMode='static';book.cursor='grab';
   book.on('pointerdown',event=>{
     if(event.button!==0)return;
     event.stopPropagation();activeBookPointer=event.pointerId;
@@ -640,9 +641,15 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     const origin=mat.toLocal(book.toGlobal(new Point(0,0)));
     let moved=false,dockCandidate=false;
     const rack=(scale:number)=>{
-      if(!drawer||Math.abs(drawer.x)>2)return [];
+      const rightDrawer=mat.children.find(child=>child.label==='seneternal-right-drawer');
       const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
-      return diceRackLocations(slot.x+drawer.x,top).map(p=>bookAgainstDie(p,dieContactRadius(6)*DICE_SOURCE_RACK_SCALE,halfWidth*scale,halfHeight*scale));
+      const dice=rightDrawer&&Math.abs(rightDrawer.x)<2?diceRackLocations(rightSlot.x+rightDrawer.x,top,rightSlot.y-rightSlot.height*1.06/2)
+        .map(p=>bookAgainstDie(p,dieContactRadius(6)*DICE_SOURCE_RACK_SCALE,halfWidth*scale,halfHeight*scale)):[];
+      const solids=visibleBookColliders(board,1,1,book,mat).map(o=>({
+        left:o.left-halfWidth*scale,right:o.right+halfWidth*scale,
+        top:o.top-halfHeight*scale,bottom:o.bottom+halfHeight*scale,radius:0.001
+      }));
+      return [...dice,...solids];
     };
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==event.pointerId)return;
@@ -686,13 +693,13 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
         return;
       }
       if(!moved){onOpen();return;}
-      if(mat.parent===board&&isOutsideTablePoint(board,book.toGlobal(new Point(0,0)))){
+      if(mat.parent===board&&(isOutsideTablePoint(board,book.toGlobal(new Point(0,0)))||isOutsideTablePoint(board,new Point(from.x+(e.clientX-event.clientX)*stage.clientWidth/rect.width,from.y+(e.clientY-event.clientY)*stage.clientHeight/rect.height)))){
         if(docked)attach(true);else{resizeTo(freeScale);book.position.set(origin.x,origin.y);}
         return;
       }
       if(drawer&&dockCandidate&&Math.abs(drawer.x)<2&&
-         !getSolidContacts(mat,halfWidth,halfHeight).some(o=>overlapsDragObstacle(slot,o))){
-        attach(true);onMove({x:0,y:0},'right');return;
+         ![...rack(1),...getSolidContacts(mat,halfWidth,halfHeight)].some(o=>overlapsDragObstacle(slot,o))){
+        attach(true);onMove({x:0,y:0},deckbox?'right':'left');return;
       }
       resizeTo(freeScale);
       const point={x:book.x,y:book.y};
@@ -718,7 +725,7 @@ function drawTcgMats(
   eyeHoldMs:number,selectedEnemy:number|null,
   drawerState:{left:boolean;right:boolean},drawerGroups:Map<number,Container>,drawerTabs:Map<number,Container>,onToggleDrawer:(side:-1|1)=>void,onEyeReady:(button:Container)=>void,
   onCastleReady:(button:Container)=>void,onMergeReady:(button:Container)=>void,handPlayMode:boolean,
-  getSolidContacts:BookSolidContacts
+  getSolidContacts:BookSolidContacts,onOpenDeckbuilder:()=>void
 ){
   const drawnSeats=seatLayers
     ? [...seatLayers.keys()]
@@ -851,18 +858,23 @@ function drawTcgMats(
         wall.on('pointertap',e=>{
           e.stopPropagation();onToggleDrawer(side as -1|1);
         });
-        if(side===-1){
-          const slot=bookDockGeometry();
-          const deckbox=makeDrawerDeckbox(slot.width,slot.height);
-          deckbox.position.set(-slot.x,slot.y);
-          drawerGroup.addChild(deckbox);
+        if(side===1){
+          const key='seneternal.deckbox.position.v1:'+state.roomId+':'+seat;
+          let saved:{dock:'right'|'free';offset:{x:number;y:number}}={dock:'right',offset:{x:0,y:0}};
+          if(seat===viewerSeat){try{const value=JSON.parse(localStorage.getItem(key)||'null');
+            if(value?.dock==='free'&&Number.isFinite(value.offset?.x)&&Number.isFinite(value.offset?.y))saved=value;
+          }catch{/* Default dock is always available. */}}
+          placePersistentBook(board,key,mat,layers,bookDesign,saved.offset,state,readonly||seat!==viewerSeat,
+            onOpenDeckbuilder,(point,dock)=>{try{localStorage.setItem(key,JSON.stringify({dock,offset:point}));}catch{}},
+            getSolidContacts,saved.dock,1,drawerGroup,true);
         }
         drawerGroup.addChild(wall);
         if(seat===viewerSeat)drawerTabs.set(side,wall);
         if(seat!==viewerSeat&&side===1){
           const rightX=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth/2+3;
           const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
-          const locations=diceRackLocations(rightX,top);
+          const slot=bookDockGeometry();
+          const locations=diceRackLocations(rightX,top,slot.y-slot.height*1.06/2);
           DICE_TYPES.forEach((sides,index)=>{
             const selectedTheme=remoteAppearance?.dice?
               DICE_THEMES.find(theme=>theme.id===resolveDiceTheme(
@@ -911,11 +923,11 @@ function drawTcgMats(
         const remote=makePseudo3DBook(remoteDesign,bw,bh);
         remote.label='seneternal-physical-book';
         remote.eventMode='none';
-        const rightDrawer=seatDrawers.get(1);
-        const remoteDocked=remoteAppearance?.bookDock==='right'&&Boolean(rightDrawer);
+        const leftDrawer=seatDrawers.get(-1);
+        const remoteDocked=remoteAppearance?.bookDock!=='free'&&Boolean(leftDrawer);
         animatedBookScale(board,state.roomId+':'+seat,remote,remoteDocked?1:scale);
-        if(remoteAppearance?.bookDock==='right'&&rightDrawer){
-          remote.position.set(slot.x,slot.y);rightDrawer.addChild(remote);
+        if(remoteDocked&&leftDrawer){
+          remote.position.set(-slot.x,slot.y);leftDrawer.addChild(remote);
         }else{
           remote.position.set(home.x+(old?.x??0),home.y+(old?.y??0));
           mat.addChild(remote);layers.objects.attach(remote);
@@ -923,7 +935,7 @@ function drawTcgMats(
       }
     }
     if(seat===viewerSeat){
-      placePersistentBook(board,state.roomId+':'+seat,mat,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,bookDock,bookFreeScale,seatDrawers.get(1));
+      placePersistentBook(board,state.roomId+':'+seat,mat,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,bookDock,bookFreeScale,seatDrawers.get(-1));
     }
     const cos=Math.cos(topLeft.angle),sin=Math.sin(topLeft.angle);
     // Joined center rows are rendered as ONE pocket. The side columns
@@ -1286,7 +1298,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
   selectedEnemy:number|null,
   drawerState:{left:boolean;right:boolean},drawerGroups:Map<number,Container>,drawerTabs:Map<number,Container>,onToggleDrawer:(side:-1|1)=>void,onEyeReady:(button:Container)=>void,
   onCastleReady:(button:Container)=>void,onMergeReady:(button:Container)=>void,handPlayMode:boolean,
-  tableMaterials:TableMaterials,textureQuality:TextureQuality,customFloorPattern:string|null,getSolidContacts:BookSolidContacts):Map<number,Container>|null{
+  tableMaterials:TableMaterials,textureQuality:TextureQuality,customFloorPattern:string|null,getSolidContacts:BookSolidContacts,onOpenDeckbuilder:()=>void):Map<number,Container>|null{
   const backdrop=new Graphics().rect(0,0,BOARD_W,BOARD_W).fill(0x142723);
   board.addChild(backdrop);
   const overlay=(surface:keyof TableMaterials,polygon?:number[])=>{
@@ -1420,7 +1432,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     onToggleRelation,onFocusCastleSeat,duelOpponent,relations,onMerge,
     onEyeTap,onEyeHold,onCastleTap,onCastleHold,onOpenTcgSettings,castleActive,castleMode,
     castleBaseMode,focused,onCycleOpponent,onControlDown,hoverTimers,seatLayers,
-    eyeHoldMs,selectedEnemy,drawerState,drawerGroups,drawerTabs,onToggleDrawer,onEyeReady,onCastleReady,onMergeReady,handPlayMode,getSolidContacts);
+    eyeHoldMs,selectedEnemy,drawerState,drawerGroups,drawerTabs,onToggleDrawer,onEyeReady,onCastleReady,onMergeReady,handPlayMode,getSolidContacts,onOpenDeckbuilder);
   else{
     // Sandbox, dice, boardgame, RPG, wargame, party and custom all share
     // exactly the same player-seat origin and saved book offset as TCG.
@@ -1742,7 +1754,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onCoinModify,onCoinDuplicate,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onCoinModify,onCoinDuplicate,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
@@ -2781,7 +2793,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(radius>0)result.push(bookAgainstDie(center,radius,halfWidth,halfHeight));
         }
         return result;
-      });
+      },onOpenDeckbuilder);
     duelLayers.current=seatGroups;
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera
@@ -2968,7 +2980,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       return el;
     };
     // All eight permanent die and flipcoin generators share the RIGHT
-    // drawer with the two coins and the book. Four paired rows preserve
+    // drawer with the two coins and the deckbox. Four paired rows preserve
     // the same 20-count, selection, throw and reroll interactions.
     if(state.kind==='tcg'){
       const mat=drawerGroups.current.get(1);
@@ -2976,7 +2988,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       diceTrayMat.current=mat;
       const boxX=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth/2+3;
       const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
-      const slots=diceRackLocations(boxX,top);
+      const dock=bookDockGeometry();
+      const slots=diceRackLocations(boxX,top,dock.y-dock.height*1.06/2);
       DICE_TYPES.forEach((sides,index)=>{
         const source=new Container();
         // The source belongs inside this drawer; a closed drawer never

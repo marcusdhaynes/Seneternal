@@ -42,19 +42,17 @@ function materialSwatchStyle(id:TableMaterialId,custom:string|null):CSSPropertie
   return {backgroundColor:base,backgroundImage:`url("${image}")`,backgroundSize:'cover'};
 }
 type BookOffset={x:number;y:number};
-const BOOK_POSITION_KEY='seneternal.book.position.v3';
-/** Preserve deliberately moved books while migrating the old default
- * (inside a drawer) to a visible home on the table. */
+const BOOK_POSITION_KEY='seneternal.book.position.v4';
+const PREVIOUS_BOOK_POSITION_KEY='seneternal.book.position.v3';
 function initialBookPlacement():{dock:BookDock;offset:BookOffset}{
-  // Restore the right drawer or deliberate free placement; legacy hidden
-  // and left drawer placements safely return to the tabletop.
   try{
-    const saved=JSON.parse(localStorage.getItem(BOOK_POSITION_KEY)||'null');
-    if(saved?.dock==='right')return {dock:'right',offset:{x:0,y:0}};
-    if(saved?.dock==='free'&&Number.isFinite(saved.offset?.x)&&
-      Number.isFinite(saved.offset?.y))return {dock:'free',offset:saved.offset};
+    const current=localStorage.getItem(BOOK_POSITION_KEY);
+    const saved=JSON.parse(current??localStorage.getItem(PREVIOUS_BOOK_POSITION_KEY)??'null');
+    // Migrate old default positions; retain deliberately moved books.
+    if(saved?.dock==='free'&&Number.isFinite(saved.offset?.x)&&Number.isFinite(saved.offset?.y)&&
+       (current!==null||saved.offset.x!==0||saved.offset.y!==0))return {dock:'free',offset:saved.offset};
   }catch{/* Storage is optional. */}
-  return {dock:'free',offset:{x:0,y:0}};
+  return {dock:'left',offset:{x:0,y:0}};
 }
 type GamePage = 'all'|'recent'|'library'|'import'|'export'|'miniature'|'storage'|'tools'|'tcg-tools'|'starter'|'history';
 const SETTINGS_GROUPS=[
@@ -911,6 +909,7 @@ export default function App(){
           setSeat(saved.seat??seat);
         }else inform('No saved play session yet.');
       }}/>}
+        onOpenDeckbuilder={()=>{setBook(null);setTcgStudioOpen(true);}}
         onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
         onDrawMat={()=>takeAction('DRAW',{matSeat:seat})}
         onDrawReserve={()=>takeAction('DRAW',{matSeat:seat,source:'RESERVE'})}
@@ -1270,7 +1269,7 @@ export default function App(){
                     </select>
                   </label>
                   <button type="button" className="reader-secondary"
-                    onClick={()=>{setBookDock('free');setBookOffset({x:0,y:0});}}>Reset Book Position</button>
+                    onClick={()=>{setBookDock(game.kind==='tcg'?'left':'free');setBookOffset({x:0,y:0});}}>Reset Book Position</button>
                   {bookDesign==='dragon'&&<div className="folio-cover-artwork">
                     <label>Optional custom cover print
                       <input type="file" accept="image/png,image/jpeg,image/webp" disabled={coverBusy}
