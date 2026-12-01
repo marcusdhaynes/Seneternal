@@ -32,8 +32,15 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const gesture=useRef<{id:number;x:number;y:number;timer:number;held:boolean;moved:boolean}|null>(null);
  const [revealed,setRevealed]=useState(false),[hovered,setHovered]=useState(false);
  const [focused,setFocused]=useState(false);
+ const [keepInfo,setKeepInfo]=useState(false);
  const title=splitCardName(card.name);
  const active=revealed||hovered||focused;
+ // Leave the content mounted through the opacity transition, but avoid
+ // constructing detailed information for every untouched gallery card.
+ useEffect(()=>{if(active){setKeepInfo(true);return;}
+  const timer=window.setTimeout(()=>setKeepInfo(false),270);
+  return()=>window.clearTimeout(timer);
+ },[active]);
  const clear=()=>{const g=gesture.current;if(g)window.clearTimeout(g.timer);gesture.current=null;};
  useEffect(()=>()=>clear(),[]);
  const zoom=()=>{if(root.current&&art.current&&art.current.complete&&art.current.naturalWidth>0){onZoom({card,origin:root.current,art:art.current});return true;}return false;};
@@ -50,9 +57,9 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const up=(e:PointerEvent<HTMLElement>)=>{
   const g=gesture.current;if(!g||g.id!==e.pointerId)return;
   move(e);clear();
-  if(!g.held&&!g.moved)setRevealed(v=>!v);
+  if(!g.held&&!g.moved){if(e.pointerType==='mouse')setRevealed(false);else setRevealed(v=>!v);}
  };
- return <article ref={root} className={'tcgb-result tcgb-art-tile'+(active?' info-visible':'')} aria-label={card.name}
+ return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(active?' info-visible':'')} aria-label={card.name}
   onPointerEnter={e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')setHovered(true);}}
   onPointerLeave={()=>{clear();setHovered(false);}}
   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={clear}
@@ -67,7 +74,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   <div className="tcgb-card-smoke" aria-hidden="true"/>
   <div className="tcgb-card-overlays">
    <header className="tcgb-card-title"><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}</header>
-   <div className="tcgb-card-information" inert={!active} aria-hidden={!active}>{active&&<CardInformation card={card} onDetails={onDetails}/>}</div>
+   <div className="tcgb-card-information" inert={!active} aria-hidden={!active}>{(active||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
    <div className="tcgb-gallery-counter tcgb-card-quantity" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>
    </div>

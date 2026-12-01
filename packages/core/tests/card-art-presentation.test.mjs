@@ -28,8 +28,13 @@ test('both galleries share a fixed art footprint, aligned controls and reversibl
  const app=src('components/TcgDeckBuilder.tsx'),tile=src('components/DeckCardTile.tsx'),css=src('styles.css');
  assert.equal((app.match(/<DeckCardTile /g)||[]).length,2);
  assert.match(css,/grid-template-rows:auto minmax\(0,1fr\) auto/);
- assert.match(css,/grid-template-columns:1fr minmax\(20px,auto\) 1fr/);
+ assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(20px,24%\) minmax\(0,1fr\)/);
  assert.match(css,/tcgb-smoke-flow/);assert.match(tile,/onPointerCancel=\{clear\}/);
  assert.match(tile,/imageRect\(request.art\)/);assert.match(tile,/cardRectTransform\(destination,from\)/);
  assert.match(tile,/request.origin.classList.remove\('tcgb-zoom-origin'\)/);
+});
+
+test('information stays mounted until the smoky fade-out completes',()=>{
+ const tile=readFileSync(new URL('../../../apps/web/src/components/DeckCardTile.tsx',import.meta.url),'utf8');
+ assert.match(tile,/active\|\|keepInfo/);assert.match(tile,/setKeepInfo\(false\),270/);
 });

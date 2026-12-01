@@ -4542,7 +4542,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .tcgb-card-title strong{font-size:clamp(9px,7.4cqw,18px);line-height:1.05;max-width:100%;overflow-wrap:anywhere}
 .tcgb-card-title>span{font-size:clamp(8px,5.7cqw,14px);line-height:1.08;max-width:100%;overflow-wrap:anywhere;color:#f4dfb5}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile .tcgb-card-quantity{
- display:grid;grid-template-columns:1fr minmax(20px,auto) 1fr;align-items:center;position:relative;isolation:isolate;
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(20px,24%) minmax(0,1fr);align-items:center;position:relative;isolation:isolate;
  width:100%;height:clamp(20px,15cqw,32px);margin:0;padding:2px 4px;gap:2px;pointer-events:auto;
 }
 .tcgb-card-quantity:before{top:-10px;bottom:0;background:linear-gradient(to top,#080612fa 0%,#080612e8 62%,transparent 100%)}
@@ -4585,3 +4585,10 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .tcgb-art-zoom-shade{position:absolute;inset:0;background:#060412aa;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);pointer-events:none;opacity:1}
 .tcgb-art-zoom-photo{position:fixed;object-fit:contain;transform-origin:top left;max-width:none!important;max-height:none!important;pointer-events:none;user-select:none;border-radius:5px;box-shadow:0 6px 32px #0008}
 @media(prefers-reduced-motion:reduce){.tcgb-card-smoke,.tcgb-card-information{transition:none}.tcgb-art-tile.info-visible .tcgb-card-smoke:before,.tcgb-art-tile.info-visible .tcgb-card-smoke:after{animation:none}}
+
+/* Identical counter slots for zero, one and two digit quantities, and
+   stable Lorcana stat columns regardless of the particular card. */
+.tcgb-art-tile[data-card-game=lorcana] .tcgb-card-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tcgb-card-title strong,.tcgb-card-title>span{display:block}
+.tcgb-card-info-scroll{scrollbar-gutter:stable}
+@container(max-width:110px){.tcgb-art-tile[data-card-game=lorcana] .tcgb-card-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tcgb-card-info-scroll{font-size:10px}.tcgb-card-inks img{width:12px;height:12px}}
