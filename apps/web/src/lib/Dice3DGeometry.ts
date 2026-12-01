@@ -63,6 +63,12 @@ export function dieGeometry(sides:number,r:number):THREE.BufferGeometry{
 }
 /** One canvas atlas and ONE mesh for all dice numerals: a hundred-sided
  * die still uses a single draw call for all 100 labels. */
+const diceAtlasCanvases=new Map<string,HTMLCanvasElement>();
+const diceSurfaceCanvases=new Map<DiceThemeId,HTMLCanvasElement>();
+function rememberCanvas<K>(map:Map<K,HTMLCanvasElement>,key:K,value:HTMLCanvasElement,limit:number){
+ map.set(key,value);
+ while(map.size>limit){const first=map.keys().next();if(first.done)break;map.delete(first.value);}
+}
 function faceLabels(geometry:THREE.BufferGeometry,sides:number,r:number,
   group:THREE.Group,themeId:DiceThemeId):NumberedFace[]{
   const relative=r/radiusFor(sides);
@@ -95,22 +101,24 @@ function faceLabels(geometry:THREE.BufferGeometry,sides:number,r:number,
   }));
   // Face atlas is rendered at 2× density to keep tiny white numerals sharp.
   const density=2,cell=72*density,cols=Math.min(10,entries.length),rows=Math.ceil(entries.length/cols);
-  const canvas=document.createElement('canvas');
-  canvas.width=cols*cell;canvas.height=rows*cell;
+  const atlasKey=sides+':'+themeId;
+  const prior=diceAtlasCanvases.get(atlasKey);
+  const canvas=prior??document.createElement('canvas');
+  if(!prior){canvas.width=cols*cell;canvas.height=rows*cell;}
   const ctx=canvas.getContext('2d');
   if(!ctx)return faces;
-  ctx.scale(density,density);
+  if(!prior)ctx.scale(density,density);
   const theme=diceTheme(themeId);
   const pos:number[]=[],uv:number[]=[];
   const up=new THREE.Vector3(0,0,1);
   entries.forEach((entry,i)=>{
     const col=i%cols,row=Math.floor(i/cols);
-    ctx.textAlign='center';ctx.textBaseline='middle';
+    if(!prior){ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.font='900 '+(entry.value.length>2?37:47)+'px system-ui,sans-serif';
     ctx.lineWidth=7;ctx.strokeStyle=theme.base;
     ctx.strokeText(entry.value,col*72+36,row*72+38);
     ctx.fillStyle=theme.ink;ctx.fillText(entry.value,
-      col*72+36,row*72+38);
+      col*72+36,row*72+38);}
     const half=sides===2?8.3:sides===100?3.1:sides>=20?4.3:sides>=12?5.2:6.2;
     const halfScaled=half*relative;
     const rotation=new THREE.Quaternion().setFromUnitVectors(up,entry.normal);
@@ -125,6 +133,7 @@ function faceLabels(geometry:THREE.BufferGeometry,sides:number,r:number,
       const p=corners[ix];pos.push(p.x,p.y,p.z);uv.push(u,v);
     }
   });
+  if(!prior)rememberCanvas(diceAtlasCanvases,atlasKey,canvas,32);
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.generateMipmaps=true;
@@ -145,7 +154,9 @@ function faceLabels(geometry:THREE.BufferGeometry,sides:number,r:number,
  * downloading JPGs or bloating the package with source art. */
 function makeProceduralTexture(themeId:DiceThemeId){
   const theme=diceTheme(themeId);
-  const canvas=document.createElement('canvas');
+  const prior=diceSurfaceCanvases.get(themeId);
+  const canvas=prior??document.createElement('canvas');
+  if(!prior){
   // Die surface grain was just 128px. Render it at 512px while retaining
   // the same physical color, veins and angular texture scale.
   canvas.width=512;canvas.height=512;
@@ -190,6 +201,8 @@ function makeProceduralTexture(themeId:DiceThemeId){
     ctx.fillRect(x,y,r,r);
   }
   ctx.globalAlpha=1;
+  rememberCanvas(diceSurfaceCanvases,themeId,canvas,12);
+  }
   const tex=new THREE.CanvasTexture(canvas);
   tex.colorSpace=THREE.SRGBColorSpace;
   tex.generateMipmaps=true;

@@ -99,7 +99,7 @@ import type {StaticDice3DRenderer,StaticDiePlacement} from '../lib/Dice3DStatic'
 import {roll3DDice} from '../lib/Dice3D';
 import {tablePolygon,insideTable,containTablePoint,type TablePoint} from '../lib/tableEdge';
 import {warmThrowRenderer,disposeIdleThrowRenderer} from '../lib/throwRendererPool';
-import {measureDieRelease,type DiePointerSample} from '../lib/diceThrowEngine';
+import {measureDieRelease,recordPointerSamples,pointerSampleTime,type DiePointerSample} from '../lib/diceThrowEngine';
 import {formatDiceSelection} from '../lib/actionDisplay';
 import {fallbackDiceResults,type RollFallbackResult} from '../lib/diceFallback';
 import {expandDiceSources} from '../lib/diceSourceExpansion';
@@ -2127,9 +2127,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         books,solids,tableEdge,onLand:land,onError:fallback
       });
       coinFlights.current.add(stopFlight);
-      requestAnimationFrame(()=>{
-        if(!completed&&!piece.destroyed)piece.visible=false;
-      });
+      if(!completed&&!piece.destroyed)piece.visible=false;
     }catch(error){fallback(error);}
     return true;
   };
@@ -2246,12 +2244,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       return solid?[{...solid,sides:obj.sides??6,kind:obj.tokenCoin?'coin' as const:'die' as const}]:[];
     }).slice(-60);
     obstacles.push(...drawerCoinSolids(board,sx,sy).map(solid=>({...solid,sides:2})));
-    diceQuantitiesRef.current={};setDiceQuantities({});
-    for(const sides of DICE_TYPES)staticDice3D.current?.setSourceQuantity(sides,0);
-    for(const {body,count} of diceBadges.current.values()){
-      if(body.children[0])body.children[0].visible=false;
-      count.text='';
-    }
+    const clearQueueAfterLaunch=()=>{
+      diceQuantitiesRef.current={};setDiceQuantities({});
+      for(const {body,count} of diceBadges.current.values()){
+        if(body.children[0])body.children[0].visible=false;count.text='';
+      }
+    };
     let thrown=false;
     const commitResults=(results:RollFallbackResult[])=>{
       if(thrown)return;thrown=true;
@@ -2286,7 +2284,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     setDice3DError(null);dice3DActive.current=true;
     // Independent 3D viewport: no WebGL physics/rendering overhead while
     // playing cards or editing Seneternal's 2D tabletop.
-    Promise.resolve().then(()=>{
+    {
       if(session.current?.app!==app){dice3DActive.current=false;return;}
       try{
         const beforePaint=staticDice3D.current?.getRenderedRevision()??0;
@@ -2297,7 +2295,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           done:commitResults,onError:recoverThrow});
         dice3DStop.current=d;
       }catch(err){recoverThrow(err);}
-    }).catch(recoverThrow);
+      clearQueueAfterLaunch();
+    }
     void origin;
   };
   rerollDieNow.current=(id,cursorX,cursorY,dx,dy,elapsed)=>{
@@ -2375,21 +2374,21 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     dice3DActive.current=true;setDice3DError(null);
     // Hide the old mesh only once airborne physics is initialized.
-    Promise.resolve().then(()=>{
+    {
       if(session.current?.app!==app){dice3DActive.current=false;return;}
       try{
-        visual.visible=false;
         const beforePaint=staticDice3D.current?.getRenderedRevision()??0;
         const stop=roll3DDice({host,width:rect.width,height:rect.height,
           canHandoff:()=> (staticDice3D.current?.getRenderedRevision()??0)>beforePaint,
           sources:[{sides:die.sides??6,quantity:die.throwQuantity??1,
             themeId:resolveDiceTheme(diceAppearance,die.sides??6),scale,...start}],
           aimX:dx,aimY:dy,durationMs:elapsed,
-          reroll:true,trays,obstacles,books,tableEdge,
+          reroll:true,gentleDrop:Math.hypot(dx,dy)<1,trays,obstacles,books,tableEdge,
           done:commitReroll,onError:recoverReroll});
         dice3DStop.current=stop;
+        visual.visible=false;
       }catch(error){recoverReroll(error);}
-    }).catch(recoverReroll);
+    }
   };
 
   /** Deselecting dice discards pending throw quantities and their
@@ -3005,7 +3004,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const held={pointerId:e.pointerId,sides,startX:e.clientX,startY:e.clientY,
             lastX:e.clientX,lastY:e.clientY,lastAt:performance.now(),speed:0,
             at:performance.now(),held:false,ghost:undefined as Container|undefined,
-            history:[{x:e.clientX,y:e.clientY,t:performance.now()}],
+            history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}],
             timer:undefined as number|undefined,
             pickup:undefined as (()=>void)|undefined};
           // The same Three.js die lifts on hold OR when a fast throw starts.
@@ -3138,7 +3137,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           tokenDrag.current={pointerId:e.pointerId,value,sign,
             ...(isEditable?{coinText:faces[index]}:{}),
             startX:e.clientX,startY:e.clientY,mat,ghost,ghostEl,color,onCenterTap,
-             history:[{x:e.clientX,y:e.clientY,t:performance.now()}]};
+             history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}]};
         });
       });
     }
@@ -3515,7 +3514,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
               pointerId:e.pointerId,id:obj.id,x:e.clientX,y:e.clientY,
               lastX:e.clientX,lastY:e.clientY,at:performance.now(),
               held:false,timer:0,piece,oldX:piece.x,oldY:piece.y,
-              history:[{x:e.clientX,y:e.clientY,t:performance.now()}]
+              history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}]
             };
             held.timer=window.setTimeout(()=>{
               if(rerollPointer.current!==held)return;
@@ -3554,7 +3553,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             locked:group.some(card=>!!card.locked),selection:multi,
             stackIds,coinCenter,coinAnchor,
             members:group.map(card=>({id:card.id,x:card.x,y:card.y})),timer:null,
-            history:[{x:e.clientX,y:e.clientY,t:performance.now()}]
+            history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}]
           };
           drag.current=active;
           setGestureMenu(null);
@@ -3726,20 +3725,24 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const end=(e:PointerEvent,commit:boolean)=>{
       const d=dicePointer.current;
       if(!d||d.pointerId!==e.pointerId)return;
+      const gesture=measureDieRelease(d.history,{x:e.clientX,y:e.clientY},pointerSampleTime(e));
+      if(commit&&Math.hypot(e.clientX-d.startX,e.clientY-d.startY)>3)move(e,false);
       dicePointer.current=null;
       if(d.timer!==undefined)window.clearTimeout(d.timer);
       const actual=d.ghost&&!d.ghost.destroyed?d.ghost.toGlobal(new Point(0,0)):null;
-      if(d.ghost&&!d.ghost.destroyed)d.ghost.destroy({children:true});
-      staticDice3D.current?.setEntries(staticDiceEntries.current);
-      staticDice3D.current?.sync(true);
-      staticDice3D.current?.setEmphasis('source-'+d.sides,false);
+      const clearHeld=()=>{
+        if(d.ghost&&!d.ghost.destroyed)d.ghost.destroy({children:true});
+        staticDice3D.current?.setEntries(staticDiceEntries.current);
+        staticDice3D.current?.setEmphasis('source-'+d.sides,false);
+      };
       if(controlPointer.current===e.pointerId)controlPointer.current=null;
-      if(!commit)return;
+      if(!commit){clearHeld();return;}
       const current=session.current;
-      if(current&&!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,e))return;
+      if(current&&!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,e)){clearHeld();return;}
       const dx=e.clientX-d.startX,dy=e.clientY-d.startY;
       const everMoved=d.history.some(p=>Math.hypot(p.x-d.startX,p.y-d.startY)>3);
-      if(d.held&&!everMoved){
+      if(d.held&&!everMoved&&!gesture.flick&&Math.hypot(dx,dy)<=3){
+        clearHeld();
         // Holding the source without moving resets just this die's count.
         const next={...diceQuantitiesRef.current};delete next[d.sides];
         diceQuantitiesRef.current=next;setDiceQuantities(next);
@@ -3749,30 +3752,27 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         setShowDiceSelection(Object.values(next).some(quantity=>quantity>0));
         return;
       }
-      if(!d.held&&Math.hypot(dx,dy)<10){addDiceCount(d.sides);return;}
+      if(!d.held&&!gesture.flick&&Math.hypot(dx,dy)<=3){clearHeld();addDiceCount(d.sides);return;}
       // Interpret the final meaningful pointer trajectory, cutting off
       // any earlier movement when the hand reverses. The same estimator
       // is used for rerolls; stationary releases always drop vertically.
-      const gesture=measureDieRelease(d.history,
-        {x:e.clientX,y:e.clientY},performance.now());
-      const flick=d.held&&gesture.flick;
+      const flick=gesture.flick;
       const canvasRect=session.current?.app.canvas.getBoundingClientRect();
-      if(!canvasRect)return;
+      if(!canvasRect){clearHeld();return;}
       throwDiceNow.current(d.sides,flick?gesture.dx:0,flick?gesture.dy:0,
         flick?gesture.durationMs:120,
         actual&&session.current?{x:actual.x*canvasRect.width/session.current.app.renderer.width,y:actual.y*canvasRect.height/session.current.app.renderer.height}:
           {x:e.clientX-canvasRect.left,y:e.clientY-canvasRect.top},
         !flick);
+      clearHeld();
     };
-    const move=(e:PointerEvent)=>{
+    const move=(e:PointerEvent,paint=true)=>{
       const d=dicePointer.current;
       if(!d||d.pointerId!==e.pointerId)return;
-      const now=performance.now(),dt=Math.max(1,now-d.lastAt);
+      const now=pointerSampleTime(e),dt=Math.max(1,now-d.lastAt);
       d.speed=Math.hypot(e.clientX-d.lastX,e.clientY-d.lastY)/dt;
       d.lastAt=now;d.lastX=e.clientX;d.lastY=e.clientY;
-      d.history.push({x:e.clientX,y:e.clientY,t:now});
-      // Keep the sample immediately before the window to measure velocity.
-      while(d.history.length>2&&d.history[1].t<now-140)d.history.shift();
+      recordPointerSamples(d.history,e);
       if(!d.held&&Math.hypot(e.clientX-d.startX,e.clientY-d.startY)>3)
         d.pickup?.();
       if(!d.held||!d.ghost||!session.current)return;
@@ -3785,15 +3785,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const obstacles=solidDragObstacles(session.current.board,visuals.current,sx,sy,projectedRadius(d.ghost,sx,sy));
       const safe=slideDrag({x:start.x*sx,y:start.y*sy},{x:point.x*sx,y:point.y*sy},obstacles);
       d.ghost.position.copyFrom(session.current.board.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage));
-      staticDice3D.current?.sync();
+      if(paint)staticDice3D.current?.sync();
     };
+    const onMove=(e:PointerEvent)=>move(e);
     const up=(e:PointerEvent)=>end(e,true);
     const cancel=(e:PointerEvent)=>end(e,false);
-    window.addEventListener('pointermove',move);
+    window.addEventListener('pointermove',onMove);
     window.addEventListener('pointerup',up);
     window.addEventListener('pointercancel',cancel);
     return()=>{
-      window.removeEventListener('pointermove',move);
+      window.removeEventListener('pointermove',onMove);
       window.removeEventListener('pointerup',up);
       window.removeEventListener('pointercancel',cancel);
     };
@@ -3804,10 +3805,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const active=rerollPointer.current;
       if(!active||active.pointerId!==e.pointerId)return;
       active.lastX=e.clientX;active.lastY=e.clientY;
-      const sampleTime=performance.now();
-      active.history.push({x:e.clientX,y:e.clientY,t:sampleTime});
-      while(active.history.length>2&&active.history[1].t<sampleTime-130)
-        active.history.shift();
+      recordPointerSamples(active.history,e);
       if(!active.held&&Math.hypot(e.clientX-active.x,e.clientY-active.y)>3){
         active.held=true;window.clearTimeout(active.timer);active.piece.cursor='grabbing';
       }
@@ -3833,6 +3831,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const release=(e:PointerEvent)=>{
       const active=rerollPointer.current;
       if(!active||active.pointerId!==e.pointerId)return;
+      const gesture=measureDieRelease(active.history,{x:e.clientX,y:e.clientY},pointerSampleTime(e));
+      if(e.type==='pointerup'&&Math.hypot(e.clientX-active.x,e.clientY-active.y)>3)move(e);
       rerollPointer.current=null;
       window.clearTimeout(active.timer);
       if(controlPointer.current===e.pointerId)controlPointer.current=null;
@@ -3852,8 +3852,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         showRollBubble.current(active.id);
         return;
       }
-      const gesture=measureDieRelease(active.history,
-        {x:e.clientX,y:e.clientY},performance.now());
       const app=session.current?.app,rect=app?.canvas.getBoundingClientRect();
       const actual=active.piece.toGlobal(new Point(0,0));
       const releaseX=app&&rect?rect.left+actual.x*rect.width/app.renderer.width:e.clientX;
@@ -3887,6 +3885,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const finish=(event:PointerEvent,commit:boolean)=>{
       const d=tokenDrag.current;
       if(!d||d.pointerId!==event.pointerId)return;
+      const release=measureDieRelease(d.history,{x:event.clientX,y:event.clientY},pointerSampleTime(event));
+      if(commit&&Math.hypot(event.clientX-d.startX,event.clientY-d.startY)>3)move(event);
       tokenDrag.current=null;
       const current=session.current;
       const actual=d.ghost.visible&&!d.ghost.destroyed
@@ -3943,8 +3943,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         callbacks.current.onTokenPlace(d.value,d.sign,
           spot.x,spot.y,target?.id,d.color,d.coinText);
       };
-      const release=measureDieRelease(d.history,
-        {x:event.clientX,y:event.clientY},performance.now());
       // A deliberate flick tosses the free coin, while ordinary dragging
       // onto a card remains a precise counter placement.
       if(!release.flick||target){
@@ -3998,17 +3996,13 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           books,solids,tableEdge,onLand:land,onError:fallback
         });
         coinFlights.current.add(stopFlight);
-        requestAnimationFrame(()=>{
-          if(!committed){d.ghost.visible=false;d.ghostEl.style.display='none';}
-        });
+        if(!committed){d.ghost.visible=false;d.ghostEl.style.display='none';}
       }catch(error){fallback(error);}
     };
     const move=(event:PointerEvent)=>{
       const d=tokenDrag.current,at=coordinates(event);
       if(!d||d.pointerId!==event.pointerId||!at||d.ghost.destroyed)return;
-      const now=performance.now();
-      d.history.push({x:event.clientX,y:event.clientY,t:now});
-      while(d.history.length>2&&d.history[1].t<now-180)d.history.shift();
+      recordPointerSamples(d.history,event);
       if(Math.hypot(event.clientX-d.startX,event.clientY-d.startY)<3)return;
       const current=session.current;if(!current)return;
       const rect=current.app.canvas.getBoundingClientRect();
@@ -4062,9 +4056,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const move=(event:PointerEvent)=>{
       const d=drag.current,current=session.current;
       if(!d||d.pointerId!==event.pointerId||!current||!mount.current||d.wheel)return;
-      const sample=performance.now();
-      d.history.push({x:event.clientX,y:event.clientY,t:sample});
-      while(d.history.length>2&&d.history[1].t<sample-180)d.history.shift();
+      recordPointerSamples(d.history,event);
       const distance=Math.hypot(event.clientX-d.startClientX,
         event.clientY-d.startClientY);
       if(!d.moved){
@@ -4194,6 +4186,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     const end=(event:PointerEvent)=>{
       const d=drag.current;if(!d||d.pointerId!==event.pointerId)return;
+      const gesture=measureDieRelease(d.history,{x:event.clientX,y:event.clientY},pointerSampleTime(event));
+      const object=currentState.current.objects.find(o=>o.id===d.id);
+      if(object?.tokenCoin&&!d.wheel&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>3)move(event);
       if(d.timer!==null)window.clearTimeout(d.timer);
       if(cardPeekRef.current){setCardPeek(null);cardPeekRef.current=null;}
       drag.current=null;clearHighlight();
@@ -4253,8 +4248,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       const tossed=currentState.current.objects.find(o=>o.id===d.id);
       if(tossed?.tokenCoin&&!tossed.carrierId&&!d.selection&&!d.whole){
-        const gesture=measureDieRelease(d.history,
-          {x:event.clientX,y:event.clientY},performance.now());
         if(gesture.flick&&throwExistingCoin.current(d.id,gesture))return;
       }
       for(const member of d.members.length?d.members:[{id:d.id}])recentLocalDrops.current.add(member.id);

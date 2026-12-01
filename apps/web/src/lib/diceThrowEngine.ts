@@ -6,6 +6,22 @@ export interface DieReleaseGesture {
   dx:number;dy:number;durationMs:number;flick:boolean;
 }
 const finite=(n:number)=>Number.isFinite(n);
+type PointerInput={clientX:number;clientY:number;timeStamp:number;getCoalescedEvents?:()=>readonly PointerInput[]};
+export function pointerSampleTime(event:PointerInput){
+ const t=event.timeStamp;
+ return Number.isFinite(t)&&t>=0?(t>1e12?t-performance.timeOrigin:t):performance.now();
+}
+export function recordPointerSamples(history:DiePointerSample[],event:PointerInput){
+ const samples=event.getCoalescedEvents?.()??[];
+ for(const point of [...samples,event]){
+   const t=pointerSampleTime(point),last=history[history.length-1];
+   if(last&&t<last.t)continue;
+   if(last&&t===last.t){last.x=point.clientX;last.y=point.clientY;continue;}
+   history.push({x:point.clientX,y:point.clientY,t});
+ }
+ const end=history[history.length-1]?.t??0;
+ while(history.length>2&&(history[1].t<end-180||history.length>128))history.shift();
+}
 const clamp=(n:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,n));
 
 /** Follow the LAST meaningful movement, not the full drag or an arbitrary
@@ -17,20 +33,26 @@ export function measureDieRelease(
   const zero:DieReleaseGesture={dx:0,dy:0,durationMs:120,flick:false};
   if(!finite(now)||!finite(release.x)||!finite(release.y))return zero;
   const points=samples.filter(p=>finite(p.x)&&finite(p.y)&&finite(p.t)&&p.t<=now)
-    .slice(-40);
+    .slice(-128);
   if(!points.length)return zero;
   const last=points[points.length-1];
   // Do not launch on stale momentum after the pointer has stopped.
-  if(now-last.t>100)return zero;
-  if(Math.hypot(release.x-last.x,release.y-last.y)>.5)
-    points.push({x:release.x,y:release.y,t:now});
+  const releaseDelta=Math.hypot(release.x-last.x,release.y-last.y);
+  if(now-last.t>100&&(releaseDelta<3||now-last.t>180))return zero;
+  if(releaseDelta>.1){
+    if(now===last.t)points[points.length-1]={x:release.x,y:release.y,t:now};
+    else points.push({x:release.x,y:release.y,t:now});
+  }
   let dx=0,dy=0,totalMs=0,lastDirection:{x:number;y:number}|null=null;
   let newestMotionAge=Infinity;
-  for(let i=points.length-1;i>0;i--){
-    const a=points[i-1],b=points[i];
+  // Accumulate subpixel/high-rate movements into a meaningful segment.
+  let end=points[points.length-1];
+  for(let i=points.length-2;i>=0;i--){
+    const a=points[i],b=end;
     const sx=b.x-a.x,sy=b.y-a.y;
     const length=Math.hypot(sx,sy),dt=b.t-a.t;
     if(dt<=0||length<2||now-b.t>100)continue;
+    end=a;
     if(!lastDirection){
       lastDirection={x:sx/length,y:sy/length};
       newestMotionAge=now-b.t;
@@ -38,14 +60,14 @@ export function measureDieRelease(
       // A reversal or sharp turn defines a NEW throw direction.
       break;
     }
-    if(now-a.t>115)break;
+    if(now-a.t>180||totalMs>0&&now-a.t>115)break;
     dx+=sx;dy+=sy;totalMs+=dt;
     if(totalMs>=85)break;
   }
   const length=Math.hypot(dx,dy);
-  const durationMs=clamp(totalMs,16,110);
+  const durationMs=clamp(totalMs,8,160);
   const speed=length/durationMs;
-  if(!lastDirection||newestMotionAge>85||length<9||speed<.42)return zero;
+  if(!lastDirection||newestMotionAge>85||length<6||speed<.25)return zero;
   return {dx,dy,durationMs,flick:true};
 }
 

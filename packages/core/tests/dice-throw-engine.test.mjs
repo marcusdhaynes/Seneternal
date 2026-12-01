@@ -62,3 +62,17 @@ test('clamping launch position BEFORE applying velocity preserves throw heading'
     assert.ok(body.velocity.x*x-body.velocity.y*y>0,name+' reversed at launch');
   }
 });
+
+test('a sparse mobile flick with only down and up is recognized',()=>{
+ const g=measureDieRelease([{x:10,y:20,t:100}],{x:55,y:20},145);
+ assert.ok(g.flick);assert.ok(g.dx>0);
+});
+test('high frequency subpixel motion accumulates into a real flick',()=>{
+ const samples=Array.from({length:40},(_,i)=>({x:10+i*.8,y:20,t:100+i*2}));
+ const g=measureDieRelease(samples,{x:43,y:20},180);
+ assert.ok(g.flick);assert.ok(g.dx>20);
+});
+test('sparse release after a queued main-thread event retains recent motion',()=>{
+ const g=measureDieRelease([{x:10,y:20,t:100}],{x:100,y:20},225);
+ assert.ok(g.flick);assert.ok(g.dx>0);
+});

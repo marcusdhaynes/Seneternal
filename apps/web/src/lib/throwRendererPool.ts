@@ -17,7 +17,7 @@ export function acquireThrowRenderer(){
 export function releaseThrowRenderer(renderer:THREE.WebGLRenderer,reuse=true){
  renderer.domElement.remove();
  if(!reuse||renderer.getContext().isContextLost()||idle){renderer.dispose();renderer.forceContextLoss();return;}
- renderer.renderLists.dispose();idle=renderer;timer=setTimeout(disposeIdleThrowRenderer,45000);
+ renderer.renderLists.dispose();idle=renderer;timer=setTimeout(disposeIdleThrowRenderer,180000);
 }
 export function warmThrowRenderer(){
  if(idle)return;

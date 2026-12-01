@@ -25,10 +25,14 @@ function shades(color:string){
   return {base,light:base.clone().lerp(new THREE.Color('#ffffff'),.56),
     dark:base.clone().multiplyScalar(.31)};
 }
+const coinFaces=new Map<string,HTMLCanvasElement>();
 function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppearance){
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=1536;
+  const key=JSON.stringify([value,color,heads,appearance.finish]);
+  const prior=coinFaces.get(key);
+  const canvas=prior??document.createElement('canvas');
+  if(!prior){canvas.width=canvas.height=768;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Coin texture canvas unavailable');
-  ctx.scale(3,3);
+  ctx.scale(1.5,1.5);
   const {base,light,dark}=shades(color);
   const hex=(c:THREE.Color)=>'#'+c.getHexString();
   const gradient=ctx.createRadialGradient(180,150,28,255,255,255);
@@ -64,6 +68,9 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
     for(let i=0;i<150;i++){
       const y=45+i*3;ctx.beginPath();ctx.moveTo(40,y);ctx.lineTo(472,y);ctx.stroke();
     }
+  }
+  coinFaces.set(key,canvas);
+  while(coinFaces.size>16){const first=coinFaces.keys().next();if(first.done)break;coinFaces.delete(first.value);}
   }
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
@@ -246,7 +253,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         // With an overhead orthographic camera, pure Z motion is hidden.
         // Apply the camera's shallow-pitch projection so the real altitude
         // is visibly separated from its ground contact shadow.
-        mesh.position.set(body.position.x,body.position.y+body.position.z*.26,body.position.z);
+        mesh.position.set(body.position.x,body.position.y+Math.max(0,body.position.z-Math.max(radius*.85,22))*.26,body.position.z);
         mesh.quaternion.set(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
         shadow.position.set(body.position.x,body.position.y,.18);
         const altitude=Math.max(0,body.position.z-radius*.14);

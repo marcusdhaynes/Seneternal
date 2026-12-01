@@ -214,11 +214,15 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     let startX=source.x,startY=source.y;
     // Spawn mixed throws as a staggered cluster, with sufficient clearance
     // for genuine Cannon die-to-die contact rather than mesh overlap.
-    if(!opts.reroll&&opts.sources.length>1){
+    if(!opts.reroll&&!opts.heldRelease&&opts.sources.length>1){
       const meanX=opts.sources.reduce((n,s)=>n+s.x,0)/opts.sources.length;
       const meanY=opts.sources.reduce((n,s)=>n+s.y,0)/opts.sources.length;
       startX=meanX+(i%3-1)*37;
       startY=meanY+Math.floor(i/3)*35-25;
+    }
+    if(opts.heldRelease&&i>0){
+      const preceding=opts.sources.slice(0,i).filter(p=>Math.hypot(p.x-source.x,p.y-source.y)<.5).length;
+      if(preceding){const angle=preceding*2.399963;const spread=r*2.2*Math.sqrt(preceding);startX+=Math.cos(angle)*spread;startY+=Math.sin(angle)*spread;}
     }
     // Release directly from the die's actual position. Invisible drawer
     // walls can no longer teleport the die or reverse its throw direction.
@@ -340,6 +344,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     }
   };
   for(const obj of objects){obj.mesh.position.set(obj.body.position.x,obj.body.position.y,obj.body.position.z);obj.mesh.quaternion.set(obj.body.quaternion.x,obj.body.quaternion.y,obj.body.quaternion.z,obj.body.quaternion.w);}
+  for(const obj of objects){obj.shadow.position.set(obj.body.position.x,obj.body.position.y,.4);}
   renderer.render(scene,camera);started=previous=performance.now();
   frame=requestAnimationFrame(tick);
   return cleanup;
