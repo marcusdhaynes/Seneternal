@@ -4,6 +4,7 @@ import {ChevronDown,Grid2X2,List,Minus,Plus,SlidersHorizontal,X} from 'lucide-re
 import {INKS,COSTS,RARITIES,SETS,KEYWORDS,CLASSIFICATIONS,FRANCHISES,FILTER_KEYS,cardValues,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
 import type {CatalogCard,TcgId} from '../lib/tcgCatalog';
 import {FilterIcon,hasFilterIcon} from './LorcanaIcons';
+import {CARD_INSPECT_MODES,type CardInspectMode} from '../lib/cardInspectMode';
 type Option={value:string;label?:string};
 const opts=(xs:string[]):Option[]=>xs.map(value=>({value}));
 const ink=opts(['Uninkable','Inkable']),cost=opts(COSTS),colors=opts(INKS),rarities=opts(RARITIES);
@@ -32,7 +33,7 @@ export function makeFilterGroups(cards:CatalogCard[],game:TcgId):Group[]{
  group('franchise','Franchise',opts(FRANCHISES))
  ];
 }
-type Props={panelRoot:RefObject<HTMLElement|null>;groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
+type Props={inspectMode:CardInspectMode;setInspectMode:(mode:CardInspectMode)=>void;panelRoot:RefObject<HTMLElement|null>;groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
 export function DeckBrowseControls(p:Props){
  const [viewOpen,setViewOpen]=useState(false),[filterSearch,setFilterSearch]=useState('');
  const active=FILTER_KEYS.reduce((n,key)=>n+(p.filters[key]?.length??0),p.ownedOnly?1:0);
@@ -56,7 +57,22 @@ export function DeckBrowseControls(p:Props){
   <span className="tcgb-result-count">{p.count.toLocaleString()} Cards{p.loading?' · …':''}</span>
   <button className={p.showFilters?'is-active':''} aria-expanded={p.showFilters} onClick={()=>{p.setShowFilters(!p.showFilters);setViewOpen(false)}}><SlidersHorizontal size={13}/> Filters{active?' ('+active+')':''}</button>
  </div>
- {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group">{buttons(g)}</div>})}</div>}
+ <div className="tcgb-inspect-toolbar">
+  {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group">{buttons(g)}</div>})}</div>}
+  <div className="tcgb-inspect-pill" role="group" aria-label="Card inspection mode">
+   {CARD_INSPECT_MODES.map((mode,i)=><button key={mode} type="button" aria-pressed={p.inspectMode===mode} aria-label={['Condensed information on hover or tap','Starlight original card on hover or tap','Starlight on every card'][i]} title={['Information','Starlight on hover or tap','Starlight on all cards'][i]} onClick={()=>p.setInspectMode(mode)}>{['Info','✧','✧ All'][i]}</button>)}
+  </div>
+ </div>
+ <svg className="tcgb-trace-defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs><filter id="seneternal-card-starlight" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
+   <feColorMatrix type="saturate" values="0" result="gray"/>
+   <feMorphology in="gray" operator="dilate" radius=".75" result="light"/>
+   <feMorphology in="gray" operator="erode" radius=".75" result="dark"/>
+   <feComposite in="light" in2="dark" operator="arithmetic" k2="1" k3="-1" result="edges"/>
+   <feColorMatrix in="edges" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .333 .333 .334 0 0" result="white"/>
+   <feComponentTransfer in="white"><feFuncA type="gamma" amplitude="2.4" exponent="1.3" offset="0"/></feComponentTransfer>
+  </filter></defs>
+ </svg>
  {p.showFilters&&p.panelRoot.current&&createPortal(<div className="tcgb-filter-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>
  <section className="tcgb-filter-panel" aria-label="Filters">
   <header><strong>Filters</strong><input aria-label="Find filter option" placeholder="Find Filter…" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/><button onClick={()=>p.setShowFilters(false)} aria-label="Close filters"><X size={15}/></button></header>

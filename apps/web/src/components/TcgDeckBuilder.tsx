@@ -6,6 +6,7 @@ import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type Impo
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
 import {DeckSplitHandle} from './DeckSplitHandle';
 import {DeckCardTile,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
+import type {CardInspectMode} from '../lib/cardInspectMode';
 import {deckSplitColumns} from '../lib/deckSplit';
 import {InkIcon,RarityIcon} from './LorcanaIcons';
 import {matchesCardFilters,sortCards,toggleFilter,type CardFilters,type FilterKey} from '../lib/cardFilters';
@@ -57,6 +58,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  });
  const [importText,setImportText]=useState('');
  const [cardsPerRow,setCardsPerRow]=useState(3);
+ const [inspectMode,setInspectMode]=useState<CardInspectMode>('hover');
  const [importChoice,setImportChoice]=useState<TcgId|'auto'>('auto');
  const [importPending,setImportPending]=useState<{parsed:ImportData;game:TcgId;detection:Detection}|null>(null);
  const [importResolved,setImportResolved]=useState<ImportMatch|null>(null);
@@ -259,14 +261,14 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      {query&&<button onClick={()=>setQuery('')} aria-label="Clear Search"><X size={14}/></button>}
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}} title="Refresh the complete card catalogue"><RefreshCw size={17}/></button>
     </div>
-    <DeckBrowseControls panelRoot={builderRef} groups={groups} game={game} filters={filters} toggle={(key:FilterKey,value)=>setFilters(old=>toggleFilter(old,key,value))} reset={()=>{setFilters({});setOwnedOnly(false);}} ownedOnly={ownedOnly} setOwnedOnly={setOwnedOnly} showFilters={showFilters} setShowFilters={setShowFilters} count={matches.length} loading={loading} cardsPerRow={cardsPerRow} setCardsPerRow={setCardsPerRow} layout={layout} setLayout={setLayout} sort={sort} setSort={setSort} descending={descending} setDescending={setDescending} missingMetadata={missingMetadata}/>
+    <DeckBrowseControls inspectMode={inspectMode} setInspectMode={setInspectMode} panelRoot={builderRef} groups={groups} game={game} filters={filters} toggle={(key:FilterKey,value)=>setFilters(old=>toggleFilter(old,key,value))} reset={()=>{setFilters({});setOwnedOnly(false);}} ownedOnly={ownedOnly} setOwnedOnly={setOwnedOnly} showFilters={showFilters} setShowFilters={setShowFilters} count={matches.length} loading={loading} cardsPerRow={cardsPerRow} setCardsPerRow={setCardsPerRow} layout={layout} setLayout={setLayout} sort={sort} setSort={setSort} descending={descending} setDescending={setDescending} missingMetadata={missingMetadata}/>
     {error&&cards.length>0&&<div className="tcgb-provider-warning" role="alert">
      <span>{error}</span>
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}}>
       Retry incomplete categories</button>
     </div>}
     <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')+(layout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-     {matches.slice((page-1)*PAGE,page*PAGE).map(c=><DeckCardTile key={c.id} card={c} showImages={showImages}
+     {matches.slice((page-1)*PAGE,page*PAGE).map(c=><DeckCardTile key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
       quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
       onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>)}
      {!matches.length&&<div className="tcgb-empty">
@@ -300,7 +302,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     </nav></div>
     <div className="tcgb-deckbody">
      {view==='cards'&&<div className="tcgb-card-gallery tcgb-owned-gallery" style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-      {entries.map(e=><DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages}
+      {entries.map(e=><DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
        quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)}
       {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
      </div>}
