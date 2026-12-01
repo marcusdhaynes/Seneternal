@@ -23,6 +23,7 @@ import TcgDeckBuilder from './components/TcgDeckBuilder';
 import type {SavedDeck} from './lib/deckWorkspace';
 import {tcgCardBack,cachedTcgCatalog} from './lib/tcgCatalog';
 import PlaymatEditor from './components/PlaymatEditor';
+import TableAppearancePreview from './components/TableAppearancePreview';
 import PersonalDrawer from './components/PersonalDrawer';
 import {RoomConnection} from './lib/network';
 import {choosePseudoBotAction} from './lib/bot';
@@ -1148,6 +1149,10 @@ export default function App(){
                     <option value="ultra">Ultra · up to 4096 px</option>
                   </select>
                 </label>
+                <div className="settings-table-preview-layout">
+                  <TableAppearancePreview materials={tableMaterials} customFloor={customFloorPattern}
+                    activeSurface={materialPreviewSurface} onSelectSurface={chooseMaterialSurface}
+                    seat={seat} showMats={game.kind==='tcg'}/>
                 <div className="seneternal-surface-grid settings-surface-picker" role="group" aria-label="Material destination">
                   {(['table','rim','floor'] as const).map(surface=>
                     <button type="button" key={surface}
@@ -1157,6 +1162,7 @@ export default function App(){
                       <span className="settings-surface-info"><strong>{surface==='table'?'Table':surface==='rim'?'Rim':'Floor'}</strong><small>{TABLE_MATERIAL_OPTIONS.find(item=>item.id===tableMaterials[surface])?.label??'Custom'}</small></span>
                       {materialPreviewSurface===surface&&<Check size={13}/>}
                     </button>)}
+                </div>
                 </div>
                 <div className="seneternal-material-gallery">
                   <div className="seneternal-material-gallery-heading">
@@ -1203,6 +1209,8 @@ export default function App(){
                       Image (PNG, JPG, WebP)
                       <input type="file" accept="image/png,image/jpeg,image/webp" onChange={importFloorPattern}/>
                     </label>
+                    <TableAppearancePreview materials={tableMaterials} customFloor={customFloorPattern}
+                      activeSurface="floor" seat={seat} showMats={game.kind==='tcg'}/>
                     {customFloorPattern&&<div className="seneternal-floor-pattern-preview">
                       <img src={customFloorPattern} alt="Custom repeating floor material"/>
                       <button type="button" className="reader-secondary"
