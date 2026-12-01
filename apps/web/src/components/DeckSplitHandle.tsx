@@ -1,6 +1,6 @@
 import {useRef,type PointerEvent,type RefObject} from 'react';
 import {deckShareFromPointer,snapDeckShare,toggleDeckShare,clampDeckShare} from '../lib/deckSplit';
-type Props={share:number;onChange:(value:number)=>void;onResizing:(value:boolean)=>void;container:RefObject<HTMLDivElement>};
+type Props={share:number;onChange:(value:number)=>void;onResizing:(value:boolean)=>void;container:RefObject<HTMLDivElement|null>};
 export function DeckSplitHandle({share,onChange,onResizing,container}:Props){
  const gesture=useRef<{id:number;x:number;y:number;initial:number;moved:boolean;offset:number}|null>(null);
  const current=useRef(share);current.current=share;

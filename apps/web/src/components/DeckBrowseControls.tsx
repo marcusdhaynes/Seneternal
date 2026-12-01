@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useState,type RefObject} from 'react';
+import {createPortal} from 'react-dom';
 import {ChevronDown,Grid2X2,List,Minus,Plus,SlidersHorizontal,X} from 'lucide-react';
 import {INKS,COSTS,RARITIES,SETS,KEYWORDS,CLASSIFICATIONS,FRANCHISES,FILTER_KEYS,cardValues,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
 import type {CatalogCard,TcgId} from '../lib/tcgCatalog';
@@ -31,7 +32,7 @@ export function makeFilterGroups(cards:CatalogCard[],game:TcgId):Group[]{
  group('franchise','Franchise',opts(FRANCHISES))
  ];
 }
-type Props={groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
+type Props={panelRoot:RefObject<HTMLElement|null>;groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
 export function DeckBrowseControls(p:Props){
  const [viewOpen,setViewOpen]=useState(false),[filterSearch,setFilterSearch]=useState('');
  const active=FILTER_KEYS.reduce((n,key)=>n+(p.filters[key]?.length??0),p.ownedOnly?1:0);
@@ -56,7 +57,7 @@ export function DeckBrowseControls(p:Props){
   <button className={p.showFilters?'is-active':''} aria-expanded={p.showFilters} onClick={()=>{p.setShowFilters(!p.showFilters);setViewOpen(false)}}><SlidersHorizontal size={13}/> Filters{active?' ('+active+')':''}</button>
  </div>
  {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group">{buttons(g)}</div>})}</div>}
- {p.showFilters&&<div className="tcgb-filter-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>
+ {p.showFilters&&p.panelRoot.current&&createPortal(<div className="tcgb-filter-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>
  <section className="tcgb-filter-panel" aria-label="Filters">
   <header><strong>Filters</strong><input aria-label="Find filter option" placeholder="Find Filter…" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/><button onClick={()=>p.setShowFilters(false)} aria-label="Close filters"><X size={15}/></button></header>
   <div className="tcgb-filter-body">
@@ -72,6 +73,6 @@ export function DeckBrowseControls(p:Props){
    })}</div>
   </div>
   <footer><button onClick={()=>{p.reset();setFilterSearch('')}}>Reset</button><span>{p.count.toLocaleString()} Cards</span><button className="is-active" onClick={()=>p.setShowFilters(false)}>Done</button></footer>
- </section></div>}
+ </section></div>,p.panelRoot.current)}
  </>;
 }

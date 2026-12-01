@@ -40,6 +40,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [view,setView]=useState<'cards'|'stats'|'import'>('cards');
  const [deckShare,setDeckShare]=useState(0);
  const splitRef=useRef<HTMLDivElement>(null);
+ const builderRef=useRef<HTMLElement>(null);
  const [resizing,setResizing]=useState(false);
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
@@ -235,7 +236,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   }catch(e){setImportStatus(e instanceof Error?e.message:String(e));}
  };
  return <div className="tcg-builder-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
- <section className="tcg-builder" data-game={game} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
+ <section ref={builderRef} className="tcg-builder" data-game={game} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
   <header className="tcgb-header">
    <div className="tcgb-brand"><div className="tcgb-icon"><Settings2 size={18}/></div><div><b>TCG STUDIO</b><small>Universal deck builder</small></div></div>
    <div className="tcgb-pickers">
@@ -256,7 +257,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      {query&&<button onClick={()=>setQuery('')} aria-label="Clear Search"><X size={14}/></button>}
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}} title="Refresh the complete card catalogue"><RefreshCw size={17}/></button>
     </div>
-    <DeckBrowseControls groups={groups} game={game} filters={filters} toggle={(key:FilterKey,value)=>setFilters(old=>toggleFilter(old,key,value))} reset={()=>{setFilters({});setOwnedOnly(false);}} ownedOnly={ownedOnly} setOwnedOnly={setOwnedOnly} showFilters={showFilters} setShowFilters={setShowFilters} count={matches.length} loading={loading} cardsPerRow={cardsPerRow} setCardsPerRow={setCardsPerRow} layout={layout} setLayout={setLayout} sort={sort} setSort={setSort} descending={descending} setDescending={setDescending} missingMetadata={missingMetadata}/>
+    <DeckBrowseControls panelRoot={builderRef} groups={groups} game={game} filters={filters} toggle={(key:FilterKey,value)=>setFilters(old=>toggleFilter(old,key,value))} reset={()=>{setFilters({});setOwnedOnly(false);}} ownedOnly={ownedOnly} setOwnedOnly={setOwnedOnly} showFilters={showFilters} setShowFilters={setShowFilters} count={matches.length} loading={loading} cardsPerRow={cardsPerRow} setCardsPerRow={setCardsPerRow} layout={layout} setLayout={setLayout} sort={sort} setSort={setSort} descending={descending} setDescending={setDescending} missingMetadata={missingMetadata}/>
     {error&&cards.length>0&&<div className="tcgb-provider-warning" role="alert">
      <span>{error}</span>
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}}>
