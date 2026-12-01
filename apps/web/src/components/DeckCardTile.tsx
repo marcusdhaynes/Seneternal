@@ -1,57 +1,13 @@
-import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import './DeckCardTile.css';
 import {StarlightCard} from './StarlightCard';
 import {CardFluid} from './CardFluid';
 import {cardInspectState,type CardInspectMode} from '../lib/cardInspectMode';
 import {bestCardImage,type CatalogCard} from '../lib/tcgCatalog';
-import {InkIcon,RarityIcon,InkwellIcon} from './LorcanaIcons';
-import {splitCardName,cardInfo,fitCardRect,cardRectTransform,CARD_HOLD_MS,CARD_HOLD_SLOP,type CardRect} from '../lib/cardPresentation';
+import {fitCardRect,cardRectTransform,CARD_HOLD_MS,CARD_HOLD_SLOP,type CardRect} from '../lib/cardPresentation';
 export type CardZoomRequest={card:CatalogCard;origin:HTMLElement;art:HTMLImageElement};
 type TileProps={inspectMode:CardInspectMode;card:CatalogCard;showImages:boolean;quantity:number;onQuantity:(step:number)=>void;onDetails:()=>void;onZoom:(request:CardZoomRequest)=>void};
-function CardInformation({card,onDetails}:{card:CatalogCard;onDetails:()=>void}){
- const info=useMemo(()=>cardInfo(card),[card]);
- const content=useRef<HTMLDivElement>(null);
- // Shared slots and type scale. Only unusually long individual fields
- // shrink to fit their own reserved area; other slots never move.
- useLayoutEffect(()=>{
-  const el=content.current;if(!el)return;
-  let frame=0;
-  const fit=()=>{
-   for(const slot of el.querySelectorAll<HTMLElement>('[data-fit-slot]')){
-    slot.style.fontSize='';
-    const max=parseFloat(getComputedStyle(slot).fontSize);
-    if(!max||slot.clientHeight<=0)continue;
-    const fits=()=>slot.scrollHeight<=slot.clientHeight+1&&slot.scrollWidth<=slot.clientWidth+1;
-    if(fits())continue;
-    let low=.1,high=max;
-    for(let i=0;i<15;i++){const mid=(low+high)/2;slot.style.fontSize=mid+'px';if(fits())low=mid;else high=mid;}
-    slot.style.fontSize=low+'px';
-   }
-  };
-  const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(fit);};
-  fit();const observer=new ResizeObserver(schedule);observer.observe(el);
-  return()=>{observer.disconnect();cancelAnimationFrame(frame);};
- },[info]);
- return <div ref={content} className="tcgb-card-info-fit">
-  <div className="tcgb-card-identity" data-fit-slot>
-   {!!card.colors.length&&<div className="tcgb-card-inks">{card.colors.map(ink=><span key={ink}>{card.game==='lorcana'&&<InkIcon ink={ink} size={16}/>}<span>{ink}</span></span>)}</div>}
-   {info.types.length>0&&<b>{info.types.join(' · ')}</b>}
-  </div>
-  <div className="tcgb-card-classifications" data-fit-slot>{info.classifications.join(' · ')}</div>
-  <div className="tcgb-card-stats" data-fit-slot>{(card.game==='lorcana'?['Cost','Strength','Willpower','Lore'].map(label=>({label,value:info.stats.find(s=>s.label===label)?.value??''})):info.stats).map(stat=><div key={stat.label} data-empty={!stat.value&&!(stat.label==='Cost'&&info.inkable!==null)||undefined}>
-   <span>{stat.value?stat.label:''}</span><strong>{stat.value}</strong>{stat.label==='Cost'&&info.stats.some(s=>s.label==='Movement')&&<small className="tcgb-card-movement">Move {info.stats.find(s=>s.label==='Movement')?.value}</small>}{stat.label==='Cost'&&info.inkable!==null&&<small className="tcgb-card-inkable"><InkwellIcon inkable={info.inkable} size={13}/>{info.inkable?'Inkable':'Uninkable'}</small>}</div>)}</div>
-  <div className="tcgb-card-rules" data-fit-slot>{info.rules}{!!info.keywords.length&&<div className="tcgb-card-keywords">{info.keywords.join(' · ')}</div>}{card.attributes.Flavor&&<em className="tcgb-card-flavor">{card.attributes.Flavor}</em>}</div>
-  <div className="tcgb-card-printing" data-fit-slot>
-   {info.rarity&&<span className="tcgb-card-rarity">{card.game==='lorcana'&&<RarityIcon rarity={card.rarity} size={14}/>} {info.rarity}</span>}
-   {info.printing&&<span>{info.printing}</span>}
-   {!!info.franchise.length&&<span>{info.franchise.join(' · ')}</span>}
-   {!!info.legality.length&&<span>{info.legality.map(x=>x.label+': '+x.value).join(' · ')}</span>}
-   {info.price&&<span>{info.price}</span>}{card.attributes.Artist&&<span>{card.attributes.Artist}</span>}
-  </div>
-  <button type="button" className="tcgb-card-detail-link" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDetails();}}>Deck Notes &amp; Details</button>
- </div>;
-}
 export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZoom,inspectMode}:TileProps){
  const root=useRef<HTMLElement>(null),art=useRef<HTMLImageElement>(null);
  const gesture=useRef<{id:number;x:number;y:number;timer:number;held:boolean;moved:boolean}|null>(null);
@@ -59,11 +15,12 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const [focused,setFocused]=useState(false);
  const [keepInfo,setKeepInfo]=useState(false);
  const [imageAspect,setImageAspect]=useState(0);
- const title=splitCardName(card.name);
+ const [keepTrace,setKeepTrace]=useState(false);
  const active=inspectMode!=='off'&&(revealed||hovered||focused);
  useEffect(()=>{if(inspectMode==='off'){setRevealed(false);setKeepInfo(false);}},[inspectMode]);
  const inspection=cardInspectState(inspectMode,active,Boolean(showImages&&card.image));
  const infoActive=inspection.info;
+ useEffect(()=>{if(inspection.trace){setKeepTrace(true);return;}const timeout=window.setTimeout(()=>setKeepTrace(false),300);return()=>window.clearTimeout(timeout);},[inspection.trace]);
  // Leave the content mounted through the opacity transition, but avoid
  // constructing detailed information for every untouched gallery card.
  useEffect(()=>{if(infoActive){setKeepInfo(true);return;}
@@ -109,10 +66,11 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true"/>
-  {inspection.trace&&<div className="tcgb-card-trace"><CardFluid/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
+  {(inspection.trace||keepTrace)&&<div className="tcgb-card-trace" aria-hidden={!inspection.trace}><CardFluid/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
   <div className="tcgb-card-overlays">
-   <header className="tcgb-card-title" aria-hidden={!infoActive} title={card.name}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
-   <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{inspectMode!=='off'&&(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
+   <div className="tcgb-card-information tcgb-notes-only" inert={!infoActive} aria-hidden={!infoActive}>
+    {(infoActive||keepInfo)&&<button type="button" className="tcgb-card-detail-link" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDetails();}}>Deck Notes &amp; Details</button>}
+   </div>
    <div className="tcgb-gallery-counter tcgb-card-quantity" inert={!active} aria-hidden={!active} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>
    </div>

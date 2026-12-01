@@ -15,13 +15,11 @@ test('fade begins outside both content bands and pearl light animates only while
  assert.match(css,/@keyframes tcgb-pearl-flow/);
  assert.match(css,/prefers-reduced-motion:reduce/);
 });
-test('card facts use measured non-scrolling fit and preserve long rules',()=>{
- assert.match(tile,/new ResizeObserver\(schedule\)/);
- assert.match(tile,/slot\.scrollHeight<=slot\.clientHeight/);
- assert.match(tile,/\{info.rules\}/);
- assert.doesNotMatch(tile,/tcgb-card-info-scroll/);
- assert.match(css,/tcgb-card-information\{overflow:hidden/);
- assert.match(css,/height:auto;overflow:visible/);
+test('Info preserves artwork and shows only Deck Notes & Details and quantity controls',()=>{
+ assert.match(tile,/tcgb-notes-only/);
+ assert.match(tile,/Deck Notes &amp; Details/);
+ assert.doesNotMatch(tile,/function CardInformation|tcgb-card-title|tcgb-card-rules/);
+ assert.match(css,/linear-gradient\(to top,#080511fa/);
 });
 
 test('uniform slots and three independent inspection modes',()=>{
@@ -51,7 +49,7 @@ test('starlight explicitly animates two smoke layers and real semantic glyphs',(
 
 test('numeric emblems render in their own SVG coordinate space and never enter text shrink fitting',()=>{
  const trace=src('StarlightCard.tsx');
- assert.match(trace,/<text className="sl-emblem-number"/);
+ assert.match(trace,/<text className=\{'sl-emblem-number'/);
  assert.match(trace,/value=\{card.cost\}/);
  assert.match(trace,/value=\{value\}/);
  assert.match(trace,/data-sl-fit=\{fixed\?undefined:true\}/);
@@ -72,5 +70,14 @@ test('inkable cost uses the supplied white silhouette, transparent hexagonal cen
  assert.match(trace,/\{!inkable&&<path/);
  assert.match(trace,/className="sl-inkable-reference"[^>]*fill="#fff" fillRule="evenodd" stroke="none"/);
  assert.match(trace,/translate\(0 7\.33\) scale\(\.206612\)/);
- assert.match(trace,/<text className="sl-emblem-number"/);
+ assert.match(trace,/<text className=\{'sl-emblem-number'/);
+});
+
+test('supplied symbols replace generic shapes and both trace directions fade',()=>{
+ const trace=src('StarlightCard.tsx');
+ assert.match(trace,/CARD_SYMBOL_PATHS\[kind\]/);
+ assert.match(trace,/CARD_SYMBOL_PATHS\.cost/);
+ assert.match(tile,/inspection\.trace\|\|keepTrace/);
+ assert.match(css,/transition:opacity \.28s ease/);
+ assert.match(src('CardFluid.tsx'),/float caustic\(/);
 });
