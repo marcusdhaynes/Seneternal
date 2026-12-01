@@ -117,6 +117,7 @@ import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
+import {makeDrawerDeckbox} from './DrawerDeckbox';
 import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
@@ -492,13 +493,15 @@ function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;t
   const colliders:{left:number;top:number;right:number;bottom:number}[]=[];
   const visit=(node:Container)=>{
     if(!node.visible)return;
-    if(node.label==='seneternal-physical-book'&&node.hitArea instanceof Rectangle){
+    if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox')&&node.hitArea instanceof Rectangle){
       const hit=bookSolidBounds.get(node)??node.hitArea;
       let left=hit.x,right=hit.x+hit.width;
       // A docked book is stencil-clipped when the drawer retracts.
       // Clip collision bounds by the same exposed local edge.
       if(node.parent?.label==='seneternal-right-drawer'){
         left=Math.max(left,TCG_MAT_WIDTH/2-node.parent.x-node.x);
+      }else if(node.parent?.label==='seneternal-left-drawer'){
+        right=Math.min(right,-TCG_MAT_WIDTH/2-node.parent.x-node.x);
       }
       if(left<right){
         const corners=[[left,hit.y],[right,hit.y],[right,hit.y+hit.height],[left,hit.y+hit.height]]
@@ -815,7 +818,7 @@ function drawTcgMats(
         // one Pixi object in the SAME tabletop coordinate system as cards.
         const tray=createDrawerBody(cx,cy,trayW,trayH,woodFinish);
         const drawerGroup=new Container();
-        if(side===1)drawerGroup.label='seneternal-right-drawer';
+        drawerGroup.label=side===1?'seneternal-right-drawer':'seneternal-left-drawer';
         drawerGroup.eventMode='auto';
         drawerGroup.addChild(tray);
         mat.addChild(drawerGroup);
@@ -848,6 +851,12 @@ function drawTcgMats(
         wall.on('pointertap',e=>{
           e.stopPropagation();onToggleDrawer(side as -1|1);
         });
+        if(side===-1){
+          const slot=bookDockGeometry();
+          const deckbox=makeDrawerDeckbox(slot.width,slot.height);
+          deckbox.position.set(-slot.x,slot.y);
+          drawerGroup.addChild(deckbox);
+        }
         drawerGroup.addChild(wall);
         if(seat===viewerSeat)drawerTabs.set(side,wall);
         if(seat!==viewerSeat&&side===1){

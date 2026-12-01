@@ -4231,3 +4231,26 @@ body>.reader-backdrop.enlarged-book-backdrop{
     grid-template-columns:1fr 32px 1fr;
   }
 }
+
+/* Material studio: one preview, three compact targets, and a dense gallery.
+   No duplicate material dropdown. Preview states never write preferences. */
+.settings-visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.reader-open-book.settings-workspace .settings-table-on-paper .seneternal-settings-section-heading{display:flex;align-items:end;gap:7px;margin:0 0 6px}
+.reader-open-book.settings-workspace .settings-table-on-paper .seneternal-texture-quality{flex:1;min-width:0;gap:2px;font-size:11px}
+.reader-open-book.settings-workspace .settings-table-on-paper .seneternal-settings-section-heading>button{flex:none;margin:0;min-height:29px;padding:4px 9px}
+.reader-open-book.settings-workspace .settings-material-studio{grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);grid-template-areas:"preview gallery" "surfaces gallery";grid-template-rows:auto 1fr;gap:5px 8px}
+.reader-open-book.settings-workspace .settings-material-studio>.settings-surface-picker{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;align-self:start}
+.reader-open-book.settings-workspace .settings-material-studio .settings-surface-choice{min-height:0;padding:4px;display:flex;flex-direction:column;align-items:stretch;gap:3px;text-align:center}
+.reader-open-book.settings-workspace .settings-material-studio .settings-surface-preview{width:100%;height:19px;min-height:19px;flex:0 0 19px}
+.reader-open-book.settings-workspace .settings-material-studio .settings-surface-info{min-width:0;display:block;font-size:10px;line-height:1.12}
+.reader-open-book.settings-workspace .settings-material-studio .settings-surface-info small{display:block;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reader-open-book.settings-workspace .settings-material-studio .settings-surface-choice>svg{position:absolute;top:5px;right:5px;background:#234a38;color:#fff;border-radius:50%;padding:1px}
+.reader-open-book.settings-workspace .settings-material-studio .seneternal-material-options{grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.reader-open-book.settings-workspace .settings-material-studio button.seneternal-material-choice{min-height:38px;padding:3px;gap:2px}
+.reader-open-book.settings-workspace .settings-material-studio .seneternal-material-choice-swatch{min-height:22px;flex-basis:22px}
+.reader-open-book.settings-workspace .settings-material-studio .seneternal-material-choice-name{font-size:9px;line-height:1.12;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settings-finish-caption{min-height:22px;font:11px/1.2 system-ui;display:flex;align-items:center;gap:4px;color:#533b24}
+.reader-open-book.settings-workspace .settings-material-studio .settings-material-filter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:3px;margin:3px 0}
+.reader-open-book.settings-workspace .settings-material-studio .settings-material-filter :is(input,select){min-height:24px;font-size:10px;padding:2px 4px}
+.reader-open-book.settings-workspace .settings-material-studio .folio-pager{margin:4px 0 0;gap:3px}
+@media(max-width:700px){.reader-open-book.settings-workspace .settings-material-studio{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "surfaces" "gallery";grid-template-rows:auto auto auto}.reader-open-book.settings-workspace .settings-material-studio>.table-appearance-preview{width:min(100%,220px);justify-self:center}.reader-open-book.settings-workspace .settings-material-studio .seneternal-material-options{grid-template-columns:repeat(4,minmax(0,1fr))}}

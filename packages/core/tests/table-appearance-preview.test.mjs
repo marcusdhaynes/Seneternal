@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const src=path=>readFileSync(new URL('../../../apps/web/src/'+path,import.meta.url),'utf8');
 test('appearance settings mount the live room preview with current materials and custom floor',()=>{
  const app=src('App.tsx'),preview=src('components/TableAppearancePreview.tsx');
- assert.match(app,/<TableAppearancePreview materials=\{tableMaterials\} customFloor=\{customFloorPattern\}/);
+ assert.match(app,/<TableAppearancePreview materials=\{previewMaterials\} customFloor=\{customFloorPattern\}/);
  assert.match(app,/activeSurface=\{materialPreviewSurface\} onSelectSurface=\{chooseMaterialSurface\}/);
  assert.match(preview,/TABLE_APOTHEM\/Math.cos\(Math.PI\/12\)/);
  assert.match(preview,/length:12/);
@@ -30,5 +30,20 @@ test('preview has a square viewport and the gallery cannot force a short rectang
  assert.match(css,/\.reader-open-book\.settings-workspace \.table-appearance-preview \.table-preview-square\{[\s\S]*?width:100%;height:auto;aspect-ratio:1 \/ 1;max-height:none/);
  assert.match(css,/grid-template-areas:"preview surfaces" "preview gallery"/);
  assert.doesNotMatch(css,/\.table-appearance-preview \.mat-live-svg\{height:clamp/);
- assert.match(app,/className="settings-table-preview-layout"[\s\S]*?className="seneternal-material-gallery"[\s\S]*?<FolioPager count=\{visibleMaterials.length\}/);
+ assert.match(app,/className="settings-table-preview-layout settings-material-studio"[\s\S]*?className="seneternal-material-gallery"[\s\S]*?<FolioPager count=\{visibleMaterials.length\}/);
+});
+
+test('hover previews are transient and the actual surface changes only on click',()=>{
+ const app=src('App.tsx');
+ assert.match(app,/previewMaterials=materialHover\?\{\.\.\.tableMaterials,\[materialPreviewSurface\]:materialHover\}:tableMaterials/);
+ assert.match(app,/onPointerEnter=\{event=>\{if\(event.pointerType!=='touch'\)setMaterialHover\(material.id\)/);
+ assert.match(app,/onPointerLeave=\{\(\)=>setMaterialHover\(null\)\}/);
+ assert.match(app,/onClick=\{\(\)=>\{setMaterialHover\(null\);setTableMaterials/);
+});
+test('deckbox occupies mirrored book dock dimensions and participates in visible rigid collisions',()=>{
+ const canvas=src('components/TableCanvas.tsx'),art=src('components/DrawerDeckbox.ts');
+ assert.match(canvas,/makeDrawerDeckbox\(slot.width,slot.height\)/);
+ assert.match(canvas,/deckbox.position.set\(-slot.x,slot.y\)/);
+ assert.match(canvas,/node.label==='seneternal-drawer-deckbox'/);
+ assert.match(art,/sprite.width=width\*1.06;sprite.height=height\*1.06/);
 });

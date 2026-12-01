@@ -308,6 +308,7 @@ export default function App(){
   const [gamesPage,setGamesPage]=useState<GamePage>('all');
   const [manualChapter,setManualChapter]=useState(1);
   const [materialPage,setMaterialPage]=useState(0);
+  const [materialHover,setMaterialHover]=useState<TableMaterialId|null>(null);
   const [settingsPage,setSettingsPage]=useState<SettingsPage>('appearance');
   const [settingsSearch,setSettingsSearch]=useState('');
   const [materialSearch,setMaterialSearch]=useState('');
@@ -339,7 +340,9 @@ export default function App(){
     window.addEventListener('resize',measure);
     return ()=>{observer.disconnect();window.removeEventListener('resize',measure);};
   },[book]);
-  useEffect(()=>{setMaterialPage(0);},[materialSearch,materialFilter,materialPreviewSurface]);
+  useEffect(()=>{setMaterialPage(0);setMaterialHover(null);},[materialSearch,materialFilter,materialPreviewSurface]);
+  useEffect(()=>{setMaterialHover(null);},[book,settingsPage,materialPage]);
+  const previewMaterials=materialHover?{...tableMaterials,[materialPreviewSurface]:materialHover}:tableMaterials;
   // Measure untransformed layout dimensions, even while a leaf is zoomed.
   // One uniform transform preserves the actual page, content and aspect ratio.
   useLayoutEffect(()=>{
@@ -1169,10 +1172,7 @@ export default function App(){
             {settingsPage==='appearance'&&<>
               <div className="seneternal-table-material-settings settings-table-on-paper">
                 <div className="seneternal-settings-section-heading">
-                  <h3>Table &amp; Surfaces</h3>
-                  <button className="reader-secondary" type="button"
-                    onClick={()=>setTableMaterials({...DEFAULT_TABLE_MATERIALS})}>Reset</button>
-                </div>
+                  <h3 className="settings-visually-hidden">Table &amp; Surfaces</h3>
                 <label className="seneternal-texture-quality">Texture Resolution
                   <select aria-label="Texture resolution" value={textureQuality}
                     onChange={e=>setTextureQuality(e.target.value as TextureQuality)}>
@@ -1181,9 +1181,13 @@ export default function App(){
                     <option value="ultra">Ultra · up to 4096 px</option>
                   </select>
                 </label>
-                <div className="settings-table-preview-layout">
-                  <TableAppearancePreview materials={tableMaterials} customFloor={customFloorPattern}
+                  <button className="reader-secondary" type="button"
+                    onClick={()=>{setMaterialHover(null);setTableMaterials({...DEFAULT_TABLE_MATERIALS});}}>Reset</button>
+                </div>
+                <div className="settings-table-preview-layout settings-material-studio">
+                  <TableAppearancePreview materials={previewMaterials} customFloor={customFloorPattern}
                     activeSurface={materialPreviewSurface} onSelectSurface={chooseMaterialSurface}
+                    previewLabel={materialHover?TABLE_MATERIAL_OPTIONS.find(item=>item.id===materialHover)?.label:undefined}
                     seat={seat} showMats={game.kind==='tcg'}/>
                 <div className="seneternal-surface-grid settings-surface-picker" role="group" aria-label="Material destination">
                   {(['table','rim','floor'] as const).map(surface=>
@@ -1200,13 +1204,7 @@ export default function App(){
                     <strong>Material Gallery</strong>
                     <span className="settings-result-count" aria-live="polite">{visibleMaterials.length} finishes</span>
                   </div>
-                  <label className="settings-inline-field">Selected {materialPreviewSurface}
-                    <select aria-label={materialPreviewSurface+' material'} value={tableMaterials[materialPreviewSurface]}
-                      onChange={e=>setTableMaterials(current=>({...current,[materialPreviewSurface]:e.target.value as TableMaterialId}))}>
-                      {TABLE_MATERIAL_OPTIONS.filter(material=>material.id!=='custom-pattern'||materialPreviewSurface==='floor').map(material=>
-                        <option key={material.id} value={material.id}>{material.label}</option>)}
-                    </select>
-                  </label>
+                  <div className="settings-finish-caption" aria-live="polite"><strong>{materialHover?'Preview':'Selected'}:</strong> {TABLE_MATERIAL_OPTIONS.find(item=>item.id===(materialHover??tableMaterials[materialPreviewSurface]))?.label??'Custom'}</div>
                   <div className="settings-material-filter">
                     <label className="settings-search material-search"><Search size={13}/><input value={materialSearch} onChange={e=>setMaterialSearch(e.target.value)} placeholder="Filter materials…" aria-label="Filter materials"/>{materialSearch&&<button type="button" className="settings-clear-search" aria-label="Clear material search" onClick={()=>setMaterialSearch('')}><X size={13}/></button>}</label>
                     <select aria-label="Material family" value={materialFilter} onChange={e=>setMaterialFilter(e.target.value as typeof materialFilter)}>
@@ -1214,7 +1212,7 @@ export default function App(){
                     </select>
                   </div>
                   {visibleMaterials.length===0&&<p className="settings-empty">No matching finishes. <button type="button" onClick={()=>{setMaterialSearch('');setMaterialFilter('all');}}>Clear filters</button></p>}
-                  <div className="seneternal-material-options" role="radiogroup"
+                  <div className="seneternal-material-options" onPointerLeave={()=>setMaterialHover(null)} role="radiogroup"
                     aria-label={'Choose '+materialPreviewSurface+' texture'}>
                     {visibleMaterials.slice(Math.min(materialPage,Math.max(0,Math.ceil(visibleMaterials.length/12)-1))*12,Math.min(materialPage,Math.max(0,Math.ceil(visibleMaterials.length/12)-1))*12+12).map(material=>{
                         const checked=tableMaterials[materialPreviewSurface]===material.id;
@@ -1222,7 +1220,10 @@ export default function App(){
                           key={material.id} aria-checked={checked}
                           className={'seneternal-material-choice'+(checked?' is-selected':'')}
                           title={material.label}
-                          onClick={()=>setTableMaterials(current=>({...current,[materialPreviewSurface]:material.id}))}>
+                          onPointerEnter={event=>{if(event.pointerType!=='touch')setMaterialHover(material.id);}}
+                          onPointerLeave={()=>setMaterialHover(null)}
+                          onFocus={()=>setMaterialHover(material.id)} onBlur={()=>setMaterialHover(null)}
+                          onClick={()=>{setMaterialHover(null);setTableMaterials(current=>({...current,[materialPreviewSurface]:material.id}));}}>
                           <span className="seneternal-material-choice-swatch" aria-hidden="true"
                             style={materialSwatchStyle(material.id,customFloorPattern)}/>
                           <span className="seneternal-material-choice-name">{material.label}</span>

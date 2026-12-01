@@ -37,11 +37,11 @@ function tileSize(id:TableMaterialId){
 }
 interface Props{
  materials:TableMaterials;customFloor:string|null;activeSurface:Surface;
- onSelectSurface?:(surface:Surface)=>void;seat:number;showMats:boolean;
+ onSelectSurface?:(surface:Surface)=>void;seat:number;showMats:boolean;previewLabel?:string;
 }
 /** A small SVG composition uses the same table geometry and generated
  * material swatches as the game. No second Pixi/WebGL renderer or ticker. */
-export default function TableAppearancePreview({materials,customFloor,activeSurface,onSelectSurface,seat,showMats}:Props){
+export default function TableAppearancePreview({materials,customFloor,activeSurface,onSelectSurface,seat,showMats,previewLabel}:Props){
  const id='room'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
  const tiles=useMemo(()=>surfaces.map(surface=>{
    const chosen=materials[surface];
@@ -65,7 +65,7 @@ export default function TableAppearancePreview({materials,customFloor,activeSurf
  const fill=(surface:Surface)=>'url(#'+id+'-'+surface+')';
  const rotation=viewerTableRotation(seat)*180/Math.PI;
  return <section className="mat-editor-pane mat-preview-pane table-appearance-preview" aria-label="Live Table Preview">
-   <div className="mat-pane-bar"><h3>Live Table Preview</h3><span>Current finishes</span></div>
+   <div className="mat-pane-bar"><h3>Live Table Preview</h3><span>{previewLabel?'Preview':'Current finishes'}</span></div>
    <svg className="mat-live-svg table-preview-square" viewBox={previewViewBox} preserveAspectRatio="xMidYMid meet" role="group"
       aria-label="Table, wooden rim and surrounding floor">
      <defs>
@@ -97,6 +97,6 @@ export default function TableAppearancePreview({materials,customFloor,activeSurf
      </g>
      {activeSurface==='floor'&&<rect x={previewStart+12} y={previewStart+12} width={previewSize-24} height={previewSize-24} className="table-preview-selection"/>}
    </svg>
-   <div className="mat-pane-bar mat-preview-hint">{onSelectSurface?'Select a surface to customize':'Current table and floor'}</div>
+   <div className="mat-pane-bar mat-preview-hint">{previewLabel??(onSelectSurface?'Select a Surface to Customize':'Current Table and Floor')}</div>
  </section>;
 }
