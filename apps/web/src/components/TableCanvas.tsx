@@ -108,7 +108,7 @@ import {tableBookHome,rightBookDock,nearRightBookDock,normalizeBookFreeScale,typ
 import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,releaseUnusedMaterialTextures,tableMaterialTexture,playmatFeltTexture,playmatEdgeTexture,playmatGlossTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
 // The coin simulator is in the initial bundle. Deploying a new build must
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
-import {tossCoin3D} from '../lib/Coin3D';
+import {tossCoin3D,prepareCoinArtwork} from '../lib/Coin3D';
 import {fitActionScreenToWheel,actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
 import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
   EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
@@ -1910,6 +1910,27 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     catch{return {values:{},colors:{}};}
   });
   useEffect(()=>{try{localStorage.setItem('seneternal.coin.sources.v1',JSON.stringify(coinSources));}catch{}},[coinSources]);
+  // Prepare the two frequently used faces during idle time, never in
+  // the pickup/release handlers. Cancel if the user starts interacting.
+  useEffect(()=>{
+    if(!ready||state.kind!=='tcg')return;
+    const tasks=[
+      {value:customCoinText,color:coinSources.colors[1]??'#c4d8d9'},
+      {value:coinSources.values[0]??10,color:coinSources.colors[0]??'#d8b979'}
+    ];
+    let timer:number|undefined;
+    const run=()=>{
+      if(!tasks.length)return;
+      if(dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current){
+        timer=window.setTimeout(run,350);return;
+      }
+      const next=tasks.shift()!;
+      try{prepareCoinArtwork(next.value,next.color,coinAppearance);}catch{/* Existing rendering fallback remains. */}
+      if(tasks.length)timer=window.setTimeout(run,150);
+    };
+    timer=window.setTimeout(run,900);
+    return()=>{if(timer!==undefined)window.clearTimeout(timer);};
+  },[ready,state.kind,coinSources,customCoinText,coinAppearance]);
   const [coinMenu,setCoinMenu]=useState<{type:'source'|'copy';index?:number;id?:string;x:number;y:number}|null>(null);
   const [coinColorsOpen,setCoinColorsOpen]=useState(false);
   const radialCenterHold=useRef<number|null>(null);
@@ -2381,7 +2402,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const stop=roll3DDice({host,width:rect.width,height:rect.height,
           canHandoff:()=> (staticDice3D.current?.getRenderedRevision()??0)>beforePaint,
           sources:[{sides:die.sides??6,quantity:die.throwQuantity??1,
-            themeId:resolveDiceTheme(diceAppearance,die.sides??6),scale,...start}],
+            themeId:resolveDiceTheme(diceAppearance,die.sides??6),scale,quaternion:die.throwQuaternion,...start}],
           aimX:dx,aimY:dy,durationMs:elapsed,
           reroll:true,gentleDrop:Math.hypot(dx,dy)<1,trays,obstacles,books,tableEdge,
           done:commitReroll,onError:recoverReroll});

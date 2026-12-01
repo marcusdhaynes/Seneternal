@@ -30,9 +30,9 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
   const key=JSON.stringify([value,color,heads,appearance.finish]);
   const prior=coinFaces.get(key);
   const canvas=prior??document.createElement('canvas');
-  if(!prior){canvas.width=canvas.height=768;
+  if(!prior){canvas.width=canvas.height=1536;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Coin texture canvas unavailable');
-  ctx.scale(1.5,1.5);
+  ctx.scale(3,3);
   const {base,light,dark}=shades(color);
   const hex=(c:THREE.Color)=>'#'+c.getHexString();
   const gradient=ctx.createRadialGradient(180,150,28,255,255,255);
@@ -70,7 +70,7 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
     }
   }
   coinFaces.set(key,canvas);
-  while(coinFaces.size>16){const first=coinFaces.keys().next();if(first.done)break;coinFaces.delete(first.value);}
+  while(coinFaces.size>6){const first=coinFaces.keys().next();if(first.done)break;coinFaces.delete(first.value);}
   }
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
@@ -79,6 +79,10 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
   texture.minFilter=THREE.LinearMipmapLinearFilter;
   texture.anisotropy=16;
   return texture;
+}
+/** Prepare both faces outside the pointer gesture; only GPU upload remains. */
+export function prepareCoinArtwork(value:string|number,color:string,appearance:CoinAppearance){
+ for(const heads of [true,false])faceTexture(String(value),color,heads,appearance).dispose();
 }
 type Resources={geometries:THREE.BufferGeometry[];materials:THREE.Material[];textures:THREE.Texture[]};
 function coinMesh(radius:number,thickness:number,opt:CoinTossOptions,resources:Resources){

@@ -11,7 +11,7 @@ import * as CANNON from 'cannon-es';
 import {containDiceInView,safeDiceFootprint,visibleDiceBounds,type DiceScreenBounds,type ScreenRect} from './diceScreenWalls.ts';
 import {dieLaunchVelocity} from './diceThrowEngine.ts';
 
-export interface Dice3DSource {sides:number;quantity:number;x:number;y:number;scale?:number;themeId?:DiceThemeId}
+export interface Dice3DSource {sides:number;quantity:number;x:number;y:number;scale?:number;themeId?:DiceThemeId;quaternion?:[number,number,number,number]}
 const rand=(max:number)=>{
   const word=new Uint32Array(1),limit=Math.floor(4294967296/max)*max;
   do{crypto.getRandomValues(word);}while(word[0]>=limit);
@@ -229,7 +229,9 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     body.position.set(THREE.MathUtils.clamp(startX,r+2,w-r-2),h-
       THREE.MathUtils.clamp(startY,r+2,h-r-2),
       Math.max(r+6,(gentleDrop?65:48)*(source.scale??1))+i*7);
-    body.quaternion.setFromEuler(Math.random()*Math.PI*2,
+    if(source.quaternion)body.quaternion.set(...source.quaternion);
+    else if(opts.heldRelease)body.quaternion.setFromEuler(0,0,0,'XYZ');
+    else body.quaternion.setFromEuler(Math.random()*Math.PI*2,
       Math.random()*Math.PI*2,Math.random()*Math.PI*2,'XYZ');
     // IMPORTANT: project the spawn point INSIDE the actual visible bounds
     // BEFORE assigning throw velocity. Previously this bounds correction

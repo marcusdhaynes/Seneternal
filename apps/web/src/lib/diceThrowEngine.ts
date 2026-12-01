@@ -6,9 +6,9 @@ export interface DieReleaseGesture {
   dx:number;dy:number;durationMs:number;flick:boolean;
 }
 const finite=(n:number)=>Number.isFinite(n);
-type PointerInput={clientX:number;clientY:number;timeStamp:number;getCoalescedEvents?:()=>readonly PointerInput[]};
+type PointerInput={clientX:number;clientY:number;timeStamp:number;nativeEvent?:{timeStamp:number};getCoalescedEvents?:()=>readonly PointerInput[]};
 export function pointerSampleTime(event:PointerInput){
- const t=event.timeStamp;
+ const t=event.nativeEvent?.timeStamp??event.timeStamp;
  return Number.isFinite(t)&&t>=0?(t>1e12?t-performance.timeOrigin:t):performance.now();
 }
 export function recordPointerSamples(history:DiePointerSample[],event:PointerInput){
