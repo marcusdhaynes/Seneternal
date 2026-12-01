@@ -5,6 +5,7 @@ import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
 import {DeckSplitHandle} from './DeckSplitHandle';
+import {DeckCardTile,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
 import {deckSplitColumns} from '../lib/deckSplit';
 import {InkIcon,RarityIcon} from './LorcanaIcons';
 import {matchesCardFilters,sortCards,toggleFilter,type CardFilters,type FilterKey} from '../lib/cardFilters';
@@ -37,6 +38,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [ownedOnly,setOwnedOnly]=useState(false);
  const [section,setSection]=useState('Main'),[page,setPage]=useState(1);
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
+ const [cardZoom,setCardZoom]=useState<CardZoomRequest|null>(null);
  const [view,setView]=useState<'cards'|'stats'|'import'>('cards');
  const [deckShare,setDeckShare]=useState(0);
  const splitRef=useRef<HTMLDivElement>(null);
@@ -264,15 +266,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       Retry incomplete categories</button>
     </div>}
     <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')+(layout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-     {matches.slice((page-1)*PAGE,page*PAGE).map(c=><div className="tcgb-result" key={c.id}>
-      <button className="tcgb-thumb" onClick={()=>chooseCard(c)} title="Card details">
-       {showImages&&c.image?<img src={bestCardImage(c.image)} loading="lazy" alt={c.name}
-          onError={e=>{const el=e.currentTarget;if(el.src!==c.image)el.src=c.image;}} />:<span>✦</span>}</button>
-      <button className="tcgb-result-text" onClick={()=>chooseCard(c)}>
-       <strong>{c.name}</strong>
-      </button>
-      <div className="tcgb-gallery-counter"><button aria-label={"Remove one "+c.name} onClick={()=>add(c,-1)}>−</button><span>{active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}</span><button aria-label={"Add one "+c.name} onClick={()=>add(c,1)}>+</button></div>
-     </div>)}
+     {matches.slice((page-1)*PAGE,page*PAGE).map(c=><DeckCardTile key={c.id} card={c} showImages={showImages}
+      quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
+      onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>)}
      {!matches.length&&<div className="tcgb-empty">
       {loading?'Loading card catalogue…':game==='riftbound'&&error?
        <p>Official Riftbound cards require a Riot-approved application. <a href={config.url} target="_blank" rel="noreferrer">Request Riot approval</a>, then configure the authorized catalog in TCG Settings. No public key or unofficial mirror is used.</p>
@@ -303,12 +299,11 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      <button className={view==='import'?'active':''} onClick={()=>setView('import')}><FileInput size={14}/> Import</button>
     </nav></div>
     <div className="tcgb-deckbody">
-     {view==='cards'&&<>{entries.map(e=><div className="tcgb-entry" key={e.card.id+e.section}>
-      <button onClick={()=>chooseCard(e.card)} className="tcgb-entry-label"><strong>{e.card.name}</strong></button>
-      <div className="tcgb-counter"><button aria-label="Minus one" onClick={()=>add(e.card,-1,e.section)}>−</button>
-       <span>{e.quantity}</span><button aria-label="Plus one" onClick={()=>add(e.card,1,e.section)}>+</button></div>
-     </div>)}
-      {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}</>}
+     {view==='cards'&&<div className="tcgb-card-gallery tcgb-owned-gallery" style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
+      {entries.map(e=><DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages}
+       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)}
+      {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
+     </div>}
      {view==='stats'&&stats&&<div className="tcgb-statistics">
       <div className="tcgb-statline"><span>Total</span><b>{stats.total}</b><span>Unique</span><b>{stats.unique}</b></div>
       <h4>Cost curve</h4><div className="tcgb-bars">{stats.costBuckets.map(b=><div key={b.label} title={b.label+': '+b.value}>
@@ -424,6 +419,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     </section>
    </div>
   </div>}
+  {cardZoom&&<CardArtworkZoom request={cardZoom} onClose={()=>setCardZoom(null)}/>}
   {chosen&&!settingsOpen&&<div className="tcgb-preview-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setChosen(null);}}>
    <aside className="tcgb-preview"><header><b>{chosen.name}</b><button onClick={()=>setChosen(null)} aria-label="Close details"><X size={17}/></button></header>
     <div className="tcgb-preview-content">

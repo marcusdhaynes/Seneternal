@@ -83,7 +83,7 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
   [s(x.name),s(x.version)].filter(Boolean).join(' - '),{
   number:s(x.collector_number),set:s(set.name||set.code),rarity:s(x.rarity),
   type:words(x.type).join(' / '),types:words(x.type),
-  colors:words(x.ink),cost:s(x.cost),text:s(x.text),
+  colors:words(x.ink),cost:s(x.cost),text:typeof x.text==='string'?x.text:s(x.text),
   image:img(digital.png||digital.large||digital.normal||digital.small),price:n(rec(x.prices).usd),
   legalities:Object.fromEntries(Object.entries(rec(x.legalities)).map(([k,v])=>[k,s(v)])),
   attributes:{Inkable:s(x.inkwell),Strength:s(x.strength),Willpower:s(x.willpower),Lore:s(x.lore),Movement:s(x.move_cost),
@@ -188,7 +188,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
    // Legacy Lorcast caches omitted each character's separate version,
    // making imported full titles impossible to match. Refresh those
    // records once while leaving the other six cached games untouched.
-   resolve(game==='lorcana'&&saved?.schema!==3?null:saved||null);
+   resolve(game==='lorcana'&&saved?.schema!==4?null:saved||null);
   };req.onerror=()=>resolve(null);}
   catch{resolve(null);}
  });
@@ -196,7 +196,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
 async function writeCache(game:TcgId,cards:CatalogCard[]){
  const db=await database();if(!db)return;
  try{const tx=db.transaction('catalogs','readwrite');
-   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:3},game);
+   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:4},game);
  }catch{/* Quota and private browsing must never block the builder. */}
 }
 const wait=(ms:number,signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
