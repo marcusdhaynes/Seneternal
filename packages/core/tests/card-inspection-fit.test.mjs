@@ -66,3 +66,11 @@ test('info mode is non-strobing and off immediately hides all inspection layers'
  assert.match(src('DeckBrowseControls.tsx'),/toggleCardInspectMode\(p.inspectMode,mode\)/);
  assert.match(tile,/inspectMode!=='off'&&\(revealed\|\|hovered\|\|focused\)/);
 });
+
+test('inkable cost uses the supplied white silhouette, transparent hexagonal center, and separately rendered number',()=>{
+ const trace=src('StarlightCard.tsx');
+ assert.match(trace,/\{!inkable&&<path/);
+ assert.match(trace,/className="sl-inkable-reference"[^>]*fill="#fff" fillRule="evenodd" stroke="none"/);
+ assert.match(trace,/translate\(0 7\.33\) scale\(\.206612\)/);
+ assert.match(trace,/<text className="sl-emblem-number"/);
+});
