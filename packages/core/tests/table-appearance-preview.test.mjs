@@ -14,3 +14,11 @@ test('appearance settings mount the live room preview with current materials and
  assert.doesNotMatch(preview,/new Application|requestAnimationFrame|setInterval/);
  assert.match(src('styles.css'),/\.settings-table-preview-layout\{display:grid/);
 });
+
+test('table preview frames a tight centered square around the table instead of the entire room',()=>{
+ const preview=src('components/TableAppearancePreview.tsx');
+ assert.match(preview,/const previewHalf=radius\+60/);
+ assert.match(preview,/previewStart=BOARD_CENTER-previewHalf,previewSize=previewHalf\*2/);
+ assert.match(preview,/viewBox=\{previewViewBox\}/);
+ assert.match(preview,/x=\{previewStart\+12\} y=\{previewStart\+12\}/);
+});

@@ -9,6 +9,11 @@ const surfaces:Surface[]=['floor','rim','table'];
 const names:Record<Surface,string>={floor:'Floor',rim:'Rim',table:'Table'};
 const cloth=['#42555d','#485b4c','#5b5140','#59484c'];
 const radius=TABLE_APOTHEM/Math.cos(Math.PI/12);
+// Frame the tabletop itself, with just enough floor for the rim, shadow
+// and floor-material selection. Preserve the full table at every rotation.
+const previewHalf=radius+60;
+const previewStart=BOARD_CENTER-previewHalf,previewSize=previewHalf*2;
+const previewViewBox=[previewStart,previewStart,previewSize,previewSize].join(' ');
 const polygon=(scale:number)=>Array.from({length:12},(_,i)=>{
  const a=i*Math.PI/6-Math.PI/2-Math.PI/12;
  return (BOARD_CENTER+radius*scale*Math.cos(a))+','+(BOARD_CENTER+radius*scale*Math.sin(a));
@@ -61,7 +66,7 @@ export default function TableAppearancePreview({materials,customFloor,activeSurf
  const rotation=viewerTableRotation(seat)*180/Math.PI;
  return <section className="mat-editor-pane mat-preview-pane table-appearance-preview" aria-label="Live Table Preview">
    <div className="mat-pane-bar"><h3>Live Table Preview</h3><span>Current finishes</span></div>
-   <svg className="mat-live-svg" viewBox={'0 0 '+BOARD_W+' '+BOARD_W} role="group"
+   <svg className="mat-live-svg" viewBox={previewViewBox} role="group"
       aria-label="Table, wooden rim and surrounding floor">
      <defs>
        {tiles.map(tile=><pattern key={tile.surface} id={id+'-'+tile.surface} width={tile.size} height={tile.size} patternUnits="userSpaceOnUse">
@@ -90,7 +95,7 @@ export default function TableAppearancePreview({materials,customFloor,activeSurf
        </g>)}
        {activeSurface!=='floor'&&<polygon className="table-preview-selection" points={activeSurface==='rim'?rim:felt}/>}
      </g>
-     {activeSurface==='floor'&&<rect x="24" y="24" width={BOARD_W-48} height={BOARD_W-48} className="table-preview-selection"/>}
+     {activeSurface==='floor'&&<rect x={previewStart+12} y={previewStart+12} width={previewSize-24} height={previewSize-24} className="table-preview-selection"/>}
    </svg>
    <div className="mat-pane-bar mat-preview-hint">{onSelectSurface?'Select a surface to customize':'Current table and floor'}</div>
  </section>;
