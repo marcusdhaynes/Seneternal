@@ -228,3 +228,9 @@
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-smoke .sl-fluid-canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9;mask-image:linear-gradient(to top,#000 0%,#000 10%,#0009 18%,transparent 32%);pointer-events:none}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-notes-only .tcgb-card-detail-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result .tcgb-card-quantity button:focus-visible{outline:1px solid #fff3cf;outline-offset:-2px}
+
+/* The printed footer occupies up to 92.5% of a portrait card.
+   Scale the trace controls to fit the remaining strip at every tile width. */
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{height:min(30px,10cqw);padding:min(2px,.65cqw) 5%;background:linear-gradient(to top,#10091fe8,#10091f22)}
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity button{font-size:clamp(4px,6cqw,20px);border-width:min(1px,.4cqw)}
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity span{font-size:clamp(4px,5.5cqw,19px)}
