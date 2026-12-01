@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createGame,applyCommand,replay,isTcgSideBoxDrop,tcgMatWorld,validThrowQuaternion} from '../src/index.ts';
 import {stepDicePhysics,throwVelocity}
   from '../../../apps/web/src/lib/dicePhysics.ts';
-import {DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,diceRackLocations}
+import {DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,DICE_RACK_LABEL_HEIGHT,diceRackLocations}
   from '../../../apps/web/src/lib/diceCoordinates.ts';
 import {dieGeometry,convexShape,spawnOutsideTray}
   from '../../../apps/web/src/lib/Dice3D.ts';
@@ -278,7 +278,7 @@ test('all 8 larger dice sources retain individual slots in the right drawer',()=
   const radius=13.7*DICE_SOURCE_RACK_SCALE;
   for(let i=0;i<from.length;i++){
     const p=from[i];
-    assert.equal(p.y,-95+68+Math.floor(i/2)*39);
+    near(p.y,from[0].y+Math.floor(i/2)*(from[2].y-from[0].y),'uniform row pitch');
     // The full projected 3D mesh fits the original 62-unit felt well.
     assert.ok(Math.abs(p.x-250)+radius<31);
     for(let j=i+1;j<from.length;j++){
@@ -339,24 +339,30 @@ test('the exact rigid-body resting height survives initial throw, reroll and rep
   ])),/Invalid die resting height/);
 });
 
-test('right-drawer rack fits all eight larger dice between coins and book',()=>{
+test('right-drawer rack fits all eight larger dice between coins and deckbox',()=>{
   const center=320,top=-96;
   const slots=diceRackLocations(center,top);
   assert.equal(slots.length,8);
-  assert.deepEqual(slots.slice(0,2),[
-    {x:center-15,y:top+68},{x:center+15,y:top+68}
-  ]);
-  assert.equal(slots[7].y,top+68+3*39);
+  assert.deepEqual(slots.slice(0,2).map(p=>p.x),[center-15,center+15]);
+  assert.equal(slots[0].y,slots[1].y);
   const coinRowY=top+25;
-  const bookTop=115;
+  const deckboxTop=top+213.5;
+  const coinBottom=coinRowY+18+8.8;
+  const dieTop=14*DICE_SOURCE_RACK_SCALE;
+  const labelBottom=DICE_RACK_LABEL_OFFSET+DICE_RACK_LABEL_HEIGHT/2;
+  const gap=slots[0].y-dieTop-coinBottom;
+  assert.ok(gap>0,'positive clearance above first row');
+  near(deckboxTop-(slots[7].y+labelBottom),gap,'equal clearance below final row');
+  for(let row=0;row<3;row++)
+    near(slots[(row+1)*2].y-dieTop-(slots[row*2].y+labelBottom),gap,'equal clearance between rows');
   const diceRadius=13.7*DICE_SOURCE_RACK_SCALE;
   for(const {x,y} of slots){
     assert.ok(Math.abs(x-center)+diceRadius<29,
       'each 3D die remains inside the felt side walls');
     assert.ok(y-diceRadius>coinRowY+18,
       'dice clear the top coin labels');
-    assert.ok(y+DICE_RACK_LABEL_OFFSET+5<bookTop,
-      'last dice label clears the wider book');
+    assert.ok(y+DICE_RACK_LABEL_OFFSET+5<deckboxTop,
+      'last dice label clears the deckbox');
   }
   for(let row=0;row<3;row++){
     const y=slots[row*2].y;
