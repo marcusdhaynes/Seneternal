@@ -2,6 +2,7 @@
  * First paint can use a cached normalized catalogue; a refresh replaces it
  * atomically. Bulk endpoints are preferred over high-frequency API paging.
  */
+import {extractLorcanaKeywords} from './cardFilters.ts';
 export const TCGS=[
   {id:'lorcana',name:'Disney Lorcana',provider:'Lorcast',url:'https://lorcast.com/docs/api',sections:['Main','Sideboard','Maybeboard'],formats:['Core','Infinity','Custom'],maxCopies:4},
   {id:'gundam',name:'Gundam',provider:'GCG API',url:'https://api.gcgapi.com/docs',sections:['Main','Resource','Sideboard','Maybeboard'],formats:['Constructed','Custom'],maxCopies:4},
@@ -85,7 +86,9 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
   colors:words(x.ink),cost:s(x.cost),text:s(x.text),
   image:img(digital.png||digital.large||digital.normal||digital.small),price:n(rec(x.prices).usd),
   legalities:Object.fromEntries(Object.entries(rec(x.legalities)).map(([k,v])=>[k,s(v)])),
-  attributes:{Inkable:s(x.inkwell),Strength:s(x.strength),Willpower:s(x.willpower),Lore:s(x.lore),'Set Code':s(set.code)}
+  attributes:{Inkable:s(x.inkwell),Strength:s(x.strength),Willpower:s(x.willpower),Lore:s(x.lore),Movement:s(x.move_cost),
+    Classifications:words(x.classifications).join('|'),Keywords:words(x.keywords).join('|')||extractLorcanaKeywords(s(x.text)).join('|'),
+    Franchise:words(x.franchise||x.story).join('|'),'Set Code':s(set.code)}
  });
  if(game==='gundam')return card(game,x.product_id||x.card_number,x.name,{
   number:s(x.card_number),set:s(x.set_name||x.set_code),rarity:s(x.rarity),
@@ -185,7 +188,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
    // Legacy Lorcast caches omitted each character's separate version,
    // making imported full titles impossible to match. Refresh those
    // records once while leaving the other six cached games untouched.
-   resolve(game==='lorcana'&&saved?.schema!==2?null:saved||null);
+   resolve(game==='lorcana'&&saved?.schema!==3?null:saved||null);
   };req.onerror=()=>resolve(null);}
   catch{resolve(null);}
  });
@@ -193,7 +196,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
 async function writeCache(game:TcgId,cards:CatalogCard[]){
  const db=await database();if(!db)return;
  try{const tx=db.transaction('catalogs','readwrite');
-   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:2},game);
+   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:3},game);
  }catch{/* Quota and private browsing must never block the builder. */}
 }
 const wait=(ms:number,signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
@@ -391,6 +394,31 @@ async function loadOnePiece(
    '. Successfully loaded cards remain visible; refresh to retry.');
  return unique(all);
 }
+// Supplement Lorcast with the documented LorcanaJSON story, keyword and
+// format fields. A failed supplemental source never removes base cards.
+export function enrichLorcanaCards(cards:CatalogCard[],source:unknown){
+ const byPrinting=new Map<string,Record<string,unknown>>();
+ for(const entry of arr(rec(source).cards)){
+  const k=s(entry.setCode)+':'+s(entry.number);
+  if(!byPrinting.has(k))byPrinting.set(k,entry);
+ }
+ return cards.map(c=>{
+  const data=byPrinting.get(c.attributes['Set Code']+':'+c.number);
+  if(!data)return c;
+  const normalized=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,'');
+  if(data.fullName&&normalized(s(data.fullName))!==normalized(c.name))return c;
+  const legalities={...c.legalities};
+  for(const [key,value] of Object.entries(rec(data.allowedInFormats))){
+   const allowed=rec(value).allowed;
+   if(typeof allowed==='boolean')legalities[key.toLowerCase()]=allowed?'legal':'not_legal';
+  }
+  return {...c,legalities,attributes:{...c.attributes,
+   Franchise:s(data.story)||c.attributes.Franchise,
+   Keywords:words(data.keywords).join('|')||c.attributes.Keywords,
+   Classifications:words(data.subtypes).join('|')||c.attributes.Classifications,
+   Movement:s(data.moveCost)||c.attributes.Movement}};
+ });
+}
 async function fetchCatalog(game:TcgId,onUpdate:(v:CatalogUpdate)=>void,signal:AbortSignal){
  const publish=(label:string,cards:CatalogCard[],partial=false)=>onUpdate({
   loaded:cards.length,label,...(partial?{partial:cards}:{}),
@@ -408,7 +436,11 @@ async function fetchCatalog(game:TcgId,onUpdate:(v:CatalogUpdate)=>void,signal:A
    all.push(...toCards(game,Array.isArray(result)?result:rec(result).results));
    if(index%2===0||index===sets.length-1)publish('Loaded set '+(index+1)+' / '+sets.length,all,true);
   }
-  return unique(all);
+  const base=unique(all);
+  try{
+   const supplement=await json('https://lorcanajson.org/files/current/en/allCards.json',AbortSignal.any([signal,AbortSignal.timeout(12000)]));
+   return enrichLorcanaCards(base,supplement);
+  }catch(error){if(signal.aborted)throw error;return base;}
  }
  if(game==='gundam'){
   // The unmetered official bulk endpoint is the fastest full catalogue;

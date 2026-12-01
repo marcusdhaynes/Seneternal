@@ -4254,3 +4254,59 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .reader-open-book.settings-workspace .settings-material-studio .settings-material-filter :is(input,select){min-height:24px;font-size:10px;padding:2px 4px}
 .reader-open-book.settings-workspace .settings-material-studio .folio-pager{margin:4px 0 0;gap:3px}
 @media(max-width:700px){.reader-open-book.settings-workspace .settings-material-studio{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "surfaces" "gallery";grid-template-rows:auto auto auto}.reader-open-book.settings-workspace .settings-material-studio>.table-appearance-preview{width:min(100%,220px);justify-self:center}.reader-open-book.settings-workspace .settings-material-studio .seneternal-material-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Dense universal deck workspace. Dreamborn source symbols are stored
+   locally as a single screenshot-derived sprite strip. */
+.tcg-builder .tcgb-header{padding:4px 7px;gap:4px;min-height:0}
+.tcg-builder .tcgb-header button,.tcg-builder .tcgb-header select{min-height:26px;padding:3px 6px}
+.tcg-builder .tcgb-brand{gap:5px}.tcg-builder .tcgb-brand small{display:none}
+.tcg-builder .tcgb-pickers{gap:4px}
+.tcg-builder .tcgb-searchrow{padding:4px;gap:3px}
+.tcg-builder .tcgb-search input,.tcg-builder .tcgb-searchrow>button{min-height:28px;padding:3px 5px}
+.tcg-builder .tcgb-searchrow>button{min-width:28px}
+.tcg-builder .tcgb-dense-bar{display:flex;justify-content:flex-start;gap:5px;padding:2px 4px;min-height:28px}
+.tcg-builder .tcgb-dense-bar button{min-height:25px;padding:3px 6px;gap:3px;font-size:11px}
+.tcgb-result-count{flex:1;white-space:nowrap;font-size:10px}
+.tcgb-view-anchor{position:relative;z-index:9}
+.tcgb-view-menu{position:absolute;top:100%;left:0;width:130px;display:grid;gap:3px;padding:6px;background:#182b26;border:1px solid #60765d;box-shadow:0 8px 25px #0008;border-radius:5px;font-size:10px}
+.tcgb-view-menu>div{display:flex;align-items:center;gap:3px}.tcgb-view-menu>div button{flex:1}
+.tcgb-view-menu select{width:100%;min-width:0;min-height:26px}
+.tcgb-view-menu button[aria-pressed=true]{background:#52704e;color:#fff}
+.tcgb-quick-facets{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:2px 4px;background:#111926;border-bottom:1px solid #53644f}
+.tcgb-icon-group{display:flex;flex-wrap:wrap;gap:1px;align-items:center;padding-right:3px;border-right:1px solid #465051}
+.tcgb-filter-symbol{display:block;width:26px;height:26px;flex:none;background-repeat:no-repeat;background-size:676px 26px}
+.tcg-builder button.tcgb-facet{display:inline-flex;align-items:center;justify-content:center;min-width:25px;min-height:25px;padding:2px 4px;margin:0;border:1px solid #536354;border-radius:4px;font-size:10px;line-height:1.1}
+.tcg-builder button.tcgb-facet.icon-only{min-width:28px;width:28px;height:28px;padding:0;background:#111926;border-color:transparent}
+.tcg-builder button.tcgb-facet.chosen{border-color:#e9ca80;background:#41634b;box-shadow:inset 0 0 0 1px #e9ca80}
+.tcgb-filter-overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;z-index:40;padding:6px}
+.tcgb-filter-panel{display:flex;flex-direction:column;width:min(900px,100%);max-height:100%;min-height:0;background:#14231f;border:1px solid #7e8f71;border-radius:7px;box-shadow:0 10px 40px #0009;overflow:hidden}
+.tcgb-filter-panel>header,.tcgb-filter-panel>footer{display:flex;align-items:center;gap:6px;flex:none;padding:5px 7px;border-bottom:1px solid #4c6050}
+.tcgb-filter-panel>header input{flex:1;min-width:0;min-height:25px;font-size:11px}
+.tcgb-filter-panel>footer{border-top:1px solid #4c6050;border-bottom:0;justify-content:space-between;font-size:11px}
+.tcgb-filter-body{min-height:0;overflow:auto;padding:4px 7px;overscroll-behavior:contain}
+.tcg-builder .tcgb-collection-check{display:flex;flex-direction:row;align-items:center;gap:5px;margin:1px 0 5px;font-size:11px}
+.tcgb-filter-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:3px}
+.tcgb-facet-group{border:1px solid #425344;border-radius:4px;min-width:0}
+.tcgb-facet-group summary{padding:4px 5px;cursor:pointer;font-size:11px;font-weight:650;line-height:1.2;color:#ecdab4}
+.tcgb-facet-group summary small{float:right;color:#eacb82}
+.tcgb-facet-group[open]{grid-column:1/-1}
+.tcgb-facet-icons{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:3px 4px}
+.tcgb-facet-checks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px 6px;padding:3px 5px}
+.tcg-builder .tcgb-facet-checks label{display:flex;flex-direction:row;align-items:center;gap:4px;font-size:11px;line-height:1.15;min-height:19px;letter-spacing:0;overflow-wrap:anywhere}
+.tcg-builder .tcgb-facet-checks input,.tcg-builder .tcgb-collection-check input{width:13px;height:13px;min-height:0;flex:none;margin:0;accent-color:#c9b37c}
+.tcgb-metadata-note{display:block;font-size:10px;line-height:1.2;color:#e2c89c;margin:3px 0}
+.tcg-builder .tcgb-results.tcgb-card-gallery,.tcg-builder .tcgb-mobile-browse .tcgb-results.tcgb-card-gallery.dense{grid-template-columns:repeat(var(--cards-per-row,3),minmax(0,1fr))!important;gap:3px!important;padding:3px!important}
+.tcg-builder .tcgb-card-gallery .tcgb-result,.tcg-builder .tcgb-mobile-browse .tcgb-card-gallery.dense .tcgb-result{padding:2px!important;gap:2px!important;border-radius:4px}
+.tcg-builder .tcgb-card-gallery .tcgb-result-text strong{font-size:10px;line-height:1.1}
+.tcg-builder .tcgb-card-gallery .tcgb-result-text small{font-size:9px;line-height:1.1}
+.tcg-builder .tcgb-gallery-counter button{min-height:22px;height:22px;padding:0 4px}
+.tcg-builder .tcgb-results.tcgb-list-layout,.tcg-builder .tcgb-mobile-browse .tcgb-results.tcgb-list-layout.dense{grid-template-columns:1fr!important}
+.tcg-builder .tcgb-list-layout .tcgb-result,.tcg-builder .tcgb-mobile-browse .tcgb-list-layout.dense .tcgb-result{display:grid!important;grid-template-columns:40px minmax(0,1fr) auto!important;align-items:center;min-height:0!important}
+.tcg-builder .tcgb-list-layout .tcgb-thumb,.tcg-builder .tcgb-mobile-browse .tcgb-list-layout.dense .tcgb-thumb{width:40px!important;height:54px!important;aspect-ratio:auto!important}
+.tcg-builder .tcgb-list-layout .tcgb-result-text{text-align:left!important;align-items:flex-start!important}
+.tcg-builder .tcgb-list-layout .tcgb-gallery-counter{width:auto}
+.tcg-builder .tcgb-deckhead,.tcg-builder .tcgb-actions,.tcg-builder .tcgb-pagination{padding:4px 6px;gap:3px;min-height:0}
+.tcg-builder .tcgb-deckmeta,.tcg-builder .tcgb-sections,.tcg-builder .tcgb-tabs,.tcg-builder .tcgb-numbers{gap:3px;padding-bottom:3px}
+.tcg-builder .tcgb-deckmeta input,.tcg-builder .tcgb-deckmeta select,.tcg-builder .tcgb-sections button,.tcg-builder .tcgb-tabs button,.tcg-builder .tcgb-actions button,.tcg-builder .tcgb-pagination button{min-height:26px;padding:3px 5px;font-size:11px}
+.tcg-builder .tcgb-entry{min-height:0;padding:3px;gap:3px}.tcg-builder .tcgb-counter button{min-height:24px;min-width:24px;padding:2px}
+@media(max-width:700px){.tcgb-filter-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.tcgb-facet-checks{grid-template-columns:repeat(2,minmax(0,1fr))}.tcg-builder .tcgb-mobile-navigation{padding:3px 5px;gap:3px}.tcg-builder .tcgb-mobile-navigation button{min-height:28px}.tcg-builder .tcgb-pickers select{min-height:28px}.tcg-builder .tcgb-filter-overlay{padding:3px}}

@@ -1,12 +1,14 @@
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {ArrowDownToLine,BarChart3,Check,Download,FileInput,Filter,Layers,Plus,RefreshCw,Save,Search,Settings2,Trash2,Upload,X} from 'lucide-react';
+import {ArrowDownToLine,BarChart3,Check,Download,FileInput,Layers,Plus,RefreshCw,Save,Search,Settings2,Trash2,Upload,X} from 'lucide-react';
 import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,type CatalogUpdate,type TcgId} from '../lib/tcgCatalog';
 import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
+import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
+import {matchesCardFilters,sortCards,toggleFilter,type CardFilters,type FilterKey} from '../lib/cardFilters';
 type Props={onClose:()=>void;onLoadOnTable:(deck:SavedDeck)=>void;initialGame?:TcgId;
  snapMerged:boolean;onSnapMerged:(value:boolean)=>void;
  mergeHoverMs:number;onMergeHoverMs:(value:number)=>void;};
-const ALL='All';
+
 function download(name:string,content:string,type='text/plain'){
  const uri=URL.createObjectURL(new Blob([content],{type}));
  const link=document.createElement('a');link.href=uri;link.download=name;link.click();
@@ -26,9 +28,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [status,setStatus]=useState('Ready');
  const [error,setError]=useState('');
  const [query,setQuery]=useState(''),search=useDeferredValue(query);
- const [setFilter,setSetFilter]=useState(ALL);
- const [rarity,setRarity]=useState(ALL),[type,setType]=useState(ALL),[color,setColor]=useState(ALL);
- const [cost,setCost]=useState(ALL),[sort,setSort]=useState('name');
+ const [filters,setFilters]=useState<CardFilters>({});
+ const [sort,setSort]=useState('color'),[descending,setDescending]=useState(false);
+ const [layout,setLayout]=useState<'grid'|'list'>('grid');
  const [ownedOnly,setOwnedOnly]=useState(false);
  const [section,setSection]=useState('Main'),[page,setPage]=useState(1);
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
@@ -43,10 +45,10 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   try{return localStorage.getItem('seneternal.tcg.riftbound.endpoint.v1')||'';}catch{return '';}
  });
  const [compact,setCompact]=useState(()=>{
-  try{return localStorage.getItem('seneternal.tcg.compact.v1')==='on';}catch{return false;}
+  try{return localStorage.getItem('seneternal.tcg.compact.v1')!=='off';}catch{return true;}
  });
  const [importText,setImportText]=useState('');
- const [cardsPerRow,setCardsPerRow]=useState(2);
+ const [cardsPerRow,setCardsPerRow]=useState(3);
  const [importChoice,setImportChoice]=useState<TcgId|'auto'>('auto');
  const [importPending,setImportPending]=useState<{parsed:ImportData;game:TcgId;detection:Detection}|null>(null);
  const [importResolved,setImportResolved]=useState<ImportMatch|null>(null);
@@ -96,30 +98,18 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   }).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
   return()=>abort.abort();
  },[game,config.provider,refresh]);
- const facets=useMemo(()=>{
-  const distinct=(fn:(c:CatalogCard)=>string[])=>[...new Set(cards.flatMap(fn).filter(Boolean))].sort();
-  return {sets:distinct(c=>[c.set]),types:distinct(c=>c.types.length?c.types:[c.type]),
-   rarities:distinct(c=>[c.rarity]),colors:distinct(c=>c.colors),costs:distinct(c=>[c.cost])};
- },[cards]);
- const ownedIds=useMemo(()=>new Set(active?.entries.filter(e=>e.owned>0).map(e=>e.card.id)||[]),[active]);
+ const groups=useMemo(()=>makeFilterGroups(cards,game),[cards,game]);
+ const ownedIds=useMemo(()=>new Set(decks.filter(d=>d.game===game).flatMap(d=>d.entries.filter(e=>e.owned>0).map(e=>e.card.id))),[decks,game]);
  const matches=useMemo(()=>{
   const fragments=search.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const result=cards.filter(c=>{
-   if(setFilter!==ALL&&c.set!==setFilter||rarity!==ALL&&c.rarity!==rarity||
-      type!==ALL&&!c.types.includes(type)&&c.type!==type||
-      color!==ALL&&!c.colors.includes(color)||cost!==ALL&&c.cost!==cost)return false;
-   if(ownedOnly&&!ownedIds.has(c.id))return false;
+  return sortCards(cards.filter(c=>{
+   if(!matchesCardFilters(c,filters)||ownedOnly&&!ownedIds.has(c.id))return false;
    const hay=(c.name+' '+c.number+' '+c.set+' '+c.type+' '+c.text+' '+Object.values(c.attributes).join(' ')).toLowerCase();
    return fragments.every(f=>hay.includes(f));
-  });
-  if(sort==='cost')result.sort((a,b)=>(Number(a.cost)||0)-(Number(b.cost)||0)||a.name.localeCompare(b.name));
-  else if(sort==='price')result.sort((a,b)=>(a.price||0)-(b.price||0));
-  else if(sort==='set')result.sort((a,b)=>a.set.localeCompare(b.set)||a.name.localeCompare(b.name));
-  else if(sort==='rarity')result.sort((a,b)=>a.rarity.localeCompare(b.rarity)||a.name.localeCompare(b.name));
-  else result.sort((a,b)=>a.name.localeCompare(b.name));
-  return result;
- },[cards,search,setFilter,rarity,type,color,cost,ownedOnly,ownedIds,sort]);
- useEffect(()=>setPage(1),[search,setFilter,rarity,type,color,cost,ownedOnly,sort,game]);
+  }),sort,descending);
+ },[cards,search,filters,ownedOnly,ownedIds,sort,descending]);
+ useEffect(()=>setPage(1),[search,filters,ownedOnly,sort,descending,game]);
+ const missingMetadata=game==='lorcana'&&cards.length>0&&!cards.some(c=>c.attributes.Franchise);
  const entries=useMemo(()=>active?.entries.filter(e=>e.section===section)
   .sort((a,b)=>a.card.name.localeCompare(b.card.name))||[],[active,section]);
  const stats=useMemo(()=>active?deckStats(active):null,[active]);
@@ -140,8 +130,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const pickGame=(id:TcgId)=>{
   forceReload.current=false;
   setGame(id);setActiveId(decks.find(d=>d.game===id)?.id||'');
-  setSection('Main');setQuery('');setSetFilter(ALL);setRarity(ALL);
-  setType(ALL);setColor(ALL);setCost(ALL);setPage(1);
+  setSection('Main');setQuery('');setFilters({});setOwnedOnly(false);setSort(id==='lorcana'?'color':'name');setPage(1);
  };
  const exportDeck=(extension:'txt'|'json')=>{
   if(!active)return;
@@ -262,31 +251,16 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
    <section className="tcgb-library">
     <div className="tcgb-searchrow">
      <label className="tcgb-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search names, texts, effects, numbers…" aria-label="Search cards"/></label>
-     <button className={showFilters?'is-active':''} onClick={()=>setShowFilters(v=>!v)} title="Toggle card filters"><Filter size={17}/></button>
+     {query&&<button onClick={()=>setQuery('')} aria-label="Clear Search"><X size={14}/></button>}
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}} title="Refresh the complete card catalogue"><RefreshCw size={17}/></button>
     </div>
-    {showFilters&&<div className="tcgb-filters">
-     {([['Set',setFilter,setSetFilter,facets.sets],['Type',type,setType,facets.types],
-      ['Rarity',rarity,setRarity,facets.rarities],['Color',color,setColor,facets.colors],
-      ['Cost',cost,setCost,facets.costs]] as [string,string,(v:string)=>void,string[]][])
-      .map(([title,value,update,options])=><label key={title}>{title}
-       <select value={value} onChange={e=>update(e.target.value)}><option value={ALL}>All</option>
-        {options.map(v=><option value={v} key={v}>{v}</option>)}</select></label>)}
-     <button onClick={()=>{setSetFilter(ALL);setType(ALL);setRarity(ALL);setColor(ALL);setCost(ALL);}}>Reset</button>
-    </div>}
-    <div className="tcgb-resultbar"><span>{matches.length.toLocaleString()} cards {loading?'· loading…':''}</span>
-     <div className="tcgb-grid-scale" aria-label="Cards per row"><button type="button" onClick={()=>setCardsPerRow(n=>Math.max(1,n-1))} aria-label="Fewer cards per row">−</button><span>{cardsPerRow}</span><button type="button" onClick={()=>setCardsPerRow(n=>Math.min(6,n+1))} aria-label="More cards per row">+</button></div>
-     <label>Sort<select aria-label="Sort cards" value={sort} onChange={e=>setSort(e.target.value)}>
-      <option value="name">Name</option><option value="set">Set</option><option value="cost">Cost</option>
-      <option value="rarity">Rarity</option><option value="price">Price</option></select></label>
-     <label className="tcgb-owned-filter"><input type="checkbox" checked={ownedOnly} onChange={e=>setOwnedOnly(e.target.checked)}/> Owned</label>
-    </div>
+    <DeckBrowseControls groups={groups} game={game} filters={filters} toggle={(key:FilterKey,value)=>setFilters(old=>toggleFilter(old,key,value))} reset={()=>{setFilters({});setOwnedOnly(false);}} ownedOnly={ownedOnly} setOwnedOnly={setOwnedOnly} showFilters={showFilters} setShowFilters={setShowFilters} count={matches.length} loading={loading} cardsPerRow={cardsPerRow} setCardsPerRow={setCardsPerRow} layout={layout} setLayout={setLayout} sort={sort} setSort={setSort} descending={descending} setDescending={setDescending} missingMetadata={missingMetadata}/>
     {error&&cards.length>0&&<div className="tcgb-provider-warning" role="alert">
      <span>{error}</span>
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}}>
       Retry incomplete categories</button>
     </div>}
-    <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
+    <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')+(layout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
      {matches.slice((page-1)*PAGE,page*PAGE).map(c=><div className="tcgb-result" key={c.id}>
       <button className="tcgb-thumb" onClick={()=>chooseCard(c)} title="Card details">
        {showImages&&c.image?<img src={bestCardImage(c.image)} loading="lazy" alt={c.name}
