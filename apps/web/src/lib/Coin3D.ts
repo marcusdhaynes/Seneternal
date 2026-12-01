@@ -1,9 +1,9 @@
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
 import * as THREE from 'three';
-import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool';
-import {softTableBoundary,type TablePoint} from './tableEdge';
-import {installTabletopReflections} from './Dice3DLighting';
+import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool.ts';
+import {softTableBoundary,type TablePoint} from './tableEdge.ts';
+import {installTabletopReflections} from './Dice3DLighting.ts';
 import * as CANNON from 'cannon-es';
 import type {CoinAppearance} from '../components/CoinArt';
 

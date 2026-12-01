@@ -1,8 +1,8 @@
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
  * only while dice are airborne; the rest of Seneternal remains Pixi-based. */
 import * as THREE from 'three';
-import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool';
-import {softTableBoundary,type TablePoint} from './tableEdge';
+import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool.ts';
+import {softTableBoundary,type TablePoint} from './tableEdge.ts';
 import {installDiceLighting} from './Dice3DLighting.ts';
 import {createDie3DModel,dieGeometry,radiusFor,type NumberedFace} from './Dice3DGeometry.ts';
 import {DEFAULT_DICE_THEME,type DiceThemeId} from './diceThemes.ts';
