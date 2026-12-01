@@ -4255,8 +4255,8 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .reader-open-book.settings-workspace .settings-material-studio .folio-pager{margin:4px 0 0;gap:3px}
 @media(max-width:700px){.reader-open-book.settings-workspace .settings-material-studio{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "surfaces" "gallery";grid-template-rows:auto auto auto}.reader-open-book.settings-workspace .settings-material-studio>.table-appearance-preview{width:min(100%,220px);justify-self:center}.reader-open-book.settings-workspace .settings-material-studio .seneternal-material-options{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
-/* Dense universal deck workspace. Dreamborn source symbols are stored
-   locally as a single screenshot-derived sprite strip. */
+/* Dense universal deck workspace. Dreamborn source symbols are the
+   original vector files in src/assets/lorcana/ (see LorcanaIcons). */
 .tcg-builder .tcgb-header{padding:4px 7px;gap:4px;min-height:0}
 .tcg-builder .tcgb-header button,.tcg-builder .tcgb-header select{min-height:26px;padding:3px 6px}
 .tcg-builder .tcgb-brand{gap:5px}.tcg-builder .tcgb-brand small{display:none}
@@ -4274,7 +4274,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .tcgb-view-menu button[aria-pressed=true]{background:#52704e;color:#fff}
 .tcgb-quick-facets{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:2px 4px;background:#111926;border-bottom:1px solid #53644f}
 .tcgb-icon-group{display:flex;flex-wrap:wrap;gap:1px;align-items:center;padding-right:3px;border-right:1px solid #465051}
-.tcgb-filter-symbol{display:block;width:26px;height:26px;flex:none;background-repeat:no-repeat;background-size:676px 26px}
 .tcg-builder button.tcgb-facet{display:inline-flex;align-items:center;justify-content:center;min-width:25px;min-height:25px;padding:2px 4px;margin:0;border:1px solid #536354;border-radius:4px;font-size:10px;line-height:1.1}
 .tcg-builder button.tcgb-facet.icon-only{min-width:28px;width:28px;height:28px;padding:0;background:#111926;border-color:transparent}
 .tcg-builder button.tcgb-facet.chosen{border-color:#e9ca80;background:#41634b;box-shadow:inset 0 0 0 1px #e9ca80}
@@ -4310,3 +4309,161 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .tcg-builder .tcgb-deckmeta input,.tcg-builder .tcgb-deckmeta select,.tcg-builder .tcgb-sections button,.tcg-builder .tcgb-tabs button,.tcg-builder .tcgb-actions button,.tcg-builder .tcgb-pagination button{min-height:26px;padding:3px 5px;font-size:11px}
 .tcg-builder .tcgb-entry{min-height:0;padding:3px;gap:3px}.tcg-builder .tcgb-counter button{min-height:24px;min-width:24px;padding:2px}
 @media(max-width:700px){.tcgb-filter-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.tcgb-facet-checks{grid-template-columns:repeat(2,minmax(0,1fr))}.tcg-builder .tcgb-mobile-navigation{padding:3px 5px;gap:3px}.tcg-builder .tcgb-mobile-navigation button{min-height:28px}.tcg-builder .tcgb-pickers select{min-height:28px}.tcg-builder .tcgb-filter-overlay{padding:3px}}
+
+/* ============================================================
+   CONDENSED BUILDER + DREAMBORN LORCANA THEME
+   1) Every button/label in the deck builder is packed tight:
+      no blank padding around labels, no empty gaps anywhere.
+   2) When Disney Lorcana is the selected game, the builder
+      wears dreamborn.ink's own palette, sampled from its live
+      stylesheets and symbol files: site ink #111827, panel
+      #1f2937, border #374151, indigo primary #4338ca/#6366f1,
+      and the gold #d4b889 of its inkcost/inkwell glyphs.
+   3) Filter symbols are dreamborn.ink's original 200x200
+      vector files (src/assets/lorcana/), never the old
+      26px screenshot sprite.
+   ============================================================ */
+.tcg-builder button{min-height:22px;padding:1px 4px;gap:2px;line-height:1.1;border-radius:5px}
+.tcg-builder label{gap:0;line-height:1.1}
+.tcg-builder input,.tcg-builder select,.tcg-builder textarea{min-height:24px;padding:1px 4px;border-radius:5px}
+.tcg-builder .tcgb-header{min-height:0;padding:2px 4px;gap:3px}
+.tcg-builder .tcgb-brand{gap:3px;min-width:0}
+.tcg-builder .tcgb-brand b{line-height:1}
+.tcg-builder .tcgb-icon{width:24px;height:24px}
+.tcg-builder .tcgb-pickers{gap:3px}
+.tcg-builder .tcgb-searchrow{padding:2px;gap:2px}
+.tcg-builder .tcgb-search input{height:24px;min-height:24px;padding-top:1px;padding-bottom:1px}
+.tcg-builder .tcgb-searchrow>button{width:24px;min-width:24px;min-height:24px}
+.tcg-builder .tcgb-search svg{top:4px}
+.tcg-builder .tcgb-dense-bar{min-height:0;padding:1px 2px;gap:2px}
+.tcg-builder .tcgb-dense-bar button{min-height:22px;padding:1px 4px}
+.tcgb-view-menu{padding:3px;gap:2px}
+.tcgb-view-menu>div{gap:2px}
+.tcgb-quick-facets{padding:1px 2px;gap:1px}
+.tcgb-icon-group{gap:0;padding-right:2px}
+.tcg-builder button.tcgb-facet{min-width:22px;min-height:22px;padding:0 2px;line-height:1}
+.tcg-builder button.tcgb-facet.icon-only{width:24px;min-width:24px;height:24px;min-height:24px;padding:0}
+.tcgb-filter-panel>header,.tcgb-filter-panel>footer{padding:2px 4px;gap:3px}
+.tcgb-filter-panel>header input{min-height:22px}
+.tcgb-filter-body{padding:2px 4px}
+.tcg-builder .tcgb-collection-check{margin:0 0 2px}
+.tcgb-filter-groups{gap:2px}
+.tcgb-facet-group summary{padding:2px 3px;line-height:1.1}
+.tcgb-facet-icons{padding:1px 2px;gap:1px}
+.tcgb-facet-checks{padding:1px 3px;gap:0 4px}
+.tcg-builder .tcgb-facet-checks label{min-height:16px}
+.tcgb-provider-warning{padding:2px 4px;gap:3px}
+.tcg-builder .tcgb-results.tcgb-card-gallery,.tcg-builder .tcgb-mobile-browse .tcgb-results.tcgb-card-gallery.dense{gap:2px!important;padding:2px!important}
+.tcg-builder .tcgb-card-gallery .tcgb-result,.tcg-builder .tcgb-mobile-browse .tcgb-card-gallery.dense .tcgb-result{padding:1px!important;gap:1px!important}
+.tcgb-gallery-counter{gap:1px}
+.tcgb-gallery-counter button,.tcgb-grid-scale button{min-height:20px;min-width:24px;padding:0 2px}
+.tcg-builder .tcgb-deckhead{padding:2px 4px 0}
+.tcg-builder .tcgb-deckmeta,.tcg-builder .tcgb-sections,.tcg-builder .tcgb-tabs,.tcg-builder .tcgb-numbers{gap:2px;padding-bottom:2px}
+.tcg-builder .tcgb-numbers{padding-top:1px}
+.tcg-builder .tcgb-deckmeta input,.tcg-builder .tcgb-deckmeta select,.tcg-builder .tcgb-sections button,.tcg-builder .tcgb-tabs button,.tcg-builder .tcgb-actions button,.tcg-builder .tcgb-pagination button{min-height:22px;padding:1px 4px}
+.tcg-builder .tcgb-deckbody{padding:2px 4px}
+.tcg-builder .tcgb-entry{padding:1px 2px;gap:2px}
+.tcg-builder .tcgb-counter{gap:1px}
+.tcg-builder .tcgb-counter button{min-height:20px;min-width:20px}
+.tcg-builder .tcgb-actions{padding:2px 4px;gap:2px}
+.tcg-builder .tcgb-pagination{padding:1px 4px;min-height:0}
+.tcgb-footnote{min-height:0;padding:1px 4px}
+.tcgb-statistics,.tcgb-import{gap:3px}
+.tcgb-import-actions{gap:2px}
+.tcgb-import-preview{gap:2px;padding:4px}
+.tcgb-preview header{padding:4px 6px}
+.tcgb-preview-content{padding:4px;gap:4px}
+.tcgb-card-notes{gap:3px;margin:4px 0}
+.tcgb-settings-heading{padding:4px 6px}
+.tcgb-settings-content{padding:6px;gap:6px}
+.tcgb-settings-content section{padding:6px;gap:4px}
+@media(max-width:900px){
+ .tcg-builder .tcgb-mobile-navigation{padding:2px 4px;gap:2px}
+ .tcg-builder .tcgb-mobile-navigation button{min-height:26px}
+ .tcg-builder .tcgb-pickers select{min-height:26px}
+ .tcg-builder .tcgb-pickers>button{flex-basis:26px;min-height:26px}
+}
+/* Crisp vector symbols everywhere they appear. */
+.tcgb-result-meta{display:inline-flex;align-items:center;gap:2px}
+.tcgb-ink-icon,.tcgb-rarity-icon,.tcgb-inkwell-icon{display:block;flex:none}
+.tcgb-cost-icon{position:relative;display:inline-grid;place-items:center;flex:none;line-height:1}
+.tcgb-cost-icon img{display:block}
+.tcgb-cost-icon b{position:absolute;inset:0;display:grid;place-items:center;color:#f5eeda;text-shadow:0 1px 2px #000;font-weight:800;line-height:1}
+
+/* --- Disney Lorcana: dreamborn.ink palette --- */
+.tcg-builder[data-game="lorcana"]{
+ color:#f3f4f6;border-color:#4b5563;
+ background:linear-gradient(150deg,#1f2937,#111827 55%,#0b1120);
+ box-shadow:0 35px 90px #010409ef,0 0 0 1px #6366f133 inset;
+ scrollbar-color:#6366f1 transparent;
+}
+.tcg-builder[data-game="lorcana"] button{background:#1f2937;border-color:#374151;color:#e5e7eb}
+.tcg-builder[data-game="lorcana"] button:hover:not(:disabled){background:#374151;border-color:#6366f1}
+.tcg-builder[data-game="lorcana"] button.is-active,
+.tcg-builder[data-game="lorcana"] .tcgb-tabs button.active,
+.tcg-builder[data-game="lorcana"] .tcgb-sections button.active{background:#4338ca;border-color:#818cf8;color:#eef2ff}
+.tcg-builder[data-game="lorcana"] input,.tcg-builder[data-game="lorcana"] select,.tcg-builder[data-game="lorcana"] textarea{background:#0b1120;border-color:#374151;color:#f3f4f6}
+.tcg-builder[data-game="lorcana"] input:focus,.tcg-builder[data-game="lorcana"] select:focus,.tcg-builder[data-game="lorcana"] textarea:focus{border-color:#6366f1;box-shadow:0 0 0 1px #6366f155}
+.tcg-builder[data-game="lorcana"] label{color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-header{background:linear-gradient(90deg,#312e81,#1f2937 60%,#111827);border-bottom-color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-brand b{font-family:'Cormorant Garamond',Georgia,serif;font-size:16px;letter-spacing:.06em;color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-brand small{color:#a5b4fc}
+.tcg-builder[data-game="lorcana"] .tcgb-icon{background:#312e81;border-color:#d4b889;color:#fde68a}
+.tcg-builder[data-game="lorcana"] .tcgb-library{border-right-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-search svg{color:#818cf8}
+.tcg-builder[data-game="lorcana"] .tcgb-resultbar{background:#182233;border-top-color:#374151;border-bottom-color:#374151;color:#d1d5db}
+.tcg-builder[data-game="lorcana"] .tcgb-results{scrollbar-color:#4f46e5 transparent}
+.tcg-builder[data-game="lorcana"] .tcgb-card-gallery .tcgb-result{background:linear-gradient(150deg,#232f45,#1f2937);border-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-card-gallery .tcgb-result:hover{border-color:#6366f1}
+.tcg-builder[data-game="lorcana"] .tcgb-result{border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-result:hover{background:#6366f11f}
+.tcg-builder[data-game="lorcana"] .tcgb-result-text strong{color:#f9fafb}
+.tcg-builder[data-game="lorcana"] .tcgb-result-text small{color:#a5b4fc}
+.tcg-builder[data-game="lorcana"] .tcgb-result-text span{color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-thumb{background:#0b1120;border-color:#374151;color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-gallery-counter button,.tcg-builder[data-game="lorcana"] .tcgb-grid-scale button{background:#312e81;border-color:#6366f1;color:#e0e7ff}
+.tcgb-quick-facets{background:#111827}
+.tcg-builder[data-game="lorcana"] .tcgb-quick-facets{background:#0b1120;border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-icon-group{border-right-color:#374151}
+.tcg-builder[data-game="lorcana"] button.tcgb-facet{background:#1f2937;border-color:#374151;color:#e5e7eb}
+.tcg-builder[data-game="lorcana"] button.tcgb-facet.icon-only{background:#0b1120;border-color:transparent}
+.tcg-builder[data-game="lorcana"] button.tcgb-facet.chosen{border-color:#d4b889;background:#312e81;box-shadow:inset 0 0 0 1px #d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-ink-icon{filter:drop-shadow(0 1px 1px #0009)}
+.tcg-builder[data-game="lorcana"] .tcgb-filter-panel{background:#1f2937;border-color:#6366f1}
+.tcg-builder[data-game="lorcana"] .tcgb-filter-panel>header,.tcg-builder[data-game="lorcana"] .tcgb-filter-panel>footer{border-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-facet-group{border-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-facet-group summary{color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-facet-group summary small{color:#a5b4fc}
+.tcg-builder[data-game="lorcana"] .tcgb-view-menu{background:#1f2937;border-color:#4b5563}
+.tcg-builder[data-game="lorcana"] .tcgb-view-menu button[aria-pressed="true"]{background:#4338ca}
+.tcg-builder[data-game="lorcana"] .tcgb-deckhead{border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-numbers{color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-numbers strong{color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-sections small{color:#c7d2fe}
+.tcg-builder[data-game="lorcana"] .tcgb-deckbody{scrollbar-color:#4f46e5 transparent}
+.tcg-builder[data-game="lorcana"] .tcgb-entry{border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-entry-label small{color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-actions{background:#182233;border-top-color:#374151}
+.tcg-builder[data-game="lorcana"] button.tcgb-load{background:#4338ca;border-color:#d4b889;color:#fef3c7}
+.tcg-builder[data-game="lorcana"] .tcgb-pagination{border-top-color:#374151;color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-footnote{border-top-color:#374151;color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-footnote a{color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-statistics h4{color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-bars{background:#0b1120}
+.tcg-builder[data-game="lorcana"] .tcgb-bars>div>div{background:linear-gradient(#818cf8,#4338ca)}
+.tcg-builder[data-game="lorcana"] .tcgb-statline,.tcg-builder[data-game="lorcana"] .tcgb-stats-list>div{border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-import-status{background:#312e81;border-color:#6366f1;color:#e0e7ff}
+.tcg-builder[data-game="lorcana"] .tcgb-import-preview{background:#182233;border-color:#4b5563}
+.tcg-builder[data-game="lorcana"] .tcgb-file{border-color:#4b5563}
+.tcg-builder[data-game="lorcana"] .tcgb-preview{background:#1f2937;border-left-color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-preview header{border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-attribute{border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-settings-pane{background:linear-gradient(125deg,#1f2937,#111827)}
+.tcg-builder[data-game="lorcana"] .tcgb-settings-content section{background:linear-gradient(145deg,#232f45,#1f2937);border-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-settings-content h3,.tcg-builder[data-game="lorcana"] .tcgb-settings-heading strong{color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-mobile-navigation{background:#182233;border-bottom-color:#374151}
+.tcg-builder[data-game="lorcana"] .tcgb-mobile-navigation button{background:#1f2937;border-color:#374151;color:#d1d5db}
+.tcg-builder[data-game="lorcana"] .tcgb-mobile-navigation button.active{background:#4338ca;border-color:#d4b889;color:#fef3c7}
+.tcg-builder[data-game="lorcana"] .tcgb-mobile-navigation button span{background:#0b1120;color:#d4b889}
+.tcg-builder[data-game="lorcana"] .tcgb-empty{color:#9ca3af}
+.tcg-builder[data-game="lorcana"] .tcgb-help{color:#9ca3af}

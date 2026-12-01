@@ -4,6 +4,7 @@ import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,
 import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
+import {InkIcon,RarityIcon} from './LorcanaIcons';
 import {matchesCardFilters,sortCards,toggleFilter,type CardFilters,type FilterKey} from '../lib/cardFilters';
 type Props={onClose:()=>void;onLoadOnTable:(deck:SavedDeck)=>void;initialGame?:TcgId;
  snapMerged:boolean;onSnapMerged:(value:boolean)=>void;
@@ -229,7 +230,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   }catch(e){setImportStatus(e instanceof Error?e.message:String(e));}
  };
  return <div className="tcg-builder-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
- <section className="tcg-builder" role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
+ <section className="tcg-builder" data-game={game} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
   <header className="tcgb-header">
    <div className="tcgb-brand"><div className="tcgb-icon"><Settings2 size={18}/></div><div><b>TCG STUDIO</b><small>Universal deck builder</small></div></div>
    <div className="tcgb-pickers">
@@ -266,8 +267,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
        {showImages&&c.image?<img src={bestCardImage(c.image)} loading="lazy" alt={c.name}
           onError={e=>{const el=e.currentTarget;if(el.src!==c.image)el.src=c.image;}} />:<span>✦</span>}</button>
       <button className="tcgb-result-text" onClick={()=>chooseCard(c)}>
-       <strong>{c.name}</strong><small>{[c.set,c.number].filter(Boolean).join(' · ')}</small>
-       <span>{[c.type,c.colors.join('/')].filter(Boolean).join(' · ')}</span>
+       <strong>{c.name}</strong><small className="tcgb-result-meta">{[c.set,c.number].filter(Boolean).join(' · ')}{game==='lorcana'&&c.rarity&&<RarityIcon rarity={c.rarity} size={11}/>}</small>
+       <span className="tcgb-result-meta">{game==='lorcana'&&c.colors.map(ink=><InkIcon key={ink} ink={ink} size={12}/>)}{[c.type,c.colors.join('/')].filter(Boolean).join(' · ')}</span>
       </button>
       <div className="tcgb-gallery-counter"><button aria-label={"Remove one "+c.name} onClick={()=>add(c,-1)}>−</button><span>{active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}</span><button aria-label={"Add one "+c.name} onClick={()=>add(c,1)}>+</button></div>
      </div>)}
@@ -310,7 +311,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       <div className="tcgb-statline"><span>Total</span><b>{stats.total}</b><span>Unique</span><b>{stats.unique}</b></div>
       <h4>Cost curve</h4><div className="tcgb-bars">{stats.costBuckets.map(b=><div key={b.label} title={b.label+': '+b.value}>
        <div style={{height:Math.max(2,100*b.value/Math.max(1,...stats.costBuckets.map(v=>v.value)))+'%'}}/><small>{b.label}</small></div>)}</div>
-      <h4>Colors</h4><div className="tcgb-stats-list">{stats.colors.map(([name,count])=><div key={name}>{name}<b>{count}</b></div>)}</div>
+      <h4>Colors</h4><div className="tcgb-stats-list">{stats.colors.map(([name,count])=><div key={name}><span className="tcgb-result-meta">{game==='lorcana'&&<InkIcon ink={name} size={13}/>}{name}</span><b>{count}</b></div>)}</div>
       <h4>Types</h4><div className="tcgb-stats-list">{stats.types.map(([name,count])=><div key={name}>{name}<b>{count}</b></div>)}</div>
       <h4>Deck checks</h4>{warnings.length?warnings.map((w,i)=><p className="tcgb-warning" key={i}>{w.message}</p>):
        <p className="tcgb-help">No structural warnings. Check the latest official format rules before competitive play.</p>}
@@ -426,7 +427,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     <div className="tcgb-preview-content">
      {showImages&&chosen.image&&<img src={bestCardImage(chosen.image)} loading="lazy" alt={chosen.name}
        onError={e=>{const el=e.currentTarget;if(el.src!==chosen.image)el.src=chosen.image;}}/>}
-     <div><small>{chosen.set} · {chosen.number}</small><p>{[chosen.type,chosen.colors.join('/'),chosen.rarity].filter(Boolean).join(' · ')}</p>
+     <div><small>{chosen.set} · {chosen.number}</small><p className="tcgb-result-meta">{game==='lorcana'&&chosen.colors.map(ink=><InkIcon key={ink} ink={ink} size={14}/>)}{game==='lorcana'&&chosen.rarity&&<RarityIcon rarity={chosen.rarity} size={14}/>}{[chosen.type,chosen.colors.join('/'),chosen.rarity].filter(Boolean).join(' · ')}</p>
       {chosen.cost&&<p>Cost: {chosen.cost}</p>}
       {chosen.text&&<pre>{chosen.text}</pre>}
       {Object.entries(chosen.attributes).filter(([,v])=>v).map(([k,v])=><div className="tcgb-attribute" key={k}><span>{k}</span><b>{v}</b></div>)}

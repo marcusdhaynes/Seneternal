@@ -2,10 +2,10 @@ import {useState} from 'react';
 import {ChevronDown,Grid2X2,List,Minus,Plus,SlidersHorizontal,X} from 'lucide-react';
 import {INKS,COSTS,RARITIES,SETS,KEYWORDS,CLASSIFICATIONS,FRANCHISES,FILTER_KEYS,cardValues,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
 import type {CatalogCard,TcgId} from '../lib/tcgCatalog';
-import icons from '../assets/dreamborn-filter-icons.webp';
-type Option={value:string;label?:string;icon?:number};
-const opts=(xs:string[],offset?:number):Option[]=>xs.map((value,i)=>({value,icon:offset===undefined?undefined:offset+i}));
-const ink=opts(['Uninkable','Inkable'],0),cost=opts(COSTS,2),colors=opts(INKS,11),rarities=opts(RARITIES,17);
+import {FilterIcon,hasFilterIcon} from './LorcanaIcons';
+type Option={value:string;label?:string};
+const opts=(xs:string[]):Option[]=>xs.map(value=>({value}));
+const ink=opts(['Uninkable','Inkable']),cost=opts(COSTS),colors=opts(INKS),rarities=opts(RARITIES);
 const nums=(from:number,to:number,plus=false)=>opts([...Array.from({length:to-from+1},(_,i)=>String(i+from)),...(plus?['9+']:[])]);
 type Group={key:FilterKey;title:string;options:Option[];visual?:boolean};
 function mergeOptions(base:Option[],extra:string[]){
@@ -31,17 +31,16 @@ export function makeFilterGroups(cards:CatalogCard[],game:TcgId):Group[]{
  group('franchise','Franchise',opts(FRANCHISES))
  ];
 }
-function SymbolIcon({index}:{index:number}){
- return <span className="tcgb-filter-symbol" aria-hidden="true" style={{backgroundImage:'url('+icons+')',backgroundPosition:(-index*26)+'px 0'}}/>;
-}
 type Props={groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
 export function DeckBrowseControls(p:Props){
  const [viewOpen,setViewOpen]=useState(false),[filterSearch,setFilterSearch]=useState('');
  const active=FILTER_KEYS.reduce((n,key)=>n+(p.filters[key]?.length??0),p.ownedOnly?1:0);
  const buttons=(group:Group)=>group.options.map(option=>{
   const selected=p.filters[group.key]?.includes(option.value)??false;
-  return <button key={option.value} type="button" className={'tcgb-facet'+(selected?' chosen':'')+(option.icon!==undefined?' icon-only':'')} title={option.label??option.value} aria-label={group.title+': '+option.value} aria-pressed={selected} onClick={()=>p.toggle(group.key,option.value)}>
-   {option.icon!==undefined?<SymbolIcon index={option.icon}/>:option.label??option.value}
+  const icon=p.game==='lorcana'&&hasFilterIcon(group.key,option.value)
+   ?<FilterIcon group={group.key} value={option.value}/>:null;
+  return <button key={option.value} type="button" className={'tcgb-facet'+(selected?' chosen':'')+(icon?' icon-only':'')} title={option.label??option.value} aria-label={group.title+': '+option.value} aria-pressed={selected} onClick={()=>p.toggle(group.key,option.value)}>
+   {icon??(option.label??option.value)}
   </button>;
  });
  return <>
