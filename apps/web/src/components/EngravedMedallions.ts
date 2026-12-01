@@ -173,6 +173,10 @@ export class EngravedMedallions{
    ctx.translate(FACE_X+shift.x,FACE_Y+shift.y);ctx.scale(N/34,N/34);
    ctx.lineJoin='round';ctx.lineCap='round';
    ctx.strokeStyle='#241006';ctx.lineWidth=2.15;ctx.stroke(path);
+   if(kind==='settings'&&!hover){
+     ctx.shadowBlur=0;ctx.strokeStyle='#8c785c';ctx.lineWidth=.85;ctx.stroke(path);
+     ctx.restore();const t=texture(c);this.cache.set(key,t);return t;
+   }
    // Hot amber halo, saturated luminous edge and a nearly white core.
    // Two glow passes make even the small fixed-size controls legible.
    ctx.globalCompositeOperation='screen';

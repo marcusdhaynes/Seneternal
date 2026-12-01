@@ -1,6 +1,8 @@
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
  * only while dice are airborne; the rest of Seneternal remains Pixi-based. */
 import * as THREE from 'three';
+import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool';
+import {softTableBoundary,type TablePoint} from './tableEdge';
 import {installDiceLighting} from './Dice3DLighting.ts';
 import {createDie3DModel,dieGeometry,radiusFor,type NumberedFace} from './Dice3DGeometry.ts';
 import {DEFAULT_DICE_THEME,type DiceThemeId} from './diceThemes.ts';
@@ -46,6 +48,7 @@ export interface Dice3DOptions {
   trays:Dice3DRect[];obstacles:{x:number;y:number;sides?:number;scale?:number;radius?:number;kind?:'die'|'coin'}[];
   /** Physical book footprint(s) in CSS pixels, supplied by the Pixi scene. */
   books?:Dice3DRect[];
+  tableEdge?:readonly TablePoint[];
   done:(results:Dice3DResult[])=>void;
   /** A GPU/context/physics failure must never strand the roll in flight. */
   onError?:(error:unknown)=>void;
@@ -88,8 +91,7 @@ function boxAt(world:CANNON.World,x:number,y:number,z:number,
 }
 export function roll3DDice(opts:Dice3DOptions):()=>void{
   const {host,width:w,height:h}=opts;
-  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,
-    premultipliedAlpha:false,powerPreference:'high-performance'});
+  const renderer=acquireThrowRenderer();
   try{
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   renderer.setSize(w,h,false);
@@ -262,7 +264,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
         }
       }
     });
-    shadowTex.dispose();renderer.dispose();renderer.forceContextLoss();
+    shadowTex.dispose();releaseThrowRenderer(renderer);
   };
   const complete=()=>{
     const result:Dice3DResult[]=objects.map(obj=>{
@@ -278,6 +280,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       const rolls=Array.from({length:obj.quantity},(_,i)=>i===0?visible:rand(obj.sides));
       // Clamp once more before saving, with the full model's footprint.
       containDiceInView(obj.body,currentScreenBounds,obj.screenRadius,h);
+      softTableBoundary(obj.body,opts.tableEdge,obj.screenRadius,h,0,true);
       return {sides:obj.sides,rolls,
         x:obj.body.position.x,
         y:h-obj.body.position.y,
@@ -318,6 +321,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
           b.aabbNeedsUpdate=true;
           b.wakeUp();
         }
+        softTableBoundary(b,opts.tableEdge,obj.screenRadius,h,dt);
         m.position.set(b.position.x,b.position.y,b.position.z);
         m.quaternion.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
         obj.shadow.position.set(b.position.x,b.position.y,.4);
@@ -335,11 +339,13 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       opts.onError?.(error);
     }
   };
+  for(const obj of objects){obj.mesh.position.set(obj.body.position.x,obj.body.position.y,obj.body.position.z);obj.mesh.quaternion.set(obj.body.quaternion.x,obj.body.quaternion.y,obj.body.quaternion.z,obj.body.quaternion.w);}
+  renderer.render(scene,camera);started=previous=performance.now();
   frame=requestAnimationFrame(tick);
   return cleanup;
   }catch(error){
     // A partially initialized 3D scene must not consume GPU contexts.
-    try{renderer.dispose();renderer.forceContextLoss();}
+    try{releaseThrowRenderer(renderer,false);}
     finally{renderer.domElement.remove();}
     throw error;
   }

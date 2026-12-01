@@ -1,6 +1,8 @@
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
 import * as THREE from 'three';
+import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool';
+import {softTableBoundary,type TablePoint} from './tableEdge';
 import {installTabletopReflections} from './Dice3DLighting';
 import * as CANNON from 'cannon-es';
 import type {CoinAppearance} from '../components/CoinArt';
@@ -14,6 +16,7 @@ export interface CoinTossOptions extends CoinTossObstacles {
   host:HTMLElement;width:number;height:number;
   x:number;y:number;deltaX:number;deltaY:number;durationMs:number;
   radius:number;value:number|string;color:string;appearance:CoinAppearance;
+  tableEdge?:readonly TablePoint[];
   onLand:(result:CoinTossResult)=>void;onError?:(error:unknown)=>void;
 }
 const clamp=(n:number,low:number,high:number)=>Math.max(low,Math.min(high,n));
@@ -129,7 +132,7 @@ function shadowTexture(){
 export function tossCoin3D(opt:CoinTossOptions):()=>void{
   const {width,height,host}=opt;
   if(width<=0||height<=0)throw Error('Invalid coin toss viewport');
-  const renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
+  const renderer=acquireThrowRenderer();
   const resources:Resources={geometries:[],materials:[],textures:[]};
   let canvas:HTMLCanvasElement|null=null,frame=0,ended=false;
   const cleanup=()=>{
@@ -138,7 +141,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     for(const geometry of resources.geometries)geometry.dispose();
     for(const material of resources.materials)material.dispose();
     for(const texture of resources.textures)texture.dispose();
-    renderer.dispose();renderer.forceContextLoss();
+    releaseThrowRenderer(renderer);
   };
   try{
     renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2.5));
@@ -216,6 +219,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     let previous=performance.now(),started=previous,settledAt=0,finished=false;
     const complete=()=>{
       if(finished||ended)return;finished=true;
+      softTableBoundary(body,opt.tableEdge,radius,height,0,true);
       const normal=body.quaternion.vmult(new CANNON.Vec3(0,0,1));
       const q=body.quaternion;
       const rotation=Math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));
@@ -238,6 +242,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       try{
         const dt=Math.min(.05,(now-previous)/1000);previous=now;
         world.step(1/240,dt,16);
+        softTableBoundary(body,opt.tableEdge,radius,height,dt);
         // With an overhead orthographic camera, pure Z motion is hidden.
         // Apply the camera's shallow-pitch projection so the real altitude
         // is visibly separated from its ground contact shadow.
@@ -256,6 +261,10 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         frame=requestAnimationFrame(tick);
       }catch(error){cleanup();opt.onError?.(error);}
     };
+    mesh.position.set(body.position.x,body.position.y,body.position.z);
+    mesh.quaternion.set(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
+    shadow.position.set(body.position.x,body.position.y,.18);
+    renderer.render(scene,camera);started=previous=performance.now();
     frame=requestAnimationFrame(tick);return cleanup;
   }catch(error){cleanup();throw error;}
 }

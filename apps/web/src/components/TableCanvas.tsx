@@ -97,6 +97,8 @@ const coinSector=(index:number)=>{
 import {makeDie,DICE_TYPES,diceLabel} from './DiceArt';
 import type {StaticDice3DRenderer,StaticDiePlacement} from '../lib/Dice3DStatic';
 import {roll3DDice} from '../lib/Dice3D';
+import {tablePolygon,insideTable,containTablePoint,type TablePoint} from '../lib/tableEdge';
+import {warmThrowRenderer,disposeIdleThrowRenderer} from '../lib/throwRendererPool';
 import {measureDieRelease,type DiePointerSample} from '../lib/diceThrowEngine';
 import {formatDiceSelection} from '../lib/actionDisplay';
 import {fallbackDiceResults,type RollFallbackResult} from '../lib/diceFallback';
@@ -507,6 +509,17 @@ function visibleBookColliders(root:Container,sx:number,sy:number):{left:number;t
   };
   visit(root);return colliders;
 }
+const worldTableEdge=tablePolygon(BOARD_CENTER,BOARD_CENTER,TABLE_APOTHEM);
+function projectedTableEdge(board:Container,sx:number,sy:number):TablePoint[]{
+  return worldTableEdge.map(p=>{const at=board.toGlobal(new Point(p.x,p.y));return {x:at.x*sx,y:at.y*sy};});
+}
+function isOutsideTablePoint(board:Container,point:Point){return !insideTable(board.toLocal(point),worldTableEdge);}
+function pointerOutsideTable(board:Container,app:Application,event:{clientX:number;clientY:number}){
+  const rect=app.canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return false;
+  return isOutsideTablePoint(board,new Point((event.clientX-rect.left)*app.renderer.width/rect.width,
+    (event.clientY-rect.top)*app.renderer.height/rect.height));
+}
 type BookSolidContacts=(mat:Container,halfWidth:number,halfHeight:number)=>DragObstacle[];
 const physicalRadii=new WeakMap<Container,number>();
 const sourceCoinOrigins=new WeakMap<Container,Container>();
@@ -667,6 +680,10 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
         return;
       }
       if(!moved){onOpen();return;}
+      if(mat.parent===board&&isOutsideTablePoint(board,book.toGlobal(new Point(0,0)))){
+        if(docked)attach(true);else{resizeTo(freeScale);book.position.set(origin.x,origin.y);}
+        return;
+      }
       if(drawer&&dockCandidate&&Math.abs(drawer.x)<2&&
          !getSolidContacts(mat,halfWidth,halfHeight).some(o=>overlapsDragObstacle(slot,o))){
         attach(true);onMove({x:0,y:0},'right');return;
@@ -2070,6 +2087,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const center=piece.toGlobal(new Point(0,0));
     const radius=projectedRadius(piece,sx,sy);
     const books=visibleBookColliders(current.board,sx,sy);
+    const tableEdge=isBattleView(viewRef.current.kind)?undefined:projectedTableEdge(current.board,sx,sy);
     const solids=[...visuals.current.entries()].flatMap(([otherId,visual])=>{
       if(otherId===id||visual.destroyed)return [];
       const obj=currentState.current.objects.find(o=>o.id===otherId);
@@ -2106,7 +2124,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         deltaX:gesture.dx,deltaY:gesture.dy,durationMs:gesture.durationMs,
         value:object.coinText??object.value??1,
         color:object.color??'#d8b979',appearance:coinAppearance,
-        books,solids,onLand:land,onError:fallback
+        books,solids,tableEdge,onLand:land,onError:fallback
       });
       coinFlights.current.add(stopFlight);
       requestAnimationFrame(()=>{
@@ -2195,6 +2213,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         right:Math.max(...corners.map(p=>p.x)),bottom:Math.max(...corners.map(p=>p.y))};
     });
     const books=visibleBookColliders(board,sx,sy);
+    const tableEdge=isBattleView(viewRef.current.kind)?undefined:projectedTableEdge(board,sx,sy);
     const sources=types.map(sides=>{
       const p=diceSources.current.get(sides)?.toGlobal(new Point(0,0))??
         mat.toGlobal(new Point(distance,top+85));
@@ -2242,7 +2261,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(session.current?.app!==app)return;
       const parent=duelLayers.current?.get(seatRef.current)??board;
       const throws=results.map(result=>{
-        const point=parent.toLocal(new Point(result.x/sx,result.y/sy),app.stage);
+        const safe=tableEdge?containTablePoint({x:result.x,y:result.y},tableEdge,0):result;
+        const point=parent.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage);
         return {sides:result.sides,rolls:result.rolls,
           x:Math.max(0,Math.min(BOARD_W,point.x)),
           y:Math.max(0,Math.min(BOARD_W,point.y)),
@@ -2272,7 +2292,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const beforePaint=staticDice3D.current?.getRenderedRevision()??0;
         const d=roll3DDice({host,width:rect.width,height:rect.height,
           canHandoff:()=> (staticDice3D.current?.getRenderedRevision()??0)>beforePaint,
-          sources:physicalSources,aimX,aimY,durationMs:elapsed,trays,obstacles,books,
+          sources:physicalSources,aimX,aimY,durationMs:elapsed,trays,obstacles,books,tableEdge,
           gentleDrop,heldRelease:!!release,
           done:commitResults,onError:recoverThrow});
         dice3DStop.current=d;
@@ -2315,6 +2335,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         top:Math.min(...corners.map(p=>p.y)),bottom:Math.max(...corners.map(p=>p.y))};
     });
     const books=visibleBookColliders(board,sx,sy);
+    const tableEdge=isBattleView(viewRef.current.kind)?undefined:projectedTableEdge(board,sx,sy);
     const obstacles=[...visuals.current.entries()].flatMap(([otherId,piece])=>{
       const other=currentState.current.objects.find(o=>o.id===otherId);
       if(otherId===id||!other)return [];
@@ -2332,7 +2353,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(session.current?.app!==app)return;
       const result=results[0];if(!result)return;
       dieShownAt.current.set(id,{fingerprint:'reroll-in-progress',at:Date.now()});
-      const at=parent.toLocal(new Point(result.x/sx,result.y/sy),app.stage);
+      const safe=tableEdge?containTablePoint({x:result.x,y:result.y},tableEdge,0):result;
+      const at=parent.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage);
       diceRerollCallback.current(id,result.rolls,
         Math.max(0,Math.min(BOARD_W,at.x)),
         Math.max(0,Math.min(BOARD_W,at.y)),
@@ -2363,7 +2385,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           sources:[{sides:die.sides??6,quantity:die.throwQuantity??1,
             themeId:resolveDiceTheme(diceAppearance,die.sides??6),scale,...start}],
           aimX:dx,aimY:dy,durationMs:elapsed,
-          reroll:true,trays,obstacles,books,
+          reroll:true,trays,obstacles,books,tableEdge,
           done:commitReroll,onError:recoverReroll});
         dice3DStop.current=stop;
       }catch(error){recoverReroll(error);}
@@ -3005,7 +3027,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             staticDice3D.current?.sync(true);
           };
           held.pickup=pickup;
-          held.timer=window.setTimeout(pickup,170);
+          held.timer=window.setTimeout(pickup,120);
           dicePointer.current=held;
         });
       });
@@ -3402,7 +3424,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       // No interpolation on state commits. The authoritative position is
       // the displayed position on the same frame, including deck-zone snaps.
-      piece.position.set(obj.x,obj.y);
+      const moving=drag.current;
+      const member=moving?.moved?moving.members.find(m=>m.id===obj.id):undefined;
+      if(moving?.moved&&moving.id===obj.id)piece.position.set(moving.x,moving.y);
+      else if(moving?.moved&&member&&(moving.selection||moving.whole))
+        piece.position.set(member.x+moving.x-moving.startX,member.y+moving.y-moving.startY);
+      else piece.position.set(obj.x,obj.y);
       // Honor the individual card's exact artwork: a flipped card uses
       // its own back, not the artwork of the card beneath it or the
       // current game's generic placeholder.
@@ -3671,6 +3698,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   useEffect(()=>{
     if(!ready||!session.current||!mount.current)return;
     let cancelled=false;
+    const warmTimer=window.setTimeout(warmThrowRenderer,750);
     import('../lib/Dice3DStatic').then(({createStaticDice3D})=>{
       if(cancelled||!session.current||!mount.current)return;
       try{
@@ -3689,7 +3717,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     }).catch(error=>setDice3DError('3D tabletop preview unavailable: '+String(error)));
     return()=>{
-      cancelled=true;
+      cancelled=true;window.clearTimeout(warmTimer);disposeIdleThrowRenderer();
       staticDice3D.current?.destroy();staticDice3D.current=null;
     };
   },[ready]);
@@ -3707,8 +3735,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       staticDice3D.current?.setEmphasis('source-'+d.sides,false);
       if(controlPointer.current===e.pointerId)controlPointer.current=null;
       if(!commit)return;
+      const current=session.current;
+      if(current&&!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,e))return;
       const dx=e.clientX-d.startX,dy=e.clientY-d.startY;
-      const everMoved=d.history.some(p=>Math.hypot(p.x-d.startX,p.y-d.startY)>6);
+      const everMoved=d.history.some(p=>Math.hypot(p.x-d.startX,p.y-d.startY)>3);
       if(d.held&&!everMoved){
         // Holding the source without moving resets just this die's count.
         const next={...diceQuantitiesRef.current};delete next[d.sides];
@@ -3743,7 +3773,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       d.history.push({x:e.clientX,y:e.clientY,t:now});
       // Keep the sample immediately before the window to measure velocity.
       while(d.history.length>2&&d.history[1].t<now-140)d.history.shift();
-      if(!d.held&&Math.hypot(e.clientX-d.startX,e.clientY-d.startY)>6)
+      if(!d.held&&Math.hypot(e.clientX-d.startX,e.clientY-d.startY)>3)
         d.pickup?.();
       if(!d.held||!d.ghost||!session.current)return;
       const app=session.current.app,rect=app.canvas.getBoundingClientRect();
@@ -3778,6 +3808,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       active.history.push({x:e.clientX,y:e.clientY,t:sampleTime});
       while(active.history.length>2&&active.history[1].t<sampleTime-130)
         active.history.shift();
+      if(!active.held&&Math.hypot(e.clientX-active.x,e.clientY-active.y)>3){
+        active.held=true;window.clearTimeout(active.timer);active.piece.cursor='grabbing';
+      }
       if(!active.held)return;
       const current=session.current,piece=active.piece;
       if(!current||piece.destroyed||!piece.parent)return;
@@ -3808,7 +3841,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // Keep the held 3D die right at the release cursor until its
         // airborne renderer takes ownership. Restoring the old position
         // here caused the very visible jerk before each reroll.
-        if(!active.held)active.piece.position.set(active.oldX,active.oldY);
+        const current=session.current;
+        const outside=!!current&&!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,e);
+        if(!active.held||e.type!=='pointerup'||outside)active.piece.position.set(active.oldX,active.oldY);
+        if(outside||e.type!=='pointerup'){staticDice3D.current?.setEmphasis(active.id,false);staticDice3D.current?.sync();return;}
       }
       if(e.type!=='pointerup')return;
       if(!active.held){
@@ -3863,7 +3899,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       };
       controlPointer.current=null;
       if(!commit||!current||!at){dispose();return;}
-      if(traveled<9){
+      if(!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,event)){dispose();return;}
+      if(traveled<3){
         dispose();
         if(d.onCenterTap){d.onCenterTap();return;}
         // A stationary click only acts when cards have been selected.
@@ -3925,6 +3962,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const px=at.x*sx,py=at.y*sy;
       const radius=projectedRadius(d.ghost,sx,sy);
       const books=visibleBookColliders(current.board,sx,sy);
+      const tableEdge=isBattleView(viewRef.current.kind)?undefined:projectedTableEdge(current.board,sx,sy);
       const solids=[...visuals.current.entries()].flatMap(([id,piece])=>{
         const object=currentState.current.objects.find(o=>o.id===id);
         if(!object||piece.destroyed||
@@ -3957,7 +3995,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           radius,value:d.coinText??d.value,color:d.color,
           appearance:coinAppearance,
           deltaX:release.dx,deltaY:release.dy,durationMs:release.durationMs,
-          books,solids,onLand:land,onError:fallback
+          books,solids,tableEdge,onLand:land,onError:fallback
         });
         coinFlights.current.add(stopFlight);
         requestAnimationFrame(()=>{
@@ -3971,7 +4009,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const now=performance.now();
       d.history.push({x:event.clientX,y:event.clientY,t:now});
       while(d.history.length>2&&d.history[1].t<now-180)d.history.shift();
-      if(Math.hypot(event.clientX-d.startX,event.clientY-d.startY)<9)return;
+      if(Math.hypot(event.clientX-d.startX,event.clientY-d.startY)<3)return;
       const current=session.current;if(!current)return;
       const rect=current.app.canvas.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0)return;
@@ -4030,7 +4068,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const distance=Math.hypot(event.clientX-d.startClientX,
         event.clientY-d.startClientY);
       if(!d.moved){
-        if(distance<GESTURE_MOVE_THRESHOLD)return;
+        const moving=currentState.current.objects.find(o=>o.id===d.id);
+        const threshold=moving&&['die','token','marker','miniature','deck-box','board'].includes(moving.kind)?3:GESTURE_MOVE_THRESHOLD;
+        if(distance<threshold)return;
         // Once a stationary first hold has selected the stack, sliding
         // the finger invokes the wheel; it never jerks the cards away.
         if(d.held&&wheelMode==='hold'){
@@ -4202,6 +4242,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         return;
       }
       lastTap.current=null;
+      const current=session.current;
+      if(current&&!isBattleView(viewRef.current.kind)){
+        const dx=d.x-d.startX,dy=d.y-d.startY;
+        const members=d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
+        if(pointerOutsideTable(current.board,current.app,event)||members.some(m=>!insideTable({x:m.x+dx,y:m.y+dy},worldTableEdge))){
+          for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
+          staticDice3D.current?.sync();return;
+        }
+      }
       const tossed=currentState.current.objects.find(o=>o.id===d.id);
       if(tossed?.tokenCoin&&!tossed.carrierId&&!d.selection&&!d.whole){
         const gesture=measureDieRelease(d.history,
@@ -4924,6 +4973,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const stage=new Point(
           (e.clientX-rect.left)*current.app.renderer.width/rect.width,
           (e.clientY-rect.top)*current.app.renderer.height/rect.height);
+        if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage))return;
         const world=current.board.toLocal(stage,current.app.stage);
         callbacks.current.onMove(id,Math.round(world.x),Math.round(world.y));
         updateSelection([]);
