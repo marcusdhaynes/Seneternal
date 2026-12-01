@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} fro
 import {createPortal} from 'react-dom';
 import './DeckCardTile.css';
 import {StarlightCard} from './StarlightCard';
+import {CardFluid} from './CardFluid';
 import {cardInspectState,type CardInspectMode} from '../lib/cardInspectMode';
 import {bestCardImage,type CatalogCard} from '../lib/tcgCatalog';
 import {InkIcon,RarityIcon,InkwellIcon} from './LorcanaIcons';
@@ -107,7 +108,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true"/>
-  {inspection.trace&&<div className="tcgb-card-trace"><div className="sl-aqueous-flow" aria-hidden="true"/><div className="sl-aqueous-flow sl-aqueous-flow-secondary" aria-hidden="true"/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
+  {inspection.trace&&<div className="tcgb-card-trace"><CardFluid/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
   <div className="tcgb-card-overlays">
    <header className="tcgb-card-title" aria-hidden={!infoActive} title={card.name}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
    <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>

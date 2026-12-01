@@ -158,9 +158,33 @@
 @media(prefers-reduced-motion:reduce){.tcgb-card-trace{animation:none!important}.tcgb-card-trace .sl-aqueous-flow{animation-duration:20s}.tcgb-starlight-card{animation-duration:12s}}
 
 /* Controls remain usable in trace mode without covering printed collector data. */
-.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{position:absolute;top:24%;left:10%;width:80%;height:clamp(18px,10cqw,29px)}
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{position:absolute;top:auto;bottom:0;left:0;width:100%;height:clamp(18px,9cqw,27px)}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity:before{display:none}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke:before{animation:sl-water-flow 5.3s ease-in-out infinite alternate}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke:after{animation:sl-water-flow 7.1s ease-in-out infinite alternate-reverse}
 
 .tcgb-card-flavor{display:block;font-size:.9em;color:#e7d8f4;margin-top:.15em}
+
+/* Continuous advected fluid texture, static high-contrast glyphs, bottom-only counter. */
+.tcgb-card-trace .sl-fluid-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;object-fit:cover;pointer-events:none;opacity:.96}
+.tcgb-starlight-card{animation:none!important;filter:none!important;color:#fffdfb;text-shadow:0 0 1px #fff,0 0 3px #c9b7ff66;font-size:5.15cqw}
+.sl-template{color:inherit}
+.sl-zone.sl-cost .sl-content,.sl-zone.sl-stats .sl-content,.sl-zone.sl-movement .sl-content{overflow:visible;min-height:0}
+.sl-cost-emblem,.sl-stat{display:block;position:relative;height:100%;width:auto;max-width:100%;flex:0 1 auto;aspect-ratio:1}
+.sl-cost-emblem .sl-emblem,.sl-stat .sl-emblem{position:static!important;width:100%!important;height:100%!important;overflow:visible;display:block}
+.sl-emblem-number{font-family:Arial,Helvetica,sans-serif;paint-order:stroke fill;stroke:#150c2a;stroke-width:2.4;stroke-linejoin:round;filter:none}
+.sl-zone.sl-name strong{font-weight:850;font-size:1.21em;text-shadow:0 1px 1px #0b0717,0 0 2px #d8c5ff}
+.sl-zone.sl-name small{font-weight:600;font-size:.89em}
+.sl-zone.sl-rules{font-size:.9em;line-height:1.19}
+.sl-zone.sl-rules .sl-content{line-height:1.2}
+.sl-abilities p{margin:0 0 .36em;white-space:pre-wrap}
+.sl-abilities p:last-child{margin-bottom:0}
+.sl-ornament-divider{height:.55em;margin:.4em 0 .28em;color:#e5d8ff}
+.sl-ornament-divider svg{display:block;width:100%;height:100%}
+.sl-rules em{font-size:.91em;line-height:1.18;margin:0;color:#f9f4ff}
+.sl-zone.sl-class{border-top:1px solid #ded1ff80;border-bottom:1px solid #ded1ff70}
+.sl-zone.sl-class .sl-inks img,.sl-footer img,.sl-footer svg{width:1.6em!important;height:1.6em!important;flex:none}
+.sl-zone.sl-footer{font-size:.74em;border-top:1px solid #e3d5ff66;padding-top:.15em}
+.sl-lore-stack svg{width:100%;height:20%;max-height:1.45em;flex:0 1 auto}
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{top:auto;bottom:0;left:0;width:100%;height:clamp(18px,9cqw,27px);padding:1px 4px 2px;background:#0b061bc9}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity button,.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity span{animation:none;text-shadow:0 0 2px #fff,0 0 5px #b8c8ff}

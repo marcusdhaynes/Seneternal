@@ -41,8 +41,18 @@ test('starlight renders only semantic text and symbols, never artwork',()=>{
 });
 
 test('starlight explicitly animates two smoke layers and real semantic glyphs',()=>{
- assert.match(tile,/sl-aqueous-flow-secondary/);
- assert.match(css,/animation:sl-water-flow 4\.8s/);
- assert.match(css,/animation:sl-pearl-light 3\.2s/);
+ assert.match(tile,/<CardFluid\/>/);
+ assert.match(src('CardFluid.tsx'),/requestAnimationFrame\(tick\)/);
+ assert.match(src('CardFluid.tsx'),/fbm\(p\+4\.2\*r/);
  assert.match(src('StarlightCard.tsx'),/data-template=\{kind\}/);
+});
+
+test('numeric emblems render in their own SVG coordinate space and never enter text shrink fitting',()=>{
+ const trace=src('StarlightCard.tsx');
+ assert.match(trace,/<text className="sl-emblem-number"/);
+ assert.match(trace,/value=\{card.cost\}/);
+ assert.match(trace,/value=\{value\}/);
+ assert.match(trace,/data-sl-fit=\{fixed\?undefined:true\}/);
+ assert.match(css,/trace-visible \.tcgb-card-quantity\{top:auto;bottom:0/);
+ assert.match(trace,/sl-ornament-divider/);
 });

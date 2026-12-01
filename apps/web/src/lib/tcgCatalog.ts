@@ -88,7 +88,7 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
   legalities:Object.fromEntries(Object.entries(rec(x.legalities)).map(([k,v])=>[k,s(v)])),
   attributes:{Inkable:s(x.inkwell),Strength:s(x.strength),Willpower:s(x.willpower),Lore:s(x.lore),Movement:s(x.move_cost),
     Classifications:words(x.classifications).join('|'),Keywords:words(x.keywords).join('|')||extractLorcanaKeywords(s(x.text)).join('|'),
-    Franchise:words(x.franchise||x.story).join('|'),Artist:s(x.illustrator||x.artist),Flavor:s(x.flavor_text),'Set Code':s(set.code)}
+    Franchise:words(x.franchise||x.story).join('|'),Artist:s(x.illustrator||x.artist),Flavor:typeof x.flavor_text==='string'?x.flavor_text:s(x.flavor_text),Language:s(x.lang||x.language),SetTotal:s(set.card_count),'Set Code':s(set.code)}
  });
  if(game==='gundam')return card(game,x.product_id||x.card_number,x.name,{
   number:s(x.card_number),set:s(x.set_name||x.set_code),rarity:s(x.rarity),
@@ -188,7 +188,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
    // Legacy Lorcast caches omitted each character's separate version,
    // making imported full titles impossible to match. Refresh those
    // records once while leaving the other six cached games untouched.
-   resolve(game==='lorcana'&&saved?.schema!==4?null:saved||null);
+   resolve(game==='lorcana'&&saved?.schema!==5?null:saved||null);
   };req.onerror=()=>resolve(null);}
   catch{resolve(null);}
  });
@@ -196,7 +196,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
 async function writeCache(game:TcgId,cards:CatalogCard[]){
  const db=await database();if(!db)return;
  try{const tx=db.transaction('catalogs','readwrite');
-   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:4},game);
+   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:5},game);
  }catch{/* Quota and private browsing must never block the builder. */}
 }
 const wait=(ms:number,signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
@@ -414,7 +414,7 @@ export function enrichLorcanaCards(cards:CatalogCard[],source:unknown){
   }
   return {...c,legalities,attributes:{...c.attributes,
    Franchise:s(data.story)||c.attributes.Franchise,
-   Artist:s(data.artist)||c.attributes.Artist,Flavor:s(data.flavorText)||c.attributes.Flavor,
+   Artist:s(data.artist)||c.attributes.Artist,Flavor:(typeof data.flavorText==='string'?data.flavorText:s(data.flavorText))||c.attributes.Flavor,Language:s(data.language)||c.attributes.Language,SetTotal:s(data.setCardCount)||c.attributes.SetTotal,
    Keywords:words(data.keywords).join('|')||c.attributes.Keywords,
    Classifications:words(data.subtypes).join('|')||c.attributes.Classifications,
    Movement:s(data.moveCost)||c.attributes.Movement}};
