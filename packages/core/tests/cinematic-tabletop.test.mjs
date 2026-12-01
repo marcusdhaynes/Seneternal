@@ -29,5 +29,5 @@ test('table, card and mat detail is noninteractive and uses cached lighting',()=
   assert.match(table,/thread\.eventMode='none'/);
   assert.match(table,/edge\.eventMode='none'/);
   assert.match(table,/pixelScale=targetTileWidth\/Math\.max\(1,texture\.width\)/);
-  assert.match(table,/placePersistentBook\(holder,layers,bookDesign,bookOffset/);
+  assert.match(table,/placePersistentBook\(board,state.roomId\+':'\+seat,holder,layers,bookDesign,bookOffset/);
 });

@@ -3,6 +3,8 @@ import {pixelBounds,centerOffset} from '../lib/medallionCenter';
 export type EngravedSymbol='plus'|'minus'|'draw'|'settings'|'left'|'right'|'sword'|'shield';
 type Ref='eye'|'castle';
 const N=272;
+// Triple the emitted-light contribution, not the wood or brass albedo.
+export const ENGRAVING_LIGHT_PASSES=3;
 // The visible wooden inlay is centered slightly above the cast shadow.
 const FACE_X=N*.5,FACE_Y=N*.47;
 function canvas(){
@@ -112,12 +114,14 @@ export class EngravedMedallions{
      out.ctx.save();
      out.ctx.beginPath();out.ctx.arc(FACE_X,FACE_Y,N*.365,0,Math.PI*2);out.ctx.clip();
      out.ctx.globalCompositeOperation='screen';
-     out.ctx.globalAlpha=hovered?.95:.72;
-     out.ctx.filter=hovered?'blur(7px)':'blur(4px)';
-     out.ctx.drawImage(glow.c,0,0);
-     out.ctx.filter='none';
-     out.ctx.globalAlpha=hovered?.85:.60;
-     out.ctx.drawImage(glow.c,0,0);
+     for(let pass=0;pass<ENGRAVING_LIGHT_PASSES;pass++){
+       out.ctx.globalAlpha=hovered?.95:.72;
+       out.ctx.filter=hovered?'blur(9px)':'blur(6px)';
+       out.ctx.drawImage(glow.c,0,0);
+       out.ctx.filter='none';
+       out.ctx.globalAlpha=hovered?.85:.60;
+       out.ctx.drawImage(glow.c,0,0);
+     }
      out.ctx.restore();
      (hovered?this.hover:this.normal).set(kind,texture(out.c));
    }
@@ -171,14 +175,18 @@ export class EngravedMedallions{
    ctx.strokeStyle='#241006';ctx.lineWidth=2.15;ctx.stroke(path);
    // Hot amber halo, saturated luminous edge and a nearly white core.
    // Two glow passes make even the small fixed-size controls legible.
-   ctx.shadowColor=hover?'#ffb52b':'#ff8b06';ctx.shadowBlur=hover?26:19;
-   ctx.strokeStyle=hover?'#ffb83e':active?'#ffae29':'#ff9d16';
-   ctx.lineWidth=hover?2.15:1.85;ctx.stroke(path);
-   ctx.shadowBlur=hover?13:10;
-   ctx.strokeStyle=hover?'#ffe69a':'#ffd273';
-   ctx.lineWidth=hover?1.65:1.42;ctx.stroke(path);
-   ctx.shadowBlur=0;ctx.strokeStyle=hover?'#fffdf2':active?'#fff8d6':'#fff4bf';
-   ctx.lineWidth=hover?1.18:.98;ctx.stroke(path);
+   ctx.globalCompositeOperation='screen';
+   for(let pass=0;pass<ENGRAVING_LIGHT_PASSES;pass++){
+     ctx.shadowColor=hover?'#ffb52b':'#ff8b06';ctx.shadowBlur=hover?30:23;
+     ctx.strokeStyle=hover?'#ffb83e':active?'#ffae29':'#ff9d16';
+     ctx.lineWidth=hover?2.15:1.85;ctx.stroke(path);
+     ctx.shadowBlur=hover?15:12;
+     ctx.strokeStyle=hover?'#ffe69a':'#ffd273';
+     ctx.lineWidth=hover?1.65:1.42;ctx.stroke(path);
+   }
+   ctx.globalCompositeOperation='source-over';
+   ctx.shadowBlur=0;ctx.strokeStyle=hover?'#ffffff':active?'#fffde9':'#fff9dc';
+   ctx.lineWidth=hover?1.26:1.08;ctx.stroke(path);
    ctx.restore();
    const t=texture(c);this.cache.set(key,t);return t;
  }

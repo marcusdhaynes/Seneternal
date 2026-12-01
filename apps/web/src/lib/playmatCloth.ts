@@ -41,7 +41,7 @@ export function playmatWeaveCanvas():HTMLCanvasElement{
  * Transparent center leaves custom artwork, printed cloth and labels intact.
  */
 export function playmatEdgeCanvas(w:number,h:number,r:number,binding:boolean):HTMLCanvasElement{
-  const scale=Math.min(2,768/Math.max(w,h));
+  const scale=binding?Math.min(3.5,2048/Math.max(w,h)):Math.min(2,768/Math.max(w,h));
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.ceil(w*scale));canvas.height=Math.max(1,Math.ceil(h*scale));
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Playmat edge unavailable');
@@ -57,12 +57,58 @@ export function playmatEdgeCanvas(w:number,h:number,r:number,binding:boolean):HT
   }
   path(1.65);ctx.lineWidth=.75;ctx.strokeStyle='rgba(205,202,184,.25)';ctx.stroke();
   if(binding){
-    // Repeated curved-path dash pattern wraps naturally around corners.
-    // Two offset stitches give thread an actual raised edge and shadow.
-    path(2.7);ctx.setLineDash([1.8,1.9]);ctx.lineCap='round';
-    ctx.lineWidth=1.15;ctx.strokeStyle='rgba(5,8,7,.82)';ctx.stroke();
-    path(2.4);ctx.lineWidth=.75;ctx.strokeStyle='rgba(184,180,158,.72)';ctx.stroke();
-    ctx.setLineDash([]);
+    // Two interwoven raised cords follow the rounded perimeter, not a
+    // dotted line. The 5.4-unit braid is more than four times the former
+    // stitch width, with individually lit and shadowed diagonal strands.
+    path(3.9);ctx.lineWidth=6.8;ctx.strokeStyle='#080e0b';ctx.stroke();
+    path(3.9);ctx.lineWidth=5.7;ctx.strokeStyle='#343e35';ctx.stroke();
+    const inset=3.9,rr=Math.max(1,r-inset);
+    const left=inset,right=w-inset,top=inset,bottom=h-inset;
+    const horizontal=right-left-2*rr,vertical=bottom-top-2*rr,arc=rr*Math.PI/2;
+    const perimeter=2*(horizontal+vertical)+4*arc;
+    // Integer repeats make the braid meet seamlessly at the starting point.
+    const repeats=Math.max(1,Math.round(perimeter/7.8)),pitch=perimeter/repeats;
+    const segments=[
+      {len:horizontal,point:(t:number)=>[left+rr+t,top,0]},
+      {len:arc,point:(t:number)=>{const a=-Math.PI/2+t/rr;return [right-rr+rr*Math.cos(a),top+rr+rr*Math.sin(a),a+Math.PI/2];}},
+      {len:vertical,point:(t:number)=>[right,top+rr+t,Math.PI/2]},
+      {len:arc,point:(t:number)=>{const a=t/rr;return [right-rr+rr*Math.cos(a),bottom-rr+rr*Math.sin(a),a+Math.PI/2];}},
+      {len:horizontal,point:(t:number)=>[right-rr-t,bottom,Math.PI]},
+      {len:arc,point:(t:number)=>{const a=Math.PI/2+t/rr;return [left+rr+rr*Math.cos(a),bottom-rr+rr*Math.sin(a),a+Math.PI/2];}},
+      {len:vertical,point:(t:number)=>[left,bottom-rr-t,-Math.PI/2]},
+      {len:arc,point:(t:number)=>{const a=Math.PI+t/rr;return [left+rr+rr*Math.cos(a),top+rr+rr*Math.sin(a),a+Math.PI/2];}}
+    ];
+    const at=(distance:number)=>{
+      let d=((distance%perimeter)+perimeter)%perimeter;
+      for(const segment of segments){if(d<=segment.len)return segment.point(d);d-=segment.len;}
+      return segments[0].point(0);
+    };
+    const strand=(start:number,end:number,phase:number)=>{
+      ctx.beginPath();
+      const samples=Math.max(4,Math.ceil((end-start)/.35));
+      for(let i=0;i<=samples;i++){
+        const d=start+(end-start)*i/samples;
+        const [x,y,angle]=at(d);
+        const wave=Math.sin(d/pitch*TAU+phase)*1.28;
+        const px=x-Math.sin(angle)*wave,py=y+Math.cos(angle)*wave;
+        if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+      }
+    };
+    ctx.lineCap='round';ctx.lineJoin='round';
+    const paintStrand=(start:number,end:number,phase:number,bright:boolean)=>{
+      strand(start,end,phase);ctx.lineWidth=2.95;ctx.strokeStyle='#101710';ctx.stroke();
+      ctx.lineWidth=2.35;ctx.strokeStyle=bright?'#aba58d':'#777f70';ctx.stroke();
+      ctx.lineWidth=1.25;ctx.strokeStyle=bright?'#e7ddbd':'#c4c5ae';ctx.stroke();
+      ctx.lineWidth=.38;ctx.strokeStyle='#fff1ce';ctx.stroke();
+    };
+    // Paint each underlying half-cycle first, then the alternating top
+    // strand. The small junction shadows create actual braid relief.
+    for(let i=0;i<repeats*2;i++){
+      const start=i*pitch/2,end=start+pitch/2;
+      const phase=i%2?0:Math.PI;
+      paintStrand(start,end,phase,false);
+      paintStrand(start+.09,end-.09,phase+Math.PI,true);
+    }
   }
   ctx.restore();return canvas;
 }

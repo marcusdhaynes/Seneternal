@@ -154,6 +154,7 @@ const FONT='Inter, ui-sans-serif, system-ui, sans-serif';
 // Printed pigment, not the core's saturated UI indicator colors.
 // Keep the four row identities (blue, green, gold, rose) recognizable.
 const PRINTED_ZONE_INK=[0xb4c9d1,0xb5c9aa,0xdac397,0xd5b2b0] as const;
+const PLAYMAT_LABEL_INK=[0xe9faff,0xedffd8,0xffedb5,0xffdfdb] as const;
 const PRINTED_ZONE_CLOTH=[0x42555d,0x485b4c,0x5b5140,0x59484c] as const;
 // Pixi book gestures and DOM camera gestures must share one pointer guard.
 let activeBookPointer:number|null=null;
@@ -756,26 +757,26 @@ function drawTcgMats(
       opponentAcrossDivider(castleActive?'castle':'eye',relations[seat]??null);
     const backingTop=duel&&!isEnemy
       ?-TCG_MAT_HEIGHT/2
-      :-TCG_MAT_HEIGHT/2-4;
+      :-TCG_MAT_HEIGHT/2-8;
     const backingBottom=isEnemy
       ?TCG_MAT_HEIGHT/2
-      :TCG_MAT_HEIGHT/2+4;
+      :TCG_MAT_HEIGHT/2+8;
     // A physical stitched mat backing, with a tight contact edge. In
     // versus mode keep the established divider and exact backing bounds.
     const backing=new Graphics()
-      .roundRect(-TCG_MAT_WIDTH/2-4,backingTop,TCG_MAT_WIDTH+8,
+      .roundRect(-TCG_MAT_WIDTH/2-8,backingTop,TCG_MAT_WIDTH+16,
         backingBottom-backingTop,duel?7:12)
       .fill({color:0x161b19})
       .stroke({color:0x080e0c,width:1.7,alpha:.84})
-      .roundRect(-TCG_MAT_WIDTH/2-2,backingTop+2,TCG_MAT_WIDTH+4,
+      .roundRect(-TCG_MAT_WIDTH/2-6,backingTop+2,TCG_MAT_WIDTH+12,
         backingBottom-backingTop-4,duel?5:10)
       .stroke({color:0x9a9580,width:.9,alpha:.55});
     backing.eventMode='none';surface.addChild(backing);
     // A stitched perimeter and narrow rubber edge are part of the physical
     // mat, with no extra geometry outside the established duel divider.
-    const binding=new Sprite({texture:playmatEdgeTexture(TCG_MAT_WIDTH+8,backingBottom-backingTop,duel?7:12,true)});
-    binding.position.set(-TCG_MAT_WIDTH/2-4,backingTop);
-    binding.width=TCG_MAT_WIDTH+8;binding.height=backingBottom-backingTop;
+    const binding=new Sprite({texture:playmatEdgeTexture(TCG_MAT_WIDTH+16,backingBottom-backingTop,duel?7:12,true)});
+    binding.position.set(-TCG_MAT_WIDTH/2-8,backingTop);
+    binding.width=TCG_MAT_WIDTH+16;binding.height=backingBottom-backingTop;
     binding.eventMode='none';surface.addChild(binding);
     // Two empty trays are siblings of the mat pockets in the SAME transformed
     // container, so Castle/Eye/ordinary views all carry them automatically.
@@ -935,12 +936,14 @@ function drawTcgMats(
       }
       const regionName=handPlayMode&&seat===viewerSeat&&cell.row===3&&cell.column===1&&cell.lastRow===3
         ?'PLAY 00':tcgRegionLabel(cell.row,cell.column,cell.lastRow);
-      const text=label(regionName,(cell.column!==1?8:merged?12:10)*regionTextScale,accent, 'bold');
-      // High-definition printed lettering. No electronic glow or broad
-      // drop shadow; the restrained dark keyline protects custom artwork.
+      const ink=PLAYMAT_LABEL_INK[row]??0xfff5dc;
+      const text=label(regionName,(cell.column!==1?10:merged?14:12)*regionTextScale,ink,'bold');
+      // Restore strong legibility on felt and arbitrary custom artwork.
+      text.resolution=4;
       text.style.fontFamily=FONT;
-      text.style.letterSpacing=.6;
-      text.style.stroke={color:0x202923,width:.65,join:'round'};
+      text.style.letterSpacing=.65;
+      text.style.stroke={color:0x0a100e,width:2.1,join:'round'};
+      text.style.dropShadow={color:0x050a07,alpha:.95,blur:1.6,distance:.9,angle:Math.PI/2};
       text.alpha=1;text.eventMode='none';
       // Center EVERY center-column label. Side labels face toward the
       // middle: left reads one way, right reads the opposite way.

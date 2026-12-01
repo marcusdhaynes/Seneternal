@@ -20,10 +20,13 @@ test('stitched binding and sheen are shared baked textures, preserving custom im
   const table=read('components/TableCanvas.tsx'),materials=read('lib/tableMaterials.ts');
   assert.match(table,/thread\.tint=hasArtwork\?0xffffff:cloth/);
   assert.match(table,/if\(!hasArtwork\|\|\(matte\.enabled&&matte\.opacity>0\)\)/);
-  assert.match(table,/playmatEdgeTexture\(TCG_MAT_WIDTH\+8,backingBottom-backingTop,duel\?7:12,true\)/);
+  assert.match(table,/playmatEdgeTexture\(TCG_MAT_WIDTH\+16,backingBottom-backingTop,duel\?7:12,true\)/);
   assert.match(table,/binding\.eventMode='none'/);
   assert.match(table,/if\(image\)addPlaymatImage\(surface,base/);
   assert.match(materials,/playmatEdgeCache\.get\(key\)/);
   assert.match(materials,/playmatGlossTexture\(\)/);
-  assert.match(read('lib/playmatCloth.ts'),/ctx\.setLineDash\(\[1\.8,1\.9\]\)/);
+  const cloth=read('lib/playmatCloth.ts');
+  assert.match(cloth,/binding\?Math.min\(3\.5,2048\/Math.max\(w,h\)\)/);
+  assert.match(cloth,/paintStrand\(start\+\.09,end-\.09,phase\+Math.PI,true\)/);
+  assert.match(cloth,/Math.sin\(d\/pitch\*TAU\+phase\)/);
 });
