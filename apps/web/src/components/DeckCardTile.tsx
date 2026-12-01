@@ -17,14 +17,14 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const [imageAspect,setImageAspect]=useState(0);
  const [keepTrace,setKeepTrace]=useState(false);
  const active=inspectMode!=='off'&&(revealed||hovered||focused);
- useEffect(()=>{if(inspectMode==='off'){setRevealed(false);setKeepInfo(false);}},[inspectMode]);
+ useEffect(()=>{if(inspectMode==='off'){setRevealed(false);}},[inspectMode]);
  const inspection=cardInspectState(inspectMode,active,Boolean(showImages&&card.image));
  const infoActive=inspection.info;
  useEffect(()=>{if(inspection.trace){setKeepTrace(true);return;}const timeout=window.setTimeout(()=>setKeepTrace(false),300);return()=>window.clearTimeout(timeout);},[inspection.trace]);
  // Leave the content mounted through the opacity transition, but avoid
  // constructing detailed information for every untouched gallery card.
  useEffect(()=>{if(infoActive){setKeepInfo(true);return;}
-  const timer=window.setTimeout(()=>setKeepInfo(false),270);
+  const timer=window.setTimeout(()=>setKeepInfo(false),300);
   return()=>window.clearTimeout(timer);
  },[infoActive]);
  const clear=()=>{const g=gesture.current;if(g)window.clearTimeout(g.timer);gesture.current=null;};
@@ -65,7 +65,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
    {showImages&&card.image?<img ref={art} src={bestCardImage(card.image)} loading="lazy" decoding="async" alt={card.name} draggable={false} onLoad={e=>{const img=e.currentTarget;if(img.naturalHeight)setImageAspect(img.naturalWidth/img.naturalHeight);}}
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
   </button>
-  <div className="tcgb-card-smoke" aria-hidden="true"/>
+  <div className="tcgb-card-smoke" aria-hidden="true">{(infoActive||keepInfo)&&<CardFluid/>}</div>
   {(inspection.trace||keepTrace)&&<div className="tcgb-card-trace" aria-hidden={!inspection.trace}><CardFluid/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
   <div className="tcgb-card-overlays">
    <div className="tcgb-card-information tcgb-notes-only" inert={!infoActive} aria-hidden={!infoActive}>

@@ -36,5 +36,5 @@ test('both galleries share a fixed art footprint, aligned controls and reversibl
 
 test('information stays mounted until the smoky fade-out completes',()=>{
  const tile=readFileSync(new URL('../../../apps/web/src/components/DeckCardTile.tsx',import.meta.url),'utf8');
- assert.match(tile,/infoActive\|\|keepInfo/);assert.match(tile,/setKeepInfo\(false\),270/);
+ assert.match(tile,/infoActive\|\|keepInfo/);assert.match(tile,/setKeepInfo\(false\),300/);
 });

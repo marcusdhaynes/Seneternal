@@ -198,7 +198,7 @@
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity span{animation:none!important}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity button{background-position:50% 50%}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.inspection-off .tcgb-card-overlays,
-.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.inspection-off .tcgb-card-smoke{display:none!important;animation:none!important;transition:none!important}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.inspection-off .tcgb-card-smoke{pointer-events:none!important}
 
 /* Artwork-first Info: only the bottom note/details and counter controls remain. */
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-overlays{display:block;position:absolute;inset:0;pointer-events:none;z-index:3}
@@ -220,3 +220,11 @@
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result .tcgb-card-quantity span{color:#fffdf9;font-size:clamp(9px,5.6cqw,19px);min-width:0;font-variant-numeric:tabular-nums;text-shadow:0 0 4px #e4d5ff;animation:none!important}
 .sl-emblem-number.sl-number-on-fill{fill:#130b23;stroke:#fff;stroke-width:1.1}
 @media(prefers-reduced-motion:reduce){.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace,.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-notes-only,.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity,.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-smoke{transition:none!important}}
+
+/* New DOM nodes start transparent, including cards revealed by the global mode. */
+@starting-style{
+ .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-trace{opacity:0}
+}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-smoke .sl-fluid-canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9;mask-image:linear-gradient(to top,#000 0%,#000 10%,#0009 18%,transparent 32%);pointer-events:none}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-notes-only .tcgb-card-detail-link{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result .tcgb-card-quantity button:focus-visible{outline:1px solid #fff3cf;outline-offset:-2px}

@@ -4,7 +4,7 @@ import {useEffect,useRef} from 'react';
  * Time changes the texture geometry only; no opacity or brightness flashing. */
 const W=144,H=202;
 const targets=new Set<HTMLCanvasElement>();
-let source:HTMLCanvasElement|null=null,render:((t:number)=>void)|null=null,raf=0,last=-1;
+let source:HTMLCanvasElement|null=null,render:((t:number)=>void)|null=null,raf=0,last=-1,epoch=-1;
 const vertex='attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const fragment=`
 precision highp float;
@@ -72,7 +72,8 @@ function init(){
 }
 function tick(now:number){
  raf=0;if(!targets.size)return;
- if(now-last>=32){last=now;render?.(now/1000);if(source)for(const canvas of targets){canvas.getContext('2d')?.drawImage(source,0,0,W,H);}}
+ if(epoch<0)epoch=now;
+ if(now-last>=32){last=now;render?.((now-epoch)/1000);if(source)for(const canvas of targets){canvas.getContext('2d')?.drawImage(source,0,0,W,H);}}
  raf=requestAnimationFrame(tick);
 }
 export function CardFluid(){
@@ -81,7 +82,7 @@ export function CardFluid(){
   const canvas=ref.current;if(!canvas)return;
   init();
   const media=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const add=()=>{if(media.matches){render?.(0);if(source)canvas.getContext('2d')?.drawImage(source,0,0,W,H);return;}targets.add(canvas);if(!raf)raf=requestAnimationFrame(tick);};
+  const add=()=>{if(media.matches){render?.(0);if(source)canvas.getContext('2d')?.drawImage(source,0,0,W,H);return;}if(source&&last>=0)canvas.getContext('2d')?.drawImage(source,0,0,W,H);targets.add(canvas);if(!raf)raf=requestAnimationFrame(tick);};
   const remove=()=>{targets.delete(canvas);if(!targets.size&&raf){cancelAnimationFrame(raf);raf=0;}};
   let visible=true;
   const sync=()=>{remove();if(visible)add();};
