@@ -17,8 +17,18 @@ test('appearance settings mount the live room preview with current materials and
 
 test('table preview frames a tight centered square around the table instead of the entire room',()=>{
  const preview=src('components/TableAppearancePreview.tsx');
- assert.match(preview,/const previewHalf=radius\+60/);
+ assert.match(preview,/const previewHalf=TABLE_APOTHEM\+52/);
  assert.match(preview,/previewStart=BOARD_CENTER-previewHalf,previewSize=previewHalf\*2/);
  assert.match(preview,/viewBox=\{previewViewBox\}/);
  assert.match(preview,/x=\{previewStart\+12\} y=\{previewStart\+12\}/);
+});
+
+test('preview has a square viewport and the gallery cannot force a short rectangular SVG',()=>{
+ const css=src('styles.css'),app=src('App.tsx'),preview=src('components/TableAppearancePreview.tsx');
+ assert.match(preview,/className="mat-live-svg table-preview-square"/);
+ assert.match(preview,/preserveAspectRatio="xMidYMid meet"/);
+ assert.match(css,/\.reader-open-book\.settings-workspace \.table-appearance-preview \.table-preview-square\{[\s\S]*?width:100%;height:auto;aspect-ratio:1 \/ 1;max-height:none/);
+ assert.match(css,/grid-template-areas:"preview surfaces" "preview gallery"/);
+ assert.doesNotMatch(css,/\.table-appearance-preview \.mat-live-svg\{height:clamp/);
+ assert.match(app,/className="settings-table-preview-layout"[\s\S]*?className="seneternal-material-gallery"[\s\S]*?<FolioPager count=\{visibleMaterials.length\}/);
 });

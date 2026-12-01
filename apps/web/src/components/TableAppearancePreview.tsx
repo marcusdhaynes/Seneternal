@@ -11,7 +11,7 @@ const cloth=['#42555d','#485b4c','#5b5140','#59484c'];
 const radius=TABLE_APOTHEM/Math.cos(Math.PI/12);
 // Frame the tabletop itself, with just enough floor for the rim, shadow
 // and floor-material selection. Preserve the full table at every rotation.
-const previewHalf=radius+60;
+const previewHalf=TABLE_APOTHEM+52;
 const previewStart=BOARD_CENTER-previewHalf,previewSize=previewHalf*2;
 const previewViewBox=[previewStart,previewStart,previewSize,previewSize].join(' ');
 const polygon=(scale:number)=>Array.from({length:12},(_,i)=>{
@@ -66,7 +66,7 @@ export default function TableAppearancePreview({materials,customFloor,activeSurf
  const rotation=viewerTableRotation(seat)*180/Math.PI;
  return <section className="mat-editor-pane mat-preview-pane table-appearance-preview" aria-label="Live Table Preview">
    <div className="mat-pane-bar"><h3>Live Table Preview</h3><span>Current finishes</span></div>
-   <svg className="mat-live-svg" viewBox={previewViewBox} role="group"
+   <svg className="mat-live-svg table-preview-square" viewBox={previewViewBox} preserveAspectRatio="xMidYMid meet" role="group"
       aria-label="Table, wooden rim and surrounding floor">
      <defs>
        {tiles.map(tile=><pattern key={tile.surface} id={id+'-'+tile.surface} width={tile.size} height={tile.size} patternUnits="userSpaceOnUse">

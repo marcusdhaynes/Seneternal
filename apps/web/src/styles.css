@@ -4091,13 +4091,13 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .table-appearance-preview{padding:5px;min-width:0;margin:0;max-width:100%}
 .table-appearance-preview .mat-pane-bar{margin:0 0 4px}
 .table-appearance-preview .mat-pane-bar h3{font-size:11px}
-.table-appearance-preview .mat-live-svg{height:clamp(92px,12vw,154px);width:100%;max-height:154px;overflow:hidden}
+.table-appearance-preview .mat-live-svg{width:100%;height:auto;aspect-ratio:1;max-height:none;overflow:hidden}
 .table-appearance-preview .mat-preview-hint{margin:3px 0 0;font-size:9px}
 .table-appearance-preview .table-preview-target{cursor:pointer;outline:none}
 .table-appearance-preview .table-preview-target:hover,.table-appearance-preview .table-preview-target:focus-visible{filter:brightness(1.18)}
 .table-appearance-preview .table-preview-target:focus-visible{stroke:#fff0bc;stroke-width:14}
 .table-appearance-preview .table-preview-selection{pointer-events:none;fill:none;stroke:#fff1c0;stroke-width:11;stroke-dasharray:36 18;opacity:.78}
-@media(max-width:700px){.settings-table-preview-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}.table-appearance-preview .mat-live-svg{height:112px}.table-appearance-preview .mat-pane-bar span{display:none}}
+@media(max-width:700px){.settings-table-preview-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}.table-appearance-preview .mat-live-svg{height:auto}.table-appearance-preview .mat-pane-bar span{display:none}}
 
 /* Exact reference line art, printed directly on the existing folio. */
 .reader-open-book .folio-leaf-footer{
@@ -4140,4 +4140,46 @@ body>.reader-backdrop.enlarged-book-backdrop{
  .reader-open-book .folio-leaf-turn svg{width:20px;height:20px}
  .reader-open-book .folio-leaf-turn{bottom:0}
  .reader-open-book.settings-workspace .reader-spread{grid-template-rows:minmax(100px,.23fr) 6px minmax(0,1fr)}
+}
+
+/* The room preview is a real square, not a wide SVG with unused space.
+   Place the gallery alongside the preview instead of below it: FolioFit
+   can keep the larger tabletop visible without shrinking the entire page. */
+.reader-open-book.settings-workspace .settings-table-preview-layout{
+  grid-template-columns:minmax(0,.98fr) minmax(0,1.02fr);
+  grid-template-areas:"preview surfaces" "preview gallery";
+  grid-template-rows:auto 1fr;
+  gap:6px 8px;align-items:start;
+}
+.settings-table-preview-layout>.table-appearance-preview{grid-area:preview;width:100%;align-self:start}
+.settings-table-preview-layout>.settings-surface-picker{grid-area:surfaces}
+.settings-table-preview-layout>.seneternal-material-gallery{grid-area:gallery;min-width:0}
+.reader-open-book.settings-workspace .table-appearance-preview .table-preview-square{
+  display:block;box-sizing:border-box;width:100%;height:auto;aspect-ratio:1 / 1;max-height:none;max-width:none;
+}
+.reader-open-book.settings-workspace .settings-table-preview-layout .seneternal-material-gallery{
+  margin:0;padding:5px;
+}
+.reader-open-book.settings-workspace .settings-table-preview-layout .seneternal-material-options{
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;
+}
+.reader-open-book.settings-workspace .settings-table-preview-layout button.seneternal-material-choice{
+  min-height:49px;padding:3px;gap:2px;
+}
+.reader-open-book.settings-workspace .settings-table-preview-layout .seneternal-material-choice-swatch{
+  min-height:24px;flex-basis:24px;
+}
+.reader-open-book.settings-workspace .settings-table-preview-layout .seneternal-material-choice-name{
+  font-size:9px;line-height:1.1;overflow-wrap:anywhere;
+}
+.reader-open-book.settings-workspace .seneternal-settings-fold-body>.table-appearance-preview{
+  width:min(100%,350px);margin-inline:auto;
+}
+@media(max-width:700px){
+  .reader-open-book.settings-workspace .settings-table-preview-layout{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"preview surfaces" "gallery gallery";
+    grid-template-rows:auto auto;
+  }
+  .reader-open-book.settings-workspace .settings-table-preview-layout .seneternal-material-options{grid-template-columns:repeat(4,minmax(0,1fr))}
 }

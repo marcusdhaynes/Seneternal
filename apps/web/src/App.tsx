@@ -1195,7 +1195,6 @@ export default function App(){
                       {materialPreviewSurface===surface&&<Check size={13}/>}
                     </button>)}
                 </div>
-                </div>
                 <div className="seneternal-material-gallery">
                   <div className="seneternal-material-gallery-heading">
                     <strong>Material Gallery</strong>
@@ -1231,6 +1230,7 @@ export default function App(){
                         </button>;
                       })}
                   </div><FolioPager count={visibleMaterials.length} size={12} page={materialPage} setPage={setMaterialPage} label="Material gallery"/>
+                </div>
                 </div>
               </div>
             </>}
