@@ -1,80 +1,80 @@
 /* Seneternal: artwork-first, no-scroll card inspection. Scoped to both galleries. */
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-title,
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity{
  opacity:0;visibility:hidden;transition:opacity .22s ease,visibility 0s linear .22s;pointer-events:none;
 }
-.tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-title,
-.tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-quantity{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-title,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity{
  opacity:1;visibility:visible;transition-delay:0s;
 }
-.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile .tcgb-card-quantity{pointer-events:none}
-.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.info-visible .tcgb-card-quantity{pointer-events:auto}
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-title{gap:0;padding:3px 3px 2px}
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-title strong{font-size:clamp(6px,5.5cqw,13px);line-height:1.08;font-weight:650}
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-title>span{font-size:clamp(5px,4.3cqw,10px);line-height:1.12}
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-title:before{
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result .tcgb-card-quantity{pointer-events:none}
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity{pointer-events:auto}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title{gap:0;padding:3px 3px 2px}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title strong{font-size:clamp(6px,5.5cqw,13px);line-height:1.08;font-weight:650}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title>span{font-size:clamp(5px,4.3cqw,10px);line-height:1.12}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title:before{
  top:0;bottom:-8px;background:linear-gradient(to bottom,#080612 0%,#080612 calc(100% - 8px),transparent 100%);
 }
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity:before{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity:before{
  top:-8px;bottom:0;background:linear-gradient(to top,#080612 0%,#080612 calc(100% - 8px),transparent 100%);
 }
-.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile .tcgb-card-quantity{
+.tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result .tcgb-card-quantity{
  height:clamp(18px,12cqw,29px);padding:1px 4px 2px;gap:2px;
 }
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity button,
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity span{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity button,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity span{
  color:#fff; font-weight:800; font-variant-numeric:tabular-nums;
  text-shadow:0 0 2px #fff,0 0 5px #e1d7ff,0 0 9px #97b8ff99;
 }
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity button{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity button{
  background:linear-gradient(115deg,#1b1737 5%,#494563 45%,#25213e 65%,#1b1737 95%);
  background-size:240% 100%;border:1px solid #e5e9ff88;border-radius:3px;
  font-size:clamp(12px,9cqw,20px);box-shadow:inset 0 0 4px #e2e5ff33,0 0 4px #a9b9ff33;
 }
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity span{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity span{
  text-align:center;font-size:clamp(10px,7cqw,17px);
 }
-.tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-quantity button,
-.tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-quantity span{animation:tcgb-pearl-flow 3.8s ease-in-out infinite}
-.tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-quantity button:last-child{animation-delay:-1.9s}
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity button:hover{background-color:#514d76;border-color:#fff;filter:brightness(1.2)}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity button,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity span{animation:tcgb-pearl-flow 3.8s ease-in-out infinite}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity button:last-child{animation-delay:-1.9s}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity button:hover{background-color:#514d76;border-color:#fff;filter:brightness(1.2)}
 @keyframes tcgb-pearl-flow{
  0%,100%{background-position:100% 50%;text-shadow:0 0 2px #fff,0 0 5px #b4c5ff,0 0 9px #a6b8ff88}
  50%{background-position:0% 50%;text-shadow:0 0 3px #fff,0 0 8px #fff2df,0 0 13px #ddd3ffcc}
 }
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-information{overflow:hidden;padding:4px 3px;min-width:0;min-height:0}
-.tcgb-art-tile .tcgb-card-info-fit{
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-information{overflow:hidden;padding:4px 3px;min-width:0;min-height:0}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit{
  display:flex;flex-direction:column;align-items:stretch;gap:.26em;
  width:100%;min-width:0;height:auto;overflow:visible;
  font-size:10px;line-height:1.13;color:#fff5e7;overflow-wrap:anywhere;
 }
-.tcgb-art-tile .tcgb-card-info-fit>*{flex:none;min-width:0;margin:0}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-identity{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:.1em .5em;line-height:1.1}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-identity b{font-size:1em}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-inks{gap:.3em;font-size:.96em}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-inks>span,.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-printing>span{gap:.2em}
-.tcgb-art-tile .tcgb-card-info-fit img,.tcgb-art-tile .tcgb-card-info-fit svg{width:1em!important;height:1em!important;flex:none;object-fit:contain}
-.tcgb-art-tile .tcgb-card-classifications{color:#ded0ed;text-align:center;font-size:.85em;line-height:1.13}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,2.8em),1fr));gap:.15em}
-.tcgb-art-tile[data-card-game=lorcana] .tcgb-card-info-fit .tcgb-card-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,2.8em),1fr))}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-stats>div{gap:0;padding:.14em .06em;background:#0b071e75;border-top:1px solid #d8b58255;line-height:1}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-stats>div>span{font-size:.76em}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-stats strong{font-size:1.18em;line-height:1}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-inkable{flex-direction:row;gap:.12em;font-size:.7em;line-height:1}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-rules{padding:.22em 0 0;line-height:1.13;border-top:1px solid #d8b58255;white-space:pre-line}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-keywords{font-size:.86em;line-height:1.1}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-printing{
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit>*{flex:none;min-width:0;margin:0}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-identity{flex-direction:row;flex-wrap:wrap;justify-content:center;align-items:center;gap:.1em .5em;line-height:1.1}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-identity b{font-size:1em}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-inks{gap:.3em;font-size:.96em}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-inks>span,.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing>span{gap:.2em}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit img,.tcgb-art-tile.tcgb-result .tcgb-card-info-fit svg{width:1em!important;height:1em!important;flex:none;object-fit:contain}
+.tcgb-art-tile.tcgb-result .tcgb-card-classifications{color:#ded0ed;text-align:center;font-size:.85em;line-height:1.13}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,2.8em),1fr));gap:.15em}
+.tcgb-art-tile.tcgb-result[data-card-game=lorcana] .tcgb-card-info-fit .tcgb-card-stats{grid-template-columns:repeat(auto-fit,minmax(min(100%,2.8em),1fr))}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-stats>div{gap:0;padding:.14em .06em;background:#0b071e75;border-top:1px solid #d8b58255;line-height:1}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-stats>div>span{font-size:.76em}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-stats strong{font-size:1.18em;line-height:1}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-inkable{flex-direction:row;gap:.12em;font-size:.7em;line-height:1}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-rules{padding:.22em 0 0;line-height:1.13;border-top:1px solid #d8b58255;white-space:pre-line}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-keywords{font-size:.86em;line-height:1.1}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing{
  flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center;
  gap:.12em .48em;padding:.25em 0 0;font-size:.8em;line-height:1.12;
 }
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-printing>span{display:inline;overflow-wrap:anywhere}
-.tcgb-art-tile .tcgb-card-info-fit .tcgb-card-printing>span+span:before{content:'· ';color:#bda5cd}
-.tcg-builder[data-game] .tcgb-art-tile .tcgb-card-info-fit button.tcgb-card-detail-link{
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing>span{display:inline;overflow-wrap:anywhere}
+.tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing>span+span:before{content:'· ';color:#bda5cd}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit button.tcgb-card-detail-link{
  font-size:.85em;line-height:1.1;min-height:0;height:auto;padding:.16em .3em;margin:0;
 }
 @media(prefers-reduced-motion:reduce){
- .tcg-builder[data-game] .tcgb-art-tile .tcgb-card-title,
- .tcg-builder[data-game] .tcgb-art-tile .tcgb-card-quantity{transition:none}
- .tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-quantity button,
- .tcg-builder[data-game] .tcgb-art-tile.info-visible .tcgb-card-quantity span{animation:none}
+ .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title,
+ .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-quantity{transition:none}
+ .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity button,
+ .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity span{animation:none}
 }
