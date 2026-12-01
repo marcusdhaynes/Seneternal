@@ -1,5 +1,6 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
+import './DeckCardTile.css';
 import {bestCardImage,type CatalogCard} from '../lib/tcgCatalog';
 import {InkIcon,RarityIcon,InkwellIcon} from './LorcanaIcons';
 import {splitCardName,cardInfo,fitCardRect,cardRectTransform,CARD_HOLD_MS,CARD_HOLD_SLOP,type CardRect} from '../lib/cardPresentation';
@@ -7,14 +8,39 @@ export type CardZoomRequest={card:CatalogCard;origin:HTMLElement;art:HTMLImageEl
 type TileProps={card:CatalogCard;showImages:boolean;quantity:number;onQuantity:(step:number)=>void;onDetails:()=>void;onZoom:(request:CardZoomRequest)=>void};
 function CardInformation({card,onDetails}:{card:CatalogCard;onDetails:()=>void}){
  const info=useMemo(()=>cardInfo(card),[card]);
- return <div className="tcgb-card-info-scroll">
+ const content=useRef<HTMLDivElement>(null);
+ // Fit every fact into the actual middle row, rather than creating a
+ // nested scrolling area. Refit only while this card is mounted/revealed.
+ useLayoutEffect(()=>{
+  const el=content.current,host=el?.parentElement;if(!el||!host)return;
+  let frame=0;
+  const fit=()=>{
+   const style=getComputedStyle(host);
+   const height=host.clientHeight-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom);
+   if(height<=0||host.clientWidth<=0)return;
+   const max=Math.min(13,Math.max(7,host.clientWidth*.047));
+   let low=.5,high=max;
+   const fits=(size:number)=>{
+    el.style.fontSize=size+'px';
+    return el.scrollHeight<=height+.5&&el.scrollWidth<=el.clientWidth+1;
+   };
+   if(fits(max))return;
+   for(let i=0;i<10;i++){const mid=(low+high)/2;if(fits(mid))low=mid;else high=mid;}
+   el.style.fontSize=low+'px';
+  };
+  const schedule=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(fit);};
+  fit();
+  const observer=new ResizeObserver(schedule);observer.observe(host);
+  return()=>{observer.disconnect();cancelAnimationFrame(frame);};
+ },[info]);
+ return <div ref={content} className="tcgb-card-info-fit">
   <div className="tcgb-card-identity">
    {!!card.colors.length&&<div className="tcgb-card-inks">{card.colors.map(ink=><span key={ink}>{card.game==='lorcana'&&<InkIcon ink={ink} size={16}/>}<span>{ink}</span></span>)}</div>}
    {info.types.length>0&&<b>{info.types.join(' · ')}</b>}
-   {!!info.classifications.length&&<small>{info.classifications.join(' · ')}</small>}
   </div>
+  {!!info.classifications.length&&<div className="tcgb-card-classifications">{info.classifications.join(' · ')}</div>
   {!!info.stats.length&&<div className="tcgb-card-stats">{info.stats.map(stat=><div key={stat.label}><span>{stat.label}</span><strong>{stat.value}</strong>{stat.label==='Cost'&&info.inkable!==null&&<small className="tcgb-card-inkable"><InkwellIcon inkable={info.inkable} size={13}/>{info.inkable?'Inkable':'Uninkable'}</small>}</div>)}</div>}
-  {info.inkable!==null&&!card.cost&&<small>{info.inkable?'Inkable':'Uninkable'}</small>}
+  {info.inkable!==null&&!info.stats.some(stat=>stat.label==='Cost')&&<small>{info.inkable?'Inkable':'Uninkable'}</small>}
   {info.rules&&<div className="tcgb-card-rules">{info.rules}</div>}
   {!!info.keywords.length&&<div className="tcgb-card-keywords">{info.keywords.join(' · ')}</div>}
   <div className="tcgb-card-printing">
@@ -43,6 +69,13 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  },[active]);
  const clear=()=>{const g=gesture.current;if(g)window.clearTimeout(g.timer);gesture.current=null;};
  useEffect(()=>()=>clear(),[]);
+ useEffect(()=>{
+  if(!revealed)return;
+  const outside=(e:globalThis.PointerEvent)=>{if(e.target instanceof Node&&!root.current?.contains(e.target))setRevealed(false);};
+  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape')setRevealed(false);};
+  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape);
+  return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape);};
+ },[revealed]);
  const zoom=()=>{if(root.current&&art.current&&art.current.complete&&art.current.naturalWidth>0){onZoom({card,origin:root.current,art:art.current});return true;}return false;};
  const down=(e:PointerEvent<HTMLElement>)=>{
   if(e.button!==0||gesture.current||(e.target as HTMLElement).closest('button:not(.tcgb-card-hit)'))return;
@@ -57,15 +90,16 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const up=(e:PointerEvent<HTMLElement>)=>{
   const g=gesture.current;if(!g||g.id!==e.pointerId)return;
   move(e);clear();
-  if(!g.held&&!g.moved){if(e.pointerType==='mouse')setRevealed(false);else setRevealed(v=>!v);}
+  if(!g.held&&!g.moved)setRevealed(v=>!v);
  };
  return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(active?' info-visible':'')} aria-label={card.name}
   onPointerEnter={e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')setHovered(true);}}
   onPointerLeave={()=>{clear();setHovered(false);}}
   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={clear}
+  onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setFocused(false);}}
   onContextMenu={e=>e.preventDefault()}>
   <button className="tcgb-thumb tcgb-card-hit" type="button" aria-label={'Reveal '+card.name+'; hold to enlarge'} aria-expanded={active}
-   onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setFocused(true);}} onBlur={()=>setFocused(false)}
+   onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setFocused(true);}}
    onClick={e=>{if(e.detail===0)setRevealed(v=>!v);}}
    onKeyDown={e=>{if(e.key===' '){e.preventDefault();zoom();}}}>
    {showImages&&card.image?<img ref={art} src={bestCardImage(card.image)} loading="lazy" decoding="async" alt={card.name} draggable={false}
@@ -73,9 +107,9 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true"/>
   <div className="tcgb-card-overlays">
-   <header className="tcgb-card-title"><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}</header>
+   <header className="tcgb-card-title" aria-hidden={!active}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}</header>
    <div className="tcgb-card-information" inert={!active} aria-hidden={!active}>{(active||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
-   <div className="tcgb-gallery-counter tcgb-card-quantity" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
+   <div className="tcgb-gallery-counter tcgb-card-quantity" inert={!active} aria-hidden={!active} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>
    </div>
   </div>
