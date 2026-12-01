@@ -37,7 +37,9 @@ test('starlight renders only semantic text and symbols, never artwork',()=>{
  assert.doesNotMatch(trace,/bestCardImage|card\.image|<img/);
  assert.doesNotMatch(css,/feMorphology|seneternal-card-starlight|tcgb-card-trace-source/);
  assert.match(trace,/info\.rules/);
- for(const symbol of ['strength','willpower','lore','movement','inkwell'])assert.ok(trace.toLowerCase().includes(symbol));
+ for(const symbol of ['strength','willpower','lore','movement','cost'])assert.ok(trace.toLowerCase().includes(symbol),symbol);
+ assert.match(trace,/inkable=\{info\.inkable===true\}/);
+ assert.match(trace,/\{inkable&&<>/);
 });
 
 test('starlight explicitly animates two smoke layers and real semantic glyphs',()=>{
