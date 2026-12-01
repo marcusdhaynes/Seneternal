@@ -2,6 +2,8 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type 
 import {createPortal} from 'react-dom';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
+import {FolioPageControls} from './components/FolioPageControls';
+import {fitFolioLeaf,type FolioSide} from './lib/folioLeafZoom';
 import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './lib/settingsBookScale';
 import {BOOK_FREE_SCALES,normalizeBookFreeScale,type BookFreeScale} from './lib/bookDrawerPlacement';
 import {UpdateBanner,UpdatesSection} from './updates';
@@ -220,6 +222,11 @@ export default function App(){
   const sessionId=useRef(restored?.id??createId());
   const [recent,setRecent]=useState<SavedSession[]>(recentGames);
   const [book,setBook]=useState<Book|null>(null);
+  const [folioZoom,setFolioZoom]=useState<FolioSide|null>(null);
+  const folioReaderRef=useRef<HTMLElement>(null);
+  const folioShellRef=useRef<HTMLDivElement>(null);
+  const [folioTransform,setFolioTransform]=useState<string|undefined>();
+  useLayoutEffect(()=>{setFolioZoom(null);setFolioTransform(undefined);},[book]);
   const [bookDesign,setBookDesign]=useState<'tiny'|'dragon'|'journal'|'arcane'|'strapped'>(()=>(localStorage.getItem('seneternal.book.design') as 'tiny'|'dragon'|'journal'|'arcane'|'strapped')||'dragon');
   // The physical tome always rests on exposed tabletop space and retains
   // its user-adjusted location across games, modes and app sections.
@@ -333,6 +340,31 @@ export default function App(){
     return ()=>{observer.disconnect();window.removeEventListener('resize',measure);};
   },[book]);
   useEffect(()=>{setMaterialPage(0);},[materialSearch,materialFilter,materialPreviewSurface]);
+  // Measure untransformed layout dimensions, even while a leaf is zoomed.
+  // One uniform transform preserves the actual page, content and aspect ratio.
+  useLayoutEffect(()=>{
+    if(!book||!folioZoom){setFolioTransform(undefined);return;}
+    const reader=folioReaderRef.current,shell=folioShellRef.current,backdrop=settingsBackdropRef.current;
+    const spread=reader?.querySelector<HTMLElement>('.reader-spread');
+    const page=spread?.querySelector<HTMLElement>('.reader-page-'+folioZoom);
+    if(!reader||!shell||!backdrop||!spread||!page)return;
+    const measure=()=>{
+      const css=getComputedStyle(backdrop),b=backdrop.getBoundingClientRect(),r=shell.getBoundingClientRect();
+      const pl=parseFloat(css.paddingLeft)||0,pr=parseFloat(css.paddingRight)||0;
+      const pt=parseFloat(css.paddingTop)||0,pb=parseFloat(css.paddingBottom)||0;
+      const fit=fitFolioLeaf({
+        x:spread.offsetLeft+page.offsetLeft,y:spread.offsetTop+page.offsetTop,
+        width:page.offsetWidth,height:page.offsetHeight
+      },{x:b.left+pl-r.left,y:b.top+pt-r.top,width:b.width-pl-pr,height:b.height-pt-pb});
+      if(fit)setFolioTransform('translate('+fit.x+'px,'+fit.y+'px) scale('+fit.scale+')');
+    };
+    measure();
+    const observer=new ResizeObserver(measure);observer.observe(backdrop);observer.observe(shell);observer.observe(page);
+    window.addEventListener('resize',measure);
+    window.visualViewport?.addEventListener('resize',measure);
+    return()=>{observer.disconnect();window.removeEventListener('resize',measure);window.visualViewport?.removeEventListener('resize',measure);};
+  },[book,folioZoom,settingsScale]);
+  const toggleFolioZoom=(side:FolioSide)=>setFolioZoom(previous=>previous===side?null:side);
   const activeSettings=SETTINGS_ITEMS.find(item=>item.id===settingsPage)!;
   const settingsQuery=settingsSearch.trim().toLowerCase();
   const matchesSetting=(item:SettingsItem)=>
@@ -657,9 +689,9 @@ export default function App(){
     });
   },[game,history,initial,isConnected,redoStack,receipt,seat]);
   useEffect(()=>{
-    const handleKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){setBook(null);setReplayAt(null);}};
+    const handleKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){if(folioZoom){setFolioZoom(null);return;}setBook(null);setReplayAt(null);}};
     window.addEventListener('keydown',handleKey);return()=>window.removeEventListener('keydown',handleKey);
-  },[]);
+  },[folioZoom]);
   async function importLocal(event:ChangeEvent<HTMLInputElement>){
     const file=event.target.files?.[0];if(!file)return;
     try{
@@ -1020,15 +1052,15 @@ export default function App(){
       snapMerged={playmat.snapMerged}
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
       mergeHoverMs={mergeHoverMs} onMergeHoverMs={setMergeHoverMs}/>}
-    {book&&createPortal(<div ref={settingsBackdropRef} className="reader-backdrop enlarged-book-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setBook(null);}}>
-      <div className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(SETTINGS_FOLIO_WIDTH*settingsScale)+'px','--scaled-book-height':(SETTINGS_FOLIO_HEIGHT*settingsScale)+'px'} as CSSProperties}>
-      <section className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')} role="dialog" aria-modal="true" aria-label={book+' book'}>
+    {book&&createPortal(<div ref={settingsBackdropRef} className={"reader-backdrop enlarged-book-backdrop"+(folioZoom?" folio-leaf-backdrop":"")} onMouseDown={event=>{if(event.target===event.currentTarget){if(folioZoom)setFolioZoom(null);else setBook(null);}}}>
+      <div ref={folioShellRef} className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(SETTINGS_FOLIO_WIDTH*settingsScale)+'px','--scaled-book-height':(SETTINGS_FOLIO_HEIGHT*settingsScale)+'px'} as CSSProperties}>
+      <section ref={folioReaderRef} className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')+(folioZoom?' folio-leaf-focused folio-focus-'+folioZoom:'')} style={folioZoom&&folioTransform?{transform:folioTransform,transformOrigin:'top left'}:undefined} role="dialog" aria-modal="true" aria-label={book+' book'}>
         <div className="reader-cover-board" aria-hidden="true"/>
         <div className="reader-page-stack" aria-hidden="true"><i className="folio-leaf-edge left"/><i className="folio-leaf-edge right"/><i className="folio-leaf-tail left"/><i className="folio-leaf-tail right"/></div>
         <div className="folio-metalwork" aria-hidden="true">{(['tl','tr','bl','br'] as const).map(corner=><i key={corner} className={'folio-metal-corner '+corner}/>)}</div>
         <div className="unified-tome-tabs" role="tablist" aria-label="Tome sections">{(['seneternal','games','settings'] as const).map(tab=><button key={tab} type="button" role="tab" aria-selected={book===tab} className={book===tab?'active':''} onClick={()=>setBook(tab)}>{tab==='seneternal'?'Seneternal':tab==='games'?'Games':'Settings'}</button>)}</div>
         <div className="reader-spread">
-          <section className="reader-page reader-page-left" aria-label="Left page">
+          <section className="reader-page reader-page-left" aria-label="Left page" aria-hidden={folioZoom==='right'?true:undefined}>
             <div className="folio-page-frame" aria-hidden="true">{(['tl','tr','bl','br'] as const).map(corner=><i key={corner} className={'folio-ink-corner '+corner}/>)}</div>
             <div className="reader-page-topline"><span>✦ &nbsp; SENETERNAL &nbsp; ✦</span><span>VOL. {book==='seneternal'?'I':book==='games'?'II':'III'}</span></div>
             <header className="reader-header">
@@ -1072,10 +1104,10 @@ export default function App(){
               </nav>}
               <div className="reader-seal" aria-hidden="true"><span>✧</span><strong>S</strong><span>✧</span></div>
             </FolioFit></div>
-            <footer className="reader-page-number"><span>SENETERNAL · YOUR TABLETOP, YOUR RULES</span><span>— {book==='seneternal'?'1':book==='games'?'3':'5'} —</span></footer>
+            <footer className="reader-page-number folio-leaf-footer"><span>SENETERNAL · YOUR TABLETOP, YOUR RULES</span><FolioPageControls side="left" zoom={folioZoom} onToggle={toggleFolioZoom} onSwitch={setFolioZoom}/><span>— {book==='seneternal'?'1':book==='games'?'3':'5'} —</span></footer>
           </section>
           <div className="reader-spine-gutter" aria-hidden="true"/>
-          <section className="reader-page reader-page-right" aria-label="Right page">
+          <section className="reader-page reader-page-right" aria-label="Right page" aria-hidden={folioZoom==='left'?true:undefined}>
             <div className="folio-page-frame" aria-hidden="true">{(['tl','tr','bl','br'] as const).map(corner=><i key={corner} className={'folio-ink-corner '+corner}/>)}</div>
             <header className="reader-right-header">
               <span>{book==='seneternal'?'THE TABLETOP MANUAL':book==='games'?'GAMES & SESSIONS':'CUSTOMIZATION & CONTROLS'}</span>
@@ -1505,7 +1537,7 @@ export default function App(){
               </details>}
           </>}
             </FolioFit></div>
-            <footer className="reader-footer"><span>✧ &nbsp; SENETERNAL LIBRARY &nbsp; ✧</span><span>— {book==='seneternal'?'2':book==='games'?'4':'6'} —</span></footer>
+            <footer className="reader-footer folio-leaf-footer"><span>✧ &nbsp; SENETERNAL LIBRARY &nbsp; ✧</span><FolioPageControls side="right" zoom={folioZoom} onToggle={toggleFolioZoom} onSwitch={setFolioZoom}/><span>— {book==='seneternal'?'2':book==='games'?'4':'6'} —</span></footer>
           </section>
         </div>
       </section>

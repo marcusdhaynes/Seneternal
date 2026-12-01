@@ -4098,3 +4098,46 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .table-appearance-preview .table-preview-target:focus-visible{stroke:#fff0bc;stroke-width:14}
 .table-appearance-preview .table-preview-selection{pointer-events:none;fill:none;stroke:#fff1c0;stroke-width:11;stroke-dasharray:36 18;opacity:.78}
 @media(max-width:700px){.settings-table-preview-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}.table-appearance-preview .mat-live-svg{height:112px}.table-appearance-preview .mat-pane-bar span{display:none}}
+
+/* Exact reference line art, printed directly on the existing folio. */
+.reader-open-book .folio-leaf-footer{
+ position:relative;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr);
+ align-items:center;min-height:40px;padding:3px 24px;gap:4px;
+}
+.reader-open-book .folio-leaf-footer>span:last-child{text-align:right;grid-column:3}
+.reader-open-book .folio-leaf-zoom,.reader-open-book .folio-leaf-turn{
+ color:#694524;background:transparent!important;border:0!important;border-radius:0;
+ box-shadow:none!important;text-shadow:none;display:grid;place-items:center;
+ padding:6px;width:38px;height:34px;cursor:pointer;touch-action:manipulation;
+}
+.reader-open-book .folio-leaf-zoom{grid-column:2;grid-row:1;justify-self:center}
+.reader-open-book .folio-leaf-zoom svg{width:26px;height:26px;overflow:visible}
+.reader-open-book .folio-leaf-turn{position:absolute;bottom:3px;z-index:6}
+.reader-open-book .folio-turn-right{right:15px}
+.reader-open-book .folio-turn-left{left:15px}
+.reader-open-book .folio-leaf-turn svg{width:23px;height:23px}
+.reader-open-book :is(.folio-leaf-zoom,.folio-leaf-turn):hover{color:#3d2412}
+.reader-open-book :is(.folio-leaf-zoom,.folio-leaf-turn):focus-visible{outline:1px solid currentColor;outline-offset:-3px}
+.reader-open-book.folio-focus-left .reader-page-left .folio-leaf-footer>span:last-child,
+.reader-open-book.folio-focus-right .reader-page-right .folio-leaf-footer>span:first-child{visibility:hidden}
+.reader-backdrop.folio-leaf-backdrop{overflow:hidden!important}
+.reader-scale-shell>.reader.reader-open-book.folio-leaf-focused{transform-origin:top left;overflow:visible}
+.reader-open-book.folio-leaf-focused>.reader-cover-board,
+.reader-open-book.folio-leaf-focused>.reader-page-stack,
+.reader-open-book.folio-leaf-focused>.folio-metalwork,
+.reader-open-book.folio-leaf-focused>.unified-tome-tabs,
+.reader-open-book.folio-leaf-focused .reader-spine-gutter,
+.reader-open-book.folio-focus-left .reader-page-right,
+.reader-open-book.folio-focus-right .reader-page-left{visibility:hidden;pointer-events:none}
+.reader-open-book.folio-leaf-focused{background:transparent;box-shadow:none;border-color:transparent}
+.reader-open-book.folio-leaf-focused .reader-spread{filter:none}
+.reader-open-book.folio-leaf-focused .reader-page{box-shadow:inset 0 0 8px #7c4d225c,0 6px 22px #0007}
+@media(max-width:700px){
+ .reader-open-book .folio-leaf-footer{display:grid;min-height:30px;height:30px;padding:0 12px;grid-template-columns:1fr 32px 1fr}
+ .reader-open-book .folio-leaf-footer>span{display:none}
+ .reader-open-book .folio-leaf-zoom,.reader-open-book .folio-leaf-turn{width:32px;height:30px;padding:4px}
+ .reader-open-book .folio-leaf-zoom svg{width:22px;height:22px}
+ .reader-open-book .folio-leaf-turn svg{width:20px;height:20px}
+ .reader-open-book .folio-leaf-turn{bottom:0}
+ .reader-open-book.settings-workspace .reader-spread{grid-template-rows:minmax(100px,.23fr) 6px minmax(0,1fr)}
+}
