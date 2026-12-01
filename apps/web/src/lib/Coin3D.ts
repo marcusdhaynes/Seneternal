@@ -1,8 +1,9 @@
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
 import * as THREE from 'three';
-import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool.ts';
-import {softTableBoundary,type TablePoint} from './tableEdge.ts';
+import {acquireThrowRenderer,releaseThrowRenderer,withIdleThrowRenderer} from './throwRendererPool.ts';
+import {softTableBoundary,screenPolygon,coinContactExtent,type TablePoint} from './tableEdge.ts';
+import {initialFlightStep} from './throwStart.ts';
 import {installTabletopReflections} from './Dice3DLighting.ts';
 import * as CANNON from 'cannon-es';
 import type {CoinAppearance} from '../components/CoinArt';
@@ -26,8 +27,11 @@ function shades(color:string){
     dark:base.clone().multiplyScalar(.31)};
 }
 const coinFaces=new Map<string,HTMLCanvasElement>();
+const coinTextures=new Map<string,THREE.CanvasTexture>();
+export function clearPreparedCoinFlights(){for(const t of coinTextures.values())t.dispose();coinTextures.clear();coinFaces.clear();}
 function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppearance){
   const key=JSON.stringify([value,color,heads,appearance.finish]);
+  const saved=coinTextures.get(key);if(saved)return saved;
   const prior=coinFaces.get(key);
   const canvas=prior??document.createElement('canvas');
   if(!prior){canvas.width=canvas.height=1536;
@@ -70,19 +74,19 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
     }
   }
   coinFaces.set(key,canvas);
-  while(coinFaces.size>6){const first=coinFaces.keys().next();if(first.done)break;coinFaces.delete(first.value);}
+  while(coinFaces.size>6){const first=coinFaces.keys().next();if(first.done)break;coinFaces.delete(first.value);coinTextures.get(first.value)?.dispose();coinTextures.delete(first.value);}
   }
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.generateMipmaps=true;
   texture.magFilter=THREE.LinearFilter;
   texture.minFilter=THREE.LinearMipmapLinearFilter;
-  texture.anisotropy=16;
+  texture.anisotropy=16;coinTextures.set(key,texture);
   return texture;
 }
 /** Prepare both faces outside the pointer gesture; only GPU upload remains. */
 export function prepareCoinArtwork(value:string|number,color:string,appearance:CoinAppearance){
- for(const heads of [true,false])faceTexture(String(value),color,heads,appearance).dispose();
+ for(const heads of [true,false]){const texture=faceTexture(String(value),color,heads,appearance);withIdleThrowRenderer(renderer=>renderer.initTexture(texture));}
 }
 type Resources={geometries:THREE.BufferGeometry[];materials:THREE.Material[];textures:THREE.Texture[]};
 function coinMesh(radius:number,thickness:number,opt:CoinTossOptions,resources:Resources){
@@ -91,7 +95,7 @@ function coinMesh(radius:number,thickness:number,opt:CoinTossOptions,resources:R
   const roughness=finish==='matte'?.82:finish==='brushed'?.46:.23;
   const heads=faceTexture(String(opt.value),opt.color,true,opt.appearance),
     tails=faceTexture(String(opt.value),opt.color,false,opt.appearance);
-  resources.textures.push(heads,tails);
+  // Face textures are retained across throws.
   const edge=new THREE.MeshStandardMaterial({color:color.base,metalness:.86,roughness:.3,side:THREE.DoubleSide});
   const front=new THREE.MeshPhysicalMaterial({map:heads,metalness,roughness,clearcoat:.17,
     clearcoatRoughness:.22,side:THREE.DoubleSide});
@@ -141,6 +145,7 @@ function shadowTexture(){
 /** The returned stop function cancels a midflight throw and frees all GPU
  * allocations; caller must dispose on unmount. */
 export function tossCoin3D(opt:CoinTossOptions):()=>void{
+  const releaseStarted=performance.now();
   const {width,height,host}=opt;
   if(width<=0||height<=0)throw Error('Invalid coin toss viewport');
   const renderer=acquireThrowRenderer();
@@ -155,7 +160,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     releaseThrowRenderer(renderer);
   };
   try{
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
     renderer.setSize(width,height,false);renderer.setClearColor(0x000000,0);
     canvas=renderer.domElement;canvas.className='seneternal-coin-3d-layer';
     canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;'+
@@ -209,10 +214,14 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       angularDamping:.11,allowSleep:true,sleepSpeedLimit:.55,sleepTimeLimit:.72});
     body.addShape(new CANNON.Cylinder(radius,radius,thickness,40),undefined,
       new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1,0,0),Math.PI/2));
-    body.position.set(clamp(opt.x,radius+2,width-radius-2),
-      height-clamp(opt.y,radius+2,height-radius-2),Math.max(radius*.85,22));
+    body.position.set(clamp(opt.x,0,width),
+      height-clamp(opt.y,0,height),Math.max(radius*.85,22));
     body.quaternion.setFromEuler((Math.random()-.5)*.2,
       (Math.random()-.5)*.2,Math.random()*Math.PI*2);
+    const bounds=screenPolygon({left:0,right:width,top:0,bottom:height});
+    const initialExtent=coinContactExtent(radius,thickness,body.quaternion);
+    softTableBoundary(body,bounds,initialExtent,height,0,true,.35);
+    softTableBoundary(body,opt.tableEdge,initialExtent,height,0,true);
     const duration=clamp(opt.durationMs/1000,.025,.22);
     const vx=clamp(opt.deltaX/duration*.82,-1050,1050),
       vy=clamp(-opt.deltaY/duration*.82,-1050,1050);
@@ -230,12 +239,14 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     let previous=performance.now(),started=previous,settledAt=0,finished=false;
     const complete=()=>{
       if(finished||ended)return;finished=true;
-      softTableBoundary(body,opt.tableEdge,radius,height,0,true);
+      const extent=coinContactExtent(radius,thickness,body.quaternion);
+      softTableBoundary(body,bounds,extent,height,0,true,.35);
+      softTableBoundary(body,opt.tableEdge,extent,height,0,true);
       const normal=body.quaternion.vmult(new CANNON.Vec3(0,0,1));
       const q=body.quaternion;
       const rotation=Math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));
-      const result:CoinTossResult={x:clamp(body.position.x,radius,width-radius),
-        y:clamp(height-body.position.y,radius,height-radius),
+      const result:CoinTossResult={x:body.position.x,
+        y:height-body.position.y,
         heads:normal.z>=0,rotation};
       opt.onLand(result);
       // The 3D coin must stay visible through the authoritative game-state
@@ -253,11 +264,13 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       try{
         const dt=Math.min(.05,(now-previous)/1000);previous=now;
         world.step(1/240,dt,16);
-        softTableBoundary(body,opt.tableEdge,radius,height,dt);
+        const extent=coinContactExtent(radius,thickness,body.quaternion);
+        softTableBoundary(body,bounds,extent,height,dt,false,.35);
+        softTableBoundary(body,opt.tableEdge,extent,height,dt);
         // With an overhead orthographic camera, pure Z motion is hidden.
         // Apply the camera's shallow-pitch projection so the real altitude
         // is visibly separated from its ground contact shadow.
-        mesh.position.set(body.position.x,body.position.y+Math.max(0,body.position.z-Math.max(radius*.85,22))*.26,body.position.z);
+        mesh.position.set(body.position.x,body.position.y,body.position.z);
         mesh.quaternion.set(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
         shadow.position.set(body.position.x,body.position.y,.18);
         const altitude=Math.max(0,body.position.z-radius*.14);
@@ -272,10 +285,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         frame=requestAnimationFrame(tick);
       }catch(error){cleanup();opt.onError?.(error);}
     };
-    mesh.position.set(body.position.x,body.position.y,body.position.z);
-    mesh.quaternion.set(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
-    shadow.position.set(body.position.x,body.position.y,.18);
-    renderer.render(scene,camera);started=previous=performance.now();
-    frame=requestAnimationFrame(tick);return cleanup;
+    started=previous=performance.now()-initialFlightStep(releaseStarted,performance.now())*1000;
+    tick(performance.now());return cleanup;
   }catch(error){cleanup();throw error;}
 }

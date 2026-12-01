@@ -28,25 +28,38 @@ export function containTablePoint(p:TablePoint,polygon:readonly TablePoint[],mar
  }
  return {x,y};
 }
+export type ContactExtent=number|((nx:number,ny:number)=>number);
 type Body={position:{x:number;y:number;z:number};velocity:{x:number;y:number;z:number};aabbNeedsUpdate?:boolean;wakeUp?:()=>void};
-/** Damped edge contact, applied to rolling bodies only; dragging is free. */
-export function softTableBoundary(body:Body,polygon:readonly TablePoint[]|undefined,radius:number,height:number,dt:number,final=false){
+/** Contact only at the real edge, never in an invisible approach band. */
+export function softTableBoundary(body:Body,polygon:readonly TablePoint[]|undefined,extent:ContactExtent,height:number,_dt:number,_final=false,restitution=.22){
  if(!polygon?.length)return;
- const r=Math.max(0,radius),band=Math.max(5,Math.min(30,r*.8));
- const x=body.position.x,y=height-body.position.y;
- let vx=body.velocity.x,vy=-body.velocity.y;
- for(const {a,nx,ny} of sides(polygon)){
-   const distance=(x-a.x)*nx+(y-a.y)*ny-r;
-   const vn=vx*nx+vy*ny;
-   if(distance<0&&vn<0){vx-=1.22*vn*nx;vy-=1.22*vn*ny;}
-   else if(!final&&distance<band&&vn<0){
-     const gain=Math.min(1,Math.max(0,(band-distance)/band)*Math.max(0,dt)*18);
-     vx-=vn*gain*nx;vy-=vn*gain*ny;
+ let x=body.position.x,y=height-body.position.y,vx=body.velocity.x,vy=-body.velocity.y;
+ const edges=sides(polygon);let touched=false;
+ for(let pass=0;pass<4;pass++){
+   let changed=false;
+   for(const {a,nx,ny} of edges){
+     const margin=Math.max(0,typeof extent==='number'?extent:extent(nx,ny));
+     const distance=(x-a.x)*nx+(y-a.y)*ny-margin;
+     if(distance>=-1e-7)continue;
+     x-=distance*nx;y-=distance*ny;changed=touched=true;
+     const vn=vx*nx+vy*ny;
+     if(vn<0){vx-=(1+restitution)*vn*nx;vy-=(1+restitution)*vn*ny;}
    }
+   if(!changed)break;
  }
- if(!insideTable({x,y},polygon,r)){
-   const safe=containTablePoint({x,y},polygon,r);
-   body.position.x=safe.x;body.position.y=height-safe.y;body.aabbNeedsUpdate=true;body.wakeUp?.();
- }
+ if(touched){body.position.x=x;body.position.y=height-y;body.aabbNeedsUpdate=true;body.wakeUp?.();}
  body.velocity.x=vx;body.velocity.y=-vy;
+}
+export function screenPolygon(b:{left:number;right:number;top:number;bottom:number}):TablePoint[]{
+ return [{x:b.left,y:b.top},{x:b.right,y:b.top},{x:b.right,y:b.bottom},{x:b.left,y:b.bottom}];
+}
+export function rotatedContactExtent(vertices:readonly {x:number;y:number;z:number}[],q:{x:number;y:number;z:number;w:number}){
+ const {x,y,z,w}=q,xx=1-2*(y*y+z*z),xy=2*(x*y-z*w),xz=2*(x*z+y*w),
+ yx=2*(x*y+z*w),yy=1-2*(x*x+z*z),yz=2*(y*z-x*w);
+ const projected=vertices.map(v=>({x:xx*v.x+xy*v.y+xz*v.z,y:-(yx*v.x+yy*v.y+yz*v.z)}));
+ return (nx:number,ny:number)=>{let max=0;for(const v of projected)max=Math.max(max,-v.x*nx-v.y*ny);return max;};
+}
+export function coinContactExtent(radius:number,thickness:number,q:{x:number;y:number;z:number;w:number}){
+ const ax=2*(q.x*q.z+q.y*q.w),ay=-2*(q.y*q.z-q.x*q.w);
+ return (nx:number,ny:number)=>{const a=Math.min(1,Math.abs(nx*ax+ny*ay));return radius*Math.sqrt(Math.max(0,1-a*a))+thickness*.5*a;};
 }

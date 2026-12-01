@@ -41,8 +41,11 @@ export function releaseThrowRenderer(renderer:THREE.WebGLRenderer,reuse=true){
  if(!reuse||renderer.getContext().isContextLost()||idle){destroy(renderer);return;}
  renderer.renderLists.dispose();idle=renderer;timer=setTimeout(disposeIdleThrowRenderer,180000);
 }
-export function warmThrowRenderer(){
- if(idle)return;
- try{const renderer=create();try{prepare(renderer);releaseThrowRenderer(renderer);}catch(error){destroy(renderer);throw error;}}
+export function withIdleThrowRenderer(action:(renderer:THREE.WebGLRenderer)=>void){
+ if(idle&&!idle.getContext().isContextLost())action(idle);
+}
+export function warmThrowRenderer(width=4,height=4){
+ if(idle){if(idle.domElement.width!==Math.floor(width*idle.getPixelRatio())||idle.domElement.height!==Math.floor(height*idle.getPixelRatio()))idle.setSize(width,height,false);return;}
+ try{const renderer=create();try{prepare(renderer);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(width,height,false);releaseThrowRenderer(renderer);}catch(error){destroy(renderer);throw error;}}
  catch{/* Existing roll fallback handles unavailable GPUs. */}
 }

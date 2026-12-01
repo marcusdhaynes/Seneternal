@@ -1,14 +1,15 @@
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
  * only while dice are airborne; the rest of Seneternal remains Pixi-based. */
 import * as THREE from 'three';
-import {acquireThrowRenderer,releaseThrowRenderer} from './throwRendererPool.ts';
-import {softTableBoundary,type TablePoint} from './tableEdge.ts';
+import {acquireThrowRenderer,releaseThrowRenderer,withIdleThrowRenderer} from './throwRendererPool.ts';
+import {softTableBoundary,screenPolygon,rotatedContactExtent,type TablePoint} from './tableEdge.ts';
+import {initialFlightStep} from './throwStart.ts';
 import {installDiceLighting} from './Dice3DLighting.ts';
 import {createDie3DModel,dieGeometry,radiusFor,type NumberedFace} from './Dice3DGeometry.ts';
 import {DEFAULT_DICE_THEME,type DiceThemeId} from './diceThemes.ts';
 export {dieGeometry,createDie3DModel} from './Dice3DGeometry.ts';
 import * as CANNON from 'cannon-es';
-import {containDiceInView,safeDiceFootprint,visibleDiceBounds,type DiceScreenBounds,type ScreenRect} from './diceScreenWalls.ts';
+import {visibleDiceBounds,type DiceScreenBounds,type ScreenRect} from './diceScreenWalls.ts';
 import {dieLaunchVelocity} from './diceThrowEngine.ts';
 
 export interface Dice3DSource {sides:number;quantity:number;x:number;y:number;scale?:number;themeId?:DiceThemeId;quaternion?:[number,number,number,number]}
@@ -89,9 +90,42 @@ function boxAt(world:CANNON.World,x:number,y:number,z:number,
   body.position.set(x,y,z);world.addBody(body);
   return body;
 }
+type FlightTemplate=ReturnType<typeof createDie3DModel>&{users:number};
+const flightTemplates=new Map<string,FlightTemplate>();
+function flightTemplate(sides:number,theme:DiceThemeId){
+ const key=sides+':'+theme;let entry=flightTemplates.get(key);
+ if(!entry){entry={...createDie3DModel(sides,radiusFor(sides),theme),users:0};flightTemplates.set(key,entry);}
+ return entry;
+}
+function disposeFlightTemplate(t:FlightTemplate){
+ t.group.traverse(child=>{
+   if(child instanceof THREE.Mesh||child instanceof THREE.LineSegments){
+     child.geometry.dispose();
+     for(const m of Array.isArray(child.material)?child.material:[child.material]){
+       if('map' in m&&m.map instanceof THREE.Texture)m.map.dispose();m.dispose();
+     }
+   }
+ });
+}
+function trimFlightTemplates(){
+ for(const [key,t] of flightTemplates){if(flightTemplates.size<=12)break;if(!t.users){disposeFlightTemplate(t);flightTemplates.delete(key);}}
+}
+export function clearPreparedDiceFlights(){
+ for(const [key,t] of flightTemplates)if(!t.users){disposeFlightTemplate(t);flightTemplates.delete(key);}
+}
+export function prepareDiceFlight(sides:number,theme:DiceThemeId){
+ withIdleThrowRenderer(renderer=>{
+   const t=flightTemplate(sides,theme),scene=new THREE.Scene();installDiceLighting(scene);
+   const camera=new THREE.OrthographicCamera(-40,40,40,-40,.1,1600);camera.position.z=100;
+   scene.add(t.group.clone(true));renderer.compile(scene,camera);renderer.render(scene,camera);trimFlightTemplates();
+ });
+}
 export function roll3DDice(opts:Dice3DOptions):()=>void{
+  const releaseStarted=performance.now();
   const {host,width:w,height:h}=opts;
   const renderer=acquireThrowRenderer();
+  const leases:FlightTemplate[]=[];
+  const releaseLeases=()=>{for(const t of leases)t.users--;leases.length=0;trimFlightTemplates();};
   try{
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   renderer.setSize(w,h,false);
@@ -189,7 +223,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
   const gentleDrop=opts.gentleDrop===true;
   const launch=dieLaunchVelocity(opts.aimX,opts.aimY,opts.durationMs,gentleDrop);
   const objects:{sides:number;quantity:number;scale:number;mesh:THREE.Group;
-    body:CANNON.Body;faces:NumberedFace[];shadow:THREE.Mesh;screenRadius:number}[]=[];
+    body:CANNON.Body;faces:NumberedFace[];shadow:THREE.Mesh;vertices:{x:number;y:number;z:number}[]}[]=[];
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=64;shadowCanvas.height=64;
   const ctx=shadowCanvas.getContext('2d');
   if(ctx){const g=ctx.createRadialGradient(32,32,2,32,32,31);
@@ -199,9 +233,16 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
   for(let i=0;i<opts.sources.length;i++){
     const source=opts.sources[i],side=source.sides,
       r=radiusFor(side)*Math.max(.08,Math.min(4,source.scale??1));
-    const {group:mesh,geometry:geom,faces}=createDie3DModel(side,r,source.themeId??DEFAULT_DICE_THEME);
-    geom.computeBoundingSphere();
-    const screenRadius=Math.max(32,safeDiceFootprint(r,geom.boundingSphere?.radius??r));
+    const template=flightTemplate(side,source.themeId??DEFAULT_DICE_THEME);
+    template.users++;leases.push(template);
+    const mesh=template.group.clone(true),faces=template.faces;
+    const factor=r/radiusFor(side);mesh.scale.setScalar(factor);
+    const geom=template.geometry.clone();geom.scale(factor,factor,factor);
+    const pos=geom.getAttribute('position'),vertices:{x:number;y:number;z:number}[]=[],unique=new Set<string>();
+    for(let j=0;j<pos.count;j++){
+      const x=pos.getX(j),y=pos.getY(j),z=pos.getZ(j),key=x+':'+y+':'+z;
+      if(!unique.has(key)){unique.add(key);vertices.push({x,y,z});}
+    }
     const body=new CANNON.Body({mass:side===2?.85:1.05+side/170,
       material:dieMat,collisionFilterGroup:DIE_COLLISION_LAYER,
       collisionFilterMask:DIE_COLLISION_MASK,
@@ -211,6 +252,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       new CANNON.Cylinder(r,r,4,32):convexShape(geom),
       undefined,side===2?new CANNON.Quaternion().setFromAxisAngle(
         new CANNON.Vec3(1,0,0),Math.PI/2):undefined);
+    geom.dispose();
     let startX=source.x,startY=source.y;
     // Spawn mixed throws as a staggered cluster, with sufficient clearance
     // for genuine Cannon die-to-die contact rather than mesh overlap.
@@ -226,8 +268,8 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     }
     // Release directly from the die's actual position. Invisible drawer
     // walls can no longer teleport the die or reverse its throw direction.
-    body.position.set(THREE.MathUtils.clamp(startX,r+2,w-r-2),h-
-      THREE.MathUtils.clamp(startY,r+2,h-r-2),
+    body.position.set(THREE.MathUtils.clamp(startX,0,w),h-
+      THREE.MathUtils.clamp(startY,0,h),
       Math.max(r+6,(gentleDrop?65:48)*(source.scale??1))+i*7);
     if(source.quaternion)body.quaternion.set(...source.quaternion);
     else if(opts.heldRelease)body.quaternion.setFromEuler(0,0,0,'XYZ');
@@ -238,7 +280,9 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     // reflected an outward-pointing velocity at time zero, making some
     // dice launch in precisely the OPPOSITE direction to the hand.
     body.velocity.set(0,0,0);
-    containDiceInView(body,currentScreenBounds,screenRadius,h);
+    const extent=rotatedContactExtent(vertices,body.quaternion);
+    softTableBoundary(body,screenPolygon(currentScreenBounds),extent,h,0,true,.63);
+    softTableBoundary(body,opts.tableEdge,extent,h,0,true);
     // No random linear-vector rotation; tiny speed variance cannot change
     // its sign. Spin/tumbling are independent of the launch heading.
     const spread=.97+Math.random()*.06;
@@ -253,23 +297,15 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.44,depthWrite:false}));
     shadow.position.z=.4;scene.add(shadow);
     objects.push({sides:side,quantity:source.quantity,scale:source.scale??1,
-      mesh,body,faces,shadow,screenRadius});
+      mesh,body,faces,shadow,vertices});
   }
   let stopped=false,frame=0,started=performance.now(),previous=started;
   const cleanup=()=>{
     if(stopped)return;
     stopped=true;if(frame)cancelAnimationFrame(frame);
     canvas.remove();
-    scene.traverse(child=>{
-      if(child instanceof THREE.Mesh||child instanceof THREE.LineSegments){
-        child.geometry.dispose();
-        const materials=Array.isArray(child.material)?child.material:[child.material];
-        for(const m of materials){
-          if(m instanceof THREE.MeshBasicMaterial&&m.map&&m.map!==shadowTex)m.map.dispose();
-          m.dispose();
-        }
-      }
-    });
+    for(const obj of objects){obj.shadow.geometry.dispose();(obj.shadow.material as THREE.Material).dispose();}
+    releaseLeases();
     shadowTex.dispose();releaseThrowRenderer(renderer);
   };
   const complete=()=>{
@@ -285,8 +321,9 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
         winning.value;
       const rolls=Array.from({length:obj.quantity},(_,i)=>i===0?visible:rand(obj.sides));
       // Clamp once more before saving, with the full model's footprint.
-      containDiceInView(obj.body,currentScreenBounds,obj.screenRadius,h);
-      softTableBoundary(obj.body,opts.tableEdge,obj.screenRadius,h,0,true);
+      const extent=rotatedContactExtent(obj.vertices,obj.body.quaternion);
+      softTableBoundary(obj.body,screenPolygon(currentScreenBounds),extent,h,0,true,.63);
+      softTableBoundary(obj.body,opts.tableEdge,extent,h,0,true);
       return {sides:obj.sides,rolls,
         x:obj.body.position.x,
         y:h-obj.body.position.y,
@@ -323,11 +360,9 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
         const b=obj.body,m=obj.mesh;
         // Apply to every integration, BEFORE painting; at no point can the
         // die's full visible geometry escape any edge of the player's screen.
-        if(containDiceInView(b,currentScreenBounds,obj.screenRadius,h)){
-          b.aabbNeedsUpdate=true;
-          b.wakeUp();
-        }
-        softTableBoundary(b,opts.tableEdge,obj.screenRadius,h,dt);
+        const extent=rotatedContactExtent(obj.vertices,b.quaternion);
+        softTableBoundary(b,screenPolygon(currentScreenBounds),extent,h,dt,false,.63);
+        softTableBoundary(b,opts.tableEdge,extent,h,dt);
         m.position.set(b.position.x,b.position.y,b.position.z);
         m.quaternion.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
         obj.shadow.position.set(b.position.x,b.position.y,.4);
@@ -345,13 +380,12 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       opts.onError?.(error);
     }
   };
-  for(const obj of objects){obj.mesh.position.set(obj.body.position.x,obj.body.position.y,obj.body.position.z);obj.mesh.quaternion.set(obj.body.quaternion.x,obj.body.quaternion.y,obj.body.quaternion.z,obj.body.quaternion.w);}
-  for(const obj of objects){obj.shadow.position.set(obj.body.position.x,obj.body.position.y,.4);}
-  renderer.render(scene,camera);started=previous=performance.now();
-  frame=requestAnimationFrame(tick);
+  started=previous=performance.now()-initialFlightStep(releaseStarted,performance.now())*1000;
+  tick(performance.now());
   return cleanup;
   }catch(error){
     // A partially initialized 3D scene must not consume GPU contexts.
+    releaseLeases();
     try{releaseThrowRenderer(renderer,false);}
     finally{renderer.domElement.remove();}
     throw error;

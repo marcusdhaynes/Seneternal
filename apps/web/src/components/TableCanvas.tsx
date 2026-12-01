@@ -97,6 +97,7 @@ const coinSector=(index:number)=>{
 import {makeDie,DICE_TYPES,diceLabel} from './DiceArt';
 import type {StaticDice3DRenderer,StaticDiePlacement} from '../lib/Dice3DStatic';
 import {roll3DDice} from '../lib/Dice3D';
+import {prepareDiceFlight,clearPreparedDiceFlights} from '../lib/Dice3D';
 import {tablePolygon,insideTable,containTablePoint,type TablePoint} from '../lib/tableEdge';
 import {warmThrowRenderer,disposeIdleThrowRenderer} from '../lib/throwRendererPool';
 import {measureDieRelease,recordPointerSamples,pointerSampleTime,type DiePointerSample} from '../lib/diceThrowEngine';
@@ -109,7 +110,7 @@ import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,p
 // The coin simulator is in the initial bundle. Deploying a new build must
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
 import {tossCoin3D} from '../lib/Coin3D';
-import {prepareCoinArtwork} from '../lib/Coin3D';
+import {prepareCoinArtwork,clearPreparedCoinFlights} from '../lib/Coin3D';
 import {fitActionScreenToWheel,actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
 import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
   EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
@@ -3718,7 +3719,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   useEffect(()=>{
     if(!ready||!session.current||!mount.current)return;
     let cancelled=false;
-    const warmTimer=window.setTimeout(warmThrowRenderer,750);
+    const warmTimer=window.setTimeout(()=>{
+      const rect=session.current?.app.canvas.getBoundingClientRect();
+      if(rect&&!dicePointer.current&&!rerollPointer.current&&!tokenDrag.current&&!drag.current)warmThrowRenderer(rect.width,rect.height);
+    },300);
     import('../lib/Dice3DStatic').then(({createStaticDice3D})=>{
       if(cancelled||!session.current||!mount.current)return;
       try{
@@ -3737,10 +3741,24 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     }).catch(error=>setDice3DError('3D tabletop preview unavailable: '+String(error)));
     return()=>{
-      cancelled=true;window.clearTimeout(warmTimer);disposeIdleThrowRenderer();
+      cancelled=true;window.clearTimeout(warmTimer);disposeIdleThrowRenderer();clearPreparedDiceFlights();clearPreparedCoinFlights();
       staticDice3D.current?.destroy();staticDice3D.current=null;
     };
   },[ready]);
+
+  useEffect(()=>{
+    if(!ready||state.kind!=='tcg')return;
+    const queue=[...DICE_TYPES];let timer:number|undefined;
+    const run=()=>{
+      if(!queue.length)return;
+      if(dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){timer=window.setTimeout(run,150);return;}
+      const rect=session.current?.app.canvas.getBoundingClientRect();
+      if(rect){const sides=queue.shift()!;try{warmThrowRenderer(rect.width,rect.height);prepareDiceFlight(sides,resolveDiceTheme(diceAppearance,sides));}catch{/* Existing fallback remains. */}}
+      if(queue.length)timer=window.setTimeout(run,90);
+    };
+    timer=window.setTimeout(run,450);
+    return()=>{if(timer!==undefined)window.clearTimeout(timer);};
+  },[ready,state.kind,diceAppearance]);
 
   useEffect(()=>{
     const end=(e:PointerEvent,commit:boolean)=>{

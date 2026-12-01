@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {tablePolygon,insideTable,softTableBoundary,screenPolygon,rotatedContactExtent,coinContactExtent} from '../../../apps/web/src/lib/tableEdge.ts';
+import {initialFlightStep} from '../../../apps/web/src/lib/throwStart.ts';
+import {measureDieRelease,dieLaunchVelocity} from '../../../apps/web/src/lib/diceThrowEngine.ts';
+const body=(x,y,vx,vy)=>({position:{x,y:400-y,z:10},velocity:{x:vx,y:-vy,z:0}});
+for(let pass=1;pass<=10;pass++)test('release and real-edge regression pass '+pass,()=>{
+ const r=3+pass,edge=screenPolygon({left:0,right:600,top:0,bottom:400}),table=tablePolygon(300,200,150);
+ const b=body(600-r-1,200,400,0);
+ softTableBoundary(b,edge,r,400,1/60);assert.equal(b.velocity.x,400,'no premature screen rebound');
+ b.position.x=600-r+3;softTableBoundary(b,edge,r,400,1/60);
+ assert.ok(Math.abs(b.position.x-(600-r))<1e-7);assert.ok(b.velocity.x<0);
+ const a=body(300,350-r-1,0,400);softTableBoundary(a,table,r,400,1/60);assert.equal(a.velocity.y,-400,'no premature table rebound');
+ a.position.y=400-(350-r+4);softTableBoundary(a,table,r,400,1/60);assert.ok(insideTable({x:a.position.x,y:400-a.position.y},table,r));assert.ok(a.velocity.y>0);
+ const q={x:0,y:0,z:0,w:1};
+ const ext=rotatedContactExtent([{x:-r,y:-r*2,z:0},{x:r,y:r*2,z:0}],q);
+ assert.equal(ext(1,0),r);assert.equal(ext(0,1),r*2);
+ const coin=coinContactExtent(r,r*.15,q);assert.equal(coin(1,0),r);
+ const g=measureDieRelease([{x:10,y:10,t:0},{x:20,y:10,t:16},{x:40+pass,y:10,t:32}],{x:50+pass,y:10},40);
+ assert.ok(g.flick);const v=dieLaunchVelocity(g.dx,g.dy,g.durationMs,false);
+ assert.ok(v.x*initialFlightStep(40,40+pass*9)>0,'first visible frame moves forward');
+ assert.ok(initialFlightStep(0,500)<=1/30,'slow setup cannot teleport');
+});
