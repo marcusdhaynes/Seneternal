@@ -31,3 +31,10 @@ test('uniform slots and three independent inspection modes',()=>{
  assert.match(src('DeckBrowseControls.tsx'),/CARD_INSPECT_MODES\.map/);
  assert.equal((src('TcgDeckBuilder.tsx').match(/showImages=\{showImages\} inspectMode=\{inspectMode\}/g)||[]).length,2);
 });
+
+test('starlight uses a root-level source-image filter even with the library hidden',()=>{
+ const app=src('TcgDeckBuilder.tsx');
+ assert.match(app,/id="seneternal-card-starlight"/);
+ assert.match(app,/result="luminance"/);
+ assert.match(app,/in="pearl" in2="bright" operator="in"/);
+});

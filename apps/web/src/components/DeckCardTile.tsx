@@ -109,7 +109,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
    <img className="tcgb-card-trace-source" src={bestCardImage(card.image)} alt="" loading="lazy" decoding="async" draggable={false} onError={e=>{if(e.currentTarget.getAttribute('src')!==card.image)e.currentTarget.src=card.image;}}/>
   </div>}
   <div className="tcgb-card-overlays">
-   <header className="tcgb-card-title" aria-hidden={!infoActive}><strong>{title.name}</strong><span>{title.subtitle||'\u00a0'}</span></header>
+   <header className="tcgb-card-title" aria-hidden={!infoActive}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
    <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
    <div className="tcgb-gallery-counter tcgb-card-quantity" inert={!active} aria-hidden={!active} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>

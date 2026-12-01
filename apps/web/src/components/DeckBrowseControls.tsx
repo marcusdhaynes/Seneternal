@@ -63,16 +63,7 @@ export function DeckBrowseControls(p:Props){
    {CARD_INSPECT_MODES.map((mode,i)=><button key={mode} type="button" aria-pressed={p.inspectMode===mode} aria-label={['Condensed information on hover or tap','Starlight original card on hover or tap','Starlight on every card'][i]} title={['Information','Starlight on hover or tap','Starlight on all cards'][i]} onClick={()=>p.setInspectMode(mode)}>{['Info','✧','✧ All'][i]}</button>)}
   </div>
  </div>
- <svg className="tcgb-trace-defs" width="0" height="0" aria-hidden="true" focusable="false">
-  <defs><filter id="seneternal-card-starlight" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-   <feColorMatrix type="saturate" values="0" result="gray"/>
-   <feMorphology in="gray" operator="dilate" radius=".75" result="light"/>
-   <feMorphology in="gray" operator="erode" radius=".75" result="dark"/>
-   <feComposite in="light" in2="dark" operator="arithmetic" k2="1" k3="-1" result="edges"/>
-   <feColorMatrix in="edges" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .333 .333 .334 0 0" result="white"/>
-   <feComponentTransfer in="white"><feFuncA type="gamma" amplitude="2.4" exponent="1.3" offset="0"/></feComponentTransfer>
-  </filter></defs>
- </svg>
+
  {p.showFilters&&p.panelRoot.current&&createPortal(<div className="tcgb-filter-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>
  <section className="tcgb-filter-panel" aria-label="Filters">
   <header><strong>Filters</strong><input aria-label="Find filter option" placeholder="Find Filter…" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/><button onClick={()=>p.setShowFilters(false)} aria-label="Close filters"><X size={15}/></button></header>
