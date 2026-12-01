@@ -335,8 +335,21 @@ export function createStaticDice3D(
         if(visual.caption){
           (visual.caption.material as THREE.SpriteMaterial).clippingPlanes=[plane];
         }
-      }else if(visual.caption){
-        disposeCaption(visual.caption);visual.caption=undefined;
+      }else{
+        // The source die can now be borrowed during pickup. Clear every
+        // drawer clipping plane while the same mesh travels with the hand.
+        if(visual.revealPlane){
+          visual.group.traverse(part=>{
+            if(part instanceof THREE.Mesh||part instanceof THREE.LineSegments){
+              const materials=Array.isArray(part.material)?part.material:[part.material];
+              for(const material of materials){material.clippingPlanes=null;material.needsUpdate=true;}
+            }
+          });
+          (visual.shadow.material as THREE.Material).clippingPlanes=null;
+          (visual.shadow.material as THREE.Material).needsUpdate=true;
+          visual.revealPlane=undefined;
+        }
+        if(visual.caption){disposeCaption(visual.caption);visual.caption=undefined;}
       }
       const q=e.quaternion??[0,0,0,1];
       visual.group.quaternion.set(...q);
