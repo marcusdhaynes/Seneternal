@@ -113,6 +113,7 @@ import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
+import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
@@ -551,7 +552,43 @@ function solidDragObstacles(board:Container,pieces:ReadonlyMap<string,Container>
  for(const [id,piece] of pieces){if(id===exclude)continue;const other=projectedSolid(piece,sx,sy);if(other)result.push(dieAgainstDie(other,radius+other.radius));}
  return result;
 }
-function placePersistentBook(mat:Container,layers:TablePaintLayers,
+// Keep the last displayed scale on the stable table root, not the
+// disposable book node. A React/Pixi rebuild must never restart at 1x
+// or jump to the final size in the middle of a transition.
+const bookScaleHistory=new WeakMap<Container,Map<string,number>>();
+function animatedBookScale(board:Container,key:string,book:Container,initialTarget:number){
+  let history=bookScaleHistory.get(board);
+  if(!history){history=new Map();bookScaleHistory.set(board,history);}
+  const scales=history;
+  const initial=scales.get(key)??initialTarget;
+  let target=initial,raf:number|null=null;
+  const apply=(value:number)=>{
+    if(book.destroyed)return;
+    book.scale.set(value);scales.set(key,value);
+  };
+  const stop=()=>{if(raf!==null){cancelAnimationFrame(raf);raf=null;}};
+  apply(initial);
+  const resizeTo=(next:number)=>{
+    if(book.destroyed||target===next)return;
+    stop();target=next;
+    const from=book.scale.x;
+    if(Math.abs(from-next)<.0001||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      apply(next);return;
+    }
+    const started=performance.now();
+    const tick=(now:number)=>{
+      raf=null;if(book.destroyed)return;
+      const elapsed=now-started;
+      apply(bookScaleFrame(from,next,elapsed));
+      if(elapsed<BOOK_SCALE_DURATION_MS)raf=requestAnimationFrame(tick);
+    };
+    raf=requestAnimationFrame(tick);
+  };
+  book.on('destroyed',stop);
+  resizeTo(initialTarget);
+  return resizeTo;
+}
+function placePersistentBook(board:Container,bookKey:string,mat:Container,layers:TablePaintLayers,
   design:Props['bookDesign'],offset:Props['bookOffset'],state:GameState,
   readonly:boolean,onOpen:()=>void,onMove:Props['onBookMove'],
   getSolidContacts:BookSolidContacts,dock:Props['bookDock'],freeScale:BookFreeScale,drawer?:Container):void{
@@ -562,12 +599,13 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
   book.label='seneternal-physical-book';
   const physical=bookSolidBounds.get(book)!;
   const halfWidth=physical.width/2,halfHeight=physical.height/2;
+  const resizeTo=animatedBookScale(board,bookKey,book,docked?1:freeScale);
   const attach=(toDrawer:boolean)=>{
     if(toDrawer&&drawer){
       if(book.parent===mat)layers.objects.detach(book);
-      drawer.addChild(book);book.scale.set(1);book.position.set(slot.x,slot.y);
+      drawer.addChild(book);resizeTo(1);book.position.set(slot.x,slot.y);
     }else{
-      mat.addChild(book);layers.objects.attach(book);book.scale.set(freeScale);
+      mat.addChild(book);layers.objects.attach(book);resizeTo(freeScale);
     }
   };
   attach(docked);
@@ -600,23 +638,31 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
         if(docked){attach(false);book.position.set(origin.x,origin.y);}
       }
       dockCandidate=Boolean(drawer&&nearRightBookDock(destination.x,destination.y,slot,drawer.x));
-      // Keep the compact size near its home; enlarge immediately when
-      // lifted out. The pointer remains at the same relative center.
-      const scale=dockCandidate?1:freeScale;
-      book.scale.set(scale);
+      // Only change the animation target when crossing the dock boundary.
+      // Reversals start at the current rendered size, not an old endpoint.
+      const targetScale=dockCandidate?1:freeScale;
+      resizeTo(targetScale);
+      // Reserve the larger of current and destination footprints so the
+      // animated cover cannot grow through a stationary coin or die.
+      const scale=Math.max(book.scale.x,targetScale);
       const current={x:book.x,y:book.y};
       const travel=Math.hypot(destination.x-current.x,destination.y-current.y);
       const next=slideDrag(current,destination,[...rack(scale),...getSolidContacts(mat,halfWidth*scale,halfHeight*scale)],
         Math.max(42,Math.min(2000,travel*2.2+80)));
       book.position.set(next.x,next.y);
     };
+    const cleanup=()=>{
+      window.removeEventListener('pointermove',move,true);
+      window.removeEventListener('pointerup',finish,true);
+      window.removeEventListener('pointercancel',finish,true);
+      book.off('destroyed',cleanup);
+      if(activeBookPointer===event.pointerId)activeBookPointer=null;
+    };
     const finish=(e:PointerEvent)=>{
       if(e.pointerId!==event.pointerId)return;
-      e.stopPropagation();
-      window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finish,true);window.removeEventListener('pointercancel',finish,true);
-      activeBookPointer=null;
+      e.stopPropagation();cleanup();
       if(e.type==='pointercancel'){
-        if(moved){if(docked)attach(true);else{book.scale.set(freeScale);book.position.set(origin.x,origin.y);}}
+        if(moved){if(docked)attach(true);else{resizeTo(freeScale);book.position.set(origin.x,origin.y);}}
         return;
       }
       if(!moved){onOpen();return;}
@@ -624,13 +670,15 @@ function placePersistentBook(mat:Container,layers:TablePaintLayers,
          !getSolidContacts(mat,halfWidth,halfHeight).some(o=>overlapsDragObstacle(slot,o))){
         attach(true);onMove({x:0,y:0},'right');return;
       }
-      book.scale.set(freeScale);
+      resizeTo(freeScale);
       const point={x:book.x,y:book.y};
-      const safe=slideDrag(point,point,[...rack(freeScale),...getSolidContacts(mat,halfWidth*freeScale,halfHeight*freeScale)]);
+      const scale=Math.max(book.scale.x,freeScale);
+      const safe=slideDrag(point,point,[...rack(scale),...getSolidContacts(mat,halfWidth*scale,halfHeight*scale)]);
       book.position.set(safe.x,safe.y);
       onMove({x:safe.x-home.x,y:safe.y-home.y},'free');
     };
     window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finish,true);window.addEventListener('pointercancel',finish,true);
+    book.on('destroyed',cleanup);
   });
 }
 function drawTcgMats(
@@ -834,16 +882,18 @@ function drawTcgMats(
         remote.label='seneternal-physical-book';
         remote.eventMode='none';
         const rightDrawer=seatDrawers.get(1);
+        const remoteDocked=remoteAppearance?.bookDock==='right'&&Boolean(rightDrawer);
+        animatedBookScale(board,state.roomId+':'+seat,remote,remoteDocked?1:scale);
         if(remoteAppearance?.bookDock==='right'&&rightDrawer){
           remote.position.set(slot.x,slot.y);rightDrawer.addChild(remote);
         }else{
-          remote.scale.set(scale);remote.position.set(home.x+(old?.x??0),home.y+(old?.y??0));
+          remote.position.set(home.x+(old?.x??0),home.y+(old?.y??0));
           mat.addChild(remote);layers.objects.attach(remote);
         }
       }
     }
     if(seat===viewerSeat){
-      placePersistentBook(mat,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,bookDock,bookFreeScale,seatDrawers.get(1));
+      placePersistentBook(board,state.roomId+':'+seat,mat,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,bookDock,bookFreeScale,seatDrawers.get(1));
     }
     const cos=Math.cos(topLeft.angle),sin=Math.sin(topLeft.angle);
     // Joined center rows are rendered as ONE pocket. The side columns
@@ -1345,7 +1395,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     const at=tcgMatOrigin(seat),holder=new Container();
     holder.position.set(at.x,at.y);holder.rotation=at.angle;
     board.addChild(holder);
-    placePersistentBook(holder,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,'free',bookFreeScale);
+    placePersistentBook(board,state.roomId+':'+seat,holder,layers,bookDesign,bookOffset,state,readonly,onBookOpen,onBookMove,getSolidContacts,'free',bookFreeScale);
   }
   for(let i=0;i<12;i++){
     // Retractable HTML edge labels replace physical chair/name blocks
