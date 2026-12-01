@@ -2406,7 +2406,7 @@ body>.reader-backdrop{
     padding:7px 9px;border:1px solid #bda17f6c;
   }
   .reader-open-book .reader-volume-navigation .book-tabs button::before{display:none}
-  .reader-open-book .reader-page-number{display:none}
+  .reader-open-book .reader-page-number:not(.folio-leaf-footer){display:none}
   .reader-open-book .reader-right-header{min-height:40px;padding:5px 15px}
   .reader-open-book .reader-content{padding:14px 17px 26px}
   .reader-open-book .reader-footer{min-height:29px;padding:7px 15px;font-size:8px}
@@ -3527,7 +3527,7 @@ body:has(.reader-backdrop) > :is(
 
 /* Settings only: compact navigation with wider editing area. */
 .reader-open-book.settings-workspace .reader-spread{grid-template-columns:minmax(180px,.34fr) 16px minmax(0,1fr)}
-.reader-open-book.settings-workspace :is(.reader-page-topline,.reader-left-kicker,.reader-engraving,.reader-lead,.reader-printed-rule,.reader-seal,.reader-page-number,.reader-footer,.reader-eyebrow){display:none}
+.reader-open-book.settings-workspace :is(.reader-page-topline,.reader-left-kicker,.reader-engraving,.reader-lead,.reader-printed-rule,.reader-seal,.reader-eyebrow){display:none}
 .reader-open-book.settings-workspace .reader-header{padding:16px 14px 8px;gap:8px}
 .reader-open-book.settings-workspace .reader-header h1{font:700 25px/1.1 Georgia,serif}
 .reader-open-book.settings-workspace .reader-mark{width:29px;height:34px;font-size:21px}
@@ -4062,7 +4062,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
   .reader-open-book .settings-navigation .settings-nav-group.has-search{display:grid;max-height:none;overflow:visible}
   .reader-open-book .reader-spread,.reader-open-book.settings-workspace .reader-spread{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0, .42fr) 6px minmax(0,1fr)}
   .reader-open-book.settings-workspace .reader-spread{grid-template-rows:minmax(70px,.19fr) 6px minmax(0,1fr)}
-  .reader-open-book .reader-header,.reader-open-book .reader-page-topline,.reader-open-book .reader-page-number,.reader-open-book .reader-footer{display:none}
+  .reader-open-book .reader-header,.reader-open-book .reader-page-topline{display:none}
   .reader-open-book .reader-left-content{padding:7px 10px}
   .reader-open-book.settings-workspace .seneternal-material-options{grid-template-columns:repeat(3,minmax(0,1fr))}
   .reader-open-book.settings-workspace .mat-editor-layout{grid-template-columns:minmax(0,1fr)}
@@ -4182,4 +4182,52 @@ body>.reader-backdrop.enlarged-book-backdrop{
     grid-template-rows:auto auto;
   }
   .reader-open-book.settings-workspace .settings-table-preview-layout .seneternal-material-options{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+/* Permanent page controls: never hidden by a volume/category rule, and
+   never part of the content's scale-to-fit region. The remaining page
+   height belongs to FolioFit, not the footer. */
+.reader-open-book .reader-page > .folio-leaf-footer,
+.reader-open-book.settings-workspace .reader-page > .folio-leaf-footer{
+  display:grid;visibility:visible;flex:0 0 42px;height:42px;min-height:42px;
+  position:relative;z-index:10;box-sizing:border-box;
+  grid-template-columns:minmax(0,1fr) 38px minmax(0,1fr);
+  align-items:center;justify-items:stretch;padding:3px 24px;
+}
+.reader-open-book .reader-page > :is(.reader-content,.reader-left-content){
+  flex:1 1 0;min-height:0;overflow:clip;
+}
+.reader-open-book .folio-leaf-footer > .folio-leaf-zoom{
+  display:grid;visibility:visible;grid-column:2;grid-row:1;justify-self:center;
+}
+.reader-open-book .folio-leaf-footer > .folio-leaf-turn{display:grid;visibility:visible}
+.reader-open-book .folio-leaf-footer > span:first-child{grid-column:1;grid-row:1}
+.reader-open-book .folio-leaf-footer > span:last-child{grid-column:3;grid-row:1}
+/* The actual page (not an extra card) is the Table & Surfaces container. */
+.reader-open-book.settings-workspace .seneternal-settings-content .settings-table-on-paper{
+  display:block;background:none;border:0;border-radius:0;box-shadow:none;
+  margin:0;padding:0;
+}
+.reader-open-book.settings-workspace .settings-table-on-paper .settings-table-preview-layout{
+  margin-top:4px;
+}
+.reader-open-book.settings-workspace .settings-table-on-paper .seneternal-material-gallery{
+  background:transparent;border:0;border-radius:0;padding:0;
+}
+/* Apply title-style capitalization to every settings label and title,
+   including dynamic options and labels supplied by child components.
+   Descriptions, editable values, code and release notes remain untouched. */
+.reader-open-book.settings-workspace :is(h1,h2,h3,h4,h5,h6,label,summary,button,select,option,optgroup,.settings-surface-info,.seneternal-material-choice-name,.seneternal-material-gallery-heading,.mat-pane-bar,.seneternal-settings-summary-hint){
+  text-transform:capitalize;
+}
+.reader-open-book.settings-workspace :is(input,textarea,pre,code,p,.settings-nav-group button small,.settings-page-heading>small){
+  text-transform:none;
+}
+.reader-open-book.settings-workspace .settings-nav-group h2{letter-spacing:.035em}
+@media(max-width:700px){
+  .reader-open-book .reader-page > .folio-leaf-footer,
+  .reader-open-book.settings-workspace .reader-page > .folio-leaf-footer{
+    flex:0 0 34px;height:34px;min-height:34px;padding:0 12px;
+    grid-template-columns:1fr 32px 1fr;
+  }
 }

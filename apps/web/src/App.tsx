@@ -59,28 +59,28 @@ function initialBookPlacement():{dock:BookDock;offset:BookOffset}{
 type GamePage = 'all'|'recent'|'library'|'import'|'export'|'miniature'|'storage'|'tools'|'tcg-tools'|'starter'|'history';
 const SETTINGS_GROUPS=[
   {name:'Appearance',items:[
-    {id:'appearance',label:'Table & surfaces',description:'Materials, floor, resolution',keywords:'texture quality gallery wood rim felt slate'},
-    {id:'floor-image',label:'Custom floor',description:'Import a repeating image',keywords:'upload custom floor tile pattern'},
-    {id:'playmat',label:'Playmat finish',description:'Fabric, shadows, bevels',keywords:'matte sandy glossy texture opacity'},
-    {id:'mat-artwork',label:'Playmat artwork',description:'Upload or link an image',keywords:'artwork background image upload repeat span'},
-    {id:'mat-placement',label:'Card placement',description:'Snapping and free placement',keywords:'snapping merged sections free cards'},
-    {id:'mat-trays',label:'Mat labels & trays',description:'Label scale and wood finish',keywords:'labels wood boxes'},
-    {id:'pieces',label:'Dice designs',description:'Sets and finishes',keywords:'die theme appearance'},
-    {id:'dice-individual',label:'Individual dice',description:'Per-die overrides',keywords:'die overrides'},
+    {id:'appearance',label:'Table & Surfaces',description:'Materials, floor, resolution',keywords:'texture quality gallery wood rim felt slate'},
+    {id:'floor-image',label:'Custom Floor',description:'Import a repeating image',keywords:'upload custom floor tile pattern'},
+    {id:'playmat',label:'Playmat Finish',description:'Fabric, shadows, bevels',keywords:'matte sandy glossy texture opacity'},
+    {id:'mat-artwork',label:'Playmat Artwork',description:'Upload or link an image',keywords:'artwork background image upload repeat span'},
+    {id:'mat-placement',label:'Card Placement',description:'Snapping and free placement',keywords:'snapping merged sections free cards'},
+    {id:'mat-trays',label:'Mat Labels & Trays',description:'Label scale and wood finish',keywords:'labels wood boxes'},
+    {id:'pieces',label:'Dice Designs',description:'Sets and finishes',keywords:'die theme appearance'},
+    {id:'dice-individual',label:'Individual Dice',description:'Per-die overrides',keywords:'die overrides'},
     {id:'coins',label:'Coins',description:'Finish, size and inscription',keywords:'token inscription shine rim depth'},
-    {id:'interface',label:'Book & interface',description:'Cover, buttons, hover',keywords:'position dock drawer scale size merge transparency opacity delay'}]},
+    {id:'interface',label:'Book & Interface',description:'Cover, buttons, hover',keywords:'position dock drawer scale size merge transparency opacity delay'}]},
   {name:'Gameplay',items:[
-    {id:'general',label:'Controls & player',description:'Seat, gestures, game mode',keywords:'name select hold deselect hand'},
-    {id:'dice-controls',label:'Dice interactions',description:'Hold and lifetime',keywords:'dice pickup throw coin'},
-    {id:'session',label:'Current table',description:'Session and reset',keywords:'reset clear table moves'},
+    {id:'general',label:'Controls & Player',description:'Seat, gestures, game mode',keywords:'name select hold deselect hand'},
+    {id:'dice-controls',label:'Dice Interactions',description:'Hold and lifetime',keywords:'dice pickup throw coin'},
+    {id:'session',label:'Current Table',description:'Session and reset',keywords:'reset clear table moves'},
     {id:'deckbuilder',label:'Deckbuilder',description:'Build and import decks',keywords:'cards load'},
-    {id:'multiplayer',label:'Play together',description:'Create, join and invite',keywords:'online invitation'},
-    {id:'rooms',label:'Saved rooms',description:'Resume online games',keywords:'online saved rooms'},
-    {id:'hosting',label:'Online hosting',description:'Server connection',keywords:'relay server connection hosting'}]},
+    {id:'multiplayer',label:'Play Together',description:'Create, join and invite',keywords:'online invitation'},
+    {id:'rooms',label:'Saved Rooms',description:'Resume online games',keywords:'online saved rooms'},
+    {id:'hosting',label:'Online Hosting',description:'Server connection',keywords:'relay server connection hosting'}]},
   {name:'System',items:[
-    {id:'help',label:'Help & guides',description:'Camera, stacks, dice',keywords:'zoom pan eye castle instructions shortcuts'},
+    {id:'help',label:'Help & Guides',description:'Camera, stacks, dice',keywords:'zoom pan eye castle instructions shortcuts'},
     {id:'scripting',label:'Advanced',description:'Lua scripting',keywords:'code worker execute'},
-    {id:'updates',label:'Updates & version',description:'Installed build and updates',keywords:'release refresh check version'}]}
+    {id:'updates',label:'Updates & Version',description:'Installed build and updates',keywords:'release refresh check version'}]}
 ] as const;
 type SettingsItem=typeof SETTINGS_GROUPS[number]['items'][number];
 type SettingsPage=SettingsItem['id'];
@@ -1167,9 +1167,9 @@ export default function App(){
           {book==='settings'&&<>
             <div className="settings-page-heading"><div><h2>{activeSettings.label}</h2><p>{activeSettings.description}</p></div><small>{['appearance','playmat','pieces','interface','general'].includes(settingsPage)?'Preferences save automatically':''}</small></div>
             {settingsPage==='appearance'&&<>
-              <div className="seneternal-table-material-settings seneternal-surface-panel">
+              <div className="seneternal-table-material-settings settings-table-on-paper">
                 <div className="seneternal-settings-section-heading">
-                  <h3>Table Surfaces</h3>
+                  <h3>Table &amp; Surfaces</h3>
                   <button className="reader-secondary" type="button"
                     onClick={()=>setTableMaterials({...DEFAULT_TABLE_MATERIALS})}>Reset</button>
                 </div>
