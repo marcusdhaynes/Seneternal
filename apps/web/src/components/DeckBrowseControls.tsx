@@ -4,7 +4,7 @@ import {ChevronDown,Grid2X2,List,Minus,Plus,SlidersHorizontal,X} from 'lucide-re
 import {INKS,COSTS,RARITIES,SETS,KEYWORDS,CLASSIFICATIONS,FRANCHISES,FILTER_KEYS,cardValues,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
 import type {CatalogCard,TcgId} from '../lib/tcgCatalog';
 import {FilterIcon,hasFilterIcon} from './LorcanaIcons';
-import {CARD_INSPECT_MODES,type CardInspectMode} from '../lib/cardInspectMode';
+import {CARD_INSPECT_MODES,toggleCardInspectMode,type CardInspectMode} from '../lib/cardInspectMode';
 type Option={value:string;label?:string};
 const opts=(xs:string[]):Option[]=>xs.map(value=>({value}));
 const ink=opts(['Uninkable','Inkable']),cost=opts(COSTS),colors=opts(INKS),rarities=opts(RARITIES);
@@ -60,7 +60,7 @@ export function DeckBrowseControls(p:Props){
  <div className="tcgb-inspect-toolbar">
   {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group">{buttons(g)}</div>})}</div>}
   <div className="tcgb-inspect-pill" role="group" aria-label="Card inspection mode">
-   {CARD_INSPECT_MODES.map((mode,i)=><button key={mode} type="button" aria-pressed={p.inspectMode===mode} aria-label={['Condensed information on hover or tap','Starlight original card on hover or tap','Starlight on every card'][i]} title={['Information','Starlight on hover or tap','Starlight on all cards'][i]} onClick={()=>p.setInspectMode(mode)}>{['Info','✧','✧ All'][i]}</button>)}
+   {CARD_INSPECT_MODES.map((mode,i)=><button key={mode} type="button" aria-pressed={p.inspectMode===mode} aria-label={['Condensed information on hover or tap','Starlight original card on hover or tap','Starlight on every card'][i]} title={['Information','Starlight on hover or tap','Starlight on all cards'][i]} onClick={()=>p.setInspectMode(toggleCardInspectMode(p.inspectMode,mode))}>{['Info','✧','✧ All'][i]}</button>)}
   </div>
  </div>
 

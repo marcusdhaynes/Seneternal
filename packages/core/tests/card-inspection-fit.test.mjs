@@ -58,3 +58,11 @@ test('numeric emblems render in their own SVG coordinate space and never enter t
  assert.match(css,/trace-visible \.tcgb-card-quantity\{top:auto;bottom:0/);
  assert.match(trace,/sl-ornament-divider/);
 });
+
+test('info mode is non-strobing and off immediately hides all inspection layers',()=>{
+ assert.match(css,/info-visible \.tcgb-card-quantity span\{animation:none!important\}/);
+ assert.match(css,/info-visible \.tcgb-card-smoke:after,/);
+ assert.match(css,/inspection-off \.tcgb-card-smoke\{display:none!important/);
+ assert.match(src('DeckBrowseControls.tsx'),/toggleCardInspectMode\(p.inspectMode,mode\)/);
+ assert.match(tile,/inspectMode!=='off'&&\(revealed\|\|hovered\|\|focused\)/);
+});

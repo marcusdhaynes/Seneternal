@@ -188,3 +188,14 @@
 .sl-lore-stack svg{width:100%;height:20%;max-height:1.45em;flex:0 1 auto}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{top:auto;bottom:0;left:0;width:100%;height:clamp(18px,9cqw,27px);padding:1px 4px 2px;background:#0b061bc9}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity button,.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity span{animation:none;text-shadow:0 0 2px #fff,0 0 5px #b8c8ff}
+
+/* Info is steady: retain its smoky appearance and pearl contrast without
+   a repeating pulse, moving highlights or alternating illumination. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke:before,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-smoke:after,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity button,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity span{animation:none!important}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .tcgb-card-quantity button{background-position:50% 50%}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.inspection-off .tcgb-card-overlays,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.inspection-off .tcgb-card-smoke{display:none!important;animation:none!important;transition:none!important}

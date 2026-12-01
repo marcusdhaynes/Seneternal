@@ -60,7 +60,8 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const [keepInfo,setKeepInfo]=useState(false);
  const [imageAspect,setImageAspect]=useState(0);
  const title=splitCardName(card.name);
- const active=revealed||hovered||focused;
+ const active=inspectMode!=='off'&&(revealed||hovered||focused);
+ useEffect(()=>{if(inspectMode==='off'){setRevealed(false);setKeepInfo(false);}},[inspectMode]);
  const inspection=cardInspectState(inspectMode,active,Boolean(showImages&&card.image));
  const infoActive=inspection.info;
  // Leave the content mounted through the opacity transition, but avoid
@@ -92,9 +93,9 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const up=(e:PointerEvent<HTMLElement>)=>{
   const g=gesture.current;if(!g||g.id!==e.pointerId)return;
   move(e);clear();
-  if(!g.held&&!g.moved)setRevealed(v=>!v);
+  if(!g.held&&!g.moved&&inspectMode!=='off')setRevealed(v=>!v);
  };
- return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(infoActive?' info-visible':'')+(inspection.trace?' trace-visible':'')+(inspection.quantity?' quantity-visible':'')} aria-label={card.name}
+ return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(infoActive?' info-visible':'')+(inspection.trace?' trace-visible':'')+(inspection.quantity?' quantity-visible':'')+(inspectMode==='off'?' inspection-off':'')} aria-label={card.name}
   onPointerEnter={e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')setHovered(true);}}
   onPointerLeave={()=>{clear();setHovered(false);}}
   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={clear}
@@ -102,7 +103,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   onContextMenu={e=>e.preventDefault()}>
   <button className="tcgb-thumb tcgb-card-hit" type="button" aria-label={'Reveal '+card.name+'; hold to enlarge'} aria-expanded={infoActive||inspection.trace}
    onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))setFocused(true);}}
-   onClick={e=>{if(e.detail===0)setRevealed(v=>!v);}}
+   onClick={e=>{if(e.detail===0&&inspectMode!=='off')setRevealed(v=>!v);}}
    onKeyDown={e=>{if(e.key===' '){e.preventDefault();zoom();}}}>
    {showImages&&card.image?<img ref={art} src={bestCardImage(card.image)} loading="lazy" decoding="async" alt={card.name} draggable={false} onLoad={e=>{const img=e.currentTarget;if(img.naturalHeight)setImageAspect(img.naturalWidth/img.naturalHeight);}}
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
@@ -111,7 +112,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   {inspection.trace&&<div className="tcgb-card-trace"><CardFluid/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
   <div className="tcgb-card-overlays">
    <header className="tcgb-card-title" aria-hidden={!infoActive} title={card.name}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
-   <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
+   <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{inspectMode!=='off'&&(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
    <div className="tcgb-gallery-counter tcgb-card-quantity" inert={!active} aria-hidden={!active} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>
    </div>
