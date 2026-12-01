@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import './DeckCardTile.css';
+import {StarlightCard} from './StarlightCard';
 import {cardInspectState,type CardInspectMode} from '../lib/cardInspectMode';
 import {bestCardImage,type CatalogCard} from '../lib/tcgCatalog';
 import {InkIcon,RarityIcon,InkwellIcon} from './LorcanaIcons';
@@ -22,8 +23,8 @@ function CardInformation({card,onDetails}:{card:CatalogCard;onDetails:()=>void})
     if(!max||slot.clientHeight<=0)continue;
     const fits=()=>slot.scrollHeight<=slot.clientHeight+1&&slot.scrollWidth<=slot.clientWidth+1;
     if(fits())continue;
-    let low=.5,high=max;
-    for(let i=0;i<12;i++){const mid=(low+high)/2;slot.style.fontSize=mid+'px';if(fits())low=mid;else high=mid;}
+    let low=.1,high=max;
+    for(let i=0;i<15;i++){const mid=(low+high)/2;slot.style.fontSize=mid+'px';if(fits())low=mid;else high=mid;}
     slot.style.fontSize=low+'px';
    }
   };
@@ -37,8 +38,8 @@ function CardInformation({card,onDetails}:{card:CatalogCard;onDetails:()=>void})
    {info.types.length>0&&<b>{info.types.join(' · ')}</b>}
   </div>
   <div className="tcgb-card-classifications" data-fit-slot>{info.classifications.join(' · ')}</div>
-  <div className="tcgb-card-stats" data-fit-slot>{(card.game==='lorcana'?['Cost','Strength','Willpower','Lore','Movement'].map(label=>({label,value:info.stats.find(s=>s.label===label)?.value??''})):info.stats).map(stat=><div key={stat.label} data-empty={!stat.value||undefined}>
-   <span>{stat.value?stat.label:''}</span><strong>{stat.value}</strong>{stat.label==='Cost'&&info.inkable!==null&&<small className="tcgb-card-inkable"><InkwellIcon inkable={info.inkable} size={13}/>{info.inkable?'Inkable':'Uninkable'}</small>}</div>)}</div>
+  <div className="tcgb-card-stats" data-fit-slot>{(card.game==='lorcana'?['Cost','Strength','Willpower','Lore'].map(label=>({label,value:info.stats.find(s=>s.label===label)?.value??''})):info.stats).map(stat=><div key={stat.label} data-empty={!stat.value&&!(stat.label==='Cost'&&info.inkable!==null)||undefined}>
+   <span>{stat.value?stat.label:''}</span><strong>{stat.value}</strong>{stat.label==='Cost'&&info.stats.some(s=>s.label==='Movement')&&<small className="tcgb-card-movement">Move {info.stats.find(s=>s.label==='Movement')?.value}</small>}{stat.label==='Cost'&&info.inkable!==null&&<small className="tcgb-card-inkable"><InkwellIcon inkable={info.inkable} size={13}/>{info.inkable?'Inkable':'Uninkable'}</small>}</div>)}</div>
   <div className="tcgb-card-rules" data-fit-slot>{info.rules}{!!info.keywords.length&&<div className="tcgb-card-keywords">{info.keywords.join(' · ')}</div>}</div>
   <div className="tcgb-card-printing" data-fit-slot>
    {info.rarity&&<span className="tcgb-card-rarity">{card.game==='lorcana'&&<RarityIcon rarity={card.rarity} size={14}/>} {info.rarity}</span>}
@@ -105,11 +106,9 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true"/>
-  {inspectMode!=='hover'&&showImages&&card.image&&<div className="tcgb-card-trace" aria-hidden="true">
-   <img className="tcgb-card-trace-source" src={bestCardImage(card.image)} alt="" loading="lazy" decoding="async" draggable={false} onError={e=>{if(e.currentTarget.getAttribute('src')!==card.image)e.currentTarget.src=card.image;}}/>
-  </div>}
+  {inspection.trace&&<div className="tcgb-card-trace"><StarlightCard card={card}/></div>}
   <div className="tcgb-card-overlays">
-   <header className="tcgb-card-title" aria-hidden={!infoActive}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
+   <header className="tcgb-card-title" aria-hidden={!infoActive} title={card.name}><strong>{title.name}</strong>{title.subtitle&&<span>{title.subtitle}</span>}{!title.subtitle&&<span aria-hidden="true">&nbsp;</span>}</header>
    <div className="tcgb-card-information" inert={!infoActive} aria-hidden={!infoActive}>{(infoActive||keepInfo)&&<CardInformation card={card} onDetails={onDetails}/>}</div>
    <div className="tcgb-gallery-counter tcgb-card-quantity" inert={!active} aria-hidden={!active} onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>

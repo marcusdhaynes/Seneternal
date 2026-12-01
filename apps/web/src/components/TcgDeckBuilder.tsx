@@ -241,17 +241,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  };
  return <div className="tcg-builder-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
  <section ref={builderRef} className="tcg-builder" data-game={game} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
-  <svg className="tcgb-trace-defs" width="0" height="0" aria-hidden="true" focusable="false">
-   <defs><filter id="seneternal-card-starlight" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-    <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .2126 .7152 .0722 0 0" result="luminance"/>
-    <feMorphology in="luminance" operator="dilate" radius=".75" result="light"/>
-    <feMorphology in="luminance" operator="erode" radius=".75" result="dark"/>
-    <feComposite in="light" in2="dark" operator="arithmetic" k2="1" k3="-1" result="edges"/>
-    <feComponentTransfer in="edges" result="bright"><feFuncA type="gamma" amplitude="2.6" exponent="1.25" offset="0"/></feComponentTransfer>
-    <feFlood floodColor="#ffffff" result="pearl"/>
-    <feComposite in="pearl" in2="bright" operator="in"/>
-   </filter></defs>
-  </svg>
+
   <header className="tcgb-header">
    <div className="tcgb-brand"><div className="tcgb-icon"><Settings2 size={18}/></div><div><b>TCG STUDIO</b><small>Universal deck builder</small></div></div>
    <div className="tcgb-pickers">

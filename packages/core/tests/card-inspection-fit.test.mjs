@@ -25,16 +25,17 @@ test('card facts use measured non-scrolling fit and preserve long rules',()=>{
 });
 
 test('uniform slots and three independent inspection modes',()=>{
- assert.match(css,/grid-template-rows:1\.4em 1\.15em 3\.1em/);
+ assert.match(css,/grid-template-rows:1\.65em 1\.4em 3\.6em/);
  assert.match(tile,/cardInspectState\(inspectMode,active/);
- assert.match(tile,/tcgb-card-trace-source/);
+ assert.match(tile,/<StarlightCard card=\{card\}/);
  assert.match(src('DeckBrowseControls.tsx'),/CARD_INSPECT_MODES\.map/);
  assert.equal((src('TcgDeckBuilder.tsx').match(/showImages=\{showImages\} inspectMode=\{inspectMode\}/g)||[]).length,2);
 });
 
-test('starlight uses a root-level source-image filter even with the library hidden',()=>{
- const app=src('TcgDeckBuilder.tsx');
- assert.match(app,/id="seneternal-card-starlight"/);
- assert.match(app,/result="luminance"/);
- assert.match(app,/in="pearl" in2="bright" operator="in"/);
+test('starlight renders only semantic text and symbols, never artwork',()=>{
+ const trace=src('StarlightCard.tsx');
+ assert.doesNotMatch(trace,/bestCardImage|card\.image|<img/);
+ assert.doesNotMatch(css,/feMorphology|seneternal-card-starlight|tcgb-card-trace-source/);
+ assert.match(trace,/info\.rules/);
+ for(const symbol of ['strength','willpower','lore','movement','inkwell'])assert.ok(trace.includes(symbol));
 });

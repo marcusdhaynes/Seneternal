@@ -99,13 +99,51 @@
 .tcg-builder[data-game] .tcgb-inspect-pill{display:grid;grid-template-columns:repeat(3,1fr);flex:none;margin-left:auto;gap:1px;padding:2px;border-radius:999px;border:1px solid #c5a66a;background:linear-gradient(170deg,#f0dba3,#735026 55%,#c6a66b);box-shadow:inset 0 1px 1px #fff0bd80,0 1px 5px #0008}
 .tcg-builder[data-game] .tcgb-inspect-pill>button{display:grid;place-items:center;min-width:0;min-height:18px;padding:2px 6px;border:0;border-radius:999px;background:linear-gradient(#594123,#302015);color:#f7e1ad;font-size:10px;line-height:1;white-space:nowrap;box-shadow:none}
 .tcg-builder[data-game] .tcgb-inspect-pill>button[aria-pressed=true]{background:linear-gradient(#fff1be,#d4ad61 48%,#9e7135);color:#39260c;box-shadow:inset 0 1px 1px #fff8df,0 0 5px #ffe3a077}
-.tcgb-trace-defs{position:absolute;width:0;height:0;pointer-events:none}
-.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;overflow:hidden;isolation:isolate;background:linear-gradient(145deg,#100923f5,#23103ff5 52%,#0d071cf5);transition:opacity .25s ease}
-.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-trace{opacity:1}
-.tcgb-card-trace:before{content:'';position:absolute;inset:-40%;background:radial-gradient(ellipse at 30% 42%,#8e57bf77,transparent 42%),radial-gradient(ellipse at 67% 58%,#422484aa,transparent 45%),radial-gradient(ellipse at 45% 77%,#b98fe633,transparent 33%);filter:blur(12px);pointer-events:none}
-.tcgb-art-tile.trace-visible .tcgb-card-trace:before{animation:tcgb-smoke-flow 7s ease-in-out infinite alternate}
-.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace-source{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:url(#seneternal-card-starlight) drop-shadow(0 0 1px #ece2ff);pointer-events:none}
-.tcgb-art-tile.trace-visible .tcgb-card-trace-source{animation:tcgb-trace-light 4.5s ease-in-out infinite alternate}
-@keyframes tcgb-trace-light{from{opacity:.72}to{opacity:1;filter:url(#seneternal-card-starlight) drop-shadow(0 0 2px #fff3ff)}}
+
+/* Keep the information structure, with sufficient space for all fields. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit{
+ grid-template-rows:1.65em 1.4em 3.6em minmax(0,1fr) 4.1em 1.55em;
+ font-size:clamp(5px,4.9cqw,16px);gap:.12em;
+}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title strong,
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-title>span{
+ white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;
+}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result[data-card-game=lorcana] .tcgb-card-info-fit .tcgb-card-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-stats>div{padding:.1em 0;border-top-width:1px}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-inkable{font-size:.66em;white-space:normal}
+.tcgb-card-movement{font-size:.66em;line-height:1}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing{display:flex;align-items:center;align-content:start;justify-content:center;gap:.12em .35em;font-size:.95em}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-info-fit .tcgb-card-printing>span{display:inline;max-width:100%}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;isolation:isolate;background:linear-gradient(145deg,#100923fa,#21113afa 52%,#0d071cfa);animation:tcgb-starlight-reveal .22s ease both}
+@keyframes tcgb-starlight-reveal{from{opacity:0}to{opacity:1}}
+.tcgb-card-trace:before,.tcgb-card-trace:after{content:'';position:absolute;inset:-35%;z-index:0;background:radial-gradient(ellipse at 30% 42%,#9564c855,transparent 42%),radial-gradient(ellipse at 67% 58%,#42248488,transparent 45%),radial-gradient(ellipse at 45% 77%,#b98fe633,transparent 33%);filter:blur(12px);pointer-events:none;animation:tcgb-smoke-flow 8s ease-in-out infinite alternate}
+.tcgb-card-trace:after{animation-direction:alternate-reverse;animation-duration:11s;opacity:.65}
+.tcgb-starlight-card{position:absolute;inset:0;z-index:1;color:#fff;font-family:Arial,Helvetica,sans-serif;font-size:5cqw;line-height:1.15;text-shadow:0 0 .12em #fff,0 0 .36em #c8b8ff88;animation:tcgb-semantic-light 5s ease-in-out infinite alternate}
+@keyframes tcgb-semantic-light{from{text-shadow:0 0 .08em #fff,0 0 .2em #c8b8ff77}to{text-shadow:0 0 .12em #fff,0 0 .48em #e6d6ffbb}}
+.tcgb-starlight-card .sl-cost{position:absolute;left:4%;top:3%;width:15%;aspect-ratio:1;display:grid;place-items:center;font-size:1.75em;font-weight:800}
+.tcgb-starlight-card .sl-cost svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tcgb-starlight-card .sl-name{position:absolute;left:5%;right:31%;top:53%;height:8.5%;display:flex;flex-direction:column;justify-content:center;overflow-wrap:anywhere}
+.tcgb-starlight-card .sl-name strong{font-size:1.13em;line-height:1.08}
+.tcgb-starlight-card .sl-name small{font-size:.85em}
+.tcgb-starlight-card .sl-stats{position:absolute;right:4%;top:54%;width:29%;height:7%;display:flex;align-items:center;justify-content:flex-end;gap:8%}
+.tcgb-starlight-card .sl-stat{position:relative;width:45%;aspect-ratio:1;display:grid;place-items:center;font-size:1.12em;font-weight:800}
+.tcgb-starlight-card .sl-stat svg{position:absolute;inset:0;width:100%;height:100%}
+.tcgb-starlight-card .sl-class{position:absolute;top:62%;left:5%;right:5%;height:5%;font-size:.72em;display:flex;align-items:center;gap:.35em}
+.tcgb-starlight-card .sl-rules{position:absolute;top:68%;bottom:8%;left:5%;right:14%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83em;line-height:1.18}
+.tcgb-starlight-card .sl-lore{position:absolute;right:3%;top:69%;bottom:9%;width:8%;display:flex;flex-direction:column;align-items:center;gap:.2em}
+.tcgb-starlight-card .sl-lore svg{width:75%;height:auto;max-height:18%;flex:none}
+.tcgb-starlight-card .sl-footer{position:absolute;bottom:2.5%;left:5%;right:5%;height:4%;display:flex;align-items:center;justify-content:space-between;font-size:.66em;gap:.3em}
+.tcgb-starlight-card .sl-footer img,.tcgb-starlight-card .sl-footer svg,.tcgb-starlight-card .sl-class img{width:1.1em!important;height:1.1em!important;filter:brightness(0) invert(1);flex:none}
+.tcgb-starlight-card .sl-ink{display:inline-flex;align-items:center;gap:.12em}
+.tcgb-starlight-card.sl-nonlorcana .sl-name{top:5%;left:5%;right:21%;height:12%}
+.tcgb-starlight-card.sl-nonlorcana .sl-cost{left:auto;right:4%}
+.tcgb-starlight-card.sl-nonlorcana .sl-stats{top:50%;left:5%;right:5%;width:auto;height:10%;justify-content:flex-end}
+.tcgb-starlight-card.sl-nonlorcana .sl-class{top:58%}
+.tcgb-starlight-card.sl-nonlorcana .sl-rules{top:64%;right:5%}
+.tcgb-starlight-card.sl-location .sl-name{top:39%;right:15%;height:12%}
+.tcgb-starlight-card.sl-location .sl-stats{top:50%;left:5%;right:5%;width:auto}
+.tcgb-starlight-card.sl-location .sl-class{top:58%}
+.tcgb-starlight-card.sl-location .sl-rules{top:64%}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible.quantity-visible .tcgb-card-quantity{opacity:1;visibility:visible;pointer-events:auto;transition-delay:0s}
-@media(prefers-reduced-motion:reduce){.tcgb-art-tile.trace-visible .tcgb-card-trace:before,.tcgb-art-tile.trace-visible .tcgb-card-trace-source{animation:none}.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace{transition:none}}
+@media(prefers-reduced-motion:reduce){.tcgb-card-trace,.tcgb-card-trace:before,.tcgb-card-trace:after,.tcgb-starlight-card{animation:none!important}}
