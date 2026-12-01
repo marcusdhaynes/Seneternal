@@ -209,13 +209,15 @@ const nameFor=(kind:GameKind)=>KINDS.find(k=>k.id===kind)?.label||kind;
 const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:string;change:(value:string)=>void})=><div className="book-tabs" role="tablist">{items.map(item=><button role="tab" aria-selected={active===item.id} className={active===item.id?'current':''} key={item.id} onClick={()=>change(item.id)}>{item.label}</button>)}</div>;
 
 export default function App(){
-  const [restored]=useState(lastSession);
-  const [game,setGame]=useState<GameState>(()=>restored?.game??emptyTable());
-  const [initial,setInitial]=useState<GameState>(()=>restored?.initial??emptyTable());
+  const [galleryPreview]=useState(()=>new URLSearchParams(window.location.search).get('somnielPreview')==='tcg');
+  const [previewGame]=useState(()=>galleryPreview?createGame('tcg'):null);
+  const [restored]=useState(()=>galleryPreview?null:lastSession());
+  const [game,setGame]=useState<GameState>(()=>previewGame??restored?.game??emptyTable());
+  const [initial,setInitial]=useState<GameState>(()=>previewGame??restored?.initial??emptyTable());
   const [history,setHistory]=useState<EventRecord[]>(()=>restored?.history??[]);
   const [redoStack,setRedoStack]=useState<EventRecord[]>(()=>restored?.redoStack??[]);
   const [receipt,setReceipt]=useState<ReceiptRow[]>(()=>mergeReceipt(
-    restored?.receipt,restored?.initial??emptyTable(),restored?.history??[]));
+    restored?.receipt,previewGame??restored?.initial??emptyTable(),restored?.history??[]));
   const current=useRef(game);current.current=game;
   const sessionId=useRef(restored?.id??createId());
   const [recent,setRecent]=useState<SavedSession[]>(recentGames);
@@ -671,7 +673,7 @@ export default function App(){
     catch{inform('Not enough browser storage to save this playmat image. Try a smaller image.');}
   },[actor,playmat]);
   useEffect(()=>{
-    if(isConnected)return;
+    if(isConnected||galleryPreview)return;
     const snapshot:SavedSession={
       id:sessionId.current,title:nameFor(game.kind),updated:Date.now(),
       initial,game,history,redoStack,receipt,seat
@@ -680,7 +682,7 @@ export default function App(){
     catch{/* Storage quota or private session: current play remains usable. */}
   },[game,history,initial,isConnected,seat,redoStack,receipt]);
   useEffect(()=>{
-    if(isConnected||(game.objects.length===0&&history.length===0))return;
+    if(isConnected||galleryPreview||(game.objects.length===0&&history.length===0))return;
     setRecent(old=>{
       const saved:SavedSession={id:sessionId.current,title:nameFor(game.kind),
         updated:Date.now(),initial,game,history,redoStack,receipt,seat};
