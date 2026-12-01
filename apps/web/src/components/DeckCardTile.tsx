@@ -38,7 +38,7 @@ function CardInformation({card,onDetails}:{card:CatalogCard;onDetails:()=>void})
    {!!card.colors.length&&<div className="tcgb-card-inks">{card.colors.map(ink=><span key={ink}>{card.game==='lorcana'&&<InkIcon ink={ink} size={16}/>}<span>{ink}</span></span>)}</div>}
    {info.types.length>0&&<b>{info.types.join(' · ')}</b>}
   </div>
-  {!!info.classifications.length&&<div className="tcgb-card-classifications">{info.classifications.join(' · ')}</div>
+  {!!info.classifications.length&&<div className="tcgb-card-classifications">{info.classifications.join(' · ')}</div>}
   {!!info.stats.length&&<div className="tcgb-card-stats">{info.stats.map(stat=><div key={stat.label}><span>{stat.label}</span><strong>{stat.value}</strong>{stat.label==='Cost'&&info.inkable!==null&&<small className="tcgb-card-inkable"><InkwellIcon inkable={info.inkable} size={13}/>{info.inkable?'Inkable':'Uninkable'}</small>}</div>)}</div>}
   {info.inkable!==null&&!info.stats.some(stat=>stat.label==='Cost')&&<small>{info.inkable?'Inkable':'Uninkable'}</small>}
   {info.rules&&<div className="tcgb-card-rules">{info.rules}</div>}
