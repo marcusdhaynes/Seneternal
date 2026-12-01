@@ -1052,7 +1052,7 @@ export default function App(){
       snapMerged={playmat.snapMerged}
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
       mergeHoverMs={mergeHoverMs} onMergeHoverMs={setMergeHoverMs}/>}
-    {book&&createPortal(<div ref={settingsBackdropRef} className={"reader-backdrop enlarged-book-backdrop"+(folioZoom?" folio-leaf-backdrop":"")} onMouseDown={event=>{if(event.target===event.currentTarget){if(folioZoom)setFolioZoom(null);else setBook(null);}}}>
+    {book&&createPortal(<div ref={settingsBackdropRef} className="reader-backdrop enlarged-book-backdrop" data-folio-focused={folioZoom??undefined} onMouseDown={event=>{if(event.target===event.currentTarget){if(folioZoom)setFolioZoom(null);else setBook(null);}}}>
       <div ref={folioShellRef} className="reader-scale-shell" style={{'--settings-book-scale':settingsScale,'--scaled-book-width':(SETTINGS_FOLIO_WIDTH*settingsScale)+'px','--scaled-book-height':(SETTINGS_FOLIO_HEIGHT*settingsScale)+'px'} as CSSProperties}>
       <section ref={folioReaderRef} className={"reader unified-tome reader-open-book tome-"+bookDesign+(book==='settings'?' settings-workspace':'')+(folioZoom?' folio-leaf-focused folio-focus-'+folioZoom:'')} style={folioZoom&&folioTransform?{transform:folioTransform,transformOrigin:'top left'}:undefined} role="dialog" aria-modal="true" aria-label={book+' book'}>
         <div className="reader-cover-board" aria-hidden="true"/>

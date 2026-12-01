@@ -4120,7 +4120,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .reader-open-book :is(.folio-leaf-zoom,.folio-leaf-turn):focus-visible{outline:1px solid currentColor;outline-offset:-3px}
 .reader-open-book.folio-focus-left .reader-page-left .folio-leaf-footer>span:last-child,
 .reader-open-book.folio-focus-right .reader-page-right .folio-leaf-footer>span:first-child{visibility:hidden}
-.reader-backdrop.folio-leaf-backdrop{overflow:hidden!important}
+.reader-backdrop[data-folio-focused]{overflow:hidden!important}
 .reader-scale-shell>.reader.reader-open-book.folio-leaf-focused{transform-origin:top left;overflow:visible}
 .reader-open-book.folio-leaf-focused>.reader-cover-board,
 .reader-open-book.folio-leaf-focused>.reader-page-stack,
