@@ -108,7 +108,8 @@ import {tableBookHome,rightBookDock,nearRightBookDock,normalizeBookFreeScale,typ
 import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,preloadGrayFeltTexture,releaseUnusedMaterialTextures,tableMaterialTexture,playmatFeltTexture,playmatEdgeTexture,playmatGlossTexture,type TableMaterials,type TextureQuality} from '../lib/tableMaterials';
 // The coin simulator is in the initial bundle. Deploying a new build must
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
-import {tossCoin3D,prepareCoinArtwork} from '../lib/Coin3D';
+import {tossCoin3D} from '../lib/Coin3D';
+import {prepareCoinArtwork} from '../lib/Coin3D';
 import {fitActionScreenToWheel,actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
 import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
   EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
@@ -586,13 +587,13 @@ function animatedBookScale(board:Container,key:string,book:Container,initialTarg
     if(book.destroyed||target===next)return;
     stop();target=next;
     const from=book.scale.x;
-    if(Math.abs(from-next)<.0001||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(Math.abs(from-next)<.0001){
       apply(next);return;
     }
-    const started=performance.now();
+    let previous=performance.now(),elapsed=0;
     const tick=(now:number)=>{
       raf=null;if(book.destroyed)return;
-      const elapsed=now-started;
+      elapsed+=Math.max(0,Math.min(34,now-previous));previous=now;
       apply(bookScaleFrame(from,next,elapsed));
       if(elapsed<BOOK_SCALE_DURATION_MS)raf=requestAnimationFrame(tick);
     };
@@ -654,7 +655,8 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
       dockCandidate=Boolean(drawer&&nearRightBookDock(destination.x,destination.y,slot,drawer.x));
       // Only change the animation target when crossing the dock boundary.
       // Reversals start at the current rendered size, not an old endpoint.
-      const targetScale=dockCandidate?1:freeScale;
+      const nearSlot=!!drawer&&Math.abs(destination.x-slot.x-drawer.x)<=slot.width*.5&&Math.abs(destination.y-slot.y)<=slot.height*.5;
+      const targetScale=nearSlot?1:freeScale;
       resizeTo(targetScale);
       // Reserve the larger of current and destination footprints so the
       // animated cover cannot grow through a stationary coin or die.
@@ -3021,7 +3023,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(e.button!==0)return;
           e.stopPropagation();
           controlPointer.current=e.pointerId;
-          staticDice3D.current?.setEmphasis('source-'+sides,true);
           const held={pointerId:e.pointerId,sides,startX:e.clientX,startY:e.clientY,
             lastX:e.clientX,lastY:e.clientY,lastAt:performance.now(),speed:0,
             at:performance.now(),held:false,ghost:undefined as Container|undefined,
@@ -3040,11 +3041,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             ghost.position.copyFrom(board.toLocal(source.toGlobal(new Point(0,0))));
             board.addChild(ghost);
             held.ghost=ghost;
-            staticDice3D.current?.setEntries([...staticDiceEntries.current,{
-              id:'held-source-'+sides,piece:ghost,sides,
-              themeId:resolveDiceTheme(diceAppearance,sides)
-            }]);
-            staticDice3D.current?.sync(true);
+            const id='source-'+sides;
+            staticDice3D.current?.setEntries(staticDiceEntries.current.map(entry=>entry.id===id
+              ?{...entry,piece:ghost,source:false,drawerClosed:false,caption:undefined,quantity:undefined}:entry));
+            // The unchanged 3D model is repositioned, not reconstructed.
+            staticDice3D.current?.setEmphasis(id,false);
           };
           held.pickup=pickup;
           held.timer=window.setTimeout(pickup,120);
@@ -3528,7 +3529,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           cancelActiveDrag.current();
           if(obj.throwDice){
             if(obj.locked||obj.owner&&obj.owner!==actorId)return;
-            staticDice3D.current?.setEmphasis(obj.id,true);
             const old=rerollPointer.current;
             if(old)window.clearTimeout(old.timer);
             const held={
@@ -3829,6 +3829,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       recordPointerSamples(active.history,e);
       if(!active.held&&Math.hypot(e.clientX-active.x,e.clientY-active.y)>3){
         active.held=true;window.clearTimeout(active.timer);active.piece.cursor='grabbing';
+        staticDice3D.current?.setEmphasis(active.id,false);
       }
       if(!active.held)return;
       const current=session.current,piece=active.piece;

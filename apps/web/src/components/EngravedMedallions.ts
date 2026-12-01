@@ -174,7 +174,10 @@ export class EngravedMedallions{
    ctx.lineJoin='round';ctx.lineCap='round';
    ctx.strokeStyle='#241006';ctx.lineWidth=2.15;ctx.stroke(path);
    if(kind==='settings'&&!hover){
-     ctx.shadowBlur=0;ctx.strokeStyle='#8c785c';ctx.lineWidth=.85;ctx.stroke(path);
+     // Same gold/amber inlay as the Eye, without any emitted halo.
+     ctx.shadowBlur=0;ctx.strokeStyle='#a54f0b';ctx.lineWidth=1.85;ctx.stroke(path);
+     ctx.strokeStyle='#ff9d16';ctx.lineWidth=1.42;ctx.stroke(path);
+     ctx.strokeStyle='#ffe2a0';ctx.lineWidth=.92;ctx.stroke(path);
      ctx.restore();const t=texture(c);this.cache.set(key,t);return t;
    }
    // Hot amber halo, saturated luminous edge and a nearly white core.

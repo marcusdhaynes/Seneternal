@@ -76,3 +76,8 @@ test('sparse release after a queued main-thread event retains recent motion',()=
  const g=measureDieRelease([{x:10,y:20,t:100}],{x:100,y:20},225);
  assert.ok(g.flick);assert.ok(g.dx>0);
 });
+
+test('slow touch event delivery still yields a forward launch for a deliberate flick',()=>{
+ const g=measureDieRelease([{x:0,y:0,t:0},{x:12,y:0,t:60},{x:38,y:0,t:150}],{x:47,y:0},185);
+ assert.ok(g.flick);assert.ok(dieLaunchVelocity(g.dx,g.dy,g.durationMs,false).x>0);
+});

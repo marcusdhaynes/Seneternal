@@ -13,7 +13,7 @@ test('book scales smoothly in both directions without overshoot at any configure
    }
    assert.equal(up,target);assert.equal(down,1);
  }
- assert.ok(BOOK_SCALE_DURATION_MS<200);
+ assert.ok(BOOK_SCALE_DURATION_MS<=250);
 });
 test('a reversal starts from the currently displayed size and reaches its exact endpoint',()=>{
  const mid=bookScaleFrame(1,3,67);
@@ -29,4 +29,11 @@ test('table uses a single finite scale animation and remembers it across scene r
  assert.match(s,/if\(elapsed<BOOK_SCALE_DURATION_MS\)raf=requestAnimationFrame\(tick\)/);
  assert.match(s,/book.on\('destroyed',stop\)/);
  assert.match(s,/Math.max\(book.scale.x,targetScale\)/);
+});
+
+test('book resizing has visible intermediate frames despite a slow render frame',()=>{
+ const s=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
+ assert.match(s,/Math.min\(34,now-previous\)/);
+ assert.match(s,/const targetScale=nearSlot\?1:freeScale/);
+ assert.ok(bookScaleFrame(1,2,34)>1&&bookScaleFrame(1,2,34)<2);
 });

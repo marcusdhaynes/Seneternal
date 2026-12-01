@@ -9,7 +9,9 @@ const finite=(n:number)=>Number.isFinite(n);
 type PointerInput={clientX:number;clientY:number;timeStamp:number;nativeEvent?:{timeStamp:number};getCoalescedEvents?:()=>readonly PointerInput[]};
 export function pointerSampleTime(event:PointerInput){
  const t=event.nativeEvent?.timeStamp??event.timeStamp;
- return Number.isFinite(t)&&t>=0?(t>1e12?t-performance.timeOrigin:t):performance.now();
+ const now=performance.now();
+ const converted=t>1e12?t-performance.timeOrigin:t;
+ return Number.isFinite(converted)&&converted>=0&&Math.abs(converted-now)<60000?converted:now;
 }
 export function recordPointerSamples(history:DiePointerSample[],event:PointerInput){
  const samples=event.getCoalescedEvents?.()??[];
@@ -67,8 +69,22 @@ export function measureDieRelease(
   const length=Math.hypot(dx,dy);
   const durationMs=clamp(totalMs,8,160);
   const speed=length/durationMs;
-  if(!lastDirection||newestMotionAge>85||length<6||speed<.25)return zero;
-  return {dx,dy,durationMs,flick:true};
+  if(lastDirection&&newestMotionAge<=110&&length>=5&&speed>=.18)
+    return {dx,dy,durationMs,flick:true};
+  // Coalesced events may deliver only the final large displacement.
+  // Use the newest meaningful segment, not a stale full-drag vector.
+  const endPoint=points[points.length-1];
+  if(now-endPoint.t>110)return zero;
+  for(let i=points.length-2;i>=0;i--){
+    const a=points[i],age=endPoint.t-a.t;
+    if(age>180)break;
+    const x=endPoint.x-a.x,y=endPoint.y-a.y,len=Math.hypot(x,y);
+    if(len<5)continue;
+    const ms=clamp(age,8,160);
+    if(len/ms>=.18)return {dx:x,dy:y,durationMs:ms,flick:true};
+    break;
+  }
+  return zero;
 }
 
 export interface DieLaunchVelocity {

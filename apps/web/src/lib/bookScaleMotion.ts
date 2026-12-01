@@ -1,5 +1,5 @@
 /** Short, monotonic ease with no overshoot or frame-rate dependency. */
-export const BOOK_SCALE_DURATION_MS=145;
+export const BOOK_SCALE_DURATION_MS=240;
 export function bookScaleFrame(from:number,to:number,elapsedMs:number){
  const t=Math.max(0,Math.min(1,elapsedMs/BOOK_SCALE_DURATION_MS));
  if(t===0)return from;
