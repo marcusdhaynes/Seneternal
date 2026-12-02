@@ -81,3 +81,18 @@
 .tcg-builder[data-game].tcg-builder .tcgb-compact-actions .tcgb-transfer-row>button{width:19px;min-width:0;min-height:20px;padding:0!important;display:grid;place-items:center;flex:none}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-actions .tcgb-transfer-row>button svg{width:12px;height:12px}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-actions>button.tcgb-delete{width:24px;height:24px;min-height:24px;aspect-ratio:1;padding:0!important;justify-self:end}
+
+/* Fixed-layout drag layers: each surface is laid out once, then revealed
+   by the compositor. At release normal responsive grid layout resumes. */
+.tcg-builder[data-game].tcg-builder .tcgb-split{position:relative;overflow:hidden}
+.tcg-builder[data-game].tcg-builder .tcgb-split.tcgb-resizing>:is(.tcgb-library,.tcgb-deck,.tcgb-deck-rail){position:absolute!important;top:0;bottom:0;left:0;grid-column:auto;grid-row:auto;min-width:0;max-width:none;height:100%!important}
+.tcg-builder[data-game].tcg-builder .tcgb-split.tcgb-resizing>.tcgb-library{will-change:clip-path;z-index:1;overflow:hidden!important}
+.tcg-builder[data-game].tcg-builder .tcgb-split.tcgb-resizing>.tcgb-deck{will-change:transform;z-index:2;overflow:hidden!important}
+.tcg-builder[data-game].tcg-builder .tcgb-split.tcgb-resizing>.tcgb-deck-rail{width:18px!important;will-change:transform;z-index:11}
+.tcg-builder[data-game].tcg-builder .tcgb-split:not(.tcgb-resizing)>:is(.tcgb-library,.tcgb-deck){overflow-x:auto!important;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x pan-y}
+.tcg-builder[data-game].tcg-builder .tcgb-split>.tcgb-library>*{min-width:760px;box-sizing:border-box}
+.tcg-builder[data-game].tcg-builder .tcgb-split>.tcgb-deck>*{min-width:440px;box-sizing:border-box}
+.tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar{flex-wrap:nowrap!important}
+.tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar>.tcgb-quick-facets{overflow-x:visible;flex:1 0 auto}
+.tcg-builder[data-game].tcg-builder .tcgb-compact-meta>label{white-space:nowrap}
+.tcg-builder[data-game].tcg-builder .tcgb-compact-actions{grid-template-columns:minmax(58px,1fr) minmax(156px,3fr) 24px}

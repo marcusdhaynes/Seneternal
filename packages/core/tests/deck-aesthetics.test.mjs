@@ -22,5 +22,5 @@ test('divider motion coalesces pointer samples into one frame and commits only s
  assert.match(handle,/commit.current\(value\)/);
  assert.doesNotMatch(handle,/onChange\(value\)/);
  assert.match(handle,/left:rect.left,width:rect.width/);
- assert.match(handle,/moving\?'split'/);
+ assert.match(handle,/if\(moving\)\{/);assert.match(handle,/l.library.style.clipPath/);assert.match(handle,/l.rail.style.transform/);assert.match(handle,/l.deck.style.transform/);
 });

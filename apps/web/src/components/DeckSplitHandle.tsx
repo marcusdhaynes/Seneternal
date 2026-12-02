@@ -1,22 +1,48 @@
 import {useLayoutEffect,useRef,type PointerEvent,type RefObject} from 'react';
-import {deckShareFromPointer,snapDeckShare,toggleDeckShare,clampDeckShare,deckSplitColumns,deckSettleDuration,deckSettleFrame} from '../lib/deckSplit';
+import {deckShareFromPointer,snapDeckShare,toggleDeckShare,clampDeckShare,deckSplitColumns,DECK_RAIL_WIDTH} from '../lib/deckSplit';
 type Props={share:number;onChange:(value:number)=>void;container:RefObject<HTMLDivElement|null>};
 type Gesture={id:number;x:number;y:number;initial:number;moved:boolean;offset:number;left:number;width:number};
 export function DeckSplitHandle({share,onChange,container}:Props){
  const gesture=useRef<Gesture|null>(null);
  const current=useRef(share),pending=useRef(share),frame=useRef<number|null>(null);
  const settling=useRef(false);
+ const layers=useRef<{library:HTMLElement;deck:HTMLElement;rail:HTMLElement;width:number}|null>(null);
  const commit=useRef(onChange);commit.current=onChange;
  // Only the divider controller writes layout during motion. React receives
  // one settled value, not a rerender of the 80-card grid per pointer event.
+ // Freeze the two content layouts once at pickup. During movement only
+ // compositor-friendly clipping/translation changes; no grid width writes,
+ // no card resizing, no per-frame container query or text fitting.
+ const beginMotion=()=>{
+  const el=container.current;if(!el||layers.current)return;
+  const library=el.querySelector<HTMLElement>(':scope > .tcgb-library'),deck=el.querySelector<HTMLElement>(':scope > .tcgb-deck'),rail=el.querySelector<HTMLElement>(':scope > .tcgb-deck-rail');
+  if(!library||!deck||!rail)return;
+  const width=el.clientWidth;if(width<=DECK_RAIL_WIDTH)return;
+  layers.current={library,deck,rail,width};
+  const available=width-DECK_RAIL_WIDTH;
+  el.classList.add('tcgb-resizing');
+  el.dataset.deckShare='split';
+  library.style.width=Math.max(available,760)+'px';
+  deck.style.width=Math.max(available,440)+'px';
+ };
  const paint=(value:number,moving:boolean)=>{
   const next=clampDeckShare(value);current.current=next;
   const el=container.current;if(!el)return;
-  el.dataset.deckShare=moving?'split':next===0?'closed':next===1?'full':'split';
-  el.style.gridTemplateColumns=deckSplitColumns(next);
+  if(moving){
+   beginMotion();const l=layers.current;if(!l)return;
+   const left=(l.width-DECK_RAIL_WIDTH)*(1-next);
+   l.library.style.clipPath='inset(0 '+Math.max(0,Math.max(l.width-DECK_RAIL_WIDTH,760)-left)+'px 0 0)';
+   l.rail.style.transform='translate3d('+left+'px,0,0)';
+   l.deck.style.transform='translate3d('+(left+DECK_RAIL_WIDTH)+'px,0,0)';
+   return;
+  }
   const wasMoving=el.classList.contains('tcgb-resizing');
-  el.classList.toggle('tcgb-resizing',moving);
-  if(wasMoving&&!moving)el.dispatchEvent(new Event('tcgb-split-settled',{bubbles:true}));
+  const l=layers.current;
+  if(l){for(const node of [l.library,l.deck,l.rail]){node.style.removeProperty('width');node.style.removeProperty('clip-path');node.style.removeProperty('transform');}layers.current=null;}
+  el.dataset.deckShare=next===0?'closed':next===1?'full':'split';
+  el.style.gridTemplateColumns=deckSplitColumns(next);
+  el.classList.remove('tcgb-resizing');
+  if(wasMoving)el.dispatchEvent(new Event('tcgb-split-settled',{bubbles:true}));
  };
  const stop=()=>{
   if(frame.current!==null)cancelAnimationFrame(frame.current);
@@ -25,24 +51,11 @@ export function DeckSplitHandle({share,onChange,container}:Props){
  const finishValue=(value:number)=>{
   stop();pending.current=value;paint(value,false);commit.current(value);
  };
- const settle=(value:number)=>{
-  stop();const from=current.current,to=clampDeckShare(value);
-  if(Math.abs(from-to)<.0001||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finishValue(to);return;}
-  settling.current=true;paint(from,true);
-  const start=performance.now(),duration=deckSettleDuration(from,to);
-  const tick=(now:number)=>{
-   frame.current=null;
-   const elapsed=Math.max(0,now-start);
-   if(elapsed>=duration){finishValue(to);return;}
-   paint(deckSettleFrame(from,to,elapsed,duration),true);
-   frame.current=requestAnimationFrame(tick);
-  };
-  frame.current=requestAnimationFrame(tick);
- };
+ const settle=(value:number)=>finishValue(clampDeckShare(value));
  useLayoutEffect(()=>{
   if(!gesture.current&&!settling.current){pending.current=share;paint(share,false);}
  },[share]);
- useLayoutEffect(()=>()=>{stop();container.current?.classList.remove('tcgb-resizing');},[]);
+ useLayoutEffect(()=>()=>{stop();paint(current.current,false);},[]);
  const down=(event:PointerEvent<HTMLButtonElement>)=>{
   if(event.button!==0||gesture.current)return;
   const rect=container.current?.getBoundingClientRect();if(!rect||rect.width<=18)return;
@@ -68,8 +81,7 @@ export function DeckSplitHandle({share,onChange,container}:Props){
   const g=gesture.current;if(!g||g.id!==event.pointerId)return;
   if(!cancel)move(event);
   gesture.current=null;stop();
-  if(g.moved)paint(pending.current,true);
-  settle(cancel?g.initial:g.moved?snapDeckShare(current.current):toggleDeckShare(g.initial));
+  settle(cancel?g.initial:g.moved?snapDeckShare(pending.current):toggleDeckShare(g.initial));
   if(event.currentTarget.hasPointerCapture(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
  };
  return <div className="tcgb-deck-rail">
