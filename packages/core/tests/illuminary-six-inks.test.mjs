@@ -26,7 +26,7 @@ test('global field coordinates are registered to builder, not each panel',()=>{
  assert.match(css.slice(start),/var\(--illum-field-w\) var\(--illum-field-h\)/);
 });
 test('registration responds to split resizing, scroll and popups',()=>{
- assert.match(hook,/ResizeObserver/);assert.match(hook,/MutationObserver/);assert.match(hook,/addEventListener\('scroll',schedule,true\)/);
+ assert.match(hook,/ResizeObserver/);assert.match(hook,/MutationObserver/);assert.match(hook,/addEventListener\('scroll',onScroll,true\)/);
 });
 test('registration removes its inline state when leaving Illuminary',()=>{
  assert.match(hook,/mutations.disconnect\(\)/);assert.match(hook,/style.removeProperty\(key\)/);

@@ -28,18 +28,19 @@ export function useIlluminaryField(root:RefObject<HTMLElement|null>,enabled:bool
   const resize=typeof ResizeObserver==='undefined'?null:new ResizeObserver(schedule);
   resize?.observe(host);
   const collect=()=>{
-   surfaces=Array.from(host.querySelectorAll(SURFACES));
+   surfaces=Array.from(host.querySelectorAll(SURFACES)).filter(node=>!node.closest('.tcgb-tag-search'));
    const current=new Set(surfaces);
    for(const old of observed)if(!current.has(old)){resize?.unobserve(old);observed.delete(old);}
    for(const surface of surfaces)if(!observed.has(surface)){resize?.observe(surface);observed.add(surface);}
    schedule();
   };
   collect();if(pending)cancelAnimationFrame(pending);measure();
-  const mutations=new MutationObserver(collect);mutations.observe(host,{childList:true,subtree:true});
-  host.addEventListener('scroll',schedule,true);window.addEventListener('resize',schedule);
+  const mutations=new MutationObserver(records=>{if(records.some(r=>!(r.target instanceof Element)||!r.target.closest('.tcgb-tag-search')))collect();});mutations.observe(host,{childList:true,subtree:true});
+  const onScroll=(event:Event)=>{if(event.target instanceof Element&&event.target.closest('.tcgb-tag-search'))return;schedule();};
+  host.addEventListener('scroll',onScroll,true);window.addEventListener('resize',schedule);
   return()=>{
    mutations.disconnect();resize?.disconnect();if(pending)cancelAnimationFrame(pending);
-   host.removeEventListener('scroll',schedule,true);window.removeEventListener('resize',schedule);
+   host.removeEventListener('scroll',onScroll,true);window.removeEventListener('resize',schedule);
    for(const node of [host,...surfaces])if(node instanceof HTMLElement)for(const key of ['--illum-field-w','--illum-field-h','--illum-field-x','--illum-field-y'])node.style.removeProperty(key);
   };
  },[root,enabled]);

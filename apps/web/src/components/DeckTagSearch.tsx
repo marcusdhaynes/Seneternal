@@ -4,7 +4,7 @@ import {selectedSearchTags,tagSuggestions,type TagGroup} from '../lib/deckSearch
 import type {CardFilters,FilterKey} from '../lib/cardFilters';
 type Props={query:string;setQuery:(s:string)=>void;groups:TagGroup[];filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;clear:()=>void};
 export function DeckTagSearch(p:Props){
- const root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),id=useId();
+ const root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),keyboardScroll=useRef(false),id=useId();
  const [open,setOpen]=useState(false),[category,setCategory]=useState<FilterKey|'all'>('all'),[cursor,setCursor]=useState(0);
  const [tagWidth,setTagWidth]=useState(0);
  useLayoutEffect(()=>{
@@ -35,7 +35,7 @@ export function DeckTagSearch(p:Props){
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(root.current&&!e.composedPath().includes(root.current))setOpen(false);};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[open]);
  const choose=(item:typeof suggestions[number])=>{p.toggle(item.tag.key,item.tag.value);p.setQuery(item.remainder);setOpen(false);setCategory('all');input.current?.focus();};
  const active=ordered[Math.min(cursor,Math.max(0,ordered.length-1))];
- useEffect(()=>{if(open&&active)document.getElementById(id+'-'+Math.min(cursor,ordered.length-1))?.scrollIntoView({block:'nearest'});},[open,cursor,id,ordered.length,active]);
+ useEffect(()=>{if(keyboardScroll.current){keyboardScroll.current=false;if(open&&active)document.getElementById(id+'-'+Math.min(cursor,ordered.length-1))?.scrollIntoView({block:'nearest',inline:'nearest'});}},[open,cursor,id,ordered.length,active]);
  return <div className="tcgb-tag-search" ref={root} style={{'--tcgb-tag-width':tagWidth?tagWidth+'px':undefined} as React.CSSProperties} onKeyDown={e=>{
   if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);input.current?.focus();}
  }}>
@@ -44,7 +44,7 @@ export function DeckTagSearch(p:Props){
    <div className="tcgb-tag-inputs">
     {tags.map(t=><button key={t.key+':'+t.value} className="tcgb-search-tag" type="button" title={t.title+': '+t.label+' · Click to remove'} aria-label={'Remove '+t.title+': '+t.label} onClick={()=>p.toggle(t.key,t.value)}>{t.label}</button>)}
     <input ref={input} value={p.query} onChange={e=>{p.setQuery(e.target.value);setCategory('all');setOpen(true);}} onFocus={()=>{if(p.query.trim())setOpen(true);}} placeholder={tags.length?'Search or add tags…':'Search cards, or type a tag…'} aria-label="Search cards" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id} aria-activedescendant={open&&active?id+'-'+Math.min(cursor,ordered.length-1):undefined} onKeyDown={e=>{
-     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open){setOpen(true);setCursor(0);}else setCursor(i=>Math.max(0,Math.min(ordered.length-1,i+(e.key==='ArrowDown'?1:-1))));}
+     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();keyboardScroll.current=true;if(!open){setOpen(true);setCursor(0);}else setCursor(i=>Math.max(0,Math.min(ordered.length-1,i+(e.key==='ArrowDown'?1:-1))));}
      else if(e.key==='Enter'&&open&&active){e.preventDefault();choose(active);}
      else if(e.key==='Backspace'&&!p.query&&tags.length){const t=tags[tags.length-1];p.toggle(t.key,t.value);}
     }}/>
@@ -55,7 +55,7 @@ export function DeckTagSearch(p:Props){
   {open&&<div className="tcgb-tag-menu">
    <div className="tcgb-tag-menu-header"><strong>Search Tags · {ordered.length.toLocaleString()}</strong><select aria-label="Tag category" value={category} onChange={e=>setCategory(e.target.value as FilterKey|'all')}><option value="all">All Categories</option>{p.groups.map(g=><option key={g.key} value={g.key}>{g.title}</option>)}</select><button type="button" aria-label="Close tags" onClick={()=>setOpen(false)}><X size={14}/></button></div>
    <div className="tcgb-tag-options" id={id} role="listbox" aria-label="Suggested search tags">
-    {grouped.map(([title,items])=><div key={title} role="group" aria-label={title} className="tcgb-tag-category"><div className="tcgb-tag-category-title">{title}</div><div className="tcgb-tag-category-items">{items.map(item=>{const i=indices.get(item)!;return <button id={id+'-'+i} key={item.tag.key+':'+item.tag.value} type="button" role="option" aria-selected={active===item} onMouseEnter={()=>setCursor(i)} onPointerDown={e=>e.preventDefault()} onClick={()=>choose(item)}>{item.tag.label}</button>;})}</div></div>)}
+    {grouped.map(([title,items])=><div key={title} role="group" aria-label={title} className="tcgb-tag-category"><div className="tcgb-tag-category-title">{title}</div><div className="tcgb-tag-category-items">{items.map(item=>{const i=indices.get(item)!;return <button id={id+'-'+i} key={item.tag.key+':'+item.tag.value} type="button" role="option" aria-selected={active===item} onPointerDown={e=>e.preventDefault()} onClick={()=>choose(item)}>{item.tag.label}</button>;})}</div></div>)}
     {!ordered.length&&<div className="tcgb-tag-no-results">No matching tags. Your text still searches card names and rules.</div>}
    </div>
    <div className="tcgb-tag-hint">Within a category: any selected tag. Across categories: all selected categories. Try color:amber or keyword:rush.</div>

@@ -309,6 +309,7 @@ export default function App(){
   const [tcgStudioOpen,setTcgStudioOpen]=useState(false);
   const [deckboxGame,setDeckboxGame]=useState<TcgId|null>(null);
   const [studioInitialGame,setStudioInitialGame]=useState<TcgId>(rememberedDeckboxGame);
+  const [studioDeckId,setStudioDeckId]=useState<string|undefined>();
   const [gamesPage,setGamesPage]=useState<GamePage>('all');
   const [manualChapter,setManualChapter]=useState(1);
   const [materialPage,setMaterialPage]=useState(0);
@@ -826,7 +827,7 @@ export default function App(){
   }
   async function loadStudioDeck(deck:SavedDeck){
     rememberDeckboxGame(deck.game);
-    if(replayAt!==null){inform('Exit replay first.');return;}
+    if(replayAt!==null){inform('Exit replay first.');throw Error('Exit Replay First.');}
     // Saved/imported decks may contain name-only cards or older catalogue
     // entries with blank artwork. Resolve images before building table pieces.
     const catalog=await cachedTcgCatalog(deck.game);
@@ -844,7 +845,7 @@ export default function App(){
     const cells=tcgMatCells(seat);
     const placement=(section:string)=>{
       const position:Record<string,[number,number]>={
-        Main:[1,2],Extra:[1,0],Sideboard:[0,0],Leader:[0,2],
+        Main:[1,2],Extra:[1,0],Sideboard:[1,0],Leader:[0,2],
         Commander:[0,2],Companion:[2,0],'DON!!':[3,0],
         Resource:[3,0],Rune:[3,0],Legend:[0,2],Champion:[0,2]
       };
@@ -859,7 +860,7 @@ export default function App(){
           id:'studio-'+createId(),kind:'card' as const,name:entry.card.name,
           x:where.x,y:where.y,matSeat:seat,rotation:0,
           zone:entry.section==='Main'?'DECK' as const:'TABLE' as const,
-          faceUp:entry.section!=='Main',color:'#a7a0c7',
+          faceUp:entry.section!=='Main'&&entry.section!=='Sideboard',color:'#a7a0c7',
           ...(imageFor.get(entry.card.id)?{faceUrl:imageFor.get(entry.card.id)}:{}),
           ...(tcgCardBack(deck.game)?{backUrl:tcgCardBack(deck.game)}:{}),
           description:entry.card.text.slice(0,250),order:order++
@@ -916,7 +917,7 @@ export default function App(){
           setSeat(saved.seat??seat);
         }else inform('No saved play session yet.');
       }}/>}
-        onOpenDeckbuilder={intent=>{const tcg=currentDeckboxGame(game.objects,seat,rememberedDeckboxGame());setBook(null);if(intent==='hold'){setDeckboxGame(null);setStudioInitialGame(tcg);setTcgStudioOpen(true);}else{setTcgStudioOpen(false);setDeckboxGame(tcg);}}}
+        onOpenDeckbuilder={intent=>{const tcg=currentDeckboxGame(game.objects,seat,rememberedDeckboxGame());setBook(null);if(intent==='hold'){setDeckboxGame(null);setStudioInitialGame(tcg);setTcgStudioOpen(true);setStudioDeckId(undefined);}else{setTcgStudioOpen(false);setDeckboxGame(tcg);}}}
         onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
         onDrawMat={()=>takeAction('DRAW',{matSeat:seat})}
         onDrawReserve={()=>takeAction('DRAW',{matSeat:seat,source:'RESERVE'})}
@@ -1056,8 +1057,8 @@ export default function App(){
         </footer>
       </section>
     </div>,document.body)}
-    {deckboxGame&&<SavedDeckbox game={deckboxGame} onClose={()=>setDeckboxGame(null)} onLoad={loadStudioDeck}/>}
-    {tcgStudioOpen&&<TcgDeckBuilder initialGame={studioInitialGame} onClose={()=>setTcgStudioOpen(false)}
+    {deckboxGame&&<SavedDeckbox game={deckboxGame} onClose={()=>setDeckboxGame(null)} onLoad={loadStudioDeck} onEdit={deck=>{setDeckboxGame(null);setStudioInitialGame(deck.game);setStudioDeckId(deck.id);setTcgStudioOpen(true);}}/>}
+    {tcgStudioOpen&&<TcgDeckBuilder initialGame={studioInitialGame} initialDeckId={studioDeckId} onClose={()=>{setTcgStudioOpen(false);setStudioDeckId(undefined);}}
       onLoadOnTable={loadStudioDeck}
       snapMerged={playmat.snapMerged}
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
