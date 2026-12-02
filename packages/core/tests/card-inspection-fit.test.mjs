@@ -42,8 +42,8 @@ test('starlight renders only semantic text and symbols, never artwork',()=>{
 
 test('starlight explicitly animates two smoke layers and real semantic glyphs',()=>{
  assert.match(tile,/<CardFluid\/>/);
- assert.match(src('CardFluid.tsx'),/requestAnimationFrame\(tick\)/);
- assert.match(src('CardFluid.tsx'),/refract\(vec3/);
+ assert.match(src('CardFluid.tsx'),/card-water-v3\.png/);
+ assert.doesNotMatch(src('CardFluid.tsx'),/requestAnimationFrame|IntersectionObserver\(/);
  assert.match(src('StarlightCard.tsx'),/data-template=\{kind\}/);
 });
 
@@ -79,7 +79,7 @@ test('supplied symbols replace generic shapes and both trace directions fade',()
  assert.match(trace,/CARD_SYMBOL_PATHS\.cost/);
  assert.match(tile,/inspection\.trace\|\|keepTrace/);
  assert.match(css,/transition:opacity \.28s ease/);
- assert.match(src('CardFluid.tsx'),/gl\.blendFunc\(gl\.ONE,gl\.ONE\)/);
+ assert.match(src('CardFluid.tsx'),/<img className="sl-fluid-canvas"/);
 });
 
 test('digits use measured optical centering and a lightweight face, while crests cannot shrink with the text',()=>{

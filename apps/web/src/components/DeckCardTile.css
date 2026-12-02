@@ -274,3 +274,7 @@
 .tcgb-starlight-card .sl-exert-symbol{display:inline-block;width:1.04em!important;height:1.16em!important;vertical-align:-.21em;flex:none;overflow:visible;color:#fff;margin:0 .06em}
 
 .tcgb-starlight-card .sl-cost-vector-number{fill:#fff;stroke:none!important;filter:none;text-shadow:none}
+
+/* Browser-native APNG: keep the existing masking and fade, but never apply a
+   canvas-specific layout or a static-animation override to the water itself. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result img.sl-fluid-canvas{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;pointer-events:none;display:block!important;border:0!important;border-radius:0!important;filter:none!important}
