@@ -4329,7 +4329,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           // Restore optimistic drag coordinates before the authoritative
           // removal, including non-card pieces in a mixed selection.
           for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
-          if(ids.length){updateSelection(new Set<string>());callbacks.current.onReturnToDeckbox(ids);}
+          if(ids.length){updateSelection([]);callbacks.current.onReturnToDeckbox(ids);}
           return;
         }
       }
