@@ -269,6 +269,8 @@
 .tcgb-starlight-card .sl-zone.sl-footer .sl-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18%;align-items:center}
 .tcgb-starlight-card .sl-zone.sl-footer .sl-content>span{max-width:none;min-width:0;overflow-wrap:anywhere}
 .tcgb-starlight-card .sl-zone.sl-footer .sl-content>span:last-child{text-align:right}
-.tcgb-starlight-card .sl-rarity-anchor{position:absolute;left:50%;transform:translate(-50%,-50%);width:8%;display:grid;place-items:center;pointer-events:none}
+.tcgb-starlight-card .sl-rarity-anchor{position:absolute;left:50%;transform:translate(-50%,-50%);width:8%;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .tcgb-starlight-card .sl-rarity-anchor .tcgb-rarity-icon{display:block;width:auto!important;height:76%!important;max-width:100%;max-height:100%;aspect-ratio:1;object-fit:contain;filter:brightness(0) invert(1);margin:0}
 .tcgb-starlight-card .sl-exert-symbol{display:inline-block;width:1.04em!important;height:1.16em!important;vertical-align:-.21em;flex:none;overflow:visible;color:#fff;margin:0 .06em}
+
+.tcgb-starlight-card .sl-cost-vector-number{fill:#fff;stroke:none!important;filter:none;text-shadow:none}
