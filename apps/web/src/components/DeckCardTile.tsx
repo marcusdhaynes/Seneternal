@@ -79,8 +79,10 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   <div className="tcgb-card-smoke" aria-hidden="true">{(infoActive||keepInfo)&&<CardFluid/>}</div>
   {traceReady&&<div className="tcgb-card-trace" aria-hidden={!inspection.trace}>
    <div className="sl-water-window" style={pocket?{'--sl-cost-x':pocket.x+'%','--sl-cost-y':pocket.y+'%','--sl-cost-inner':pocket.inner+'cqw','--sl-cost-outer':pocket.outer+'cqw','--sl-cost-opacity':card.cost!==''?1:0} as CSSProperties:undefined}><CardFluid/></div>
+   <div className="sl-cardstock sl-trace-cardstock" aria-hidden="true"/>
    <StarlightCard card={card} imageAspect={imageAspect}/>
   </div>}
+  <div className="sl-cardstock sl-info-cardstock" aria-hidden="true"/>
   <div className="tcgb-card-overlays">
    <div className="tcgb-card-information tcgb-notes-only" inert={!infoActive} aria-hidden={!infoActive}>
     {(infoActive||keepInfo)&&<button type="button" className="tcgb-card-detail-link" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDetails();}}>Deck Notes &amp; Details</button>}

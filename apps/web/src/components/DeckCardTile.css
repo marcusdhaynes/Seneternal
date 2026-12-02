@@ -287,3 +287,13 @@
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-water-window{position:absolute;inset:0;z-index:0;background:#10071d;pointer-events:none;mask-image:url('../assets/starlight-art-window.svg'),radial-gradient(circle at var(--sl-cost-x,10.75%) var(--sl-cost-y,8.343%),rgba(0,0,0,var(--sl-cost-opacity,1)) var(--sl-cost-inner,10.75cqw),transparent var(--sl-cost-outer,14.75cqw));mask-mode:alpha;mask-composite:add;mask-repeat:no-repeat;mask-size:100% 100%;-webkit-mask-image:url('../assets/starlight-art-window.svg'),radial-gradient(circle at var(--sl-cost-x,10.75%) var(--sl-cost-y,8.343%),rgba(0,0,0,var(--sl-cost-opacity,1)) var(--sl-cost-inner,10.75cqw),transparent var(--sl-cost-outer,14.75cqw));-webkit-mask-composite:source-over;-webkit-mask-repeat:no-repeat;-webkit-mask-size:100% 100%}
 .tcgb-starlight-card{container-type:size}
 .tcgb-starlight-card .sl-registered-frame{left:50%;top:50%;transform:translate(-50%,-50%);width:min(100cqw,calc(100cqh * var(--sl-image-ratio)));height:min(100cqh,calc(100cqw / var(--sl-image-ratio)));container-type:size}
+
+/* A stationary, translucent embossed card-stock finish. The reusable texture
+   contains only light/shadow relief and paper fibers, not a flat color fill.
+   Stacking: artwork -> caustic water -> texture -> glyphs -> controls. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-cardstock{position:absolute;inset:0;pointer-events:none;background-image:url('../assets/starlight-cardstock.svg');background-repeat:repeat;background-size:150px 150px;border-radius:inherit;animation:none!important;filter:none;opacity:.64}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-trace-cardstock{z-index:1}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-starlight-card{z-index:2}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-info-cardstock{z-index:2;opacity:0;transition:opacity .28s ease}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.info-visible .sl-info-cardstock{opacity:.64}
+@media(prefers-reduced-motion:reduce){.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-info-cardstock{transition:none}}

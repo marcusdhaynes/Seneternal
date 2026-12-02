@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+ <defs>
+  <!-- Embossed paper relief: paired neutral light and shadow, no opaque backing. -->
+  <filter id="relief" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+   <feTurbulence type="fractalNoise" baseFrequency=".17 .24" numOctaves="3" seed="37" stitchTiles="stitch" result="paper"/>
+   <feDiffuseLighting in="paper" surfaceScale="4.4" diffuseConstant="1" lighting-color="white" result="relief"><feDistantLight azimuth="225" elevation="38"/></feDiffuseLighting>
+   <feColorMatrix in="relief" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -.72 0 0 0 .47" result="shadow"/>
+   <feColorMatrix in="relief" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .85 0 0 0 -.51" result="highlight"/>
+   <feMerge><feMergeNode in="shadow"/><feMergeNode in="highlight"/></feMerge>
+  </filter>
+  <filter id="fibers" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+   <feTurbulence type="fractalNoise" baseFrequency=".075 .54" numOctaves="2" seed="81" stitchTiles="stitch" result="fiber"/>
+   <feColorMatrix in="fiber" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  .56 0 0 0 -.30"/>
+  </filter>
+ </defs>
+ <rect width="256" height="256" filter="url(#relief)"/>
+ <rect width="256" height="256" filter="url(#fibers)"/>
+</svg>
