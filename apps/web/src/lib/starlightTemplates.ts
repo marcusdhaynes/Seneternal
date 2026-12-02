@@ -2,7 +2,7 @@ import type {CatalogCard} from './tcgCatalog.ts';
 export type LorcanaTemplate='character'|'action'|'song'|'item'|'location'|'other';
 export type Zone=readonly [number,number,number,number];
 type Layout={cost:Zone;name:Zone;classification:Zone;crest:Zone;rules:Zone;footer:Zone;stats?:Zone;lore?:Zone;movement?:Zone};
-const portrait={cost:[1.5,1.35,15,10.8],name:[5,53.3,90,9],classification:[5,62.9,90,4.5],crest:[5.3,62.5,12.7,5.3],rules:[6,68,88,18.5],footer:[5,87.5,90,5]} as const;
+const portrait={cost:[2.5,2.45,16.5,11.7857142857],name:[5,53.3,90,9],classification:[5,62.9,90,4.5],crest:[5.3,62.5,12.7,5.3],rules:[6,68,88,18.5],footer:[5,87.5,90,5]} as const;
 export const STARLIGHT_TEMPLATES:Record<LorcanaTemplate,Layout>={
  character:{...portrait,name:[6,53.3,62,9],stats:[71.5,53.3,24,10.3],rules:[6,68,81,18.5],lore:[87.5,68,8,18.5]},
  action:{...portrait},song:{...portrait},item:{...portrait},
@@ -27,8 +27,7 @@ export function emblemDigitLayout(kind:'cost'|'strength'|'willpower'|'lore'|'mov
  return {x:50,y,size:value.length>2?22:value.length>1?(kind==='cost'?31:32):single,weight:kind==='cost'?300:500};
 }
 
-// Cost outline erosion is in the emblem's 100-unit coordinate space, not screen pixels.
-export const INKABLE_COST_EROSION=1.15;
+// Badge coordinates are normalized to the actual fitted card image.
 export function costBadgeFrame(frame:{left:number;top:number;width:number;height:number},zone:Zone){
  const w=zone[2]*frame.width/100,h=zone[3]*frame.height/100,size=Math.min(w,h);
  return {left:frame.left+zone[0]*frame.width/100+(w-size)/2,top:frame.top+zone[1]*frame.height/100+(h-size)/2,size};

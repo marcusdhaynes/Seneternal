@@ -1,12 +1,11 @@
-import {useId,useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 import type {CatalogCard} from '../lib/tcgCatalog';
 import {cardInfo,splitCardName} from '../lib/cardPresentation';
-import {STARLIGHT_TEMPLATES,starlightTemplate,starlightFrame,emblemDigitLayout,INKABLE_COST_EROSION,type Zone} from '../lib/starlightTemplates';
+import {STARLIGHT_TEMPLATES,starlightTemplate,starlightFrame,emblemDigitLayout,type Zone} from '../lib/starlightTemplates';
 import {StarlightInkCrest,RarityIcon} from './LorcanaIcons';
 import {CARD_SYMBOL_PATHS} from '../lib/cardSymbolPaths';
 function Emblem({kind,value,inkable=false}:{kind:'cost'|'strength'|'willpower'|'lore'|'movement';value?:string;inkable?:boolean}){
  const number=useRef<SVGTextElement>(null);
- const thinId='sl-cost-'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
  const digit=emblemDigitLayout(kind,value??'',inkable);
  useLayoutEffect(()=>{
   const el=number.current;if(!el)return;
@@ -20,9 +19,8 @@ function Emblem({kind,value,inkable=false}:{kind:'cost'|'strength'|'willpower'|'
   return()=>{alive=false;};
  },[value,digit.x,digit.y,digit.size,digit.weight]);
  return <svg className="sl-emblem" viewBox="0 0 100 100" role={value!==undefined?'img':undefined} aria-label={value!==undefined?kind+' '+value:undefined} aria-hidden={value===undefined?true:undefined}>
-  {kind==='cost'&&inkable&&<defs><filter id={thinId} filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="-5" y="-5" width="110" height="110" colorInterpolationFilters="sRGB"><feMorphology in="SourceGraphic" operator="erode" radius={INKABLE_COST_EROSION}/></filter></defs>}
-  <g fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round" filter={kind==='cost'&&inkable?'url(#'+thinId+')':undefined}>
-   {kind==='cost'&&<>{!inkable&&<path d={CARD_SYMBOL_PATHS.cost} fill="#fff" fillRule="evenodd" stroke="none"/>}{inkable&&<><path className="sl-inkable-reference" transform="translate(0 7.33) scale(.206612)" fill="#fff" fillRule="evenodd" stroke="none" d="M54 290L58 301L76 330L106 362L138 385L167 399L192 407L223 412L260 412L291 407L316 399L348 383L361 351L369 312L368 291L250 360L241 374L233 360L184 331L151 330L126 324L95 312Z M0 208L23 223L38 237L40 251L47 275L79 295L113 311L138 319L167 323L154 313L108 287L95 275L61 233L49 212L36 183L14 200Z M377 134L376 195L392 206L376 217L377 314L370 350L362 373L377 362L408 328L420 310L435 278L435 260L432 238L425 208L418 190L402 161L391 147Z M301 84L300 85L319 97L342 103L362 113L379 125L397 142L413 163L426 188L434 211L442 251L445 237L468 217L483 209L460 193L445 178L441 152L431 124L423 112L398 98L369 88L337 83Z M241 60L115 136L115 281L239 355L244 355L367 282L368 136Z M241 80L350 144L352 147L352 270L345 276L243 336L238 335L133 273L131 270L131 147L161 127Z M194 5L153 19L133 30L105 51L87 69L68 94L52 124L40 161L40 171L50 196L64 223L76 241L105 274L107 273L107 216L92 206L107 195L107 132L124 120L132 92L147 63L165 38L195 7Z M134 115L235 55L241 42L243 43L248 55L287 78L308 75L342 75L381 83L417 98L399 72L377 50L347 28L330 19L295 6L263 0L214 1L205 8L168 47L150 74L138 99Z"/></>}</>}
+  <g fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round">
+   {kind==='cost'&&<>{!inkable&&<path d={CARD_SYMBOL_PATHS.cost} fill="#fff" fillRule="evenodd" stroke="none"/>}{inkable&&<><path className="sl-inkable-reference" transform="translate(.71 6.91) scale(.775)" fill="#fff" fillRule="evenodd" stroke="none" d="M63.6 16.5 97.6 36.1V75.2L63.6 94.8 29.7 75.2V36.1Z M63.6 20.2 94.4 38V73.3L63.6 91.1 32.9 73.3V38Z M66.4 96.5 97 78.8a.6.6 0 0 1 .9.6c-.6 5.4-2.9 19.9-8.5 24.8-.9.7-1.7 1.6-2.8 2.1a55 55 0 0 1-23 5h-.3a55.7 55.7 0 0 1-50-32 1 1 0 0 1 1.4-1.3 82 82 0 0 0 33.4 11.4c.7 0 1.3.2 1.8.5l11.6 7s1 3.5 1.9 4.6c0 0 .5-2.2 3-5zM100 52.2a.6.6 0 0 1-.3-.5V39.4a.6.6 0 0 1 1-.5c5 2.9 16 15 14.1 38 0 .5 0 .8-.2 1.2A55.9 55.9 0 0 1 98 99.4a.8.8 0 0 1-1.2-1 54 54 0 0 0 3.6-22v-18a391 391 0 0 1 4.4-3.7c-.7-.2-3.2-1.4-4.8-2.5zM10 70.1c-.5-1.9-1-3.7-1.2-5.7-1.2-4-6.3-7.4-8.4-8.6a.5.5 0 0 1 0-1c5.5-2.3 7.7-6 8.1-6.7A76 76 0 0 0 27 75.8v.5c0 .4.1.7.4.8l15 7.7V86h-.1A61 61 0 0 1 9.9 70.1zM27.6 60v11.3c0 .3-.1.5-.4.6s-1.2-.3-1.4-.5c-1.7-1.8-4.4-5.3-9-12.2a36.1 36.1 0 0 1-6.5-19.3 55.8 55.8 0 0 1 40-38.3.5.5 0 0 1 .5.9 50.6 50.6 0 0 0-18 29.6L28 34.4a1 1 0 0 0-.4.8V52a20 20 0 0 1-5.3 2.5s4 3.2 5.2 5.5zm72.8-25a1 1 0 0 0-.5-.8L79.8 22.5a.3.3 0 0 1 .1-.6c20.6-1.1 30.1 5.8 33.5 9l.4.7c2.5 5 4.1 10.5 5 16.3 0 0 2 4.3 8.2 7a.5.5 0 0 1 0 .9c-2.1 1.2-7.2 4.5-8.4 8.6a1 1 0 0 1-1.9 0c0-1.8-.2-3.7-.4-5.8A36.9 36.9 0 0 0 100.4 35zM61.6 14.7 36.4 29a.3.3 0 0 1-.4-.3C39 13.7 52.5 4.4 55.8 2L58.5.3l.6-.1 4.5-.2h.4a55.6 55.6 0 0 1 46.6 25.8v.4a66.9 66.9 0 0 0-36.1-6.8l-8.2-4.7c-1.7-1.9-2.7-5.4-2.7-5.4-1.4 1.1-2 5.4-2 5.4z"/></>}</>}
    {kind!=='cost'&&<path d={CARD_SYMBOL_PATHS[kind]} fill="#fff" fillRule="evenodd" stroke="none"/>}
   </g>
   {value!==undefined&&<text className={'sl-emblem-number'+(kind==='cost'?' sl-cost-number':'')+(kind==='willpower'||kind==='movement'?' sl-number-on-fill':'')} ref={number} x={digit.x} y={digit.y} dominantBaseline="central" textAnchor="middle" fontSize={digit.size} fontWeight={digit.weight} fill={kind==='willpower'||kind==='movement'?'#12091f':'#fff'}>{value}</text>}

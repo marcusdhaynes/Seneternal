@@ -69,7 +69,7 @@ test('inkable cost uses the supplied white silhouette, transparent hexagonal cen
  const trace=src('StarlightCard.tsx');
  assert.match(trace,/\{!inkable&&<path/);
  assert.match(trace,/className="sl-inkable-reference"[^>]*fill="#fff" fillRule="evenodd" stroke="none"/);
- assert.match(trace,/translate\(0 7\.33\) scale\(\.206612\)/);
+ assert.match(trace,/translate\(\.71 6\.91\) scale\(\.775\)/);
  assert.match(trace,/<text className=\{'sl-emblem-number'/);
 });
 
