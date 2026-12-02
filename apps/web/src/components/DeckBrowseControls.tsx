@@ -9,7 +9,7 @@ type Option={value:string;label?:string};
 const opts=(xs:string[]):Option[]=>xs.map(value=>({value}));
 const ink=opts(['Uninkable','Inkable']),cost=opts(COSTS),colors=opts(INKS),rarities=opts(RARITIES);
 const nums=(from:number,to:number,plus=false)=>opts([...Array.from({length:to-from+1},(_,i)=>String(i+from)),...(plus?['9+']:[])]);
-type Group={key:FilterKey;title:string;options:Option[];visual?:boolean};
+export type Group={key:FilterKey;title:string;options:Option[];visual?:boolean};
 function mergeOptions(base:Option[],extra:string[]){
  const seen=new Set(base.map(x=>canonical(x.value)));
  return [...base,...extra.filter(v=>v&&!seen.has(canonical(v))&&!(v==='promo'&&seen.has('special'))).map(value=>({value}))];
@@ -59,7 +59,7 @@ export function DeckBrowseControls(p:Props){
   </button>;
  });
  return <>
- <div className="tcgb-resultbar tcgb-dense-bar">
+ <div className="tcgb-inspect-toolbar tcgb-unified-toolbar">
   <div ref={viewAnchor} className="tcgb-view-anchor"><button type="button" className={viewOpen?'is-active':''} onClick={()=>setViewOpen(!viewOpen)} aria-expanded={viewOpen}>View <ChevronDown size={12}/></button>
    {viewOpen&&<div className="tcgb-view-menu"><b>Layout</b><div><button aria-pressed={p.layout==='grid'} onClick={()=>p.setLayout('grid')} title="Grid"><Grid2X2 size={15}/></button><button aria-pressed={p.layout==='list'} onClick={()=>p.setLayout('list')} title="List"><List size={15}/></button></div>
    <b>Zoom</b><div><button onClick={()=>p.setCardsPerRow(Math.max(1,p.cardsPerRow-1))} aria-label="Fewer cards per row"><Plus size={14}/></button><span>{p.cardsPerRow}/Row</span><button onClick={()=>p.setCardsPerRow(Math.min(8,p.cardsPerRow+1))} aria-label="More cards per row"><Minus size={14}/></button></div>
@@ -67,14 +67,12 @@ export function DeckBrowseControls(p:Props){
    {['color','name','cost','set','rarity','type','price',...(p.game==='lorcana'?['Strength','Willpower','Lore','Movement']:[])].map(s=><option value={s} key={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select>
    <button onClick={()=>p.setDescending(!p.descending)}>{p.descending?'Descending ↓':'Ascending ↑'}</button><button onClick={()=>setViewOpen(false)}>Done</button></div>}
   </div>
-  <span className="tcgb-result-count">{p.count.toLocaleString()} Cards{p.loading?' · …':''}</span>
-  <button className={p.showFilters?'is-active':''} aria-expanded={p.showFilters} onClick={()=>{p.setShowFilters(!p.showFilters);setViewOpen(false)}}><SlidersHorizontal size={13}/> Filters{active?' ('+active+')':''}</button>
- </div>
- <div className="tcgb-inspect-toolbar">
-  {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group">{buttons(g)}</div>})}</div>}
+ 
+  {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group" data-facet-group={k}>{buttons(g)}</div>})}</div>}
   <div className="tcgb-inspect-pill" role="group" aria-label="Card inspection mode">
    {CARD_INSPECT_MODES.map((mode,i)=><button key={mode} type="button" aria-pressed={p.inspectMode===mode} aria-label={['Condensed information on hover or tap','Starlight original card on hover or tap','Starlight on every card'][i]} title={['Information','Starlight on hover or tap','Starlight on all cards'][i]} onClick={()=>p.setInspectMode(toggleCardInspectMode(p.inspectMode,mode))}>{['Info','✧','✧ All'][i]}</button>)}
   </div>
+  <button className={p.showFilters?'is-active':''} aria-expanded={p.showFilters} onClick={()=>{p.setShowFilters(!p.showFilters);setViewOpen(false)}}><SlidersHorizontal size={13}/> Filters{active?' ('+active+')':''}</button>
  </div>
 
  {p.showFilters&&p.panelRoot.current&&createPortal(<div className="tcgb-filter-overlay" onPointerDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>

@@ -1,9 +1,11 @@
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {ArrowDownToLine,BarChart3,Check,Download,FileInput,Layers,Plus,RefreshCw,Save,Search,Settings2,Trash2,Upload,X} from 'lucide-react';
+import {ArrowDownToLine,BarChart3,Check,Download,FileInput,Layers,Plus,RefreshCw,Save,ChevronDown,Settings2,Trash2,Upload,X} from 'lucide-react';
 import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,type CatalogUpdate,type TcgId} from '../lib/tcgCatalog';
 import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
+import {DeckTagSearch} from './DeckTagSearch';
+import './DeckBuilderSearch.css';
 import './LorcanaDeckStudio.css';
 import {useIlluminaryField} from '../lib/useIlluminaryField';
 import {LORCANA_INKS,STUDIO_THEMES,STUDIO_THEME_KEY,normalizeStudioTheme,studioThemeStyle,type StudioTheme} from '../lib/lorcanaStudioTheme';
@@ -255,10 +257,10 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  <section ref={builderRef} className="tcg-builder" data-game={game} data-studio-theme={game==='lorcana'?studioTheme:undefined} style={game==='lorcana'?studioThemeStyle(studioTheme) as React.CSSProperties:undefined} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
 
   <header className="tcgb-header">
-   <div className="tcgb-brand"><div className="tcgb-icon">{game==='lorcana'?<svg viewBox="0 0 32 32" width="23" height="23" fill="none" aria-hidden="true"><path d="M16 2 19 12 30 16 19 20 16 30 12 20 2 16 12 12Z" stroke="currentColor" strokeWidth="1.1"/><path d="M16 7Q20 13 24 16Q20 19 16 25Q12 19 8 16Q12 13 16 7Z" stroke="currentColor" strokeWidth=".75"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>:<Settings2 size={18}/>}</div><div><b>{game==='lorcana'?'LORCANA STUDIO':'TCG STUDIO'}</b><small>{game==='lorcana'?'Illumine · Collect · Create':'Universal deck builder'}</small></div></div>
+   <div className="tcgb-brand"><div className="tcgb-icon">{game==='lorcana'?<svg viewBox="0 0 32 32" width="23" height="23" fill="none" aria-hidden="true"><path d="M16 2 19 12 30 16 19 20 16 30 12 20 2 16 12 12Z" stroke="currentColor" strokeWidth="1.1"/><path d="M16 7Q20 13 24 16Q20 19 16 25Q12 19 8 16Q12 13 16 7Z" stroke="currentColor" strokeWidth=".75"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>:<Settings2 size={18}/>}</div><div><b>Deck Builder</b><small>{game==='lorcana'?'Illumine · Collect · Create':'Universal deck builder'}</small></div></div>
    <div className="tcgb-pickers">
-    <label>TCG<select aria-label="Select trading card game" value={game} onChange={e=>pickGame(e.target.value as TcgId)}>
-     {TCGS.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></label>
+    <label className="tcgb-game-picker">TCG<span className="tcgb-game-select"><select aria-label="Select trading card game" value={game} onChange={e=>pickGame(e.target.value as TcgId)}>
+     {TCGS.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select><span className="tcgb-game-count" title={matches.length.toLocaleString()+' matching cards'} aria-live="polite">{matches.length.toLocaleString()} Cards{loading?' · …':''}</span><ChevronDown size={12} className="tcgb-game-chevron" aria-hidden="true"/></span></label>
     <label>Deck<select aria-label="Select saved deck" value={activeId} onChange={e=>setActiveId(e.target.value)}>
      {decks.filter(d=>d.game===game).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
     <button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={18}/></button>
@@ -270,8 +272,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   <div ref={splitRef} className="tcgb-main tcgb-split" data-deck-share={deckShare===0?'closed':deckShare===1?'full':'split'} style={{gridTemplateColumns:deckSplitColumns(deckShare)}}>
    <section className="tcgb-library" aria-hidden={deckShare===1?true:undefined}>
     <div className="tcgb-searchrow">
-     <label className="tcgb-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search names, texts, effects, numbers…" aria-label="Search cards"/></label>
-     {query&&<button onClick={()=>setQuery('')} aria-label="Clear Search"><X size={14}/></button>}
+     <DeckTagSearch query={query} setQuery={setQuery} groups={groups} filters={filters} toggle={(key,value)=>setFilters(old=>toggleFilter(old,key,value))} clear={()=>{setQuery('');setFilters({});setOwnedOnly(false);}}/>
      <button disabled={loading} onClick={()=>{forceReload.current=true;setRefresh(v=>v+1);}} title="Refresh the complete card catalogue"><RefreshCw size={17}/></button>
     </div>
     <DeckBrowseControls inspectMode={inspectMode} setInspectMode={setInspectMode} panelRoot={builderRef} groups={groups} game={game} filters={filters} toggle={(key:FilterKey,value)=>setFilters(old=>toggleFilter(old,key,value))} reset={()=>{setFilters({});setOwnedOnly(false);}} ownedOnly={ownedOnly} setOwnedOnly={setOwnedOnly} showFilters={showFilters} setShowFilters={setShowFilters} count={matches.length} loading={loading} cardsPerRow={cardsPerRow} setCardsPerRow={setCardsPerRow} layout={layout} setLayout={setLayout} sort={sort} setSort={setSort} descending={descending} setDescending={setDescending} missingMetadata={missingMetadata}/>

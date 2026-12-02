@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {selectedSearchTags,tagSuggestions} from '../../../apps/web/src/lib/deckSearchTags.ts';
+import {matchesCardFilters,toggleFilter} from '../../../apps/web/src/lib/cardFilters.ts';
+const groups=[{key:'colors',title:'Colors',options:[{value:'Amber'},{value:'Amethyst'},{value:'Ruby'}]},{key:'keywords',title:'Keywords',options:[{value:'Rush'},{value:'Sing Together'}]},{key:'rarity',title:'Rarity',options:[{value:'Super Rare'}]}];
+const src=p=>readFileSync(new URL('../../../apps/web/src/'+p,import.meta.url),'utf8');
+test('all categories are browsable with no query',()=>assert.equal(tagSuggestions(groups,{},'').length,6));
+test('suggestions are case-insensitive and exact first',()=>assert.equal(tagSuggestions(groups,{},'AMber')[0].tag.value,'Amber'));
+test('qualified search preserves preceding free text',()=>{const s=tagSuggestions(groups,{},'Elsa color:am');assert.equal(s.length,2);assert.ok(s.every(x=>x.tag.key==='colors'&&x.remainder==='Elsa'));});
+test('multiword keyword suggestions preserve preceding free text',()=>{const s=tagSuggestions(groups,{},'Elsa sing together');assert.equal(s[0].tag.value,'Sing Together');assert.equal(s[0].remainder,'Elsa');});
+test('category dropdown and duplicate prevention share active filters',()=>{assert.deepEqual(tagSuggestions(groups,{colors:['amber']},'','colors').map(x=>x.tag.value),['Amethyst','Ruby']);});
+test('chips mirror the actual filters and can be removed',()=>{let f=toggleFilter({},'colors','Amber');assert.equal(selectedSearchTags(groups,f)[0].value,'Amber');f=toggleFilter(f,'colors','Amber');assert.equal(selectedSearchTags(groups,f).length,0);});
+test('tags use OR inside a category and AND between categories',()=>{const c={colors:['Amber'],attributes:{Keywords:'Rush'},types:[],legalities:{}};assert.ok(matchesCardFilters(c,{colors:['Amber','Ruby'],keywords:['Rush']}));assert.ok(!matchesCardFilters(c,{colors:['Amber'],keywords:['Sing Together']}));});
+test('search remains normal when no metadata suggestion matches',()=>assert.equal(tagSuggestions(groups,{},'unrelated words').length,0));
+test('toolbar order and scrollbar-free gallery are structurally enforced',()=>{const b=src('components/DeckBrowseControls.tsx'),a=src('components/TcgDeckBuilder.tsx'),c=src('components/DeckBuilderSearch.css');assert.ok(b.indexOf('ref={viewAnchor}')<b.indexOf('className="tcgb-quick-facets"'));assert.ok(b.indexOf('className="tcgb-inspect-pill"')<b.indexOf('aria-expanded={p.showFilters}'));assert.doesNotMatch(b,/className="tcgb-resultbar|className="tcgb-result-count/);assert.match(a,/className="tcgb-game-count"/);assert.match(c,/scrollbar-width:none!important;scrollbar-gutter:auto!important/);});

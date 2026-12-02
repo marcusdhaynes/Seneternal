@@ -10,7 +10,7 @@ test('Lorcana-specific materials cover shell, gallery, toolbars, panels and cont
  assert.doesNotMatch(css,/studio-paper|studio-cloth|studio-engraving/);
  assert.match(src('../scripts/generate-studio-metal.mjs'),/anisotropic roughness/);
  assert.match(src('../package.json'),/generate-studio-metal\.mjs/);
- assert.match(css,/\[data-game="lorcana"\]/);assert.match(app,/LORCANA STUDIO/);
+ assert.match(css,/\[data-game="lorcana"\]/);assert.match(app,/<b>Deck Builder<\/b>/);
  assert.match(css,/not\(\.tcgb-card-hit\)/);
 });
 test('View closes on outside pointerdown including touch, but inside and its own trigger remain interactive',()=>{
