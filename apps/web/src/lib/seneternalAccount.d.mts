@@ -7,3 +7,5 @@ export function createAccount(storage:Storage):Account;
 export function restoreAccount(account:Account,win?:Window):Promise<IdentityUser|null>;
 
 export function checkNickname(account:Account,value:string):Promise<'invalid'|'available'|'taken'>;
+
+export function readSomnielUsername(account:Account):Promise<string|null>;

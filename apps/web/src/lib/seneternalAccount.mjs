@@ -48,3 +48,10 @@ export async function checkNickname(account,value){
  if(typeof result!=='boolean')throw Error('Invalid availability response.');
  return result?'available':'taken';
 }
+
+export async function readSomnielUsername(account){
+ const result=await account.rpc('seneternal_username');
+ if(result===null||result==='')return null;
+ if(typeof result!=='string'||!/^[a-z0-9_]{3,24}$/.test(result))throw Error('Invalid Somniel username response.');
+ return result;
+}

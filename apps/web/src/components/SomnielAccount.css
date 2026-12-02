@@ -57,3 +57,5 @@
 .sen-account-content input[data-name-status=available]{border-color:#8ce4a5}
 .sen-account-content input:is([data-name-status=taken],[data-name-status=invalid]){border-color:#ffaaa8}
 .sen-nickname-status>button{min-height:18px;padding:0 5px;font-size:10px;margin-left:auto}
+
+.sen-shared-name-help{font-size:11px;color:#dbcbe3;font-weight:400}.sen-shared-name-help a{color:#ffe0a5;text-decoration:underline}.sen-shared-name-help button{display:inline-flex;min-height:18px;padding:1px 5px;font-size:10px}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeOAuthStart,validateOAuthReturn,validNickname,checkNickname,validRelay,validRoom,RPC_NAMES,oauthDestination} from '../../../apps/web/src/lib/seneternalAccount.mjs';
+import {makeOAuthStart,validateOAuthReturn,validNickname,checkNickname,readSomnielUsername,validRelay,validRoom,RPC_NAMES,oauthDestination} from '../../../apps/web/src/lib/seneternalAccount.mjs';
 const challenge='a'.repeat(43),nonce='b'.repeat(32),pending={nonce,verifier:'c'.repeat(43),started:1000};
 for(const origin of ['https://seneternal.com','https://www.seneternal.com','https://marcusdhaynes.github.io'])test('production sign-in '+origin,()=>{
  const u=new URL(makeOAuthStart(origin,'google',challenge,nonce));assert.equal(u.hostname,'marcusdhaynes.github.io');assert.ok(!u.href.includes('localhost'));
@@ -23,3 +23,7 @@ for(const [value,answer] of [['Alice',true],['alice',false],[' Alice ',true],['E
  assert.equal(await checkNickname({rpc:async(n,args)=>{assert.equal(n,'seneternal_nickname_available');assert.equal(args.p_nickname,value.trim());return answer;}},value),answer?'available':'taken');
 });
 test('failed availability never produces green confirmation',async()=>{await assert.rejects(checkNickname({rpc:async()=>{throw Error('network');}},'Alice'));await assert.rejects(checkNickname({rpc:async()=>({available:true})},'Alice'));});
+
+test('read actual shared username even before app profile exists',async()=>assert.equal(await readSomnielUsername({rpc:async(n)=>{assert.equal(n,'seneternal_username');return 'shared_user';}}),'shared_user'));
+test('missing shared username is not fabricated',async()=>assert.equal(await readSomnielUsername({rpc:async()=>null}),null));
+test('shared username lookup fails safely',async()=>{await assert.rejects(readSomnielUsername({rpc:async()=>({username:'wrong'})}));await assert.rejects(readSomnielUsername({rpc:async()=>{throw Error('offline');}}));});
