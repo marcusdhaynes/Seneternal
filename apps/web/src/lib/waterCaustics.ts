@@ -7,7 +7,7 @@ export const WATER_WAVES=[
  [-.866,-.5,.55,.010,1.94,5.1],
  [.906,.423,.13,.0014,4.03,3.4]
 ] as const;
-export const WATER_DEPTH=.41;
+export const WATER_DEPTH=.55;
 export const REFRACTION_INDEX=1/1.333;
 export function refractWaterSlope(x:number,y:number,height:number,sx:number,sy:number){
  const nz=1/Math.sqrt(1+sx*sx+sy*sy),eta=REFRACTION_INDEX;
