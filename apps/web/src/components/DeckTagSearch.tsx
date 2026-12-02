@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ChevronDown,Search,Tags,X} from 'lucide-react';
 import {selectedSearchTags,tagSuggestions,type TagGroup} from '../lib/deckSearchTags';
 import type {CardFilters,FilterKey} from '../lib/cardFilters';
@@ -6,6 +6,25 @@ type Props={query:string;setQuery:(s:string)=>void;groups:TagGroup[];filters:Car
 export function DeckTagSearch(p:Props){
  const root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),id=useId();
  const [open,setOpen]=useState(false),[category,setCategory]=useState<FilterKey|'all'>('all'),[cursor,setCursor]=useState(0);
+ const [tagWidth,setTagWidth]=useState(160);
+ useLayoutEffect(()=>{
+  let alive=true;
+  const measure=()=>{
+   if(!alive)return;
+   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+   if(!ctx)return;
+   // Measure the entire available catalogue, not the current short suggestion list.
+   let max=0;
+   for(const group of p.groups){
+    ctx.font='600 8px system-ui';const titleWidth=ctx.measureText(group.title).width;
+    ctx.font='400 10px system-ui';
+    for(const option of group.options)max=Math.max(max,titleWidth+ctx.measureText(option.label??option.value).width);
+   }
+   setTagWidth(Math.max(80,Math.ceil(max+42)));
+  };
+  measure();void document.fonts?.ready.then(measure);
+  return()=>{alive=false;};
+ },[p.groups]);
  const tags=useMemo(()=>selectedSearchTags(p.groups,p.filters),[p.groups,p.filters]);
  const suggestions=useMemo(()=>tagSuggestions(p.groups,p.filters,p.query,category),[p.groups,p.filters,p.query,category]);
  const grouped=useMemo(()=>{const result=new Map<string,typeof suggestions>();for(const item of suggestions){const list=result.get(item.tag.title)??[];list.push(item);result.set(item.tag.title,list);}return [...result];},[suggestions]);
@@ -15,7 +34,7 @@ export function DeckTagSearch(p:Props){
  const choose=(item:typeof suggestions[number])=>{p.toggle(item.tag.key,item.tag.value);p.setQuery(item.remainder);setOpen(false);setCategory('all');input.current?.focus();};
  const active=ordered[Math.min(cursor,Math.max(0,ordered.length-1))];
  useEffect(()=>{if(open&&active)document.getElementById(id+'-'+Math.min(cursor,ordered.length-1))?.scrollIntoView({block:'nearest'});},[open,cursor,id,ordered.length,active]);
- return <div className="tcgb-tag-search" ref={root} onKeyDown={e=>{
+ return <div className="tcgb-tag-search" ref={root} style={{'--tcgb-tag-width':tagWidth+'px'} as React.CSSProperties} onKeyDown={e=>{
   if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);input.current?.focus();}
  }}>
   <div className="tcgb-tag-field">

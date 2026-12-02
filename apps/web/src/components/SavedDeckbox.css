@@ -1,0 +1,18 @@
+/* Open leather magnetic-flap deck case, with recessed card compartments. */
+.saved-deckbox-backdrop{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:12px;background:#080512b5;backdrop-filter:blur(3px)}
+.saved-deckbox{box-sizing:border-box;width:min(680px,100%);max-height:90dvh;display:flex;flex-direction:column;gap:0;position:relative;padding:12px;border:2px solid #2c1c35;border-radius:20px;background:repeating-linear-gradient(120deg,#ffffff03 0 1px,#00000008 1px 3px),linear-gradient(125deg,#715781,#3e2c50 50%,#21182c);box-shadow:0 24px 80px #000c,inset 0 0 0 2px #b29abf66,inset 0 -5px 9px #100919cc;color:#fff4e5}
+.saved-deckbox-lid{position:relative;display:flex;align-items:center;gap:12px;padding:14px;border:1px dashed #c2a6cb99;border-radius:12px 12px 6px 6px;background:linear-gradient(145deg,#816e90,#554160 65%,#362740);box-shadow:inset 0 0 16px #21152970,0 4px 5px #0006}
+.saved-deckbox-lid h2{font-family:Georgia,serif;font-size:21px;line-height:1.1;color:#ffe4b0;margin:0 0 4px}.saved-deckbox-lid p{font-size:12px;margin:0;color:#f3ddef}.saved-deckbox-lid>button{margin-left:auto;color:#ffe4b0;border:1px solid #d6b783;border-radius:7px;background:linear-gradient(#68517a,#33253f);display:grid;place-items:center;width:30px;height:30px;cursor:pointer}
+.saved-deckbox-seal{display:grid;place-items:center;width:46px;height:46px;border:2px double #d9bf89;border-radius:50%;font-size:31px;color:#ffe3a6;box-shadow:inset 0 0 8px #1a0e27,0 1px 4px #0008}
+.saved-deckbox-hinge{height:12px;flex:none;display:flex;justify-content:space-around;background:linear-gradient(#291b35,#9f8396 46%,#322039 70%);margin:3px 8px}
+.saved-deckbox-hinge i{width:14%;border-radius:4px;background:linear-gradient(#b19a72,#f1d6a1 42%,#735536 56%,#b29467)}
+.saved-deckbox-well{min-height:0;overflow:auto;scrollbar-width:none;border:2px solid #211528;border-radius:7px 7px 12px 12px;padding:12px;background:linear-gradient(135deg,#16111f,#292036);box-shadow:inset 0 5px 16px #000b,inset 0 0 0 2px #644d73}
+.saved-deckbox-well::-webkit-scrollbar{display:none}
+.saved-deckbox-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:10px}
+.saved-deckbox-stack{min-width:0;display:flex;flex-direction:column;align-items:center;gap:9px;padding:10px 6px 6px;border:1px solid #927594;border-radius:8px;background:linear-gradient(140deg,#4b3b5a,#2b2139);color:#fff6e9;cursor:pointer}
+.saved-deckbox-stack:hover:not(:disabled),.saved-deckbox-stack:focus-visible{border-color:#f0d2a0;box-shadow:0 0 0 1px #e6c48a}
+.saved-deckbox-stack:disabled{cursor:default;opacity:.65}
+.saved-deckbox-card{width:min(85px,80%);aspect-ratio:5/7;display:grid;place-items:center;position:relative;border-radius:5px;background:linear-gradient(135deg,#544065,#231830);border:1px solid #e0c89c;box-shadow:2px 2px 0 #b6a8b4,3px 4px 0 #584c64,5px 6px 0 #a398a8,6px 8px 5px #000a;color:#e8d4b2;overflow:hidden}
+.saved-deckbox-card img{display:block;width:100%;height:100%;object-fit:contain}
+.saved-deckbox-label{display:grid;gap:4px;width:100%;text-align:center}.saved-deckbox-label strong{font-size:12px;overflow-wrap:anywhere}.saved-deckbox-label small{font-size:10px;color:#d7c6dc}.saved-deckbox-load{display:flex;align-items:center;justify-content:center;gap:3px;color:#f5d79b;font-size:10px}
+.saved-deckbox-empty{display:grid;justify-items:center;text-align:center;gap:10px;padding:28px 6px;color:#d9c5e4}.saved-deckbox-empty strong{color:#ffe4b0}.saved-deckbox-empty span,.saved-deckbox footer{font-size:11px}.saved-deckbox footer{text-align:center;color:#e8cfa9;padding:9px 3px 1px}.saved-deckbox-error{color:#ffb3b3;font-size:12px}

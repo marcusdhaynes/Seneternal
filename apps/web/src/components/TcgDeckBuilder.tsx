@@ -5,6 +5,7 @@ import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
 import {DeckTagSearch} from './DeckTagSearch';
+import {rememberDeckboxGame} from '../lib/deckboxContext';
 import './DeckBuilderSearch.css';
 import './LorcanaDeckStudio.css';
 import {useIlluminaryField} from '../lib/useIlluminaryField';
@@ -33,6 +34,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  // Start on the first selectable TCG (Disney Lorcana) instead of the
  // previous Pokémon preference. A specific initialGame prop still overrides.
  const [game,setGame]=useState<TcgId>(initialGame);
+ useEffect(()=>rememberDeckboxGame(game),[game]);
  const [cards,setCards]=useState<CatalogCard[]>([]);
  const [loading,setLoading]=useState(false);
  const [status,setStatus]=useState('Ready');

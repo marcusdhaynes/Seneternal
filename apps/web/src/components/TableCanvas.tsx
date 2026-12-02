@@ -118,6 +118,7 @@ import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
 import {makeDrawerDeckbox} from './DrawerDeckbox';
+import {DECKBOX_HOLD_MS,DECKBOX_DRAG_SLOP,deckboxIntent,type DeckboxIntent} from '../lib/deckboxGesture';
 import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
@@ -140,7 +141,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:()=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -610,7 +611,7 @@ function animatedBookScale(board:Container,key:string,book:Container,initialTarg
 function placePersistentBook(board:Container,bookKey:string,mat:Container,layers:TablePaintLayers,
   design:Props['bookDesign'],offset:Props['bookOffset'],state:GameState,
   readonly:boolean,onOpen:()=>void,onMove:Props['onBookMove'],
-  getSolidContacts:BookSolidContacts,dock:Props['bookDock'],freeScale:BookFreeScale,drawer?:Container,deckbox=false):void{
+  getSolidContacts:BookSolidContacts,dock:Props['bookDock'],freeScale:BookFreeScale,drawer?:Container,deckbox=false,onHold?:()=>void):void{
   const rightSlot=bookDockGeometry(),slot={...rightSlot,x:deckbox?rightSlot.x:-rightSlot.x},width=slot.width,height=slot.height;
   const home=tableBookHome(TCG_MAT_WIDTH,TCG_MAT_HEIGHT,width*freeScale,height*freeScale);
   const docked=Boolean(drawer&&(deckbox?dock==='right':dock==='left'||dock==='right'));
@@ -639,7 +640,8 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     const rect=stage.getBoundingClientRect();
     const from=new Point(event.global.x,event.global.y);
     const origin=mat.toLocal(book.toGlobal(new Point(0,0)));
-    let moved=false,dockCandidate=false;
+    let moved=false,dockCandidate=false,holdTimer:number|undefined;
+    const pressedAt=performance.now();
     const rack=(scale:number)=>{
       const rightDrawer=mat.children.find(child=>child.label==='seneternal-right-drawer');
       const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
@@ -658,9 +660,9 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
         from.y+(e.clientY-event.clientY)*stage.clientHeight/rect.height);
       const start=mat.toLocal(from),target=mat.toLocal(global);
       const destination={x:origin.x+target.x-start.x,y:origin.y+target.y-start.y};
-      if(!moved&&Math.hypot(destination.x-origin.x,destination.y-origin.y)<=4)return;
+      if(!moved&&(deckbox?Math.hypot(e.clientX-event.clientX,e.clientY-event.clientY)<=DECKBOX_DRAG_SLOP:Math.hypot(destination.x-origin.x,destination.y-origin.y)<=4))return;
       if(!moved){
-        moved=true;
+        moved=true;if(holdTimer!==undefined)window.clearTimeout(holdTimer);
         if(docked){attach(false);book.position.set(origin.x,origin.y);}
       }
       dockCandidate=Boolean(drawer&&nearRightBookDock(destination.x,destination.y,slot,drawer.x));
@@ -679,6 +681,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
       book.position.set(next.x,next.y);
     };
     const cleanup=()=>{
+      if(holdTimer!==undefined)window.clearTimeout(holdTimer);
       window.removeEventListener('pointermove',move,true);
       window.removeEventListener('pointerup',finish,true);
       window.removeEventListener('pointercancel',finish,true);
@@ -692,7 +695,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
         if(moved){if(docked)attach(true);else{resizeTo(freeScale);book.position.set(origin.x,origin.y);}}
         return;
       }
-      if(!moved){onOpen();return;}
+      if(!moved){if(deckbox&&onHold&&deckboxIntent(performance.now()-pressedAt,false)==='hold')onHold();else onOpen();return;}
       if(mat.parent===board&&(isOutsideTablePoint(board,book.toGlobal(new Point(0,0)))||isOutsideTablePoint(board,new Point(from.x+(e.clientX-event.clientX)*stage.clientWidth/rect.width,from.y+(e.clientY-event.clientY)*stage.clientHeight/rect.height)))){
         if(docked)attach(true);else{resizeTo(freeScale);book.position.set(origin.x,origin.y);}
         return;
@@ -710,6 +713,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     };
     window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finish,true);window.addEventListener('pointercancel',finish,true);
     book.on('destroyed',cleanup);
+    if(deckbox&&onHold)holdTimer=window.setTimeout(()=>{if(!moved&&!book.destroyed){cleanup();onHold();}},DECKBOX_HOLD_MS);
   });
 }
 function drawTcgMats(
@@ -725,7 +729,7 @@ function drawTcgMats(
   eyeHoldMs:number,selectedEnemy:number|null,
   drawerState:{left:boolean;right:boolean},drawerGroups:Map<number,Container>,drawerTabs:Map<number,Container>,onToggleDrawer:(side:-1|1)=>void,onEyeReady:(button:Container)=>void,
   onCastleReady:(button:Container)=>void,onMergeReady:(button:Container)=>void,handPlayMode:boolean,
-  getSolidContacts:BookSolidContacts,onOpenDeckbuilder:()=>void
+  getSolidContacts:BookSolidContacts,onOpenDeckbuilder:(intent:DeckboxIntent)=>void
 ){
   const drawnSeats=seatLayers
     ? [...seatLayers.keys()]
@@ -865,8 +869,8 @@ function drawTcgMats(
             if(value?.dock==='free'&&Number.isFinite(value.offset?.x)&&Number.isFinite(value.offset?.y))saved=value;
           }catch{/* Default dock is always available. */}}
           placePersistentBook(board,key,mat,layers,bookDesign,saved.offset,state,readonly||seat!==viewerSeat,
-            onOpenDeckbuilder,(point,dock)=>{try{localStorage.setItem(key,JSON.stringify({dock,offset:point}));}catch{}},
-            getSolidContacts,saved.dock,1,drawerGroup,true);
+            ()=>onOpenDeckbuilder('tap'),(point,dock)=>{try{localStorage.setItem(key,JSON.stringify({dock,offset:point}));}catch{}},
+            getSolidContacts,saved.dock,1,drawerGroup,true,()=>onOpenDeckbuilder('hold'));
         }
         drawerGroup.addChild(wall);
         if(seat===viewerSeat)drawerTabs.set(side,wall);
@@ -1298,7 +1302,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
   selectedEnemy:number|null,
   drawerState:{left:boolean;right:boolean},drawerGroups:Map<number,Container>,drawerTabs:Map<number,Container>,onToggleDrawer:(side:-1|1)=>void,onEyeReady:(button:Container)=>void,
   onCastleReady:(button:Container)=>void,onMergeReady:(button:Container)=>void,handPlayMode:boolean,
-  tableMaterials:TableMaterials,textureQuality:TextureQuality,customFloorPattern:string|null,getSolidContacts:BookSolidContacts,onOpenDeckbuilder:()=>void):Map<number,Container>|null{
+  tableMaterials:TableMaterials,textureQuality:TextureQuality,customFloorPattern:string|null,getSolidContacts:BookSolidContacts,onOpenDeckbuilder:(intent:DeckboxIntent)=>void):Map<number,Container>|null{
   const backdrop=new Graphics().rect(0,0,BOARD_W,BOARD_W).fill(0x142723);
   board.addChild(backdrop);
   const overlay=(surface:keyof TableMaterials,polygon?:number[])=>{
@@ -2082,6 +2086,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     setGestureMenu({id,x:left,y:top,inspect:false});
     lastTap.current=null;
   };
+  const deckboxCallback=useRef(onOpenDeckbuilder);deckboxCallback.current=onOpenDeckbuilder;
   const callbacks=useRef({onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow});callbacks.current={onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow};
   type ActiveDrag={
     id:string;pointerId:number;visual:Container;card:boolean;
@@ -2793,7 +2798,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(radius>0)result.push(bookAgainstDie(center,radius,halfWidth,halfHeight));
         }
         return result;
-      },onOpenDeckbuilder);
+      },intent=>deckboxCallback.current(intent));
     duelLayers.current=seatGroups;
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera

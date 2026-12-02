@@ -22,8 +22,10 @@ import {DICE_THEMES,DICE_SIDES,DEFAULT_DICE_APPEARANCE,
   normalizeDiceAppearance,type DiceAppearance,type DiceThemeId,diceLabel}
   from './lib/diceThemes';
 import TcgDeckBuilder from './components/TcgDeckBuilder';
+import {SavedDeckbox} from './components/SavedDeckbox';
+import {currentDeckboxGame,rememberedDeckboxGame,rememberDeckboxGame} from './lib/deckboxContext';
 import type {SavedDeck} from './lib/deckWorkspace';
-import {tcgCardBack,cachedTcgCatalog} from './lib/tcgCatalog';
+import {tcgCardBack,cachedTcgCatalog,type TcgId} from './lib/tcgCatalog';
 import PlaymatEditor from './components/PlaymatEditor';
 import TableAppearancePreview from './components/TableAppearancePreview';
 import PersonalDrawer from './components/PersonalDrawer';
@@ -305,6 +307,8 @@ export default function App(){
 
 
   const [tcgStudioOpen,setTcgStudioOpen]=useState(false);
+  const [deckboxGame,setDeckboxGame]=useState<TcgId|null>(null);
+  const [studioInitialGame,setStudioInitialGame]=useState<TcgId>(rememberedDeckboxGame);
   const [gamesPage,setGamesPage]=useState<GamePage>('all');
   const [manualChapter,setManualChapter]=useState(1);
   const [materialPage,setMaterialPage]=useState(0);
@@ -821,6 +825,7 @@ export default function App(){
     resetWith({...next,objects,message:deckName+' · '+objects.length+' cards'});
   }
   async function loadStudioDeck(deck:SavedDeck){
+    rememberDeckboxGame(deck.game);
     if(replayAt!==null){inform('Exit replay first.');return;}
     // Saved/imported decks may contain name-only cards or older catalogue
     // entries with blank artwork. Resolve images before building table pieces.
@@ -911,7 +916,7 @@ export default function App(){
           setSeat(saved.seat??seat);
         }else inform('No saved play session yet.');
       }}/>}
-        onOpenDeckbuilder={()=>{setBook(null);setTcgStudioOpen(true);}}
+        onOpenDeckbuilder={intent=>{const tcg=currentDeckboxGame(game.objects,seat,rememberedDeckboxGame());setBook(null);if(intent==='hold'){setDeckboxGame(null);setStudioInitialGame(tcg);setTcgStudioOpen(true);}else{setTcgStudioOpen(false);setDeckboxGame(tcg);}}}
         onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
         onDrawMat={()=>takeAction('DRAW',{matSeat:seat})}
         onDrawReserve={()=>takeAction('DRAW',{matSeat:seat,source:'RESERVE'})}
@@ -1051,7 +1056,8 @@ export default function App(){
         </footer>
       </section>
     </div>,document.body)}
-    {tcgStudioOpen&&<TcgDeckBuilder onClose={()=>setTcgStudioOpen(false)}
+    {deckboxGame&&<SavedDeckbox game={deckboxGame} onClose={()=>setDeckboxGame(null)} onLoad={loadStudioDeck}/>}
+    {tcgStudioOpen&&<TcgDeckBuilder initialGame={studioInitialGame} onClose={()=>setTcgStudioOpen(false)}
       onLoadOnTable={loadStudioDeck}
       snapMerged={playmat.snapMerged}
       onSnapMerged={value=>setPlaymat(p=>({...p,snapMerged:value}))}
@@ -1463,7 +1469,7 @@ export default function App(){
               </div></div>
   </details>
 </>}
-            {settingsPage==='deckbuilder'&&<div className="reader-block"><h3>Deck workspace</h3><p>Build, import, and load decks directly onto the table.</p><button className="reader-primary" onClick={()=>{setBook(null);setTcgStudioOpen(true);}}>Open Deckbuilder</button></div>}
+            {settingsPage==='deckbuilder'&&<div className="reader-block"><h3>Deck workspace</h3><p>Build, import, and load decks directly onto the table.</p><button className="reader-primary" onClick={()=>{setBook(null);setDeckboxGame(null);setStudioInitialGame(currentDeckboxGame(game.objects,seat,rememberedDeckboxGame()));setTcgStudioOpen(true);}}>Open Deckbuilder</button></div>}
             {settingsPage==='multiplayer'&&<div className="seneternal-play-together">
               <p className="settings-inline-note">Create or join a table using an invitation link. Invited friends do not need accounts.</p>
               <section className="seneternal-multi-status" aria-live="polite">

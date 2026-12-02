@@ -12,7 +12,7 @@
 .tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar>.tcgb-quick-facets{flex:1 1 auto;min-width:0;overflow-x:auto;border:0;padding:1px 2px;background:transparent;box-shadow:none}
 .tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar>.tcgb-inspect-pill{flex:none;margin-left:auto}
 .tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar>button{flex:none}
-.tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar .tcgb-icon-group .tcgb-facet{filter:drop-shadow(0 1px 1px #0009);margin:1px}
+.tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar .tcgb-icon-group .tcgb-facet{filter:drop-shadow(0 0 2px #000e) drop-shadow(0 1px 2px #000c);margin:2px}
 .tcg-builder[data-game].tcg-builder .tcgb-searchrow{position:relative;z-index:12;align-items:stretch;flex:none}
 .tcg-builder[data-game].tcg-builder .tcgb-tag-search{position:relative;flex:1;min-width:0}
 .tcg-builder[data-game].tcg-builder .tcgb-tag-field{display:flex;align-items:center;gap:3px;min-height:26px;border:1px solid var(--studio-outline,var(--ink-gold,#c5a66a));border-radius:5px;padding:2px 4px;background:linear-gradient(180deg,#090711b5,#241b35a0);box-shadow:inset 0 1px 4px #0008}
@@ -39,3 +39,11 @@
 .tcg-builder[data-game].tcg-builder .tcgb-tag-category-items>button[aria-selected=true]{background:#6b4c76;color:#fff4d3;box-shadow:inset 0 0 0 1px #e5c48a}
 .tcg-builder[data-game].tcg-builder .tcgb-tag-hint,.tcg-builder[data-game].tcg-builder .tcgb-tag-no-results{font-size:10px;color:#ded2e4;padding:5px 7px}
 .tcg-builder[data-game].tcg-builder .tcgb-tag-hint{border-top:1px solid #c5a66a40}
+
+/* One measured width for every available and selected tag. On very narrow
+   screens the common width clamps to the field and long labels wrap. */
+.tcg-builder[data-game].tcg-builder .tcgb-tag-inputs .tcgb-search-tag{box-sizing:border-box;width:min(var(--tcgb-tag-width,160px),100%);flex:0 0 min(var(--tcgb-tag-width,160px),100%);justify-content:center}
+.tcg-builder[data-game].tcg-builder .tcgb-search-tag>span{flex:1;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere;text-align:center}
+.tcg-builder[data-game].tcg-builder .tcgb-search-tag small{flex:none}
+.tcg-builder[data-game].tcg-builder .tcgb-tag-category-items>button{box-sizing:border-box;flex:0 0 min(var(--tcgb-tag-width,160px),100%);width:min(var(--tcgb-tag-width,160px),100%);white-space:normal;overflow-wrap:anywhere;text-align:center}
+.tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar>.tcgb-quick-facets{padding:3px 4px}
