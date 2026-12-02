@@ -12,6 +12,6 @@ for(const kind of ['character','action','song','item','location','other'])for(co
   assert.ok(Math.abs(p.x-x)<1e-8);
   assert.ok(Math.abs(p.y*1.4-y)<1e-8);
   assert.ok(Math.abs(p.inner-b.size/2-2.5)<1e-8);
-  assert.equal(p.outer-p.inner,4);
+  assert.ok(Math.abs(p.outer-p.inner-4)<1e-8);
  });
 }
