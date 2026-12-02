@@ -6,7 +6,7 @@ type Props={query:string;setQuery:(s:string)=>void;groups:TagGroup[];filters:Car
 export function DeckTagSearch(p:Props){
  const root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null),id=useId();
  const [open,setOpen]=useState(false),[category,setCategory]=useState<FilterKey|'all'>('all'),[cursor,setCursor]=useState(0);
- const [tagWidth,setTagWidth]=useState(160);
+ const [tagWidth,setTagWidth]=useState(0);
  useLayoutEffect(()=>{
   let alive=true;
   const measure=()=>{
@@ -16,12 +16,13 @@ export function DeckTagSearch(p:Props){
    // Measure the entire available catalogue, not the current short suggestion list.
    const family=root.current?getComputedStyle(root.current).fontFamily:'system-ui';
    let max=0;
+   ctx.font='400 10px '+family;
    for(const group of p.groups){
-    ctx.font='600 8px '+family;const titleWidth=ctx.measureText(group.title).width;
-    ctx.font='600 10px '+family;
-    for(const option of group.options)max=Math.max(max,titleWidth+ctx.measureText(option.label??option.value).width);
+    for(const option of group.options)max=Math.max(max,ctx.measureText(option.label??option.value).width);
    }
-   setTagWidth(Math.max(80,Math.ceil(max+42)));
+   // 11px remove icon + 2px gap + 3px left/right padding + 2px border.
+   // Category names are retained in accessible labels and tooltips, not in the bubble.
+   setTagWidth(Math.ceil(max)+18);
   };
   measure();void document.fonts?.ready.then(measure);
   return()=>{alive=false;};
@@ -35,13 +36,13 @@ export function DeckTagSearch(p:Props){
  const choose=(item:typeof suggestions[number])=>{p.toggle(item.tag.key,item.tag.value);p.setQuery(item.remainder);setOpen(false);setCategory('all');input.current?.focus();};
  const active=ordered[Math.min(cursor,Math.max(0,ordered.length-1))];
  useEffect(()=>{if(open&&active)document.getElementById(id+'-'+Math.min(cursor,ordered.length-1))?.scrollIntoView({block:'nearest'});},[open,cursor,id,ordered.length,active]);
- return <div className="tcgb-tag-search" ref={root} style={{'--tcgb-tag-width':tagWidth+'px'} as React.CSSProperties} onKeyDown={e=>{
+ return <div className="tcgb-tag-search" ref={root} style={{'--tcgb-tag-width':tagWidth?tagWidth+'px':undefined} as React.CSSProperties} onKeyDown={e=>{
   if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);input.current?.focus();}
  }}>
   <div className="tcgb-tag-field">
    <Search className="tcgb-tag-search-icon" size={15} aria-hidden="true"/>
    <div className="tcgb-tag-inputs">
-    {tags.map(t=><span key={t.key+':'+t.value} className="tcgb-search-tag" title={t.title+': '+t.label}><small>{t.title}</small><span>{t.label}</span><button type="button" aria-label={'Remove '+t.title+': '+t.label} onClick={()=>p.toggle(t.key,t.value)}><X size={11}/></button></span>)}
+    {tags.map(t=><span key={t.key+':'+t.value} className="tcgb-search-tag" title={t.title+': '+t.label}><span>{t.label}</span><button type="button" aria-label={'Remove '+t.title+': '+t.label} onClick={()=>p.toggle(t.key,t.value)}><X size={11}/></button></span>)}
     <input ref={input} value={p.query} onChange={e=>{p.setQuery(e.target.value);setCategory('all');setOpen(true);}} onFocus={()=>{if(p.query.trim())setOpen(true);}} placeholder={tags.length?'Search or add tags…':'Search cards, or type a tag…'} aria-label="Search cards" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id} aria-activedescendant={open&&active?id+'-'+Math.min(cursor,ordered.length-1):undefined} onKeyDown={e=>{
      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open){setOpen(true);setCursor(0);}else setCursor(i=>Math.max(0,Math.min(ordered.length-1,i+(e.key==='ArrowDown'?1:-1))));}
      else if(e.key==='Enter'&&open&&active){e.preventDefault();choose(active);}
