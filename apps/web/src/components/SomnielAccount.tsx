@@ -1,0 +1,97 @@
+import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {Check,LogOut,Plus,Search,Settings2,UserRound,Users,X,Gamepad2,Send,Link2} from 'lucide-react';
+import {mountSomnielLogin,applyProviderAvailability} from '../lib/somniel/panel.mjs';
+import {createAccount,restoreAccount,beginOAuth,CALLBACK,validNickname,validRoom,validRelay,type Account,type IdentityUser} from '../lib/seneternalAccount.mjs';
+import './SomnielAccount.css';
+type Profile={username:string;nickname:string;display_name:string;discoverable:boolean};
+type Person={user_id:string;username:string;nickname:string;display_name:string};
+type Friend=Person&{id:string;state:'pending'|'accepted';incoming:boolean};
+type Invite={id:string;nickname:string;room:string;relay:string};
+type Props={open:boolean;onClose:()=>void;onIdentity:(name:string)=>void;onHosting:()=>void;room:string;relay:string;connected:boolean;onJoin:(room:string,relay:string)=>void;onShare:()=>void;onSignedIn:(signedIn:boolean)=>void};
+const row=<T,>(v:unknown):T[]=>Array.isArray(v)?v as T[]:[];
+const err=(e:unknown)=>e instanceof Error?e.message:String(e);
+function safeStorage():Storage{try{return localStorage;}catch{const values=new Map<string,string>();return {length:0,clear:()=>values.clear(),getItem:k=>values.get(k)??null,key:()=>null,removeItem:k=>{values.delete(k);},setItem:(k,v)=>{values.set(k,v);}};}}
+export function SomnielAccount(p:Props){
+ const [account]=useState<Account>(()=>createAccount(safeStorage()));
+ const [user,setUser]=useState<IdentityUser|null>(null),[boot,setBoot]=useState(true),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
+ const [profile,setProfile]=useState<Profile|null>(null),[nickname,setNickname]=useState(''),[displayName,setDisplayName]=useState(''),[discoverable,setDiscoverable]=useState(true);
+ const [friends,setFriends]=useState<Friend[]>([]),[invites,setInvites]=useState<Invite[]>([]),[query,setQuery]=useState(''),[results,setResults]=useState<Person[]>([]);
+ const [tab,setTab]=useState<'profile'|'friends'|'settings'>('friends');
+ const loginRoot=useRef<HTMLDivElement>(null),busyRef=useRef(false),latest=useRef(p);latest.current=p;
+ const sessionEpoch=useRef(0);
+ const applyIdentity=(u:IdentityUser|null)=>{setUser(u);latest.current.onSignedIn(!!u);};
+ const sync=async()=>{
+  const epoch=sessionEpoch.current;
+  const [f,i]=await Promise.all([account.rpc('seneternal_friends_list'),account.rpc('seneternal_invite_list')]);
+  if(epoch===sessionEpoch.current){setFriends(row<Friend>(f));setInvites(row<Invite>(i));}
+ };
+ const loadProfile=async(u:IdentityUser)=>{
+  const epoch=sessionEpoch.current;
+  const data=row<Profile>(await account.rpc('seneternal_profile'))[0]??null;
+  if(epoch!==sessionEpoch.current)return;
+  setProfile(data);setNickname(data?.nickname??'');setDisplayName(data?.display_name??String(u.user_metadata?.display_name??u.user_metadata?.full_name??'Player').slice(0,60));setDiscoverable(data?.discoverable??true);
+  if(data){latest.current.onIdentity(data.display_name);await sync();}else setTab('profile');
+ };
+ const signedIn=async()=>{const u=await account.getUser();applyIdentity(u);latest.current.onClose();setNotice('');try{await loadProfile(u);}catch(e){setNotice(err(e));}};
+ const run=async(fn:()=>Promise<void>)=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setNotice('');try{await fn();}catch(e){setNotice(err(e));}finally{busyRef.current=false;setBusy(false);}};
+ useEffect(()=>{let alive=true;
+  restoreAccount(account).then(async u=>{if(!alive||!u)return;applyIdentity(u);try{await loadProfile(u);}catch(e){if(alive)setNotice(err(e));}}).catch(e=>{if(alive)setNotice(err(e));}).finally(()=>{if(alive)setBoot(false);});
+  return()=>{alive=false;};
+ },[account]);
+ useEffect(()=>{if(!user||!profile||!p.open)return;let alive=true;const refresh=()=>{if(alive&&!busyRef.current&&document.visibilityState==='visible')void sync().catch(()=>{});};refresh();const timer=window.setInterval(refresh,8000);return()=>{alive=false;window.clearInterval(timer);};},[user?.id,profile?.username,p.open]);
+ useEffect(()=>{if(!p.open||user||boot||!loginRoot.current)return;
+  const root=loginRoot.current;mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host'});
+  const get=(id:string)=>root.querySelector<HTMLElement>('#'+id)!;
+  const field=(id:string)=>get(id) as HTMLInputElement;
+  let mode='login',enabled:Record<string,boolean>={},running=false,alive=true,pendingEmail='';
+  const message=(s:string)=>{if(alive)get('accountInlineStatus').textContent=s;};
+  const availability=()=>{applyProviderAvailability(root,enabled,running);for(const id of ['accountLogin','accountSignup','showLogin','showSignup','backToLogin','resendEmail'])(get(id) as HTMLButtonElement).disabled=running;};
+  const screen=(next:string)=>{mode=next;const signup=next==='signup',verify=next==='verify';get('authForm').hidden=verify;get('verificationPanel').hidden=!verify;for(const id of ['signupNameRow','signupEmailRow','signupPasswordRow','accountSignup'])get(id).hidden=!signup;get('accountLogin').hidden=signup;for(const id of ['confirmEmail','confirmPassword','signupName'])field(id).required=signup;field('accountPassword').autocomplete=signup?'new-password':'current-password';get('showLogin').setAttribute('aria-pressed',String(next==='login'));get('showSignup').setAttribute('aria-pressed',String(next!=='login'));get('authTitle').textContent=verify?'Verify Your Email':signup?'Create Account':'Welcome Back';get('authSubtitle').textContent=verify?'Confirm your email, then return to sign in.':'Sign in with your Somniel account to continue.';field('accountPassword').value='';field('confirmPassword').value='';};
+  const perform=async(fn:()=>Promise<void>)=>{if(running)return;running=true;availability();message('');try{await fn();}catch(e){message(err(e));}finally{running=false;if(alive)availability();}};
+  get('showLogin').textContent='Sign In';get('showSignup').textContent='Create Account';
+  root.querySelectorAll('label').forEach(el=>{el.textContent=(el.textContent??'').replace(/\b\w/g,c=>c.toUpperCase());});
+  get('showLogin').onclick=()=>screen('login');get('showSignup').onclick=()=>screen('signup');get('backToLogin').onclick=()=>screen('login');
+  get('togglePassword').onclick=()=>{const el=field('accountPassword');el.type=el.type==='password'?'text':'password';get('togglePassword').textContent=el.type==='password'?'Show':'Hide';};
+  get('authForm').onsubmit=e=>{e.preventDefault();void perform(async()=>{const email=field('accountEmail').value.trim(),password=field('accountPassword').value;
+   if(mode==='signup'){if(email.toLowerCase()!==field('confirmEmail').value.trim().toLowerCase())throw Error('Email addresses do not match.');if(password!==field('confirmPassword').value)throw Error('Passwords do not match.');pendingEmail=email;const ok=await account.signUp(email,password,{name:field('signupName').value.trim(),redirectTo:CALLBACK});if(!ok){screen('verify');message('Check your email to verify your Somniel account.');return;}}
+   else await account.signIn(email,password);
+   if(alive)await signedIn();
+  });};
+  get('resendEmail').onclick=()=>void perform(async()=>{if(!pendingEmail)throw Error('Enter your email first.');await account.request('/auth/v1/resend?redirect_to='+encodeURIComponent(CALLBACK),{type:'signup',email:pendingEmail});message('Verification email requested.');});
+  root.querySelectorAll<HTMLButtonElement>('[data-provider]').forEach(b=>{b.onclick=()=>void perform(async()=>{const provider=b.dataset.provider;if(!provider||enabled[provider]!==true)throw Error('This sign-in method is not configured.');message('Opening secure sign-in…');await beginOAuth(provider);});});
+  screen('login');message(notice||'Signed Out.');availability();
+  account.providers().then(value=>{if(alive){enabled=value;availability();}}).catch(e=>message(err(e)));
+  return()=>{alive=false;root.replaceChildren();};
+ },[p.open,user,boot,account]);
+ useEffect(()=>{if(!p.open)return;const listener=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();latest.current.onClose();}};document.addEventListener('keydown',listener);return()=>document.removeEventListener('keydown',listener);},[p.open]);
+ if(!p.open)return null;
+ const signout=()=>void run(async()=>{sessionEpoch.current++;try{await account.signOut();}finally{applyIdentity(null);setProfile(null);setFriends([]);setInvites([]);setResults([]);setNotice('Signed Out.');}});
+ const save=()=>void run(async()=>{if(!validNickname(nickname)||!displayName.trim())throw Error('Choose a unique nickname (3–32 characters) and a display name.');await account.rpc('seneternal_save_profile',{p_nickname:nickname.trim(),p_name:displayName.trim(),p_discoverable:discoverable});if(user)await loadProfile(user);setTab('friends');setNotice('Account Saved.');});
+ const search=()=>void run(async()=>{if(query.trim().length<3)throw Error('Enter the exact username or nickname.');setResults(row<Person>(await account.rpc('seneternal_search',{p_query:query.trim()})));});
+ const action=(name:string,args:Record<string,unknown>,message:string)=>void run(async()=>{await account.rpc(name,args);await sync();setNotice(message);});
+ return createPortal(<div className="sen-account-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)p.onClose();}}>
+  <section className="sen-account-panel" role="dialog" aria-modal="true" aria-label={user?'Seneternal Account':'Somniel Login'}>
+   <button type="button" className="sen-account-close" aria-label="Close Account" onClick={p.onClose}><X size={16}/></button>
+   {boot?<div className="sen-account-loading">Checking Somniel Session…</div>:!user?<div ref={loginRoot} className="sen-somniel-login"/>:<>
+    <header className="sen-account-heading"><UserRound size={28}/><div><strong>{profile?.display_name||'Your Account'}</strong><small>{profile?.nickname||'Customize Your Profile'}</small></div></header>
+    <nav className="sen-account-tabs"><button type="button" aria-pressed={tab==='profile'} onClick={()=>setTab('profile')}><UserRound size={14}/> Account</button><button type="button" aria-pressed={tab==='friends'} onClick={()=>setTab('friends')}><Users size={14}/> Friends</button><button type="button" aria-pressed={tab==='settings'} onClick={()=>setTab('settings')}><Settings2 size={14}/> Settings</button></nav>
+    <main className="sen-account-content">
+    {(!profile||tab==='profile')&&<div className="sen-account-fields"><label>Somniel Username<input readOnly value={profile?.username??'Assigned From Your Somniel Account'}/></label><label>Unique Nickname<input value={nickname} maxLength={32} onChange={e=>setNickname(e.target.value)} placeholder="Choose A Nickname"/></label><label>Display Name<input value={displayName} maxLength={60} onChange={e=>setDisplayName(e.target.value)}/></label><label className="sen-account-check"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/> Discoverable By Username Or Nickname</label><button disabled={busy} onClick={save}><Check size={14}/> Save Account</button></div>}
+    {profile&&tab==='friends'&&<>
+     <form className="sen-account-search" onSubmit={e=>{e.preventDefault();search();}}><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Username Or Nickname" aria-label="Find A Friend"/><button disabled={busy} type="submit" aria-label="Search"><Search size={16}/></button></form>
+     {results.map(person=><div className="sen-friend" key={person.user_id}><div><strong>{person.nickname}</strong><small>@{person.username}</small></div><button disabled={busy||friends.some(f=>f.user_id===person.user_id)} title="Request Friend" aria-label={'Request '+person.nickname} onClick={()=>action('seneternal_friend_request',{p_user:person.user_id},'Friend Request Sent.')}><Plus size={16}/></button></div>)}
+     {!!invites.length&&<h3>Game Invitations</h3>}
+     {invites.map(i=><div key={i.id} className="sen-friend"><div><strong>{i.nickname}</strong><small>Table {i.room}</small></div><button disabled={busy} title="Join Table" onClick={()=>{if(!validRoom(i.room)||!validRelay(i.relay)){setNotice('Invalid Table Invitation.');return;}p.onJoin(i.room,i.relay);action('seneternal_invite_dismiss',{p_id:i.id},'Joining Table.');p.onClose();}}><Gamepad2 size={16}/></button><button title="Decline" onClick={()=>action('seneternal_invite_dismiss',{p_id:i.id},'Invitation Declined.')}><X size={14}/></button></div>)}
+     <h3>Friends & Requests</h3>
+     {friends.map(f=><div className="sen-friend" key={f.id}><div><strong>{f.nickname}</strong><small>{f.state==='accepted'?'@'+f.username:f.incoming?'Incoming Request':'Request Sent'}</small></div>{f.state==='accepted'?<button disabled={busy||!p.connected||!validRoom(p.room)||!validRelay(p.relay)} title="Invite To Current Table" aria-label={'Invite '+f.nickname} onClick={()=>action('seneternal_invite_send',{p_user:f.user_id,p_room:p.room,p_relay:p.relay},'Game Invitation Sent.')}><Send size={15}/></button>:f.incoming?<button disabled={busy} title="Accept Request" onClick={()=>action('seneternal_friend_accept',{p_id:f.id},'Friend Added.')}><Check size={16}/></button>:null}<button disabled={busy} title="Remove" onClick={()=>action('seneternal_friend_remove',{p_id:f.id},'Removed.')}><X size={14}/></button></div>)}
+     {!friends.length&&<p>Find Friends By Their Unique Username Or Nickname.</p>}
+     <button className="sen-account-host" onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> {p.connected?'Table Settings':'Create Or Join A Table'}</button>
+     {p.connected&&<button className="sen-account-host" onClick={p.onShare}><Link2 size={14}/> Share Table Link</button>}
+    </>}
+    {profile&&tab==='settings'&&<div className="sen-account-fields"><label>Account Email<input readOnly value={user.email||''}/></label><button onClick={()=>setTab('profile')}><Settings2 size={15}/> Account & Privacy</button><button onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> Multiplayer Settings</button><button disabled={busy} onClick={signout}><LogOut size={15}/> Sign Out</button></div>}
+    </main><p className="sen-account-status" role="status">{notice||'Somniel Shared Account'}</p>
+   </>}
+  </section>
+ </div>,document.body);
+}

@@ -1,0 +1,43 @@
+import {SomnielIdentity,oauthURL} from './somniel/identity.mjs';
+export const RPC_NAMES=['seneternal_username','seneternal_profile','seneternal_save_profile','seneternal_search','seneternal_friends_list','seneternal_friend_request','seneternal_friend_accept','seneternal_friend_remove','seneternal_invite_send','seneternal_invite_list','seneternal_invite_dismiss'];
+export const CALLBACK='https://marcusdhaynes.github.io/Somniel/somniel-login/account/';
+const PENDING='seneternal.oauth.pending.v1';
+const DESTINATIONS=new Map([['https://seneternal.com','/'],['https://www.seneternal.com','/'],['https://marcusdhaynes.github.io','/Seneternal/']]);
+export function oauthDestination(origin){return DESTINATIONS.get(origin)||null;}
+export function validRelay(relay){try{const u=new URL(relay);return u.protocol==='wss:'&&!u.username&&!u.password&&!!u.hostname&&!['localhost','127.0.0.1','[::1]'].includes(u.hostname);}catch{return false;}}
+export function validRoom(room){return typeof room==='string'&&/^[a-z0-9_-]{3,48}$/.test(room);}
+export function validNickname(value){return typeof value==='string'&&/^[A-Za-z0-9_ -]{3,32}$/.test(value.trim());}
+export function makeOAuthStart(origin,provider,challenge,nonce){
+ if(!oauthDestination(origin)||!/^[-A-Za-z0-9_]{43}$/.test(challenge)||!/^[-A-Za-z0-9_]{32}$/.test(nonce))throw Error('Invalid secure sign-in request.');
+ oauthURL(provider,CALLBACK,challenge);
+ return CALLBACK+'#'+new URLSearchParams({seneternal_oauth:'1',origin,nonce,provider,challenge});
+}
+export function validateOAuthReturn(url,pending,now=Date.now()){
+ const u=new URL(url),nonce=u.searchParams.get('seneternal_oauth'),code=u.searchParams.get('code');
+ if(!nonce)return null;
+ if(!pending||pending.nonce!==nonce||!Number.isFinite(pending.started)||now-pending.started<0||now-pending.started>600000||!/^[-A-Za-z0-9_]{43}$/.test(pending.verifier)||!oauthDestination(u.origin)||u.pathname!==oauthDestination(u.origin))throw Error('Sign-in expired. Please try again.');
+ if(u.searchParams.has('error')||!code||code.length>2048)throw Error('Sign-in was cancelled or could not complete. Please try again.');
+ return {code,verifier:pending.verifier};
+}
+const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+export async function beginOAuth(provider,win=window){
+ const verifier=encode(crypto.getRandomValues(new Uint8Array(32))),nonce=encode(crypto.getRandomValues(new Uint8Array(24)));
+ const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+ const target=makeOAuthStart(win.location.origin,provider,challenge,nonce);
+ win.sessionStorage.setItem(PENDING,JSON.stringify({verifier,nonce,started:Date.now()}));
+ win.location.assign(target);
+}
+export function createAccount(storage){return new SomnielIdentity(undefined,undefined,storage,{sessionKey:'seneternal.somniel.session.v1',rpcNames:RPC_NAMES});}
+export async function restoreAccount(account,win=window){
+ const url=new URL(win.location.href);
+ if(url.searchParams.has('seneternal_oauth')){
+  let pending=null;try{pending=JSON.parse(win.sessionStorage.getItem(PENDING)||'null');}catch{}
+  win.sessionStorage.removeItem(PENDING);
+  const original=url.href;
+  for(const key of ['seneternal_oauth','code','error','error_description'])url.searchParams.delete(key);
+  win.history.replaceState(null,'',url.pathname+url.search+url.hash);
+  const result=validateOAuthReturn(original,pending);
+  if(result)await account.exchangeCode(result.code,result.verifier);
+ }else await account.restore();
+ return account.signedIn?await account.getUser():null;
+}

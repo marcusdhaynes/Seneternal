@@ -96,3 +96,7 @@
 .tcg-builder[data-game].tcg-builder .tcgb-unified-toolbar>.tcgb-quick-facets{overflow-x:visible;flex:1 0 auto}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-meta>label{white-space:nowrap}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-actions{grid-template-columns:minmax(58px,1fr) minmax(156px,3fr) 24px}
+
+.tcg-builder[data-game].tcg-builder .tcgb-split.tcgb-resizing>.tcgb-library{pointer-events:none}
+.tcg-builder[data-game].tcg-builder .tcgb-split:not(.tcgb-resizing)>.tcgb-library>.tcgb-results{width:100%}
+.tcg-builder[data-game].tcg-builder .tcgb-split:not(.tcgb-resizing)>.tcgb-deck>.tcgb-deckbody{width:100%}

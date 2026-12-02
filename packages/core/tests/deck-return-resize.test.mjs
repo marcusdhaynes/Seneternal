@@ -22,7 +22,7 @@ for(const width of [320,390,768,1280,1920,2560])test('rapid divider sweep across
 });
 test('divider releases one settled event; card fitting is deferred during motion',()=>{
  const h=src('components/DeckSplitHandle.tsx'),c=src('components/StarlightCard.tsx');
- assert.match(h,/wasMoving&&!moving/);assert.match(h,/tcgb-split-settled/);
+ assert.match(h,/if\(wasMoving\)el.dispatchEvent/);assert.match(h,/tcgb-split-settled/);
  assert.match(c,/if\(resizing\(\)\)return/);assert.match(c,/if\(!resizing\(\)\)fit\(\)/);
  assert.doesNotMatch(c,/new ResizeObserver\(center\)/);
 });

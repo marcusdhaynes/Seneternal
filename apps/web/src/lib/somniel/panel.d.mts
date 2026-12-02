@@ -1,0 +1,2 @@
+export function mountSomnielLogin(root:Element,options?:{appName?:string;compact?:boolean;theme?:string}):unknown;
+export function applyProviderAvailability(root:Element,enabled?:Record<string,boolean>,busy?:boolean):void;

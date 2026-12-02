@@ -17,7 +17,7 @@ export function DeckSplitHandle({share,onChange,container}:Props){
   const el=container.current;if(!el||layers.current)return;
   const library=el.querySelector<HTMLElement>(':scope > .tcgb-library'),deck=el.querySelector<HTMLElement>(':scope > .tcgb-deck'),rail=el.querySelector<HTMLElement>(':scope > .tcgb-deck-rail');
   if(!library||!deck||!rail)return;
-  const width=el.clientWidth;if(width<=DECK_RAIL_WIDTH)return;
+  const width=gesture.current?.width??el.clientWidth;if(width<=DECK_RAIL_WIDTH)return;
   layers.current={library,deck,rail,width};
   const available=width-DECK_RAIL_WIDTH;
   el.classList.add('tcgb-resizing');

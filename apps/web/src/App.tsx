@@ -1,5 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
+import {SomnielAccount} from './components/SomnielAccount';
+import {UserRound} from 'lucide-react';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
 import {FolioPageControls} from './components/FolioPageControls';
@@ -211,6 +213,7 @@ const nameFor=(kind:GameKind)=>KINDS.find(k=>k.id===kind)?.label||kind;
 const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:string;change:(value:string)=>void})=><div className="book-tabs" role="tablist">{items.map(item=><button role="tab" aria-selected={active===item.id} className={active===item.id?'current':''} key={item.id} onClick={()=>change(item.id)}>{item.label}</button>)}</div>;
 
 export default function App(){
+  const [accountOpen,setAccountOpen]=useState(false),[accountSignedIn,setAccountSignedIn]=useState(false);
   const [galleryPreview]=useState(()=>new URLSearchParams(window.location.search).get('somnielPreview')==='tcg');
   const [previewGame]=useState(()=>galleryPreview?createGame('tcg'):null);
   const [restored]=useState(()=>galleryPreview?null:lastSession());
@@ -883,17 +886,12 @@ export default function App(){
     }catch(e){setScriptOutput('Lua error: '+String(e));}
   }
   return <div className="seneternal-home"><UpdateBanner/>
-    <div className="seneternal-multiplayer-dock" role="group" aria-label="Multiplayer quick access">
-      <button type="button" className="seneternal-multiplayer-open" onClick={()=>{
-        setSettingsPage('multiplayer');setBook('settings');
-      }} title="Host or join a table">
-        {isConnected?<Wifi size={15}/>:<Users size={15}/>}
-        <span>{isConnected?'Table '+room:'Play together'}</span>
-        {isConnected&&<small>{game.players.filter(p=>p.online).length} online</small>}
+    <div className="seneternal-multiplayer-dock" role="group" aria-label="Account Quick Access">
+      <button type="button" className="seneternal-multiplayer-open" onClick={()=>setAccountOpen(v=>!v)} title={accountSignedIn?'Account & Friends':'Somniel Login'} aria-label={accountSignedIn?'Account & Friends':'Sign In'} aria-expanded={accountOpen}>
+        <UserRound size={19}/>{accountSignedIn&&<span style={{color:'#85e3a1'}}>●</span>}
       </button>
-      {isConnected&&<button type="button" className="seneternal-multiplayer-share"
-        onClick={shareRoom} title="Share invitation"><Link2 size={16}/></button>}
     </div>
+    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay)=>joinRoom({room,endpoint:relay})} onShare={shareRoom}/>
     <div className="table-world">
       <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
           writeReceipt('Move','Book · '+Math.round(bookOffset.x)+','+Math.round(bookOffset.y)+
@@ -1137,7 +1135,7 @@ export default function App(){
               {manualChapter===8&&<article id="seneternal-guide-8"><span>08</span><h3>Castle &amp; teams</h3><p>Tap Castle to enter or leave the battlefield. Mark opponents using Sword (Enemy, above the divider) or Shield (Ally, alongside you). Tap an active icon to clear it; relationships are remembered individually. Castle defaults to All View. Hold Castle for 0.25 seconds to switch both groups to Single View; hold again to restore All View. Each group has independent cycling arrows. Click a mat in All View to focus that player without changing the other group. Unclassified players stay hidden; your mat stays full-size at left.</p></article>}
               {manualChapter===9&&<article id="seneternal-guide-9"><span>09</span><h3>Card actions</h3><p>Press D or the DECK arrow to draw, T to tap or untap, F to flip. Drag a card or token into REMOVE to remove it. Hold a card for 0.25 seconds to select stacks; click additional cards to add or remove them. Drag the selection together. Use the action radial for rotation, scale, shuffle, send and locking. Changes are undoable and replayable.</p></article>}
               {manualChapter===5&&<article id="seneternal-guide-5"><span>05</span><h3>Bring your own games</h3><p>Import JSON game packs and externally hosted sprite sheets. Large creator files stay on their own hosting.</p></article>}
-              {manualChapter===6&&<article id="seneternal-guide-6"><span>06</span><h3>Multiplayer</h3><p>Click Play together to create a table, invite friends with one link, and resume any saved seat from the same browser. Online games need a separately hosted WebSocket relay; shared progress is saved there.</p></article>}
+              {manualChapter===6&&<article id="seneternal-guide-6"><span>06</span><h3>Multiplayer</h3><p>Open Account & Friends to create a table, invite friends, and resume any saved seat from the same browser. Online games need a separately hosted WebSocket relay; shared progress is saved there.</p></article>}
             </div>
             <div className="folio-topic-links"><button disabled={manualChapter===1} onClick={()=>setManualChapter(n=>n-1)}>Previous chapter</button><button disabled={manualChapter===9} onClick={()=>setManualChapter(n=>n+1)}>Next chapter</button><button className="reader-primary" onClick={()=>{setBook('games');setGamesPage('all');}}>Open Games <ChevronRight size={17}/></button></div>
           </div>}
