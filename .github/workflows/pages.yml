@@ -43,3 +43,5 @@ jobs:
           path: apps/web/dist
       - id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify actual public website and bundle
+        run: node tools/verify-public-multiplayer.mjs https://marcusdhaynes.github.io/Seneternal/

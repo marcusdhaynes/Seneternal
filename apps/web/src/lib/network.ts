@@ -11,7 +11,8 @@ export interface RoomCallbacks {
 export const DEFAULT_RELAY='wss://tbrqqjrzknhdnwcpkqro.supabase.co/functions/v1/seneternal-multiplayer';
 export const LEGACY_RELAY='wss://seneternal-multiplayer.onrender.com';
 export function isManagedRelay(address:string){try{const u=new URL(address);return u.host==='tbrqqjrzknhdnwcpkqro.supabase.co'&&u.pathname.replace(/\/$/,'')==='/functions/v1/seneternal-multiplayer';}catch{return false;}}
-export function defaultRelay(address?:string|null){return !address||address.replace(/\/$/,'')===LEGACY_RELAY?DEFAULT_RELAY:address;}
+export function isLegacyRelay(address?:string|null){try{return new URL(address||'').hostname==='seneternal-multiplayer.onrender.com';}catch{return false;}}
+export function defaultRelay(address?:string|null){return !address||isLegacyRelay(address)?DEFAULT_RELAY:address;}
 
 type JoinMessage={
   type:'join';room:string;kind:GameKind;actor:string;seat:number;name:string;token:string;create:boolean;
@@ -162,7 +163,7 @@ export class RoomConnection {
     try{
       const msg=await this.post(join?'join':'sync',{});
       if(this.stopped||this.mode!=='http')return;
-      if(join){this.announce(msg,true);}
+      if(join){this.announce(msg,true);this.lastSeq=-1;}
       if(msg.state)this.receiveSnapshot(msg.state,msg.revision);
       this.failures=0;
     }catch(error){

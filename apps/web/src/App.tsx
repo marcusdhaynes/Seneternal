@@ -31,7 +31,7 @@ import {tcgCardBack,cachedTcgCatalog,type TcgId} from './lib/tcgCatalog';
 import PlaymatEditor from './components/PlaymatEditor';
 import TableAppearancePreview from './components/TableAppearancePreview';
 import PersonalDrawer from './components/PersonalDrawer';
-import {RoomConnection,defaultRelay,isManagedRelay} from './lib/network';
+import {RoomConnection,defaultRelay,isManagedRelay,isLegacyRelay,DEFAULT_RELAY} from './lib/network';
 import {choosePseudoBotAction} from './lib/bot';
 import {directUpload,downloadText,getPacks,importPackFile,importPackUrl,rememberPack} from './lib/storage';
 
@@ -456,8 +456,7 @@ export default function App(){
   const [cards,setCards]=useState([{name:'The Wanderer',amount:4},{name:'Moon Sentinel',amount:3},{name:'Golden Oracle',amount:2}]);
   const [script,setScript]=useState(SAMPLE_LUA);
   const [scriptOutput,setScriptOutput]=useState('');
-  const [endpoint,setEndpoint]=useState(()=>new URLSearchParams(window.location.search).get('relay')||
-    defaultRelay(localStorage.getItem('seneternal.ws')||import.meta.env.VITE_SENETERNAL_WS_URL));
+  const [endpoint,setEndpoint]=useState(()=>defaultRelay(new URLSearchParams(window.location.search).get('relay')||localStorage.getItem('seneternal.ws')||import.meta.env.VITE_SENETERNAL_WS_URL));
   const [room,setRoom]=useState(()=>new URLSearchParams(window.location.search).get('room')||'');
   const [playerName,setPlayerName]=useState(()=>localStorage.getItem('seneternal.name')||'Player');
   const [onlineStatus,setOnlineStatus]=useState(()=>endpoint?'Ready to connect':'Hosting not configured · local table only');
@@ -466,6 +465,7 @@ export default function App(){
   const [hostingHealth,setHostingHealth]=useState<'untested'|'ready'|'error'>('untested');
   const [createAfterSetup,setCreateAfterSetup]=useState(false);
   const [isConnected,setConnected]=useState(false);
+  const [legacyInvite,setLegacyInvite]=useState('');
   const [onlineRoomsList,setOnlineRoomsList]=useState<OnlineRoom[]>(onlineRooms);
   const [replayAt,setReplayAt]=useState<number|null>(null);
   const [actionLogOpen,setActionLogOpen]=useState(false);
@@ -544,10 +544,18 @@ export default function App(){
     link.searchParams.delete('room');link.searchParams.delete('relay');
     window.history.replaceState({},'',link);
   }
-  function joinRoom(options?:{room?:string;endpoint?:string}){
+  function joinRoom(options?:{room?:string;endpoint?:string;onConfirmed?:()=>void}){
     try{
       const creating=(options?.room??room).trim()==='';
-      const raw=(creating?defaultRelay(options?.endpoint??endpoint):(options?.endpoint??endpoint)).trim();
+      const requested=options?.endpoint??endpoint;
+      if(!creating&&isLegacyRelay(requested)){
+        // A retired relay cannot be repaired by changing VPN settings. Never
+        // manufacture a replacement room under an old invitation or erase a save.
+        setLegacyInvite((options?.room??room).trim());setBook('settings');setSettingsPage('multiplayer');
+        inform('This invitation uses the retired relay. Ask the host to create a new table.');return;
+      }
+      setLegacyInvite('');
+      const raw=(creating?DEFAULT_RELAY:requested).trim();
       if(!raw){
         setCreateAfterSetup(!options?.room);setBook('settings');setSettingsPage('hosting');
         setOnlineStatus('Hosting not configured · connect a relay below');
@@ -556,13 +564,14 @@ export default function App(){
       const address=normalizeRelay(raw);
       const roomId=(options?.room??room).trim()||('table-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join(''));
       if(!/^[a-z0-9_-]{3,48}$/i.test(roomId))throw new Error('Room code must be 3–48 letters, numbers, dashes or underscores.');
-      connection.current?.close();connection.current=null;setConnected(false);
+      connection.current?.close();connection.current=null;setConnected(false);snapshotRoom.current='';
       setEndpoint(address);setRoom(roomId);setJoinInput(roomId);setOnlineStatus('Connecting…');
       try{localStorage.setItem('seneternal.ws',address);localStorage.setItem('seneternal.name',playerName);}catch{}
       window.history.replaceState({},'',inviteUrl(roomId,address));
       connection.current=new RoomConnection(address,roomId,game.kind==='sandbox'&&!options?.room?'tcg':game.kind,actor,seat,playerName,playerToken(),{
         onJoined:(assigned,joinedRoom)=>{
           if(assigned!==null)setSeat(assigned);
+          options?.onConfirmed?.();
           connection.current?.publishAppearance(appearanceRef.current());
           const known:OnlineRoom={room:joinedRoom,endpoint:address,updated:Date.now(),seat:assigned};
           setOnlineRoomsList(previous=>{
@@ -597,7 +606,7 @@ export default function App(){
   }
   function createOnlineTable(){
     if(!endpoint.trim())setCreateAfterSetup(true);
-    joinRoom({room:''});
+    joinRoom({room:'',endpoint:DEFAULT_RELAY});
   }
   function joinEnteredTable(){
     const value=joinInput.trim();
@@ -893,7 +902,7 @@ export default function App(){
         <UserRound size={19}/>{accountSignedIn&&<span style={{color:'#85e3a1'}}>●</span>}
       </button>
     </div>
-    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay)=>joinRoom({room,endpoint:relay})} onShare={shareRoom}/>
+    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
     <div className="table-world">
       <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
           writeReceipt('Move','Book · '+Math.round(bookOffset.x)+','+Math.round(bookOffset.y)+
@@ -1474,6 +1483,7 @@ export default function App(){
             {settingsPage==='deckbuilder'&&<div className="reader-block"><h3>Deck workspace</h3><p>Build, import, and load decks directly onto the table.</p><button className="reader-primary" onClick={()=>{setBook(null);setDeckboxGame(null);setStudioInitialGame(currentDeckboxGame(game.objects,seat,rememberedDeckboxGame()));setTcgStudioOpen(true);}}>Open Deckbuilder</button></div>}
             {settingsPage==='multiplayer'&&<div className="seneternal-play-together">
               <p className="settings-inline-note">Create or join a table using an invitation link. Invited friends do not need accounts.</p>
+              {legacyInvite&&<section className="seneternal-online-card" role="alert"><strong>Old invitation: {legacyInvite}</strong><p>This table belongs to the retired server. Its save has not been deleted or replaced. Ask the host to start a new table, then send a new invitation.</p><button type="button" className="reader-primary" onClick={createOnlineTable}>Start a new table</button></section>}
               <section className="seneternal-multi-status" aria-live="polite">
                 <span className={'seneternal-multi-status-led '+(isConnected?'online':endpoint?'waiting':'missing')}/>
                 <div><strong>{isConnected?'Connected to '+room:endpoint?'Ready for multiplayer':'Online hosting not connected'}</strong>
@@ -1523,9 +1533,7 @@ export default function App(){
                   <small>{endpoint?'Edit or test server':'Required to create online rooms'}</small></summary>
                 <div className="seneternal-hosting-body">
                   <p>Seneternal includes secure online hosting. Standard HTTPS works without WebSocket upgrades or inbound ports. Custom relays are optional.</p>
-                  <a className="seneternal-hosting-deploy" href="https://render.com/deploy?repo=https://github.com/marcusdhaynes/Seneternal"
-                    target="_blank" rel="noopener noreferrer">Deploy Seneternal relay on Render <ChevronRight size={15}/></a>
-                  <small>Render may charge for the persistent disk and hosting. The preconfigured blueprint keeps games saved between restarts.</small>
+                  <button type="button" className="reader-secondary" onClick={()=>{setEndpoint(DEFAULT_RELAY);setHostingHealth('untested');try{localStorage.setItem('seneternal.ws',DEFAULT_RELAY);}catch{}}}>Use Seneternal hosting</button>
                   <label>Multiplayer server address
                     <input value={endpoint} onChange={e=>{setEndpoint(e.target.value);setHostingHealth('untested');}}
                       placeholder="https://your-service.onrender.com"/>
@@ -1534,7 +1542,7 @@ export default function App(){
                     onClick={testRelay}>{hostingBusy?'Checking connection…':'Save & test connection'} <Wifi size={16}/></button>
                   {hostingHealth==='ready'&&<small className="seneternal-hosting-ok"><Check size={14}/> Server is reachable.</small>}
                   {hostingHealth==='error'&&<small className="seneternal-hosting-error">Unable to connect. Check the server's /health page and deployment status.</small>}
-                  <small>Uses secure WSS for real-time play, with HTTPS fallback for compatible VPN and firewall connections.</small>
+                  <small>Seneternal hosting uses HTTPS directly. No VPN changes or separate server setup are needed.</small>
                 </div>
               </details>}
             {settingsPage==='scripting'&&<>

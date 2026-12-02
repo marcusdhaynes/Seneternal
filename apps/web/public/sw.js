@@ -1,7 +1,7 @@
 // Network-first application shell. Offline navigation can use a cached page,
 // but a missing JavaScript/CSS chunk must NEVER be replaced with HTML:
 // doing so produces a blank screen from a strict module MIME-type error.
-const CACHE='seneternal-shell-v3';
+const CACHE='seneternal-shell-v4-multiplayer';
 const SCOPE=self.registration.scope;
 const SHELL=new URL('./',SCOPE).href;
 self.addEventListener('install',event=>{
@@ -31,7 +31,7 @@ self.addEventListener('fetch',event=>{
     const navigation=request.mode==='navigate';
     const asset=['script','style','image','font'].includes(request.destination);
     try{
-      const response=await fetch(request,navigation?{cache:'no-store'}:undefined);
+      const response=await fetch(request,navigation?{cache:'reload'}:undefined);
       if(response.ok){
         if(navigation&&url.pathname===new URL(SHELL).pathname){
           await cache.put(SHELL,response.clone()).catch(()=>{});
