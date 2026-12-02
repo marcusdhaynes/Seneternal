@@ -5,3 +5,5 @@ export function validRelay(relay:string):boolean;export function validRoom(room:
 export function beginOAuth(provider:string,win?:Window):Promise<void>;
 export function createAccount(storage:Storage):Account;
 export function restoreAccount(account:Account,win?:Window):Promise<IdentityUser|null>;
+
+export function checkNickname(account:Account,value:string):Promise<'invalid'|'available'|'taken'>;

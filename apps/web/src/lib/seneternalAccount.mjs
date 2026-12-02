@@ -1,5 +1,5 @@
 import {SomnielIdentity,oauthURL} from './somniel/identity.mjs';
-export const RPC_NAMES=['seneternal_username','seneternal_profile','seneternal_save_profile','seneternal_search','seneternal_friends_list','seneternal_friend_request','seneternal_friend_accept','seneternal_friend_remove','seneternal_invite_send','seneternal_invite_list','seneternal_invite_dismiss'];
+export const RPC_NAMES=['seneternal_username','seneternal_nickname_available','seneternal_profile','seneternal_save_profile','seneternal_search','seneternal_friends_list','seneternal_friend_request','seneternal_friend_accept','seneternal_friend_remove','seneternal_invite_send','seneternal_invite_list','seneternal_invite_dismiss'];
 export const CALLBACK='https://marcusdhaynes.github.io/Somniel/somniel-login/account/';
 const PENDING='seneternal.oauth.pending.v1';
 const DESTINATIONS=new Map([['https://seneternal.com','/'],['https://www.seneternal.com','/'],['https://marcusdhaynes.github.io','/Seneternal/']]);
@@ -40,4 +40,11 @@ export async function restoreAccount(account,win=window){
   if(result)await account.exchangeCode(result.code,result.verifier);
  }else await account.restore();
  return account.signedIn?await account.getUser():null;
+}
+
+export async function checkNickname(account,value){
+ if(!validNickname(value))return 'invalid';
+ const result=await account.rpc('seneternal_nickname_available',{p_nickname:value.trim()});
+ if(typeof result!=='boolean')throw Error('Invalid availability response.');
+ return result?'available':'taken';
 }

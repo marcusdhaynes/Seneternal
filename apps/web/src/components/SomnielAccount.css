@@ -50,3 +50,10 @@
 .sen-account-loading{padding:30px 12px;text-align:center;color:#e4c9a0}
 
 .sen-account-panel:has(.sen-somniel-login #showLogin[aria-pressed=true]):not(:has(#verificationPanel:not([hidden]))){min-height:min(634px,calc(100dvh - 16px))}
+
+.sen-nickname-status{display:flex;align-items:center;gap:4px;min-height:16px;font-size:10px;font-weight:500;color:#d4c4d7}
+.sen-nickname-status[data-state=available]{color:#8ce4a5}
+.sen-nickname-status:is([data-state=taken],[data-state=invalid],[data-state=error]){color:#ffaaa8}
+.sen-account-content input[data-name-status=available]{border-color:#8ce4a5}
+.sen-account-content input:is([data-name-status=taken],[data-name-status=invalid]){border-color:#ffaaa8}
+.sen-nickname-status>button{min-height:18px;padding:0 5px;font-size:10px;margin-left:auto}

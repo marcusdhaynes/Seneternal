@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makeOAuthStart,validateOAuthReturn,validNickname,validRelay,validRoom,RPC_NAMES,oauthDestination} from '../../../apps/web/src/lib/seneternalAccount.mjs';
+import {makeOAuthStart,validateOAuthReturn,validNickname,checkNickname,validRelay,validRoom,RPC_NAMES,oauthDestination} from '../../../apps/web/src/lib/seneternalAccount.mjs';
 const challenge='a'.repeat(43),nonce='b'.repeat(32),pending={nonce,verifier:'c'.repeat(43),started:1000};
 for(const origin of ['https://seneternal.com','https://www.seneternal.com','https://marcusdhaynes.github.io'])test('production sign-in '+origin,()=>{
  const u=new URL(makeOAuthStart(origin,'google',challenge,nonce));assert.equal(u.hostname,'marcusdhaynes.github.io');assert.ok(!u.href.includes('localhost'));
@@ -14,4 +14,12 @@ test('callback error stays inline',()=>assert.throws(()=>validateOAuthReturn(cal
 for(const relay of ['ws://localhost:3000','https://example.com','wss://user:pass@example.com','wss://localhost'])test('reject unsafe invite '+relay,()=>assert.equal(validRelay(relay),false));
 test('valid multiplayer invite',()=>{assert.ok(validRelay('wss://seneternal-multiplayer.onrender.com'));assert.ok(validRoom('table-abc123'));assert.ok(!validRoom('../bad'));});
 test('nickname validation',()=>{assert.ok(validNickname('Player One'));assert.ok(!validNickname('a'));assert.ok(!validNickname('<script>'));});
-test('RPC allowlist isolates Seneternal',()=>{assert.ok(RPC_NAMES.every(n=>n.startsWith('seneternal_')));assert.equal(new Set(RPC_NAMES).size,11);});
+test('RPC allowlist isolates Seneternal',()=>{assert.ok(RPC_NAMES.every(n=>n.startsWith('seneternal_')));assert.equal(new Set(RPC_NAMES).size,12);});
+
+for(const name of ['', 'ab', 'a'.repeat(33), 'bad!', '<script>', 'éclair'])test('invalid nickname never calls database: '+name,async()=>{
+ assert.equal(await checkNickname({rpc:()=>{throw Error('unexpected request');}},name),'invalid');
+});
+for(const [value,answer] of [['Alice',true],['alice',false],[' Alice ',true],['Existing Name',false],['A_B-9',true],['a'.repeat(32),true]])test('live availability uses exact normalized candidate '+value,async()=>{
+ assert.equal(await checkNickname({rpc:async(n,args)=>{assert.equal(n,'seneternal_nickname_available');assert.equal(args.p_nickname,value.trim());return answer;}},value),answer?'available':'taken');
+});
+test('failed availability never produces green confirmation',async()=>{await assert.rejects(checkNickname({rpc:async()=>{throw Error('network');}},'Alice'));await assert.rejects(checkNickname({rpc:async()=>({available:true})},'Alice'));});
