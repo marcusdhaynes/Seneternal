@@ -1,7 +1,7 @@
-import {useLayoutEffect,useMemo,useRef,useState,type CSSProperties,type ReactNode} from 'react';
+import {memo,useLayoutEffect,useMemo,useRef,type CSSProperties,type ReactNode} from 'react';
 import type {CatalogCard} from '../lib/tcgCatalog';
 import {cardInfo,splitCardName} from '../lib/cardPresentation';
-import {STARLIGHT_TEMPLATES,starlightTemplate,starlightFrame,emblemDigitLayout,type Zone} from '../lib/starlightTemplates';
+import {STARLIGHT_TEMPLATES,starlightTemplate,emblemDigitLayout,type Zone} from '../lib/starlightTemplates';
 import {StarlightInkCrest,RarityIcon} from './LorcanaIcons';
 import {CARD_SYMBOL_PATHS} from '../lib/cardSymbolPaths';
 import {centerCostGlyph,splitExertText} from '../lib/starlightGlyphs';
@@ -42,19 +42,13 @@ function Field({zone,kind,children}:{zone:Zone;kind:string;children:ReactNode}){
 function Stat({kind,value,label}:{kind:'strength'|'willpower'|'movement';value:string;label:string}){
  return value!==''?<span className="sl-stat" aria-label={label+' '+value}><Emblem kind={kind} value={value}/></span>:null;
 }
-export function StarlightCard({card,imageAspect}:{card:CatalogCard;imageAspect:number}){
+export const StarlightCard=memo(function StarlightCard({card,imageAspect}:{card:CatalogCard;imageAspect:number}){
  const info=useMemo(()=>cardInfo(card),[card]),title=splitCardName(card.name),kind=starlightTemplate(card),layout=STARLIGHT_TEMPLATES[kind];
- const root=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null);
- const [rect,setRect]=useState<CSSProperties>({});
+ const frame=useRef<HTMLDivElement>(null);
  const landscape=kind==='location',rotate=landscape&&imageAspect>0&&imageAspect<1;
  const ratio=imageAspect|| (landscape?7/5:5/7);
  const get=(label:string)=>info.stats.find(s=>s.label===label)?.value??'';
  const lore=Math.max(0,Math.min(20,Number(get('Lore'))||0));
- useLayoutEffect(()=>{
-  const el=root.current;if(!el)return;
-  const resize=()=>setRect(starlightFrame(el.clientWidth,el.clientHeight,ratio));
-  resize();const observer=new ResizeObserver(resize);observer.observe(el);return()=>observer.disconnect();
- },[ratio]);
  useLayoutEffect(()=>{
   const el=frame.current;if(!el)return;
   const fit=()=>{
@@ -75,13 +69,13 @@ export function StarlightCard({card,imageAspect}:{card:CatalogCard;imageAspect:n
    }
   };
   let frameId=0;const schedule=()=>{cancelAnimationFrame(frameId);frameId=requestAnimationFrame(fit);};
-  fit();const observer=new ResizeObserver(schedule);observer.observe(el);
+  schedule();const observer=new ResizeObserver(schedule);observer.observe(el);
   return()=>{observer.disconnect();cancelAnimationFrame(frameId);};
- },[card,rect]);
+ },[card,ratio]);
  const classifications=kind==='character'?info.classifications:info.types;
  const rules=info.rules;
- return <div ref={root} className="tcgb-starlight-card" aria-label={card.name+' card information'}>
-  <div className="sl-registered-frame" style={rect}>
+ return <div className="tcgb-starlight-card" aria-label={card.name+' card information'}>
+  <div className="sl-registered-frame" style={{'--sl-image-ratio':ratio} as CSSProperties}>
    <div className={'sl-template sl-template-'+kind+(rotate?' sl-rotate-location':'')} ref={frame} data-template={kind}>
     {card.cost!==''&&<Field zone={layout.cost} kind="cost"><span className="sl-cost-emblem"><Emblem kind="cost" value={card.cost} inkable={info.inkable===true}/></span></Field>}
     <Field zone={layout.name} kind="name"><strong>{title.name}</strong>{title.subtitle&&<small>{title.subtitle}</small>}</Field>
@@ -96,4 +90,4 @@ export function StarlightCard({card,imageAspect}:{card:CatalogCard;imageAspect:n
    </div>
   </div>
  </div>;
-}
+});

@@ -44,6 +44,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [deckShare,setDeckShare]=useState(0);
  const splitRef=useRef<HTMLDivElement>(null);
  const builderRef=useRef<HTMLElement>(null);
+ useEffect(()=>{const preload=new Image();preload.src=import.meta.env.BASE_URL+'card-water-v3.png';},[]);
 
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);

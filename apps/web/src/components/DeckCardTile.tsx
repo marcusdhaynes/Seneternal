@@ -15,12 +15,21 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const [focused,setFocused]=useState(false);
  const [keepInfo,setKeepInfo]=useState(false);
  const [imageAspect,setImageAspect]=useState(0);
- const [keepTrace,setKeepTrace]=useState(false);
+ const [prepared,setPrepared]=useState(false);
+ const canTrace=Boolean(showImages&&card.image);
+ // Warm only nearby tiles, while normal artwork is being browsed. Once warm,
+ // preserve the semantic DOM and its measured typography across mode changes.
+ useEffect(()=>{const el=root.current;if(!el||!canTrace||prepared)return;
+  if(typeof IntersectionObserver==='undefined'){setPrepared(true);return;}
+  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){observer.disconnect();setPrepared(true);}}, {rootMargin:'280px'});
+  observer.observe(el);return()=>observer.disconnect();
+ },[canTrace,prepared]);
  const active=inspectMode!=='off'&&(revealed||hovered||focused);
  useEffect(()=>{if(inspectMode==='off'){setRevealed(false);}},[inspectMode]);
  const inspection=cardInspectState(inspectMode,active,Boolean(showImages&&card.image));
  const infoActive=inspection.info;
- useEffect(()=>{if(inspection.trace){setKeepTrace(true);return;}const timeout=window.setTimeout(()=>setKeepTrace(false),300);return()=>window.clearTimeout(timeout);},[inspection.trace]);
+ useEffect(()=>{if(inspection.trace&&active&&!prepared)setPrepared(true);},[inspection.trace,active,prepared]);
+ const traceReady=canTrace&&(prepared||inspection.trace&&active);
  // Leave the content mounted through the opacity transition, but avoid
  // constructing detailed information for every untouched gallery card.
  useEffect(()=>{if(infoActive){setKeepInfo(true);return;}
@@ -52,7 +61,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   move(e);clear();
   if(!g.held&&!g.moved&&inspectMode!=='off')setRevealed(v=>!v);
  };
- return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(infoActive?' info-visible':'')+(inspection.trace?' trace-visible':'')+(inspection.quantity?' quantity-visible':'')+(inspectMode==='off'?' inspection-off':'')} aria-label={card.name}
+ return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(infoActive?' info-visible':'')+(inspection.trace&&traceReady?' trace-visible':'')+(inspectMode==='trace-all'?' trace-all-mode':'')+(inspection.quantity?' quantity-visible':'')+(inspectMode==='off'?' inspection-off':'')} aria-label={card.name}
   onPointerEnter={e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')setHovered(true);}}
   onPointerLeave={()=>{clear();setHovered(false);}}
   onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={clear}
@@ -66,7 +75,10 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
      onError={e=>{const el=e.currentTarget;if(el.getAttribute('src')!==card.image)el.src=card.image;}}/>:<span>✦</span>}
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true">{(infoActive||keepInfo)&&<CardFluid/>}</div>
-  {(inspection.trace||keepTrace)&&<div className="tcgb-card-trace" aria-hidden={!inspection.trace}><CardFluid/><StarlightCard card={card} imageAspect={imageAspect}/></div>}
+  {traceReady&&<div className="tcgb-card-trace" aria-hidden={!inspection.trace}>
+   <div className="sl-water-window"><CardFluid/></div>
+   <StarlightCard card={card} imageAspect={imageAspect}/>
+  </div>}
   <div className="tcgb-card-overlays">
    <div className="tcgb-card-information tcgb-notes-only" inert={!infoActive} aria-hidden={!infoActive}>
     {(infoActive||keepInfo)&&<button type="button" className="tcgb-card-detail-link" onPointerDown={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onDetails();}}>Deck Notes &amp; Details</button>}

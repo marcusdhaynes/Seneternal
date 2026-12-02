@@ -77,7 +77,7 @@ test('supplied symbols replace generic shapes and both trace directions fade',()
  const trace=src('StarlightCard.tsx');
  assert.match(trace,/CARD_SYMBOL_PATHS\[kind\]/);
  assert.match(trace,/CARD_SYMBOL_PATHS\.cost/);
- assert.match(tile,/inspection\.trace\|\|keepTrace/);
+ assert.match(tile,/traceReady&&<div className="tcgb-card-trace"/);
  assert.match(css,/transition:opacity \.28s ease/);
  assert.match(src('CardFluid.tsx'),/<img className="sl-fluid-canvas"/);
 });
@@ -90,4 +90,21 @@ test('digits use measured optical centering and a lightweight face, while crests
  assert.match(trace,/Math\.max\(4,base\*\.65\)/);
  assert.match(trace,/className="sl-crest-zone"/);
  assert.match(css,/\.sl-ink-crest:only-child\{max-width:100%\}/);
+});
+
+test('All reuses warmed semantic DOM rather than mounting every card at selection time',()=>{
+ assert.match(tile,/const traceReady=canTrace&&\(prepared\|\|inspection\.trace&&active\)/);
+ assert.match(tile,/rootMargin:'280px'/);
+ assert.match(src('StarlightCard.tsx'),/StarlightCard=memo\(/);
+ assert.match(src('StarlightCard.tsx'),/schedule\(\);const observer=new ResizeObserver/);
+ assert.match(css,/trace-all-mode\.trace-visible \.tcgb-card-trace\{transition:opacity \.09s/);
+ assert.match(src('TcgDeckBuilder.tsx'),/preload.src=import.meta.env.BASE_URL\+'card-water-v3\.png'/);
+});
+test('fixed rectangular artwork opening feathers only the water layer, preserving card data',()=>{
+ const mask=readFileSync(new URL('../../../apps/web/src/assets/starlight-art-window.svg',import.meta.url),'utf8');
+ assert.match(mask,/rect x="8" y="21" width="84" height="48"/);
+ assert.match(mask,/feGaussianBlur stdDeviation="2.8 3.2"/);
+ assert.match(tile,/<div className="sl-water-window"><CardFluid\/><\/div>/);
+ assert.match(css,/sl-water-window\{[^}]*mask-image:url\('\.\.\/assets\/starlight-art-window.svg'\)/);
+ assert.match(css,/\.tcgb-starlight-card\{container-type:size\}/);
 });

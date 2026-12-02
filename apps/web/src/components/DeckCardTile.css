@@ -278,3 +278,12 @@
 /* Browser-native APNG: keep the existing masking and fade, but never apply a
    canvas-specific layout or a static-animation override to the water itself. */
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result img.sl-fluid-canvas{position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover!important;pointer-events:none;display:block!important;border:0!important;border-radius:0!important;filter:none!important}
+
+/* Warmed overlays switch by opacity, without creating a new subtree on All. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-card-trace{background:transparent;transition:opacity .28s ease;isolation:isolate}
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result.trace-all-mode.trace-visible .tcgb-card-trace{transition:opacity .09s ease-out}
+/* The original card is already beneath this layer. Reveal its artwork through
+   a fixed, feathered rectangular opening; no second image or download. */
+.tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-water-window{position:absolute;inset:0;z-index:0;background:#10071d;pointer-events:none;mask-image:url('../assets/starlight-art-window.svg');mask-mode:alpha;mask-repeat:no-repeat;mask-size:100% 100%;-webkit-mask-image:url('../assets/starlight-art-window.svg');-webkit-mask-repeat:no-repeat;-webkit-mask-size:100% 100%}
+.tcgb-starlight-card{container-type:size}
+.tcgb-starlight-card .sl-registered-frame{left:50%;top:50%;transform:translate(-50%,-50%);width:min(100cqw,calc(100cqh * var(--sl-image-ratio)));height:min(100cqh,calc(100cqw / var(--sl-image-ratio)));container-type:size}
