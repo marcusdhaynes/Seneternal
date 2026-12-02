@@ -59,3 +59,5 @@
 .sen-nickname-status>button{min-height:18px;padding:0 5px;font-size:10px;margin-left:auto}
 
 .sen-shared-name-help{font-size:11px;color:#dbcbe3;font-weight:400}.sen-shared-name-help a{color:#ffe0a5;text-decoration:underline}.sen-shared-name-help button{display:inline-flex;min-height:18px;padding:1px 5px;font-size:10px}
+
+.sen-global-account{min-width:0;width:100%;margin-bottom:8px}.sen-global-account:empty{display:none}.sen-global-account .sl-account-view{min-width:0}.sen-global-account .somniel-account-manager label{display:grid;gap:4px}
