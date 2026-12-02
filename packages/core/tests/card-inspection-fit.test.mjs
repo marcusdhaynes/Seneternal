@@ -102,9 +102,17 @@ test('All reuses warmed semantic DOM rather than mounting every card at selectio
 });
 test('fixed rectangular artwork opening feathers only the water layer, preserving card data',()=>{
  const mask=readFileSync(new URL('../../../apps/web/src/assets/starlight-art-window.svg',import.meta.url),'utf8');
- assert.match(mask,/rect x="8" y="21" width="84" height="48"/);
- assert.match(mask,/feGaussianBlur stdDeviation="2.8 3.2"/);
- assert.match(tile,/<div className="sl-water-window"><CardFluid\/><\/div>/);
+ assert.match(mask,/rect x="8" y="8" width="84" height="61"/);
+ assert.match(mask,/feGaussianBlur stdDeviation="2.8"/);
+ assert.match(tile,/<div className="sl-water-window" style=\{pocket\?/);
  assert.match(css,/sl-water-window\{[^}]*mask-image:url\('\.\.\/assets\/starlight-art-window.svg'\)/);
  assert.match(css,/\.tcgb-starlight-card\{container-type:size\}/);
+});
+
+test('art reaches the equal eight-unit top margin and a round feathered water pocket follows the cost',()=>{
+ assert.match(tile,/costWaterPocket\(starlightTemplate\(card\),imageAspect\)/);
+ assert.match(css,/radial-gradient\(circle at var\(--sl-cost-x/);
+ assert.match(css,/mask-composite:add/);
+ assert.match(css,/-webkit-mask-composite:source-over/);
+ assert.match(tile,/card.cost!==''\?1:0/);
 });

@@ -32,3 +32,17 @@ export function costBadgeFrame(frame:{left:number;top:number;width:number;height
  const w=zone[2]*frame.width/100,h=zone[3]*frame.height/100,size=Math.min(w,h);
  return {left:frame.left+zone[0]*frame.width/100+(w-size)/2,top:frame.top+zone[1]*frame.height/100+(h-size)/2,size};
 }
+
+// Match the same fitted image and location rotation as StarlightCard, expressed
+// in tile-width units (100 x 140). The artwork window itself stays uniform.
+export function costWaterPocket(kind:LorcanaTemplate,imageAspect:number){
+ const landscape=kind==='location',ratio=imageAspect>0?imageAspect:landscape?7/5:5/7;
+ const frame=starlightFrame(100,140,ratio);
+ const rotate=landscape&&imageAspect>0&&imageAspect<1;
+ const local=rotate?{left:0,top:0,width:frame.height,height:frame.width}:{left:0,top:0,width:frame.width,height:frame.height};
+ const badge=costBadgeFrame(local,STARLIGHT_TEMPLATES[kind].cost);
+ const bx=badge.left+badge.size/2,by=badge.top+badge.size/2;
+ const x=rotate?frame.left+frame.width-by:frame.left+bx;
+ const y=rotate?frame.top+bx:frame.top+by;
+ return {x,y:y/1.4,inner:badge.size/2+2.5,outer:badge.size/2+6.5};
+}

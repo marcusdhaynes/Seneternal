@@ -1,8 +1,9 @@
-import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import './DeckCardTile.css';
 import {StarlightCard} from './StarlightCard';
 import {CardFluid} from './CardFluid';
+import {costWaterPocket,starlightTemplate} from '../lib/starlightTemplates';
 import {cardInspectState,type CardInspectMode} from '../lib/cardInspectMode';
 import {bestCardImage,type CatalogCard} from '../lib/tcgCatalog';
 import {fitCardRect,cardRectTransform,CARD_HOLD_MS,CARD_HOLD_SLOP,type CardRect} from '../lib/cardPresentation';
@@ -30,6 +31,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  const infoActive=inspection.info;
  useEffect(()=>{if(inspection.trace&&active&&!prepared)setPrepared(true);},[inspection.trace,active,prepared]);
  const traceReady=canTrace&&(prepared||inspection.trace&&active);
+ const pocket=traceReady?costWaterPocket(starlightTemplate(card),imageAspect):null;
  // Leave the content mounted through the opacity transition, but avoid
  // constructing detailed information for every untouched gallery card.
  useEffect(()=>{if(infoActive){setKeepInfo(true);return;}
@@ -76,7 +78,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   </button>
   <div className="tcgb-card-smoke" aria-hidden="true">{(infoActive||keepInfo)&&<CardFluid/>}</div>
   {traceReady&&<div className="tcgb-card-trace" aria-hidden={!inspection.trace}>
-   <div className="sl-water-window"><CardFluid/></div>
+   <div className="sl-water-window" style={pocket?{'--sl-cost-x':pocket.x+'%','--sl-cost-y':pocket.y+'%','--sl-cost-inner':pocket.inner+'cqw','--sl-cost-outer':pocket.outer+'cqw','--sl-cost-opacity':card.cost!==''?1:0} as CSSProperties:undefined}><CardFluid/></div>
    <StarlightCard card={card} imageAspect={imageAspect}/>
   </div>}
   <div className="tcgb-card-overlays">
