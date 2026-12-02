@@ -83,18 +83,18 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
   [s(x.name),s(x.version)].filter(Boolean).join(' - '),{
   number:s(x.collector_number),set:s(set.name||set.code),rarity:s(x.rarity),
   type:words(x.type).join(' / '),types:words(x.type),
-  colors:words(x.ink),cost:s(x.cost),text:typeof x.text==='string'?x.text:s(x.text),
+  colors:words(x.inks??x.colors??x.ink).flatMap(v=>v.split(/\s*\/\s*|\s*,\s*/)).filter(Boolean),cost:s(x.cost),text:typeof x.text==='string'?x.text:s(x.text),
   image:img(digital.png||digital.large||digital.normal||digital.small),price:n(rec(x.prices).usd),
   legalities:Object.fromEntries(Object.entries(rec(x.legalities)).map(([k,v])=>[k,s(v)])),
   attributes:{Inkable:s(x.inkwell),Strength:s(x.strength),Willpower:s(x.willpower),Lore:s(x.lore),Movement:s(x.move_cost),
     Classifications:words(x.classifications).join('|'),Keywords:words(x.keywords).join('|')||extractLorcanaKeywords(s(x.text)).join('|'),
-    Franchise:words(x.franchise||x.story).join('|'),Artist:s(x.illustrator||x.artist),Flavor:typeof x.flavor_text==='string'?x.flavor_text:s(x.flavor_text),Language:s(x.lang||x.language),SetTotal:s(set.card_count),'Set Code':s(set.code)}
+    Franchise:words(x.franchise||x.story).join('|'),Artist:words(x.illustrators??x.illustrator??x.artist).join('|'),Layout:s(x.layout),'Release Date':s(x.released_at),InkKnown:String('ink' in x||'inks' in x||'colors' in x),Flavor:typeof x.flavor_text==='string'?x.flavor_text:s(x.flavor_text),Language:s(x.lang||x.language),SetTotal:s(set.card_count),'Set Code':s(set.code)}
  });
  if(game==='gundam')return card(game,x.product_id||x.card_number,x.name,{
   number:s(x.card_number),set:s(x.set_name||x.set_code),rarity:s(x.rarity),
   type:s(x.card_type),types:words(x.card_type),colors:words(x.color),
   cost:s(x.cost),text:s(x.effect),image:img(x.image_url),
-  attributes:{AP:s(x.ap_raw??x.ap),HP:s(x.hp_raw??x.hp),Level:s(x.level),Traits:s(x.trait)}
+  attributes:{AP:s(x.ap_raw??x.ap),HP:s(x.hp_raw??x.hp),Level:s(x.level),Traits:words(x.trait).join('|')}
  });
  if(game==='mtg'){
   const faces=arr(x.card_faces);
@@ -108,7 +108,7 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
        rec(x.image_uris).small||facesUris.small),
    price:n(rec(x.prices).usd),legalities:Object.fromEntries(
     Object.entries(rec(x.legalities)).map(([k,v])=>[k,s(v)])),
-   attributes:{Mana:s(x.mana_cost),Power:s(x.power),Toughness:s(x.toughness),Artist:s(x.artist),'Set Code':s(x.set),'MTGO ID':s(x.mtgo_id)}
+   attributes:{Mana:s(x.mana_cost),Power:s(x.power),Toughness:s(x.toughness),Artist:words(x.artist).join('|'),'Set Code':s(x.set),'MTGO ID':s(x.mtgo_id),Keywords:words(x.keywords).join('|'),Language:s(x.lang),Layout:s(x.layout),'Release Date':s(x.released_at)}
   });
  }
  if(game==='onepiece')return card(game,
@@ -122,7 +122,7 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
   text:s(x.card_text||x.card_effect||x.effect||x.text),
   image:img(x.card_image||x.image_url||x.card_image_url),
   attributes:{Power:s(x.card_power??x.power),Counter:s(x.counter_amount??x.counter),
-   Attribute:s(x.attribute),Life:s(x.life),Traits:s(x.sub_types)}
+   Attribute:s(x.attribute),Life:s(x.life),Traits:words(x.sub_types).join('|')}
  });
  if(game==='pokemon'){
   const original=rec(x.set);
@@ -144,7 +144,7 @@ export function normalizeTcgCard(game:TcgId,value:unknown):CatalogCard|null{
    text:s(x.description),image:img(art.fullURL||art.thumbnailURL||
     media.find(m=>/image|thumbnail|card/i.test(s(m.type)))?.url),
    attributes:{Energy:s(rec(x.stats).energy),Might:s(rec(x.stats).might),
-     Tags:words(x.tags).join(', '),Keywords:words(x.keywords).join(', ')}
+     Tags:words(x.tags).join('|'),Keywords:words(x.keywords).join('|')}
   });
  }
  if(game==='yugioh'){
@@ -188,7 +188,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
    // Legacy Lorcast caches omitted each character's separate version,
    // making imported full titles impossible to match. Refresh those
    // records once while leaving the other six cached games untouched.
-   resolve(game==='lorcana'&&saved?.schema!==5?null:saved||null);
+   resolve(saved?.schema===6?saved:null);
   };req.onerror=()=>resolve(null);}
   catch{resolve(null);}
  });
@@ -196,7 +196,7 @@ async function readCache(game:TcgId):Promise<{time:number;cards:CatalogCard[]}|n
 async function writeCache(game:TcgId,cards:CatalogCard[]){
  const db=await database();if(!db)return;
  try{const tx=db.transaction('catalogs','readwrite');
-   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:5},game);
+   tx.objectStore('catalogs').put({time:Date.now(),cards,schema:6},game);
  }catch{/* Quota and private browsing must never block the builder. */}
 }
 const wait=(ms:number,signal:AbortSignal)=>new Promise<void>((resolve,reject)=>{
@@ -412,11 +412,11 @@ export function enrichLorcanaCards(cards:CatalogCard[],source:unknown){
    const allowed=rec(value).allowed;
    if(typeof allowed==='boolean')legalities[key.toLowerCase()]=allowed?'legal':'not_legal';
   }
-  return {...c,legalities,attributes:{...c.attributes,
+  return {...c,colors:words(data.colors??data.color).length?words(data.colors??data.color):c.colors,legalities,attributes:{...c.attributes,
    Franchise:s(data.story)||c.attributes.Franchise,
-   Artist:s(data.artist)||c.attributes.Artist,Flavor:(typeof data.flavorText==='string'?data.flavorText:s(data.flavorText))||c.attributes.Flavor,Language:s(data.language)||c.attributes.Language,SetTotal:s(data.setCardCount)||c.attributes.SetTotal,
-   Keywords:words(data.keywords).join('|')||c.attributes.Keywords,
-   Classifications:words(data.subtypes).join('|')||c.attributes.Classifications,
+   Artist:[...new Set([...words(data.artists??data.artist),...(c.attributes.Artist||'').split('|')].filter(Boolean))].join('|'),Flavor:(typeof data.flavorText==='string'?data.flavorText:s(data.flavorText))||c.attributes.Flavor,Language:s(data.language)||c.attributes.Language,SetTotal:s(data.setCardCount)||c.attributes.SetTotal,
+   Keywords:[...new Set([...words(data.keywords),...(c.attributes.Keywords||'').split('|')].filter(Boolean))].join('|'),
+   Classifications:[...new Set([...words(data.subtypes),...(c.attributes.Classifications||'').split('|')].filter(Boolean))].join('|'),
    Movement:s(data.moveCost)||c.attributes.Movement}};
  });
 }
@@ -435,7 +435,7 @@ async function fetchCatalog(game:TcgId,onUpdate:(v:CatalogUpdate)=>void,signal:A
    await wait(110,signal);
    const result=await json('https://api.lorcast.com/v0/sets/'+encodeURIComponent(s(set.code||set.id))+'/cards',signal);
    all.push(...toCards(game,Array.isArray(result)?result:rec(result).results));
-   if(index%2===0||index===sets.length-1)publish('Loaded set '+(index+1)+' / '+sets.length,all,true);
+   if(index%2===0||index===sets.length-1)publish('Loaded set '+(index+1)+' / '+sets.length,[...all],true);
   }
   const base=unique(all);
   try{

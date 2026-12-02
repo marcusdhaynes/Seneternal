@@ -31,6 +31,7 @@ export function DeckTagSearch(p:Props){
  const suggestions=useMemo(()=>tagSuggestions(p.groups,p.filters,p.query,category),[p.groups,p.filters,p.query,category]);
  const grouped=useMemo(()=>{const result=new Map<string,typeof suggestions>();for(const item of suggestions){const list=result.get(item.tag.title)??[];list.push(item);result.set(item.tag.title,list);}return [...result];},[suggestions]);
  const ordered=useMemo(()=>grouped.flatMap(([,items])=>items),[grouped]);
+ const indices=useMemo(()=>new Map(ordered.map((item,i)=>[item,i])),[ordered]);
  useEffect(()=>{setCursor(0);},[p.query,category,p.filters]);
  useEffect(()=>{if(!open)return;const outside=(e:PointerEvent)=>{if(root.current&&!e.composedPath().includes(root.current))setOpen(false);};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[open]);
  const choose=(item:typeof suggestions[number])=>{p.toggle(item.tag.key,item.tag.value);p.setQuery(item.remainder);setOpen(false);setCategory('all');input.current?.focus();};
@@ -53,9 +54,9 @@ export function DeckTagSearch(p:Props){
    <button className="tcgb-tag-trigger" type="button" aria-label="Browse search tags" aria-expanded={open} aria-controls={id} onClick={()=>{setCategory('all');setOpen(v=>!v);}}><Tags size={14}/><ChevronDown size={11}/></button>
   </div>
   {open&&<div className="tcgb-tag-menu">
-   <div className="tcgb-tag-menu-header"><strong>Search Tags</strong><select aria-label="Tag category" value={category} onChange={e=>setCategory(e.target.value as FilterKey|'all')}><option value="all">All Categories</option>{p.groups.map(g=><option key={g.key} value={g.key}>{g.title}</option>)}</select><button type="button" aria-label="Close tags" onClick={()=>setOpen(false)}><X size={14}/></button></div>
+   <div className="tcgb-tag-menu-header"><strong>Search Tags · {ordered.length.toLocaleString()}</strong><select aria-label="Tag category" value={category} onChange={e=>setCategory(e.target.value as FilterKey|'all')}><option value="all">All Categories</option>{p.groups.map(g=><option key={g.key} value={g.key}>{g.title}</option>)}</select><button type="button" aria-label="Close tags" onClick={()=>setOpen(false)}><X size={14}/></button></div>
    <div className="tcgb-tag-options" id={id} role="listbox" aria-label="Suggested search tags">
-    {grouped.map(([title,items])=><div key={title} role="group" aria-label={title} className="tcgb-tag-category"><div className="tcgb-tag-category-title">{title}</div><div className="tcgb-tag-category-items">{items.map(item=>{const i=ordered.indexOf(item);return <button id={id+'-'+i} key={item.tag.key+':'+item.tag.value} type="button" role="option" aria-selected={active===item} onMouseEnter={()=>setCursor(i)} onPointerDown={e=>e.preventDefault()} onClick={()=>choose(item)}>{item.tag.label}</button>;})}</div></div>)}
+    {grouped.map(([title,items])=><div key={title} role="group" aria-label={title} className="tcgb-tag-category"><div className="tcgb-tag-category-title">{title}</div><div className="tcgb-tag-category-items">{items.map(item=>{const i=indices.get(item)!;return <button id={id+'-'+i} key={item.tag.key+':'+item.tag.value} type="button" role="option" aria-selected={active===item} onMouseEnter={()=>setCursor(i)} onPointerDown={e=>e.preventDefault()} onClick={()=>choose(item)}>{item.tag.label}</button>;})}</div></div>)}
     {!ordered.length&&<div className="tcgb-tag-no-results">No matching tags. Your text still searches card names and rules.</div>}
    </div>
    <div className="tcgb-tag-hint">Within a category: any selected tag. Across categories: all selected categories. Try color:amber or keyword:rush.</div>

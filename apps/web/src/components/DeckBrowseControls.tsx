@@ -1,38 +1,12 @@
 import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,Grid2X2,List,Minus,Plus,SlidersHorizontal,X} from 'lucide-react';
-import {INKS,COSTS,RARITIES,SETS,KEYWORDS,CLASSIFICATIONS,FRANCHISES,FILTER_KEYS,cardValues,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
-import type {CatalogCard,TcgId} from '../lib/tcgCatalog';
+import {FILTER_KEYS,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
+import type {TcgId} from '../lib/tcgCatalog';
 import {FilterIcon,hasFilterIcon} from './LorcanaIcons';
 import {CARD_INSPECT_MODES,toggleCardInspectMode,type CardInspectMode} from '../lib/cardInspectMode';
-type Option={value:string;label?:string};
-const opts=(xs:string[]):Option[]=>xs.map(value=>({value}));
-const ink=opts(['Uninkable','Inkable']),cost=opts(COSTS),colors=opts(INKS),rarities=opts(RARITIES);
-const nums=(from:number,to:number,plus=false)=>opts([...Array.from({length:to-from+1},(_,i)=>String(i+from)),...(plus?['9+']:[])]);
-export type Group={key:FilterKey;title:string;options:Option[];visual?:boolean};
-function mergeOptions(base:Option[],extra:string[]){
- const seen=new Set(base.map(x=>canonical(x.value)));
- return [...base,...extra.filter(v=>v&&!seen.has(canonical(v))&&!(v==='promo'&&seen.has('special'))).map(value=>({value}))];
-}
-export function makeFilterGroups(cards:CatalogCard[],game:TcgId):Group[]{
- const distinct=(key:FilterKey)=>[...new Set(cards.flatMap(c=>cardValues(c,key)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
- const group=(key:FilterKey,title:string,base:Option[]=[],visual=false):Group=>({key,title,options:mergeOptions(base,distinct(key)),visual});
- if(game!=='lorcana')return [group('colors','Colors'),group('types','Types'),group('cost','Cost'),group('set','Set'),group('rarity','Rarity'),group('legality','Legality')].filter(g=>g.options.length);
- return [
- group('colors','Colors',colors,true),group('types','Types',opts(['Action','Character','Item','Location','Song'])),
- // Numeric buckets are fixed; values >=9 never add duplicate chips.
- {key:'cost',title:'Cost',options:cost,visual:true},
- {key:'inkwell',title:'Inkwell',options:ink,visual:true},
- group('legality','Legality',opts(['Infinity','Core Constructed'])),
- group('set','Set',opts(SETS)),group('rarity','Rarity',rarities,true),
- {key:'strength',title:'Strength',options:nums(0,8,true),visual:true},
- {key:'willpower',title:'Willpower',options:nums(1,8,true),visual:true},
- {key:'lore',title:'Lore',options:nums(1,5),visual:true},
- {key:'movement',title:'Movement',options:opts(['1','2','3','6']),visual:true},
- group('keywords','Keywords',opts(KEYWORDS)),group('classifications','Classifications',opts(CLASSIFICATIONS)),
- group('franchise','Franchise',opts(FRANCHISES))
- ];
-}
+import {quickFilterGroup,type Group} from '../lib/deckFilterGroups';
+export {makeFilterGroups} from '../lib/deckFilterGroups';
 type Props={inspectMode:CardInspectMode;setInspectMode:(mode:CardInspectMode)=>void;panelRoot:RefObject<HTMLElement|null>;groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
 export function DeckBrowseControls(p:Props){
  const [viewOpen,setViewOpen]=useState(false),[filterSearch,setFilterSearch]=useState('');
@@ -51,7 +25,7 @@ export function DeckBrowseControls(p:Props){
  },[p.showFilters,p.setShowFilters]);
  const active=FILTER_KEYS.reduce((n,key)=>n+(p.filters[key]?.length??0),p.ownedOnly?1:0);
  const buttons=(group:Group)=>group.options.map(option=>{
-  const selected=p.filters[group.key]?.includes(option.value)??false;
+  const selected=p.filters[group.key]?.some(v=>canonical(v)===canonical(option.value))??false;
   const icon=p.game==='lorcana'&&hasFilterIcon(group.key,option.value)
    ?<FilterIcon group={group.key} value={option.value}/>:null;
   return <button key={option.value} type="button" className={'tcgb-facet'+(selected?' chosen':'')+(icon?' icon-only':'')} title={option.label??option.value} aria-label={group.title+': '+option.value} aria-pressed={selected} onClick={()=>p.toggle(group.key,option.value)}>
@@ -68,7 +42,7 @@ export function DeckBrowseControls(p:Props){
    <button onClick={()=>p.setDescending(!p.descending)}>{p.descending?'Descending ↓':'Ascending ↑'}</button><button onClick={()=>setViewOpen(false)}>Done</button></div>}
   </div>
  
-  {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group" data-facet-group={k}>{buttons(g)}</div>})}</div>}
+  {p.game==='lorcana'&&<div className="tcgb-quick-facets" aria-label="Quick Filters">{(['inkwell','cost','colors'] as FilterKey[]).map(k=>{const g=p.groups.find(x=>x.key===k);return g&&<div key={k} className="tcgb-icon-group" data-facet-group={k}>{buttons(quickFilterGroup(g))}</div>})}</div>}
   <div className="tcgb-inspect-pill" role="group" aria-label="Card inspection mode">
    {CARD_INSPECT_MODES.map((mode,i)=><button key={mode} type="button" aria-pressed={p.inspectMode===mode} aria-label={['Condensed information on hover or tap','Starlight original card on hover or tap','Starlight on every card'][i]} title={['Information','Starlight on hover or tap','Starlight on all cards'][i]} onClick={()=>p.setInspectMode(toggleCardInspectMode(p.inspectMode,mode))}>{['Info','✧','✧ All'][i]}</button>)}
   </div>
@@ -83,10 +57,10 @@ export function DeckBrowseControls(p:Props){
    {p.missingMetadata&&<small className="tcgb-metadata-note">Some franchise and advanced metadata may be unavailable from the current catalogue. Unknown values are not guessed.</small>}
    <div className="tcgb-filter-groups">{p.groups.map(group=>{
     const needle=filterSearch.trim().toLowerCase();
-    const options=group.title.toLowerCase().includes(needle)?group.options:group.options.filter(o=>o.value.toLowerCase().includes(needle));
+    const options=group.title.toLowerCase().includes(needle)?group.options:group.options.filter(o=>canonical(o.label??o.value).includes(canonical(needle)));
     if(!options.length)return null;
     return <details key={group.key} open={needle?true:undefined} className={'tcgb-facet-group'+(group.visual?' visual':'')}><summary>{group.title}<small>{p.filters[group.key]?.length||''}</small></summary>
-     <div className={group.visual?'tcgb-facet-icons':'tcgb-facet-checks'}>{group.visual?buttons({...group,options}):options.map(o=><label key={o.value}><input type="checkbox" checked={p.filters[group.key]?.includes(o.value)??false} onChange={()=>p.toggle(group.key,o.value)}/>{o.value}</label>)}</div>
+     <div className={group.visual?'tcgb-facet-icons':'tcgb-facet-checks'}>{group.visual?buttons({...group,options}):options.map(o=><label key={o.value}><input type="checkbox" checked={p.filters[group.key]?.some(v=>canonical(v)===canonical(o.value))??false} onChange={()=>p.toggle(group.key,o.value)}/>{o.value}</label>)}</div>
     </details>;
    })}</div>
   </div>
