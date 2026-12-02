@@ -31,7 +31,7 @@ import {tcgCardBack,cachedTcgCatalog,type TcgId} from './lib/tcgCatalog';
 import PlaymatEditor from './components/PlaymatEditor';
 import TableAppearancePreview from './components/TableAppearancePreview';
 import PersonalDrawer from './components/PersonalDrawer';
-import {RoomConnection} from './lib/network';
+import {RoomConnection,defaultRelay,isManagedRelay} from './lib/network';
 import {choosePseudoBotAction} from './lib/bot';
 import {directUpload,downloadText,getPacks,importPackFile,importPackUrl,rememberPack} from './lib/storage';
 
@@ -126,7 +126,8 @@ function normalizeRelay(raw:string):string{
   if(url.protocol==='http:')url.protocol='ws:';
   if(url.protocol!=='ws:'&&url.protocol!=='wss:')throw Error('Enter the HTTPS or WSS address of your Seneternal relay.');
   if(location.protocol==='https:'&&url.protocol!=='wss:')throw Error('Online Seneternal requires a secure HTTPS or WSS address.');
-  return url.origin;
+  if(url.username||url.password||url.search||url.hash)throw Error('Invalid relay address.');
+  return isManagedRelay(url.href)?url.origin+url.pathname.replace(/\/$/,''):url.origin;
 }
 function inviteUrl(room:string,endpoint:string):string{
   const url=new URL(window.location.href);
@@ -456,7 +457,7 @@ export default function App(){
   const [script,setScript]=useState(SAMPLE_LUA);
   const [scriptOutput,setScriptOutput]=useState('');
   const [endpoint,setEndpoint]=useState(()=>new URLSearchParams(window.location.search).get('relay')||
-    localStorage.getItem('seneternal.ws')||import.meta.env.VITE_SENETERNAL_WS_URL||'wss://seneternal-multiplayer.onrender.com');
+    defaultRelay(localStorage.getItem('seneternal.ws')||import.meta.env.VITE_SENETERNAL_WS_URL));
   const [room,setRoom]=useState(()=>new URLSearchParams(window.location.search).get('room')||'');
   const [playerName,setPlayerName]=useState(()=>localStorage.getItem('seneternal.name')||'Player');
   const [onlineStatus,setOnlineStatus]=useState(()=>endpoint?'Ready to connect':'Hosting not configured · local table only');
@@ -545,14 +546,15 @@ export default function App(){
   }
   function joinRoom(options?:{room?:string;endpoint?:string}){
     try{
-      const raw=(options?.endpoint??endpoint).trim();
+      const creating=(options?.room??room).trim()==='';
+      const raw=(creating?defaultRelay(options?.endpoint??endpoint):(options?.endpoint??endpoint)).trim();
       if(!raw){
         setCreateAfterSetup(!options?.room);setBook('settings');setSettingsPage('hosting');
         setOnlineStatus('Hosting not configured · connect a relay below');
         return;
       }
       const address=normalizeRelay(raw);
-      const roomId=(options?.room??room).trim()||('table-'+createId().replaceAll('-','').slice(0,16));
+      const roomId=(options?.room??room).trim()||('table-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join(''));
       if(!/^[a-z0-9_-]{3,48}$/i.test(roomId))throw new Error('Room code must be 3–48 letters, numbers, dashes or underscores.');
       connection.current?.close();connection.current=null;setConnected(false);
       setEndpoint(address);setRoom(roomId);setJoinInput(roomId);setOnlineStatus('Connecting…');
@@ -590,7 +592,7 @@ export default function App(){
         }catch{connection.current?.requestSnapshot();}},
         onPlayers:players=>{const next={...current.current,players};current.current=next;setGame(next);},
         onStatus:setOnlineStatus,onError:inform
-      });
+      },creating);
     }catch(e){inform(e instanceof Error?e.message:String(e));}
   }
   function createOnlineTable(){
@@ -631,7 +633,7 @@ export default function App(){
     }finally{setHostingBusy(false);}
   }
   async function shareRoom(){
-    if(!room||!endpoint){inform('Create or join a room before sharing.');return;}
+    if(!isConnected||!room||!endpoint){inform('Wait until the table is connected before sharing.');return;}
     const url=inviteUrl(room,endpoint);
     try{
       if(navigator.share)await navigator.share({title:'Join my Seneternal table',url});
@@ -1135,7 +1137,7 @@ export default function App(){
               {manualChapter===8&&<article id="seneternal-guide-8"><span>08</span><h3>Castle &amp; teams</h3><p>Tap Castle to enter or leave the battlefield. Mark opponents using Sword (Enemy, above the divider) or Shield (Ally, alongside you). Tap an active icon to clear it; relationships are remembered individually. Castle defaults to All View. Hold Castle for 0.25 seconds to switch both groups to Single View; hold again to restore All View. Each group has independent cycling arrows. Click a mat in All View to focus that player without changing the other group. Unclassified players stay hidden; your mat stays full-size at left.</p></article>}
               {manualChapter===9&&<article id="seneternal-guide-9"><span>09</span><h3>Card actions</h3><p>Press D or the DECK arrow to draw, T to tap or untap, F to flip. Drag a card or token into REMOVE to remove it. Hold a card for 0.25 seconds to select stacks; click additional cards to add or remove them. Drag the selection together. Use the action radial for rotation, scale, shuffle, send and locking. Changes are undoable and replayable.</p></article>}
               {manualChapter===5&&<article id="seneternal-guide-5"><span>05</span><h3>Bring your own games</h3><p>Import JSON game packs and externally hosted sprite sheets. Large creator files stay on their own hosting.</p></article>}
-              {manualChapter===6&&<article id="seneternal-guide-6"><span>06</span><h3>Multiplayer</h3><p>Open Account & Friends to create a table, invite friends, and resume any saved seat from the same browser. Online games need a separately hosted WebSocket relay; shared progress is saved there.</p></article>}
+              {manualChapter===6&&<article id="seneternal-guide-6"><span>06</span><h3>Multiplayer</h3><p>Open Account & Friends to create a table, invite friends, and resume any saved seat from the same browser. Online games use Seneternal’s secure HTTPS service, with shared progress saved in Supabase. No hosting setup is required.</p></article>}
             </div>
             <div className="folio-topic-links"><button disabled={manualChapter===1} onClick={()=>setManualChapter(n=>n-1)}>Previous chapter</button><button disabled={manualChapter===9} onClick={()=>setManualChapter(n=>n+1)}>Next chapter</button><button className="reader-primary" onClick={()=>{setBook('games');setGamesPage('all');}}>Open Games <ChevronRight size={17}/></button></div>
           </div>}
@@ -1520,7 +1522,7 @@ export default function App(){
                 <summary><Settings2 size={15}/><span>{endpoint?'Multiplayer connection settings':'Set up online hosting once'}</span>
                   <small>{endpoint?'Edit or test server':'Required to create online rooms'}</small></summary>
                 <div className="seneternal-hosting-body">
-                  <p>Seneternal needs one online server for everyone's shared games. This is not a VPN error. Once hosted, friends never need to set up a server.</p>
+                  <p>Seneternal includes secure online hosting. Standard HTTPS works without WebSocket upgrades or inbound ports. Custom relays are optional.</p>
                   <a className="seneternal-hosting-deploy" href="https://render.com/deploy?repo=https://github.com/marcusdhaynes/Seneternal"
                     target="_blank" rel="noopener noreferrer">Deploy Seneternal relay on Render <ChevronRight size={15}/></a>
                   <small>Render may charge for the persistent disk and hosting. The preconfigured blueprint keeps games saved between restarts.</small>

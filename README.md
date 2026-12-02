@@ -19,6 +19,9 @@ Open **http://localhost:5173**. Pick Sandbox, Board Games, TCG, RPG, Wargame, Di
 
 ### Multiplayer — invite, drop in, pick up later
 
+**Default online service (December 2026):** new games use the existing Somniel Supabase project's `seneternal-multiplayer` HTTPS Edge Function and private `app_seneternal.multiplayer_rooms` table. No separate Render subscription or WebSocket upgrade is required. The public invitation retains a WSS-shaped address for compatibility with the existing friend-invite schema; the client uses HTTPS directly for that specific managed address. Player secrets are submitted in POST bodies, stored as SHA-256 hashes, and checked on every request. The shared rules engine applies commands within a per-room transaction; reconnects reclaim the saved seat. Old explicitly addressed Node/Render rooms remain on their original backend and are not automatically copied or recreated. To start a new game after a legacy relay outage, create a fresh table and send a fresh invitation. Production deployment gates run `node tools/multiplayer-smoke.mjs` to check two-player HTTPS connectivity and state synchronization. Custom legacy relays are still supported below.
+
+
 Once a persistent relay is hosted, multiplayer is **one click to make a table, one link to join it**:
 
 1. Choose **Play together → New table**. Seneternal allocates an unguessable room code and a saved seat.

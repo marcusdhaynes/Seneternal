@@ -27,6 +27,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Verify production multiplayer HTTPS
+        run: node tools/multiplayer-smoke.mjs
+
       - name: Build production bundle
         run: npm run build
 

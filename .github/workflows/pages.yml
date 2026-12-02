@@ -23,6 +23,8 @@ jobs:
           node-version: '22'
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - name: Verify production multiplayer HTTPS
+        run: node tools/multiplayer-smoke.mjs
       - run: npm run build
         env:
           GITHUB_PAGES: 'true'

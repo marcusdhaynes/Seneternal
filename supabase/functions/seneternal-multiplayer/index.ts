@@ -1,0 +1,117 @@
+import postgres from 'npm:postgres@3.4.7';
+import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatAppearance,type SharedAppearance,type Command,type GameKind,type GameState,type Player} from './core.ts';
+type Room={state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number};
+const db=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:1,idle_timeout:10,connect_timeout:10});
+const kinds:GameKind[]=['sandbox','boardgame','tcg','rpg','wargame','dice','party','custom'];
+const origins=new Set(['https://seneternal.com','https://www.seneternal.com','https://marcusdhaynes.github.io','http://localhost:5173','http://127.0.0.1:5173','tauri://localhost','http://tauri.localhost','https://tauri.localhost']);
+class Rejected extends Error {}
+const fail=(message:string):never=>{throw new Rejected(message)};
+async function hash(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('')}
+function setAppearance(entry:Room,actor:string,value:unknown){
+  if(!entry?.state.players.some(p=>p.id===actor))throw new Rejected('Only seated players can share customizations');
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new Rejected('Invalid appearance');
+  const raw=value as Record<string,unknown>;
+  const incoming=JSON.stringify(raw);
+  if(incoming.length>800000)throw new Rejected('Appearance too large to share');
+  const next:SharedAppearance={};
+  if(raw.playmat!==undefined)next.playmat=normalizePlaymatAppearance(raw.playmat);
+  if(raw.dice&&typeof raw.dice==='object'){
+    const d=raw.dice as {all?:unknown;overrides?:unknown};
+    next.dice={all:String(d.all||'classic').slice(0,40),overrides:{}};
+    if(d.overrides&&typeof d.overrides==='object')
+      for(const [k,v] of Object.entries(d.overrides).slice(0,20))
+        if(/^\d{1,3}$/.test(k)&&typeof v==='string')
+          next.dice.overrides[k]=v.slice(0,40);
+  }
+  if(raw.coin&&typeof raw.coin==='object'){
+    const c=raw.coin as Record<string,unknown>;
+    next.coin={finish:String(c.finish||'polished').slice(0,20),
+      shine:Math.max(0,Math.min(100,Number(c.shine)||0)),
+      bevel:Math.max(0,Math.min(100,Number(c.bevel)||0)),
+      size:Math.max(.55,Math.min(1.3,Number(c.size)||1))};
+  }
+  if(typeof raw.coinText==='string')next.coinText=raw.coinText.slice(0,20);
+  if(typeof raw.coinValue==='number')next.coinValue=Math.max(1,Math.min(9999,Math.floor(raw.coinValue)));
+  if(typeof raw.labelScale==='number')next.labelScale=Math.max(.75,Math.min(2,raw.labelScale||1.25));
+  if(['tiny','dragon','journal','arcane','strapped'].includes(String(raw.bookDesign)))next.bookDesign=raw.bookDesign as NonNullable<SharedAppearance['bookDesign']>;
+  if(['left','right','free'].includes(String(raw.bookDock)))next.bookDock=raw.bookDock as NonNullable<SharedAppearance['bookDock']>;
+  if(raw.bookOffset&&typeof raw.bookOffset==='object'){
+    const p=raw.bookOffset as Record<string,unknown>;
+    if(Number.isFinite(p.x)&&Number.isFinite(p.y))
+      next.bookOffset={x:Math.max(-400,Math.min(400,Number(p.x))),y:Math.max(-400,Math.min(400,Number(p.y)))};
+  }
+  entry.state.appearances={...entry.state.appearances,[actor]:next};
+}
+
+Deno.serve(async req=>{
+ const origin=req.headers.get('origin')||'';
+ const headers={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin','Access-Control-Allow-Origin':origins.has(origin)?origin:'null','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Allow-Headers':'content-type','Access-Control-Max-Age':'3600'};
+ const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+ if(origin&&!origins.has(origin))return reply({error:'Origin not allowed'},403);
+ if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
+ const action=new URL(req.url).pathname.split('/').filter(Boolean).at(-1);
+ try{
+  if(req.method==='GET'&&action==='health'){
+   await db`select room_id from app_seneternal.multiplayer_rooms limit 1`;
+   return reply({ok:true,version:'supabase-1',transport:'https'});
+  }
+  if(req.method!=='POST'||!['join','sync','command','appearance','leave'].includes(action||''))return reply({error:'Unknown room action'},404);
+  if(Number(req.headers.get('content-length')||0)>1048576)return reply({error:'Request too large'},413);
+  const reader=req.body?.getReader();if(!reader)return reply({error:'Request body required'},400);
+  let size=0;const decoder=new TextDecoder();let raw='';
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>1048576){await reader.cancel();return reply({error:'Request too large'},413)}raw+=decoder.decode(value,{stream:true})}
+  raw+=decoder.decode();
+  let body:Record<string,unknown>;try{body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))throw Error()}catch{return reply({error:'Invalid JSON'},400)}
+  const room=String(body.room||''),actor=String(body.actor||''),token=String(body.token||'');
+  if(!/^[a-zA-Z0-9_-]{3,48}$/.test(room)||!/^[a-zA-Z0-9_-]{6,80}$/.test(actor)||!/^[a-f0-9]{32,128}$/i.test(token))return reply({error:'Invalid room or player identity'},400);
+  const signature=await hash(token);
+  const result=await db.begin(async tx=>{
+   // Serialize all requests for one room, including simultaneous first joins.
+   await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal:'+room},0))`;
+   const rows=await tx`select data from app_seneternal.multiplayer_rooms where room_id=${room} for update`;
+   const existing=rows[0]?.data as Room|undefined;
+   if(!existing&&(action!=='join'||body.create!==true||!/^table-[a-f0-9]{16}$/i.test(room)))fail('This table does not exist. Ask the host for a new invitation.');
+   const entry:Room=existing??{state:createGame(kinds.includes(body.kind as GameKind)?body.kind as GameKind:'sandbox',room,false),owner:actor,identities:{},presence:{},seen:[],revision:0};
+   const known=Object.hasOwn(entry.identities,actor);
+   if(known&&entry.identities[actor]!==signature)fail('That saved player belongs to a different browser identity');
+   if(!known&&action!=='join')fail('Join first');
+   const now=Date.now();let dirty=!existing;
+   let player=entry.state.players.find(p=>p.id===actor);
+   if(action==='join'&&!known){
+    if(Object.keys(entry.identities).length>=32)fail('This table has reached its player limit');
+    const seats=new Set(entry.state.players.map(p=>p.seat));
+    const preferred=Number.isInteger(body.seat)&&Number(body.seat)>=0&&Number(body.seat)<12?Number(body.seat):-1;
+    const seat=preferred>=0&&!seats.has(preferred)?preferred:Array.from({length:12},(_,i)=>i).find(i=>!seats.has(i));
+    if(seat!==undefined){player={id:actor,seat,name:String(body.name||'Player').slice(0,32),online:true};entry.state.players.push(player)}
+    entry.identities={...entry.identities,[actor]:signature};dirty=true;
+   }
+   if(action==='leave'){if(Object.hasOwn(entry.presence,actor)){delete entry.presence[actor];dirty=true}}
+   else if(!Object.hasOwn(entry.presence,actor)||now-entry.presence[actor]>4000){entry.presence={...entry.presence,[actor]:now};dirty=true}
+   for(const p of entry.state.players){const online=Object.hasOwn(entry.presence,p.id)&&now-entry.presence[p.id]<20000;if(online!==p.online){p.online=online;dirty=true}}
+   if(action==='command'){
+    if(!player)fail('Not seated in this room');
+    if(!body.command||typeof body.command!=='object'||Array.isArray(body.command))fail('Bad command');
+    const incoming=body.command as Command;
+    const command:Command={...incoming,actor,id:String(incoming.id||'').slice(0,120)};
+    if(!command.id||!command.payload||typeof command.payload!=='object')fail('Invalid command');
+    if(!entry.seen.includes(command.id)){
+     if(command.type==='SET_MODE'&&entry.owner!==actor)fail('Only the room creator may change mode');
+     if(command.type==='ADD'&&command.payload.object&&typeof command.payload.object==='object')command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
+     if(command.type==='ROLL'||command.type==='SHUFFLE')command.payload={...command.payload,seed:crypto.getRandomValues(new Uint32Array(1))[0]%2147483646+1};
+     try{entry.state=applyCommand(entry.state,command)}catch(e){fail(e instanceof Error?e.message:'Invalid move')}
+     entry.seen.push(command.id);entry.seen=entry.seen.slice(-4000);dirty=true;
+    }
+   }else if(action==='appearance'){setAppearance(entry,actor,body.appearance);dirty=true}
+   if(dirty){
+    entry.revision++;
+    await tx`insert into app_seneternal.multiplayer_rooms(room_id,data) values(${room},${tx.json(entry)}) on conflict(room_id) do update set data=excluded.data,updated_at=now()`;
+   }
+   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision};
+  });
+  return reply(result);
+ }catch(error){
+  if(error instanceof Rejected)return reply({error:error.message},400);
+  console.error('Seneternal relay database or request failure',error instanceof Error?error.name:'unknown');
+  return reply({error:'Multiplayer service temporarily unavailable'},503);
+ }
+});
