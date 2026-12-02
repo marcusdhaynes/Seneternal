@@ -1,70 +1,76 @@
-/* Lorcana-only physical materials: midnight bookcloth, ink-stained paper and
-   fine engraved champagne metal. Existing sizing and card rendering untouched. */
+/* Lorcana Studio: individually machined metallic materials, baked at build time. */
 .tcg-builder .tcgb-settings-backdrop{position:absolute;inset:0;z-index:35;display:grid;place-items:center;padding:clamp(6px,2.2vw,26px);background:#08051db0}
 .tcg-builder .tcgb-settings-backdrop>.tcgb-settings-pane{position:relative;inset:auto!important;width:min(1050px,100%);height:auto;max-height:100%;min-height:0;border:1px solid var(--ink-gold,#d9bd85);border-radius:9px;box-shadow:0 16px 60px #0009}
 .tcg-builder .tcgb-settings-backdrop .tcgb-settings-content{min-height:0;overflow:auto}
-.tcg-builder[data-game="lorcana"].tcg-builder{
- --studio-paper:url('../assets/lorcana-studio-paper.svg');
- --studio-cloth:url('../assets/lorcana-studio-cloth.svg');
- --studio-engraving:url('../assets/lorcana-studio-engraving.svg');
- --ink-night:#100d25;--ink-deep:#1b1535;--ink-panel:#29203f;
- --ink-line:#71607e;--ink-gold:#d9bd85;--ink-gold-light:#f6dfb1;--ink-muted:#d2c1dc;
- background:var(--studio-paper),var(--studio-cloth),radial-gradient(ellipse at 10% 0%,#62427499,transparent 55%),radial-gradient(ellipse at 92% 100%,#24406577,transparent 50%),linear-gradient(125deg,#221633,#110d25 56%,#1b1937);
- background-size:192px 192px,12px 12px,auto,auto,auto;
- border-color:#c8a675;box-shadow:0 24px 85px #050317dd,inset 0 0 0 2px #281832,inset 0 0 0 3px #a48a534d;
+ .tcg-builder[data-game="lorcana"].tcg-builder{
+ --studio-titanium:url('../assets/metal/titanium.png');
+ --studio-gunmetal:url('../assets/metal/gunmetal.png');
+ --studio-amethyst:url('../assets/metal/amethyst.png');
+ --studio-obsidian:url('../assets/metal/obsidian.png');
+ --studio-gold:url('../assets/metal/champagne.png');
+ --studio-bronze:url('../assets/metal/bronze.png');
+ --ink-night:#11101c;--ink-deep:#1d182a;--ink-panel:#292338;
+ --ink-line:#766683;--ink-gold:#d9bd85;--ink-gold-light:#ffe6b6;--ink-muted:#ddd0e5;
+ background:linear-gradient(125deg,#63517d24,transparent 45%,#10244536),var(--studio-titanium);
+ background-size:100% 100%,512px 512px;
+ border-color:#bd9561;box-shadow:0 24px 85px #050317dd,inset 0 0 0 1px #ffedbd80,inset 0 0 0 3px #241b2c;
 }
-.tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-library,.tcgb-deck,.tcgb-deckbody,.tcgb-results,.tcgb-owned-gallery){
- background-image:var(--studio-paper),var(--studio-cloth),radial-gradient(ellipse at 50% 10%,#49335b55,transparent 70%);
- background-size:192px 192px,12px 12px,auto;
+.tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-library,.tcgb-deck,.tcgb-deckbody){
+ background:linear-gradient(125deg,#57436a24,transparent 70%),var(--studio-titanium);
+ background-size:100% 100%,512px 512px;
 }
-.tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-results,.tcgb-owned-gallery){
- background-image:var(--studio-paper),var(--studio-engraving),radial-gradient(ellipse at center,#38284b55,transparent 76%);
- background-size:192px 192px,240px 240px,auto;
- background-color:#150f2a;
+.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-results{
+ background:radial-gradient(ellipse at 50% 15%,#7880b016,transparent 75%),var(--studio-gunmetal);background-size:100% 100%,512px 512px;
+}
+.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-owned-gallery{
+ background:radial-gradient(ellipse at 50% 0%,#9e6bb321,transparent 75%),var(--studio-obsidian);background-size:100% 100%,512px 512px;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder .tcgb-header{
- background:var(--studio-paper),var(--studio-cloth),linear-gradient(104deg,#62406c,#37264f 38%,#1b1633 80%);
- background-size:192px 192px,12px 12px,auto;
- border-bottom:1px solid #d9bd85;box-shadow:inset 0 -3px 0 #291b35,inset 0 -4px 0 #ae8d5d55;
+ background:linear-gradient(180deg,#f4d3ff27,transparent 25%,#08071157 94%,#e7c99744),linear-gradient(105deg,#72538c27,transparent 50%,#08091b38),var(--studio-amethyst);
+ background-size:100% 100%,100% 100%,512px 512px;
+ border-bottom:1px solid #d9bd85;box-shadow:inset 0 1px 0 #f7dbff75,inset 0 -3px 0 #1e152a,inset 0 -4px 0 #b18e66a0;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder .tcgb-brand b{letter-spacing:.105em;color:#ffe6b6;text-shadow:0 1px 1px #13081a}
 .tcg-builder[data-game="lorcana"].tcg-builder .tcgb-brand small{font-family:Georgia,serif;letter-spacing:.035em;color:#e2cdaa}
-.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-icon{background:var(--studio-paper),radial-gradient(circle at 35% 20%,#6e4e7b,#231931 74%);box-shadow:inset 0 0 0 2px #2a1c37,inset 0 0 0 3px #d8ba8066,0 1px 5px #090515;color:#f6ddb0}
+.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-icon{
+ background:radial-gradient(circle at 32% 22%,#ffdf9d40,transparent 40%,#170c1175),var(--studio-gold);background-size:100% 100%,128px 128px;
+ color:#ffedc1;border-color:#e4c18b;box-shadow:inset 0 0 0 2px #3e2634,inset 0 0 0 3px #f3d19c9f,0 1px 5px #090515;
+}
 .tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-quick-facets,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions){
- background:var(--studio-paper),var(--studio-cloth),linear-gradient(115deg,#342440,#201831 60%,#211a38);
- background-size:192px 192px,12px 12px,auto;border-color:#80678a;
+ background:linear-gradient(180deg,#d7c9f016,transparent 22%,#05020e55),var(--studio-titanium);
+ background-size:100% 100%,512px 512px;border-color:#806b8d;box-shadow:inset 0 1px 0 #d8c2f025;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-view-menu,.tcgb-filter-panel,.tcgb-preview,.tcgb-settings-pane){
- background:var(--studio-paper),var(--studio-cloth),linear-gradient(150deg,#3b284b,#211832 65%,#251c3b);
- background-size:192px 192px,12px 12px,auto;
- border-color:#c7a46e;box-shadow:0 12px 36px #080412a8,inset 0 0 0 1px #ecc99030;
+ background:linear-gradient(145deg,#a67abe14,transparent 45%,#0c071a45),var(--studio-amethyst);
+ background-size:100% 100%,512px 512px;border-color:#cfad77;
+ box-shadow:0 12px 36px #080412bf,inset 0 0 0 1px #e7c9954c;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-facet-group,.tcgb-settings-content section,.tcgb-import-preview,.tcgb-bars,.tcgb-card-notes){
- background:var(--studio-paper),linear-gradient(145deg,#34253f,#21192f);
- background-size:192px 192px,auto;border-color:#927596;
+ background:linear-gradient(140deg,#a79bc012,transparent 65%),var(--studio-gunmetal);
+ background-size:100% 100%,512px 512px;border-color:#88758f;box-shadow:inset 0 1px 0 #d5c5e729;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-settings-heading,.tcgb-filter-panel>header,.tcgb-preview>header,.tcgb-filter-panel>footer){
- background:var(--studio-paper),linear-gradient(110deg,#4a3158,#292037);background-size:192px 192px,auto;border-color:#af9067;
+ background:linear-gradient(180deg,#ffddaa23,transparent 50%,#150b1555),var(--studio-bronze);
+ background-size:100% 100%,512px 512px;border-color:#c3a074;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-facet-group summary,.tcgb-settings-content h3,.tcgb-view-menu>b,.tcgb-statistics h4){color:#f5ddb0}
-.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-settings-content p{color:#d3c5dd}
+.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-settings-content p{color:#dfd2e7}
 .tcg-builder[data-game="lorcana"].tcg-builder button:not(.tcgb-card-hit):not(.tcgb-deck-handle):not(.tcgb-facet.icon-only):not(.tcgb-card-quantity button):not(.tcgb-card-detail-link){
- background:var(--studio-paper),linear-gradient(145deg,#4b355a,#2a203e);
- background-size:192px 192px,auto;border-color:#927596;box-shadow:inset 0 1px 0 #e0c5b329;
+ background:linear-gradient(180deg,#eedaff33,transparent 35%,#09071366),var(--studio-amethyst);
+ background-size:100% 100%,256px 256px;border-color:#a389ad;box-shadow:inset 0 1px 0 #f6dbff50,inset 0 -1px 0 #0a0516;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder button:not(.tcgb-card-hit):not(.tcgb-deck-handle):not(.tcgb-facet.icon-only):not(.tcgb-card-quantity button):not(.tcgb-card-detail-link):hover:not(:disabled){
- background:var(--studio-paper),linear-gradient(145deg,#715081,#42305f);background-size:192px 192px,auto;border-color:#e3c486;
+ background:linear-gradient(180deg,#e3c3ff48,#bc8ad71a 55%,#190a2c36),var(--studio-amethyst);background-size:100% 100%,256px 256px;border-color:#e3c486;
 }
-.tcg-builder[data-game="lorcana"].tcg-builder :is(button.is-active,button.active,button[aria-pressed=true],button.tcgb-facet.chosen):not(.tcgb-card-hit){
- background:var(--studio-paper),linear-gradient(145deg,#75517e,#49366a);
- background-size:192px 192px,auto;border-color:#e5c58b;color:#ffe5b4;box-shadow:inset 0 0 0 1px #e9c78e38;
+.tcg-builder[data-game="lorcana"].tcg-builder :is(button.is-active,button.active,button[aria-pressed=true],button.tcgb-facet.chosen):not(.tcgb-card-hit):not(.tcgb-deck-handle){
+ background:linear-gradient(180deg,#f6daac30,#241329a0 35%,#26132baf),var(--studio-bronze);
+ background-size:100% 100%,256px 256px;border-color:#e5c58b;color:#ffe5b4;box-shadow:inset 0 1px 0 #ffe8b795,inset 0 -1px 0 #140c17;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder :is(input:not([type=checkbox]):not([type=range]),select,textarea){
- background:var(--studio-paper),linear-gradient(145deg,#1b142b,#251b37);
- background-size:192px 192px,auto;border-color:#947b91;color:#f5edf9;
+ background:linear-gradient(180deg,#0006,transparent 40%),var(--studio-obsidian);background-size:100% 100%,512px 512px;
+ border-color:#947b91;color:#f5edf9;box-shadow:inset 0 1px 3px #05040d99;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder .tcgb-deck-rail{
- background:var(--studio-paper),linear-gradient(90deg,#181023,#674d66 46%,#21152e 62%,#181023);
- background-size:192px 192px,auto;
+ background:linear-gradient(90deg,#000b,#9c77472b 30%,#fff0b44d 50%,#4b271c9a 68%,#000b),var(--studio-gold);background-size:100% 100%,256px 256px;
 }
-.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-deck-rail:before{background:linear-gradient(transparent,#e6c88c 30%,#b08a56 70%,transparent)}
+.tcg-builder[data-game="lorcana"].tcg-builder .tcgb-deck-rail:before{background:linear-gradient(transparent,#ffe7ac 30%,#b08a56 70%,transparent)}

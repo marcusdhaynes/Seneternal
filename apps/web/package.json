@@ -9,8 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "check": "tsc --noEmit",
     "tauri": "tauri",
-    "prebuild": "node scripts/generate-card-water.mjs",
-    "predev": "node scripts/generate-card-water.mjs"
+    "prebuild": "node scripts/generate-card-water.mjs && node scripts/generate-studio-metal.mjs",
+    "predev": "node scripts/generate-card-water.mjs && node scripts/generate-studio-metal.mjs"
   },
   "dependencies": {
     "@seneternal/core": "0.1.0",

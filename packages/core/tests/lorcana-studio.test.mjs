@@ -6,7 +6,10 @@ const app=src('components/TcgDeckBuilder.tsx'),browse=src('components/DeckBrowse
 test('Lorcana-specific materials cover shell, gallery, toolbars, panels and controls without changing card art',()=>{
  assert.match(app,/import '\.\/LorcanaDeckStudio\.css'/);
  for(const part of ['tcgb-library','tcgb-deckbody','tcgb-results','tcgb-owned-gallery','tcgb-header','tcgb-searchrow','tcgb-inspect-toolbar','tcgb-filter-panel','tcgb-view-menu','tcgb-preview','tcgb-settings-pane','tcgb-actions','tcgb-deck-rail'])assert.ok(css.includes(part),part);
- for(const texture of ['paper','cloth','engraving']){assert.ok(css.includes('lorcana-studio-'+texture+'.svg'));assert.match(src('assets/lorcana-studio-'+texture+'.svg'),/<svg /);}
+ for(const texture of ['titanium','gunmetal','amethyst','obsidian','champagne','bronze'])assert.ok(css.includes('assets/metal/'+texture+'.png'),texture);
+ assert.doesNotMatch(css,/studio-paper|studio-cloth|studio-engraving/);
+ assert.match(src('../scripts/generate-studio-metal.mjs'),/anisotropic roughness/);
+ assert.match(src('../package.json'),/generate-studio-metal\.mjs/);
  assert.match(css,/\[data-game="lorcana"\]/);assert.match(app,/LORCANA STUDIO/);
  assert.match(css,/not\(\.tcgb-card-hit\)/);
 });
