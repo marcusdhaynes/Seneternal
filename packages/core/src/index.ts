@@ -12,7 +12,7 @@ export interface TableObject {
   rotation: number; faceUp: boolean; color: string; owner?: string;
   zone: Zone; order: number; sides?: number; value?: number;
   frameUrls?: string[]; faceUrl?: string; backUrl?: string;
-  locked?: boolean; height?: number; description?: string; matSeat?: number; counters?: number; scale?: number; carrierId?: string; tokenCoin?: boolean; coinText?: string; tokenSign?: 1|-1; throwDice?: boolean; throwRolls?: number[]; throwQuantity?: number; throwTotal?: number; throwQuaternion?: [number,number,number,number]; throwAltitude?:number; throwExpiresAt?:number; throwFlight?:DiceFlightFrame[]; throwActor?:string; throwSeat?:number;
+  locked?: boolean; height?: number; description?: string; matSeat?: number; counters?: number; scale?: number; carrierId?: string; tokenCoin?: boolean; coinText?: string; tokenSign?: 1|-1; throwDice?: boolean; throwRolls?: number[]; throwQuantity?: number; throwTotal?: number; throwQuaternion?: [number,number,number,number]; throwAltitude?:number; throwExpiresAt?:number; throwFlight?:DiceFlightFrame[]; throwActor?:string; throwSeat?:number; throwMotionId?:string;
 }
 export interface Player { id: string; seat: number; name: string; online: boolean; bot?: boolean }
 export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;overrides:Record<string,string>};coin?:{finish:string;shine:number;bevel:number;size:number};coinText?:string;coinValue?:number;labelScale?:number;bookDesign?:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookDock?:'left'|'right'|'free'|'hidden';bookOffset?:{x:number;y:number};bookFreeScale?:1|1.5|2|2.5|3}
@@ -1098,6 +1098,7 @@ export function sanitizeObject(input: Record<string,unknown>): TableObject {
       throwTotal:clamp(Math.floor(finite(input.throwTotal,1)),0,2000),
       ...(validDiceFlight(input.throwFlight)?{throwFlight:input.throwFlight.map(f=>[...f] as DiceFlightFrame)}:{}),
       ...(typeof input.throwActor==='string'?{throwActor:textValue(input.throwActor,80)}:{}),
+      ...(typeof input.throwMotionId==='string'&&/^[-a-f0-9]{1,80}$/i.test(input.throwMotionId)?{throwMotionId:input.throwMotionId}:{}),
       ...(Number.isInteger(input.throwSeat)&&Number(input.throwSeat)>=0&&Number(input.throwSeat)<SEATS?{throwSeat:Number(input.throwSeat)}:{}),
       ...(validThrowQuaternion(input.throwQuaternion)?{throwQuaternion:input.throwQuaternion as [number,number,number,number]}:{}),
       ...(typeof input.throwAltitude==='number'&&Number.isFinite(input.throwAltitude)?
@@ -1759,7 +1760,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
         objects.push(sanitizeObject({
           id:command.id+'-throw-'+i,kind:'die',throwDice:true,
           throwRolls:toss.rolls,throwQuantity:toss.rolls.length,throwTotal:total,
-          throwActor:command.actor,throwSeat:Number(p.seat),throwFlight:toss.flight,
+          throwActor:command.actor,throwSeat:Number(p.seat),throwFlight:toss.flight,throwMotionId:p.motionId,
           ...(typeof p.expiresAt==='number'?{throwExpiresAt:p.expiresAt}:{}),
           sides:toss.sides,value:isCoin?(heads?1:2):Math.min(100,total),
           ...(toss.quaternion?{throwQuaternion:toss.quaternion}:{}),
@@ -1780,6 +1781,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
       const total=obj.sides===2?heads:rolls.reduce((a,b)=>a+b,0);
       obj.throwRolls=rolls;obj.throwQuantity=rolls.length;obj.throwTotal=total;
       obj.throwActor=command.actor;obj.throwSeat=state.players.find(player=>player.id===command.actor)?.seat??obj.matSeat;
+      if(typeof p.motionId==='string'&&/^[-a-f0-9]{1,80}$/i.test(p.motionId))obj.throwMotionId=p.motionId;else delete obj.throwMotionId;
       if(validDiceFlight(p.flight))obj.throwFlight=p.flight.map(f=>[...f] as DiceFlightFrame);else delete obj.throwFlight;
       if(typeof p.expiresAt==='number')obj.throwExpiresAt=p.expiresAt;
       obj.value=obj.sides===2?(heads?1:2):Math.min(100,total);

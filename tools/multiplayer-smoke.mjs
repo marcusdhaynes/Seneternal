@@ -80,3 +80,19 @@ try{
  assert.equal((await call('sync',b,{since:joined.revision,heartbeat:false})).motions[0].kind,'stop');
  console.log('PASS: live dice frames arrive before any final command; unchanged board omitted');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+room='table-'+randomBytes(8).toString('hex');
+await call('join',a,{create:true,kind:'tcg'});
+try{
+ const joined=await call('join',b,{kind:'tcg'});
+ const motionId=randomUUID();const dice=[{sides:6,frame:[0,1200,1400,45,0,0,0,1]}];
+ await call('motion',a,{motion:{id:motionId,seq:1,kind:'dice',dice}});
+ assert.equal((await call('sync',b,{since:joined.revision})).motions[0].id,motionId);
+ const result=await call('command',a,{command:{id:randomUUID(),actor:a.actor,type:'THROW_TRAY',payload:{seat:0,motionId,expiresAt:Date.now()+10000,throws:[{sides:6,rolls:[3],x:1200,y:1400,rotation:0}]}}});
+ const after=await call('sync',b,{since:joined.revision});
+ assert.equal(after.state.objects.find(o=>o.throwDice).throwMotionId,motionId);
+ assert.equal(after.motions.length,0);
+ await call('motion',a,{motion:{id:motionId,seq:2,kind:'dice',dice}});
+ assert.equal((await call('sync',b,{since:result.revision})).motions.length,0);
+ console.log('PASS: live dice handoff is atomic, late motion cannot resurrect a finished throw');
+}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}

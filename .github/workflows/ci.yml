@@ -19,3 +19,7 @@ jobs:
       - run: npm test
       - run: npm run check
       - run: npm run build
+      - name: Install browser regression harness
+        run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium --with-deps
+      - name: Ten real pointer passes for every radial action and deckbuilder hold
+        run: node --experimental-strip-types tools/browser-controls-smoke.mjs

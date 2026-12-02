@@ -20,7 +20,7 @@ type JoinMessage={
 };
 type RoomMessage={
   type:string;message?:string;error?:string;seat?:number|null;room?:string;
-  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];
+  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];wakeTopic?:string;wakeKey?:string;
 };
 const LOOP=125;
 const IDLE_LOOP=750;
@@ -67,6 +67,11 @@ export class RoomConnection {
   private motionSending=false;
   private lastMotion=0;
   private motionTimer:number|undefined;
+  private wakeSocket:WebSocket|null=null;
+  private wakeHeartbeat:number|undefined;
+  private wakeReady=false;
+  private polling=false;
+  private wakePending=false;
   private lastRevision=-1;
   private commandQueue:Promise<void>=Promise.resolve();
   private readonly managed:boolean;
@@ -89,10 +94,40 @@ export class RoomConnection {
   }
   private announce(joined:RoomMessage,viaHttp=false){
     this.joined=true;this.failures=0;
+    if(this.managed&&joined.wakeTopic&&joined.wakeKey)this.startWake(joined.wakeTopic,joined.wakeKey);
     if(this.appearance)this.publishAppearance(this.appearance);
     this.handlers.onJoined?.(joined.seat??null,joined.room||this.payload.room);
     this.handlers.onStatus(joined.seat==null?'Watching table · all seats occupied':
       'Online · seat '+(joined.seat+1)+(viaHttp?' · VPN-compatible mode':''));
+  }
+  private startWake(topic:string,key:string){
+    if(this.stopped||this.wakeSocket)return;
+    try{
+      const socket=new WebSocket('wss://'+new URL(this.httpRoot).host+'/realtime/v1/websocket?apikey='+encodeURIComponent(key)+'&vsn=1.0.0');
+      this.wakeSocket=socket;
+      const channel='realtime:'+topic;let ref=1;
+      const send=(message:unknown)=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));};
+      socket.onopen=()=>{
+        send({topic:channel,event:'phx_join',payload:{config:{broadcast:{ack:false,self:false},presence:{enabled:false},private:false}},ref:'1',join_ref:'1'});
+        this.wakeHeartbeat=window.setInterval(()=>send({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++ref)}),25000);
+      };
+      socket.onmessage=event=>{
+        if(this.stopped||this.wakeSocket!==socket)return;
+        try{
+          const message=JSON.parse(String(event.data));
+          if(message.topic!==channel)return;
+          if(message.event==='phx_reply'&&message.ref==='1'&&message.payload?.status==='ok'){this.wakeReady=true;return;}
+          if(message.event==='broadcast'&&message.payload?.event==='wake'){
+            if(!this.joined)return;
+            if(this.polling){this.wakePending=true;return;}
+            if(this.tick!==undefined)window.clearTimeout(this.tick);
+            this.tick=window.setTimeout(()=>this.poll(false),0);
+          }
+        }catch{/* HTTPS remains authoritative. */}
+      };
+      const reset=()=>{if(this.wakeSocket!==socket)return;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;};
+      socket.onclose=reset;socket.onerror=()=>{socket.close();reset();};
+    }catch{/* VPNs and restricted browsers always retain HTTPS. */}
   }
   private renderPrediction(){
     if(!this.authoritative)return;
@@ -186,26 +221,29 @@ export class RoomConnection {
     void this.poll(true);
   }
   private async poll(join:boolean){
-    if(this.stopped||this.mode!=='http')return;
+    if(this.stopped||this.mode!=='http'||this.polling)return;
+    this.polling=true;
     try{
       const heartbeat=Date.now()-this.lastHeartbeat>4000;
       if(heartbeat)this.lastHeartbeat=Date.now();
       const msg=await this.post(join?'join':'sync',join?{}:{since:this.lastRevision,heartbeat});
-      if(this.stopped||this.mode!=='http')return;
+      if(this.stopped||this.mode!=='http'){this.polling=false;return;}
       if(join){this.announce(msg,true);this.lastSeq=-1;}
       this.receiveResponse(msg);
       this.failures=0;
     }catch(error){
-      if(this.stopped)return;
+      if(this.stopped){this.polling=false;return;}
       const message=error instanceof Error?error.message:String(error);
-      if((error as {status?:number})?.status===400&&!this.joined){this.handlers.onStatus('Unable to join this table');this.handlers.onError(message);this.stopped=true;return;}
+      if((error as {status?:number})?.status===400&&!this.joined){this.handlers.onStatus('Unable to join this table');this.handlers.onError(message);this.stopped=true;this.polling=false;return;}
       this.failures++;
       this.handlers.onStatus(this.failures===1?'Reconnecting over HTTPS…':'Cannot reach multiplayer server · retrying…');
       if(this.failures===1||this.failures%5===0)this.handlers.onError(
         message.includes('Failed to fetch')?'The multiplayer service is unreachable. Retrying automatically.':message);
       this.joined=false;
     }
-    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:LOOP);
+    this.polling=false;
+    const immediate=this.wakePending;this.wakePending=false;
+    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):immediate?0:(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:this.wakeReady?250:LOOP);
     this.tick=window.setTimeout(()=>this.poll(!this.joined),delay);
   }
   publishAppearance(appearance:SharedAppearance){
@@ -258,7 +296,7 @@ export class RoomConnection {
     const wasHttp=this.mode==='http'&&this.joined;
     this.stopped=true;this.clearTimer();this.pending.clear();this.latestMotion=null;if(this.motionTimer!==undefined)window.clearTimeout(this.motionTimer);
     if(this.tick!==undefined)window.clearTimeout(this.tick);
-    this.ws?.close();this.ws=null;
+    this.ws?.close();this.ws=null;this.wakeSocket?.close();this.wakeSocket=null;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);
     if(wasHttp)void this.post('leave',{}).catch(()=>{});
   }
 }

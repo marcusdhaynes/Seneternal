@@ -25,7 +25,7 @@ export function makePlaymatRadial(
  let holdTimer:number|undefined;
  const children:Container[]=[];
  const descriptions:Record<RadialAction,string>={'rotate-cw':'Rotate clockwise 45°','tap-toggle':'Tap / Untap','rotate-ccw':'Rotate counterclockwise 45°',shuffle:'Shuffle stack',flip:'Flip card',reveal:'Reveal card','scale-smaller':'Decrease size','scale-original':'Restore original size','scale-bigger':'Increase size'};
- const tooltip=new Container();tooltip.eventMode='none';tooltip.zIndex=1000;tooltip.visible=false;wheel.addChild(tooltip);
+ const tooltip=new Container();tooltip.label='radial-tooltip';tooltip.eventMode='none';tooltip.zIndex=1000;tooltip.visible=false;wheel.addChild(tooltip);
  const hide=()=>{tooltip.visible=false;};
  const show=(name:string,x:number,y:number)=>{
    tooltip.removeChildren().forEach(child=>child.destroy({children:true}));
@@ -88,7 +88,8 @@ export function makePlaymatRadial(
        const inner=key(radius*.335,radius*.61,start,start+60,i===activeCategory);
        inner.eventMode='static';inner.cursor='pointer';
        const innerAt=polar(radius*.47,start+30);bind(inner,RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);
-       inner.on('pointerdown',e=>{e.stopPropagation();onControlDown(e.pointerId);activeCategory=i;show(RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);});
+       inner.on('pointerdown',e=>{e.stopPropagation();onControlDown(e.pointerId);show(RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);});
+       inner.on('pointertap',e=>{e.stopPropagation();activeCategory=i;draw();show(RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);});
        add(inner);
        const label=polar(radius*.47,start+30);
        add(txt(RADIAL_CATEGORIES[i],label.x,label.y,Math.max(8,radius*.13)));
@@ -101,7 +102,7 @@ export function makePlaymatRadial(
          outer.on('pointerout',()=>{outer.tint=0xffffff;});
          const tip=polar(radius*1.10,(begin+end)/2);bind(outer,descriptions[action.id],tip.x,tip.y);
          outer.on('pointerdown',event=>{event.stopPropagation();onControlDown(event.pointerId);show(descriptions[action.id],tip.x,tip.y);});
-         outer.on('pointertap',event=>{event.stopPropagation();onControlDown(event.pointerId);choose(action.id);});
+         outer.on('pointertap',event=>{event.stopPropagation();choose(action.id);});
          add(outer);
          const labelPos=polar(radius*.80,(begin+end)/2);
          const glyph=action.id==='tap-toggle'?'↷':action.id==='rotate-cw'?'↻':action.id==='rotate-ccw'?'↺':action.id==='shuffle'?'⇄':action.id==='flip'?'⇅':action.id==='reveal'?'▣':action.label;
