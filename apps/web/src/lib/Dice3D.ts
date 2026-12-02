@@ -38,6 +38,7 @@ export function spawnOutsideTray(
 }
 export interface Dice3DResult {sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion:[number,number,number,number];altitude:number}
 export interface Dice3DOptions {
+  onFlightFrame?:(elapsedMs:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>void;
   host:HTMLElement;width:number;height:number;
   sources:Dice3DSource[];aimX:number;aimY:number;durationMs:number;
   /** A picked-up die must launch at the pointer, not be pushed out of a source tray. */
@@ -308,6 +309,13 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     releaseLeases();
     shadowTex.dispose();releaseThrowRenderer(renderer);
   };
+  let lastSample=-1000;
+  const sampleFlight=(elapsed:number,force=false)=>{
+    if(!opts.onFlightFrame||(!force&&elapsed-lastSample<100))return;
+    lastSample=elapsed;
+    opts.onFlightFrame(elapsed,objects.map(({body,scale})=>({x:body.position.x,y:h-body.position.y,altitude:Math.max(0,body.position.z/Math.max(.08,scale)),quaternion:[body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w]})));
+  };
+  sampleFlight(0,true);
   const complete=()=>{
     const result:Dice3DResult[]=objects.map(obj=>{
       const q=new THREE.Quaternion(obj.body.quaternion.x,obj.body.quaternion.y,
@@ -334,6 +342,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     });
     // Preserve the visible final frame until the static renderer has drawn
     // the exact recorded quaternion; otherwise a die visibly teleports.
+    sampleFlight(Math.min(6999,performance.now()-started),true);
     opts.done(result);
     // Never remove the animated mesh before the STATIC THREE renderer has
     // actually painted the exact final quaternion. The old fixed two-frame
@@ -371,6 +380,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
           Math.max(.1,.45-Math.max(0,b.position.z)*.002);
       }
       renderer.render(scene,camera);
+      sampleFlight(elapsed*1000);
       if(elapsed>1.5&&objects.every(o=>o.body.sleepState===CANNON.Body.SLEEPING||
         (o.body.velocity.length()<13&&o.body.angularVelocity.length()<.55&&o.body.position.z<32))||
         elapsed>6){complete();return;}

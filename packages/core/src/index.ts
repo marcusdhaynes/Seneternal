@@ -3,12 +3,16 @@ export type GameKind = 'sandbox' | 'boardgame' | 'tcg' | 'rpg' | 'wargame' | 'di
 export type PlayMode = 'sandbox' | 'turn-based' | 'asynchronous';
 export type ObjectKind = 'card' | 'deck' | 'deck-box' | 'token' | 'miniature' | 'die' | 'tile' | 'board' | 'marker';
 export type Zone = 'TABLE' | 'DECK' | 'HAND' | 'DISCARD';
+export type DiceFlightFrame=[number,number,number,number,number,number,number,number];
+export function validDiceFlight(value:unknown):value is DiceFlightFrame[]{
+  return Array.isArray(value)&&value.length>=2&&value.length<=80&&value.every((f,i)=>Array.isArray(f)&&f.length===8&&f.every(Number.isFinite)&&f[0]>=0&&f[0]<=7000&&(i===0?f[0]===0:f[0]>value[i-1][0])&&f[1]>=0&&f[1]<=BOARD_W&&f[2]>=0&&f[2]<=BOARD_H&&f[3]>=0&&f[3]<=500&&Math.abs(Math.hypot(f[4],f[5],f[6],f[7])-1)<.03);
+}
 export interface TableObject {
   id: string; kind: ObjectKind; name: string; x: number; y: number;
   rotation: number; faceUp: boolean; color: string; owner?: string;
   zone: Zone; order: number; sides?: number; value?: number;
   frameUrls?: string[]; faceUrl?: string; backUrl?: string;
-  locked?: boolean; height?: number; description?: string; matSeat?: number; counters?: number; scale?: number; carrierId?: string; tokenCoin?: boolean; coinText?: string; tokenSign?: 1|-1; throwDice?: boolean; throwRolls?: number[]; throwQuantity?: number; throwTotal?: number; throwQuaternion?: [number,number,number,number]; throwAltitude?:number; throwExpiresAt?:number;
+  locked?: boolean; height?: number; description?: string; matSeat?: number; counters?: number; scale?: number; carrierId?: string; tokenCoin?: boolean; coinText?: string; tokenSign?: 1|-1; throwDice?: boolean; throwRolls?: number[]; throwQuantity?: number; throwTotal?: number; throwQuaternion?: [number,number,number,number]; throwAltitude?:number; throwExpiresAt?:number; throwFlight?:DiceFlightFrame[]; throwActor?:string; throwSeat?:number;
 }
 export interface Player { id: string; seat: number; name: string; online: boolean; bot?: boolean }
 export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;overrides:Record<string,string>};coin?:{finish:string;shine:number;bevel:number;size:number};coinText?:string;coinValue?:number;labelScale?:number;bookDesign?:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookDock?:'left'|'right'|'free'|'hidden';bookOffset?:{x:number;y:number};bookFreeScale?:1|1.5|2|2.5|3}
@@ -1092,6 +1096,9 @@ export function sanitizeObject(input: Record<string,unknown>): TableObject {
         input.throwRolls.slice(0,20).map(v=>Math.floor(finite(v,1))):[],
       throwQuantity:clamp(Math.floor(finite(input.throwQuantity,1)),1,20),
       throwTotal:clamp(Math.floor(finite(input.throwTotal,1)),0,2000),
+      ...(validDiceFlight(input.throwFlight)?{throwFlight:input.throwFlight.map(f=>[...f] as DiceFlightFrame)}:{}),
+      ...(typeof input.throwActor==='string'?{throwActor:textValue(input.throwActor,80)}:{}),
+      ...(Number.isInteger(input.throwSeat)&&Number(input.throwSeat)>=0&&Number(input.throwSeat)<SEATS?{throwSeat:Number(input.throwSeat)}:{}),
       ...(validThrowQuaternion(input.throwQuaternion)?{throwQuaternion:input.throwQuaternion as [number,number,number,number]}:{}),
       ...(typeof input.throwAltitude==='number'&&Number.isFinite(input.throwAltitude)?
         {throwAltitude:clamp(input.throwAltitude,0,500)}:{}),
@@ -1229,6 +1236,7 @@ export function validateCommand(state: GameState, command: Command): string | nu
        Number(command.payload.x)<0||Number(command.payload.x)>BOARD_W||
        Number(command.payload.y)<0||Number(command.payload.y)>BOARD_H||
        !Number.isFinite(command.payload.rotation))return 'Invalid reroll landing';
+    if(command.payload.flight!==undefined&&!validDiceFlight(command.payload.flight))return 'Invalid dice flight';
     if(command.payload.quaternion!==undefined&&!validThrowQuaternion(command.payload.quaternion))
       return 'Invalid 3D die orientation';
     if(command.payload.altitude!==undefined&&
@@ -1278,6 +1286,7 @@ export function validateCommand(state: GameState, command: Command): string | nu
          t.x<0||t.y<0||t.x>BOARD_W||t.y>BOARD_H)
         return 'Invalid dice landing position';
       if(typeof t.rotation!=='number'||!Number.isFinite(t.rotation))return 'Invalid die rotation';
+      if(t.flight!==undefined&&!validDiceFlight(t.flight))return 'Invalid dice flight';
       if(t.quaternion!==undefined&&!validThrowQuaternion(t.quaternion))
         return 'Invalid 3D die orientation';
       if(t.altitude!==undefined&&
@@ -1735,7 +1744,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
         :picked.length+' selected cards · '+action.replaceAll('-', ' ');
     }break;
     case 'THROW_TRAY':{
-      const thrown=p.throws as Array<{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}>;
+      const thrown=p.throws as Array<{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}>;
       const summaries:string[]=[];
       for(let i=0;i<thrown.length;i++){
         const toss=thrown[i],isCoin=toss.sides===2;
@@ -1750,6 +1759,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
         objects.push(sanitizeObject({
           id:command.id+'-throw-'+i,kind:'die',throwDice:true,
           throwRolls:toss.rolls,throwQuantity:toss.rolls.length,throwTotal:total,
+          throwActor:command.actor,throwSeat:Number(p.seat),throwFlight:toss.flight,
           ...(typeof p.expiresAt==='number'?{throwExpiresAt:p.expiresAt}:{}),
           sides:toss.sides,value:isCoin?(heads?1:2):Math.min(100,total),
           ...(toss.quaternion?{throwQuaternion:toss.quaternion}:{}),
@@ -1769,6 +1779,8 @@ export function applyCommand(state: GameState, command: Command): GameState {
       const heads=rolls.filter(v=>v===1).length;
       const total=obj.sides===2?heads:rolls.reduce((a,b)=>a+b,0);
       obj.throwRolls=rolls;obj.throwQuantity=rolls.length;obj.throwTotal=total;
+      obj.throwActor=command.actor;obj.throwSeat=state.players.find(player=>player.id===command.actor)?.seat??obj.matSeat;
+      if(validDiceFlight(p.flight))obj.throwFlight=p.flight.map(f=>[...f] as DiceFlightFrame);else delete obj.throwFlight;
       if(typeof p.expiresAt==='number')obj.throwExpiresAt=p.expiresAt;
       obj.value=obj.sides===2?(heads?1:2):Math.min(100,total);
       obj.x=Number(p.x);obj.y=Number(p.y);

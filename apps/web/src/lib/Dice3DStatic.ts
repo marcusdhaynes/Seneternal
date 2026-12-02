@@ -9,7 +9,8 @@ import {createDie3DModel,radiusFor} from './Dice3DGeometry';
 import {diceToCssTransform,DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,DICE_RACK_LABEL_HEIGHT} from './diceCoordinates';
 import type {DiceThemeId} from './diceThemes';
 import {looseDieOpacity} from './diceCoordinates';
-import {TCG_MAT_WIDTH} from '@seneternal/core';
+import {TCG_MAT_WIDTH,type DiceFlightFrame} from '@seneternal/core';
+import {sampleSharedFlight,rotateFlightQuaternion} from './sharedDiceFlight';
 
 export interface StaticDiePlacement {
   id:string;
@@ -18,6 +19,9 @@ export interface StaticDiePlacement {
   themeId?:DiceThemeId;
   quaternion?:[number,number,number,number];
   altitude?:number;
+  flight?:DiceFlightFrame[];
+  flightStarted?:number;
+  flightParent?:Container;
   quantity?:number;
   result?:string;
   source?:boolean;
@@ -429,7 +433,19 @@ export function createStaticDice3D(
       const p=visual.piece.toGlobal({x:0,y:0});
       const edge=visual.piece.toGlobal({x:1,y:0});
       const scale=Math.hypot(edge.x-p.x,edge.y-p.y)*Math.max(xScale,yScale);
-      const x=p.x*xScale,y=p.y*yScale;
+      let x=p.x*xScale,y=p.y*yScale;
+      let altitude=entry.altitude??radiusFor(entry.sides),replaying=false;
+      if(entry.flight?.length&&entry.flightParent&&!entry.flightParent.destroyed){
+        const parent=entry.flightParent;
+        const age=entry.flightStarted===undefined?Infinity:now-entry.flightStarted;
+        const last=entry.flight[entry.flight.length-1];
+        replaying=age<last[0];
+        const pose=sampleSharedFlight(entry.flight,age);
+        if(replaying){const point=parent.toGlobal({x:pose[1],y:pose[2]});x=point.x*xScale;y=point.y*yScale;altitude=pose[3];}
+        const o=parent.toGlobal({x:0,y:0}),r=parent.toGlobal({x:1,y:0});
+        const angle=Math.atan2((r.y-o.y)*yScale,(r.x-o.x)*xScale);
+        visual.group.quaternion.set(...rotateFlightQuaternion([pose[4],pose[5],pose[6],pose[7]],-angle));
+      }
       let exposed=true;
       if(entry.source&&visual.revealPlane){
         const playmat=visual.piece.parent?.parent;
@@ -455,7 +471,7 @@ export function createStaticDice3D(
       // A die's resting height is the support point of its actual convex
       // hull, not its bounding-sphere radius. Keep the height sampled from
       // the final Cannon frame to prevent the last-frame vertical jump.
-      visual.group.position.set(x,h-y,(entry.altitude??radiusFor(entry.sides))*sf);
+      visual.group.position.set(x,h-y,altitude*sf);
       visual.group.scale.setScalar(sf);
       if(visual.caption){
         const captionAt=visual.piece.toGlobal({x:0,y:DICE_RACK_LABEL_OFFSET});
@@ -464,7 +480,7 @@ export function createStaticDice3D(
         visual.caption.scale.set(42*scale,DICE_RACK_LABEL_HEIGHT*scale,1);
         visual.caption.visible=true;
       }
-      const opacity=entry.source?1:
+      const opacity=entry.source||replaying?1:
         looseDieOpacity(Date.now()-(entry.shownAt??Date.now()),entry.fadeAfterMs??0);
       visual.group.visible=opacity>0;
       if(visual.caption)visual.caption.visible=opacity>0;

@@ -173,6 +173,12 @@ export class EngravedMedallions{
    ctx.translate(FACE_X+shift.x,FACE_Y+shift.y);ctx.scale(N/34,N/34);
    ctx.lineJoin='round';ctx.lineCap='round';
    ctx.strokeStyle='#241006';ctx.lineWidth=2.15;ctx.stroke(path);
+   if((kind==='sword'||kind==='shield')&&!active){
+     // Inactive classifications must remain engraved, not illuminated.
+     ctx.shadowBlur=0;ctx.strokeStyle=hover?'#a78b58':'#685139';ctx.lineWidth=1.45;ctx.stroke(path);
+     ctx.strokeStyle=hover?'#d6bd85':'#9a7950';ctx.lineWidth=.72;ctx.stroke(path);
+     ctx.restore();const t=texture(c);this.cache.set(key,t);return t;
+   }
    if(kind==='settings'&&!hover){
      // Same gold/amber inlay as the Eye, without any emitted halo.
      ctx.shadowBlur=0;ctx.strokeStyle='#a54f0b';ctx.lineWidth=1.85;ctx.stroke(path);

@@ -95,6 +95,9 @@ const coinSector=(index:number)=>{
     x:labelPosition.x,y:labelPosition.y};
 };
 import {makeDie,DICE_TYPES,diceLabel} from './DiceArt';
+import {eyeHitBounds} from '../lib/eyeHitArea';
+import {rotateFlightQuaternion} from '../lib/sharedDiceFlight';
+import type {DiceFlightFrame} from '@seneternal/core';
 import type {StaticDice3DRenderer,StaticDiePlacement} from '../lib/Dice3DStatic';
 import {roll3DDice} from '../lib/Dice3D';
 import {prepareDiceFlight,clearPreparedDiceFlights} from '../lib/Dice3D';
@@ -141,8 +144,8 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
-onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number)=>void;readonly?:boolean}
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[])=>void;
+onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[])=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
  * no Castle opponent playmat can paint over a card, die, drawer or control.
@@ -903,7 +906,8 @@ function drawTcgMats(
             const source=new Container();
             source.position.set(locations[index].x,locations[index].y);
             source.eventMode='none';
-            const die=makeDie(sides,undefined,0,selectedTheme?.base);
+            source.label='remote-die:'+seat+':'+sides;
+             const die=makeDie(sides,undefined,0,selectedTheme?.base);
             die.scale.set(DICE_SOURCE_RACK_SCALE);
             source.addChild(die);
             const mark=drawerLabel(diceLabel(sides));
@@ -1120,41 +1124,8 @@ function drawTcgMats(
       eye.cursor='pointer';
       eye.addChild(approvedViewControl('eye',VIEW_BUTTON_RADIUS,seatPlaymat.sideBoxStyle??'walnut'));
       bindApprovedHover(eye,'eye');
-      // The pointer must remain almost motionless for the 250 ms hold.
-      let pending:number|null=null;
-      let pressedPointer:number|null=null;
-      let held=false;
-      let firstX=0,firstY=0;
-      const clear=()=>{
-        if(pending!==null){window.clearTimeout(pending);hoverTimers.delete(pending);pending=null;}
-      };
-      eye.on('pointerdown',e=>{
-        if(e.button!==0)return;
-        e.stopPropagation();onControlDown(e.pointerId);
-        clear();pressedPointer=e.pointerId;held=false;
-        firstX=e.clientX;firstY=e.clientY;
-        pending=window.setTimeout(()=>{
-          if(pressedPointer===null||eye.destroyed)return;
-          hoverTimers.delete(pending!);pending=null;
-          held=true;onEyeHold();
-        },eyeHoldMs);
-        hoverTimers.add(pending);
-      });
-      eye.on('globalpointermove',e=>{
-        if(pressedPointer!==e.pointerId||pending===null)return;
-        if(Math.hypot(e.clientX-firstX,e.clientY-firstY)>7){
-          pressedPointer=null;clear();
-        }
-      });
-      eye.on('pointerup',e=>{
-        if(pressedPointer!==e.pointerId)return;
-        const wasHeld=held;
-        pressedPointer=null;clear();
-        e.stopPropagation();
-        if(!wasHeld)onEyeTap();
-      });
-      eye.on('pointerupoutside',()=>{pressedPointer=null;clear();});
-      eye.on('pointercancel',()=>{pressedPointer=null;clear();});
+      // Hold and tap are captured on the stable host, not this disposable
+      // Pixi node. Multiplayer snapshots can rebuild it during a press.
       controls.addChild(eye);
       layers.buttons.attach(eye);
       // Same size as the eye and merge controls. Castle switches to the
@@ -1483,6 +1454,20 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     layers.labels.attach(chair);
   }
   return seatLayers;
+}
+function recordSharedFlight(traces:DiceFlightFrame[][],parent:Container,app:Application,sx:number,sy:number,ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[]){
+  if(parent.destroyed)return;
+  const origin=parent.toGlobal(new Point(0,0)),right=parent.toGlobal(new Point(1,0));
+  const angle=Math.atan2((right.y-origin.y)*sy,(right.x-origin.x)*sx);
+  frames.forEach((frame,i)=>{
+    const trace=traces[i]??(traces[i]=[]);
+    const time=Math.max(0,Math.min(6999,Math.round(ms)));
+    if(trace.length>=80||trace.length&&time<=trace[trace.length-1][0])return;
+    const point=parent.toLocal(new Point(frame.x/sx,frame.y/sy),app.stage);
+    const q=rotateFlightQuaternion(frame.quaternion,angle);
+    const bounded=(v:number,max:number)=>Math.max(0,Math.min(max,v));
+    trace.push([trace.length?time:0,bounded(point.x,BOARD_W),bounded(point.y,BOARD_W),bounded(frame.altitude,500),...q]);
+  });
 }
 function markHeldStack(piece:Container,count:number){
   const indicator=new Graphics().ellipse(0,0,44,58)
@@ -1834,6 +1819,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   }|null>(null);
   const rerollDieNow=useRef<(id:string,x:number,y:number,dx:number,dy:number,elapsed:number)=>void>(()=>{});
   const dieShownAt=useRef(new Map<string,{fingerprint:string;at:number}>());
+  const observedFlights=useRef({room:'',marks:new Map<string,string>(),starts:new Map<string,number>()});
   const artworkCache=useRef(new Map<string,{img:HTMLImageElement;url:string}>());
   const play00Conceal=useRef(new Map<string,boolean>());
   const previousHandState=useRef<GameState|null>(null);
@@ -2315,6 +2301,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         if(body.children[0])body.children[0].visible=false;count.text='';
       }
     };
+    const flightParent=duelLayers.current?.get(seatRef.current)??board;
+    const traces:DiceFlightFrame[][]=[];
+    const recordFlight=(ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>recordSharedFlight(traces,flightParent,app,sx,sy,ms,frames);
     let thrown=false;
     const commitResults=(results:RollFallbackResult[])=>{
       if(thrown)return;thrown=true;
@@ -2323,14 +2312,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // The next roll may explicitly release it, preventing GPU overlap.
       if(session.current?.app!==app)return;
       const parent=duelLayers.current?.get(seatRef.current)??board;
-      const throws=results.map(result=>{
+      const throws=results.map((result,index)=>{
         const safe=tableEdge?containTablePoint({x:result.x,y:result.y},tableEdge,0):result;
         const point=parent.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage);
         return {sides:result.sides,rolls:result.rolls,
           x:Math.max(0,Math.min(BOARD_W,point.x)),
           y:Math.max(0,Math.min(BOARD_W,point.y)),
           rotation:((result.rotation%360)+360)%360,
-          quaternion:result.quaternion,altitude:result.altitude};
+          quaternion:result.quaternion,altitude:result.altitude,flight:traces[index]?.length>=2?traces[index]:undefined};
       });
       // The complete selected handful was thrown in one transaction.
       setShowDiceSelection(false);
@@ -2356,7 +2345,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const d=roll3DDice({host,width:rect.width,height:rect.height,
           canHandoff:()=> (staticDice3D.current?.getRenderedRevision()??0)>beforePaint,
           sources:physicalSources,aimX,aimY,durationMs:elapsed,trays,obstacles,books,tableEdge,
-          gentleDrop,heldRelease:!!release,
+          gentleDrop,heldRelease:!!release,onFlightFrame:recordFlight,
           done:commitResults,onError:recoverThrow});
         dice3DStop.current=d;
       }catch(err){recoverThrow(err);}
@@ -2408,6 +2397,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     }).slice(-60);
     obstacles.push(...drawerCoinSolids(board,sx,sy).map(solid=>({...solid,sides:2})));
     const parent=visual.parent??board;
+    const traces:DiceFlightFrame[][]=[];
+    const recordFlight=(ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>recordSharedFlight(traces,parent,app,sx,sy,ms,frames);
     let rerollCommitted=false;
     const commitReroll=(results:RollFallbackResult[])=>{
       if(rerollCommitted)return;rerollCommitted=true;
@@ -2422,7 +2413,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       diceRerollCallback.current(id,result.rolls,
         Math.max(0,Math.min(BOARD_W,at.x)),
         Math.max(0,Math.min(BOARD_W,at.y)),
-        ((result.rotation%360)+360)%360,result.quaternion,result.altitude);
+        ((result.rotation%360)+360)%360,result.quaternion,result.altitude,traces[0]?.length>=2?traces[0]:undefined);
       if(!visual.destroyed)visual.visible=true;
     };
     const recoverReroll=(error:unknown)=>{
@@ -2449,7 +2440,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             themeId:resolveDiceTheme(diceAppearance,die.sides??6),scale,quaternion:die.throwQuaternion,...start}],
           aimX:dx,aimY:dy,durationMs:elapsed,
           reroll:true,gentleDrop:Math.hypot(dx,dy)<1,trays,obstacles,books,tableEdge,
-          done:commitReroll,onError:recoverReroll});
+          onFlightFrame:recordFlight,done:commitReroll,onError:recoverReroll});
         dice3DStop.current=stop;
         visual.visible=false;
       }catch(error){recoverReroll(error);}
@@ -2559,6 +2550,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           // The shared group retains native scale for both buttons and spacing.
           fix(eye.parent,34);
           eye.scale.set(1);
+          const p=eye.toGlobal(new Point(0,0)),edge=eye.toGlobal(new Point(1,0));
+          const bounds=eyeHitBounds(Math.hypot((edge.x-p.x)*sx,(edge.y-p.y)*sy));
+          eye.hitArea=new Rectangle(bounds.x,bounds.y,bounds.width,bounds.height);
           const castle=castleHitTarget.current;
           if(castle&&!castle.destroyed)castle.scale.set(1);
         }
@@ -2818,7 +2812,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera
     // projection or per-frame translated HTML coordinates.
-    if(state.kind==='tcg'&&!readonly&&wheelMode==='docked'&&seatGroups?.has(seat)){
+    if(state.kind==='tcg'&&!readonly&&wheelMode==='docked'){
       const hand=tcgMatCells(seat).find(cell=>cell.row===3&&cell.column===1);
       if(hand){
         const x=hand.x-Math.sin(hand.angle)*hand.height/2;
@@ -2831,7 +2825,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           expanded=>interfaceAction.current(expanded?'Expand':'Collapse',
             'Action radial',expanded?'Show actions':'Hide actions'),
           ()=>selectedSet.current.size?String(selectedSet.current.size):'Actions');
-        seatGroups.get(seat)!.addChild(radial);
+        // The wheel's lower semicircle is local +Y; world-space anchor alone
+        // does not carry the owning seat's rotation. Rotate around its center.
+        radial.rotation=hand.angle;
+        (seatGroups?.get(seat)??board).addChild(radial);
         paintLayers.objects.attach(radial);
       }
     }
@@ -2957,6 +2954,29 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     }
     const skipMassAnimations=/^\\d+ selected cards|^Moved stack of/.test(state.message??'');
     const staticEntries:StaticDiePlacement[]=[];
+    const collectOpponentDice=(node:Container)=>{
+      const match=/^remote-die:(\d+):(\d+)$/.exec(node.label);
+      if(match){
+        const remoteSeat=Number(match[1]),sides=Number(match[2]);
+        const player=state.players.find(p=>p.seat===remoteSeat);
+        if(player||seatGroups?.has(remoteSeat))staticEntries.push({id:node.label,piece:node,sides,source:true,caption:diceLabel(sides),themeId:resolveDiceTheme(normalizeDiceAppearance(player?state.appearances?.[player.id]?.dice:undefined),sides)});
+      }
+      for(const child of node.children)if(child instanceof Container)collectOpponentDice(child);
+    };
+    if(state.kind==='tcg')collectOpponentDice(board);
+    // Replay each remote flight once, never on an initial saved-room snapshot.
+    const observed=observedFlights.current;
+    const sameRoom=observed.room===state.roomId;
+    if(!sameRoom){observed.room=state.roomId;observed.marks.clear();observed.starts.clear();}
+    const liveFlightIds=new Set<string>();
+    for(const obj of state.objects){
+      if(!obj.throwFlight?.length)continue;
+      liveFlightIds.add(obj.id);
+      const mark=String(obj.throwExpiresAt)+'|'+JSON.stringify(obj.throwFlight.at(-1));
+      if(sameRoom&&observed.marks.get(obj.id)!==mark&&obj.throwActor&&obj.throwActor!==actorId&&obj.throwActor!=='local'&&!readonly&&(!obj.throwExpiresAt||obj.throwExpiresAt>Date.now()))observed.starts.set(obj.id,performance.now());
+      observed.marks.set(obj.id,mark);
+    }
+    for(const id of observed.marks.keys())if(!liveFlightIds.has(id)){observed.marks.delete(id);observed.starts.delete(id);}
     for(const id of [...dieShownAt.current.keys()]){
       if(!state.objects.some(object=>object.id===id))dieShownAt.current.delete(id);
     }
@@ -3388,14 +3408,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           state.players.find(p=>p.id===obj.owner)?.seat)??
         (state.kind==='tcg'?tcgSnapPoint(obj.x,obj.y,state.centerMerges,true)?.seat:undefined);
       if(seatGroups&&!seatGroups.has(assumedOwner??-1))continue;
-      const sourceActor=state.players.find(p=>p.seat===(obj.matSeat??assumedOwner))?.id;
+      const sourceActor=obj.throwActor??state.players.find(p=>p.seat===(obj.matSeat??assumedOwner))?.id;
       const sharedAppearance=sourceActor?state.appearances?.[sourceActor]:undefined;
       const objectCoin:CoinAppearance=sharedAppearance?.coin?
         {...coinAppearance,...sharedAppearance.coin,
           finish:sharedAppearance.coin.finish as CoinAppearance['finish']}:
         coinAppearance;
-      const objectDice=sharedAppearance?.dice?
-        normalizeDiceAppearance(sharedAppearance.dice):diceAppearance;
+      const objectDice=sourceActor&&sourceActor!==actorId&&sourceActor!=='local'?
+        normalizeDiceAppearance(sharedAppearance?.dice):diceAppearance;
       const count=stacks.get(stackKey(obj))?.length??1;
       const stackSelected=count>1&&(stacks.get(stackKey(obj))??[])
         .every(card=>selectedSet.current.has(card.id));
@@ -3469,7 +3489,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const heads=(obj.throwRolls??[]).filter(n=>n===1).length;
         const display=obj.sides===2?((obj.throwQuantity??1)===1?(heads?'H':'T'):
           heads+'H/'+((obj.throwQuantity??1)-heads)+'T'):String(obj.throwTotal??obj.value??1);
-        const signature=(obj.throwRolls??[]).join(',')+'|'+obj.throwTotal;
+        const signature=(obj.throwRolls??[]).join(',')+'|'+obj.throwTotal+'|'+obj.throwExpiresAt;
         const previousRoll=dieShownAt.current.get(obj.id);
         if(!placed&&(!previousRoll||previousRoll.fingerprint!==signature)){
           dieShownAt.current.set(obj.id,{fingerprint:signature,at:Date.now()});
@@ -3484,6 +3504,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           shownAt,fadeAfterMs:Math.max(0,diceFadeMs-850),
           themeId:resolveDiceTheme(objectDice,obj.sides??6),quaternion:obj.throwQuaternion,
           altitude:obj.throwAltitude,
+          flight:obj.throwFlight,flightStarted:observed.starts.get(obj.id),
+          flightParent:seatGroups?.get(obj.throwSeat??assumedOwner??-1)??board,
           quantity:obj.throwQuantity,result:display});
       }
       // No interpolation on state commits. The authoritative position is
@@ -4723,8 +4745,29 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
       !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay');
+    let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
+    const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
+    const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
+    const eyeRelease=(event:PointerEvent)=>{
+      if(eyePress?.id!==event.pointerId)return;
+      const held=eyePress.held;cancelEyePress();
+      if(event.type==='pointerup'&&!held)eyeTapHandler.current();
+    };
     const selectOpponent=(event:PointerEvent)=>{
-      if(onCardMenu(event.target)||viewRef.current.kind!=='targeting'||event.button!==0)return;
+      if(onCardMenu(event.target)||event.button!==0)return;
+      const active=session.current,eye=eyeHitTarget.current;
+      if(active&&eye&&!eye.destroyed&&event.target===active.app.canvas){
+        const rect=active.app.canvas.getBoundingClientRect();
+        const point=eye.toLocal(new Point((event.clientX-rect.left)*active.app.renderer.width/rect.width,(event.clientY-rect.top)*active.app.renderer.height/rect.height));
+        if(eye.hitArea?.contains(point.x,point.y)){
+          event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+          cancelEyePress();
+          const press={id:event.pointerId,x:event.clientX,y:event.clientY,held:false,timer:0};
+          eyePress=press;press.timer=window.setTimeout(()=>{if(eyePress===press){press.held=true;eyeHoldHandler.current();}},250);
+          return;
+        }
+      }
+      if(viewRef.current.kind!=='targeting')return;
       const current=session.current;
       if(!current)return;
       const rect=current.app.canvas.getBoundingClientRect();
@@ -5014,6 +5057,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     host.addEventListener('wheel',wheel,{passive:false});
     host.addEventListener('pointerdown',selectOpponent,true);
+    window.addEventListener('pointermove',eyeMove,true);
+    window.addEventListener('pointerup',eyeRelease,true);
+    window.addEventListener('pointercancel',eyeRelease,true);
+    window.addEventListener('blur',cancelEyePress);
     host.addEventListener('pointerdown',down);
     host.addEventListener('contextmenu',preventMenu);
     window.addEventListener('pointermove',move);
@@ -5027,6 +5074,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       cancelMatSettle();interruptFocus();focusMyMat.current=()=>{};focusOpponent.current=()=>{};resetCamera.current=()=>{};eyeTapHandler.current=()=>{};eyeHoldHandler.current=()=>{};castleTapHandler.current=()=>{};castleHoldHandler.current=()=>{};castleFocusHandler.current=()=>{};cycleOpponentHandler.current=()=>{};toggleRelationHandler.current=()=>{};
       host.removeEventListener('wheel',wheel);
       host.removeEventListener('pointerdown',selectOpponent,true);
+      cancelEyePress();window.removeEventListener('pointermove',eyeMove,true);window.removeEventListener('pointerup',eyeRelease,true);window.removeEventListener('pointercancel',eyeRelease,true);window.removeEventListener('blur',cancelEyePress);
       host.removeEventListener('pointerdown',down);
       host.removeEventListener('contextmenu',preventMenu);
       window.removeEventListener('pointermove',move);
