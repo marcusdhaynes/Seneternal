@@ -1,4 +1,5 @@
-import type {Command,EventRecord,GameKind,GameState,Player,SharedAppearance} from '@seneternal/core';
+import {applyCommand,type Command,type EventRecord,type GameKind,type GameState,type Player,type SharedAppearance} from '@seneternal/core';
+import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from './liveMotion.ts';
 
 export interface RoomCallbacks {
   onState:(state:GameState)=>void;
@@ -19,9 +20,10 @@ type JoinMessage={
 };
 type RoomMessage={
   type:string;message?:string;error?:string;seat?:number|null;room?:string;
-  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;
+  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];
 };
-const LOOP=1800;
+const LOOP=125;
+const IDLE_LOOP=750;
 /** Image data is uploaded as tiny preview textures, never unbounded originals.
  * The owner's full-resolution local playmat remains untouched. */
 async function compactAppearance(appearance:SharedAppearance):Promise<SharedAppearance>{
@@ -57,6 +59,14 @@ export class RoomConnection {
   private tick:number|undefined;
   private timeout:number|undefined;
   private lastSeq=-1;
+  private authoritative:GameState|null=null;
+  private pending=new Map<string,Command>();
+  private lastView='';
+  private lastHeartbeat=0;
+  private latestMotion:LiveMotion|null=null;
+  private motionSending=false;
+  private lastMotion=0;
+  private motionTimer:number|undefined;
   private lastRevision=-1;
   private commandQueue:Promise<void>=Promise.resolve();
   private readonly managed:boolean;
@@ -84,20 +94,37 @@ export class RoomConnection {
     this.handlers.onStatus(joined.seat==null?'Watching table · all seats occupied':
       'Online · seat '+(joined.seat+1)+(viaHttp?' · VPN-compatible mode':''));
   }
-  private receiveSnapshot(state:GameState,revision?:number){
-    if(state.seq<this.lastSeq||typeof revision==='number'&&revision<this.lastRevision)return;
+  private renderPrediction(){
+    if(!this.authoritative)return;
+    let state=this.authoritative;
+    for(const command of this.pending.values())try{state=applyCommand(state,command);}catch{/* Wait for authoritative rejection. */}
+    const signature=JSON.stringify(state);
+    if(signature!==this.lastView){this.lastView=signature;this.handlers.onState(state);}
+  }
+  private receiveSnapshot(state:GameState,revision?:number,accepted:string[]=[]){
+    for(const id of accepted)this.pending.delete(id);
+    if(state.seq<this.lastSeq||typeof revision==='number'&&revision<this.lastRevision){this.renderPrediction();return;}
     if(typeof revision==='number')this.lastRevision=revision;
-    const cosmetics=JSON.stringify(state.appearances||{});
-    if(state.seq!==this.lastSeq||cosmetics!==this.lastCosmetics){
-      this.lastCosmetics=cosmetics;
-      this.lastSeq=state.seq;
-      this.handlers.onState(state);
-    }
-    const presence=JSON.stringify(state.players);
-    if(presence!==this.lastPresence){
-      this.lastPresence=presence;
-      this.handlers.onPlayers(state.players);
-    }
+    this.lastSeq=state.seq;
+    this.authoritative=state;
+    this.renderPrediction();
+  }
+  private receiveResponse(msg:RoomMessage){
+    if(msg.motions&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room:this.payload.room,motions:msg.motions}}));
+    if(msg.state)this.receiveSnapshot(msg.state,msg.revision,msg.accepted);
+    else if(msg.accepted?.length){for(const id of msg.accepted)this.pending.delete(id);this.renderPrediction();}
+  }
+  publishMotion(motion:LiveMotion){
+    if(!this.managed||!this.joined||this.stopped)return;
+    this.latestMotion=motion;
+    this.flushMotion();
+  }
+  private flushMotion(){
+    if(this.stopped||this.motionSending||!this.latestMotion)return;
+    const delay=70-(Date.now()-this.lastMotion);
+    if(delay>0){if(this.motionTimer===undefined)this.motionTimer=window.setTimeout(()=>{this.motionTimer=undefined;this.flushMotion();},delay);return;}
+    const motion=this.latestMotion;this.latestMotion=null;this.motionSending=true;this.lastMotion=Date.now();
+    void this.post('motion',{motion}).catch(()=>{}).finally(()=>{this.motionSending=false;this.flushMotion();});
   }
   private startWebSocket(address:string){
     this.mode='opening';
@@ -143,7 +170,7 @@ export class RoomConnection {
       const response=await fetch(this.httpRoot+(this.managed?'/':'/api/room/')+path,{
         method:'POST',mode:'cors',credentials:'omit',cache:'no-store',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({...this.payload,...body}),
+        body:JSON.stringify({...this.payload,...body,pending:[...this.pending.keys()].slice(0,128)}),
         signal:controller.signal
       });
       const result=await response.json() as RoomMessage;
@@ -161,10 +188,12 @@ export class RoomConnection {
   private async poll(join:boolean){
     if(this.stopped||this.mode!=='http')return;
     try{
-      const msg=await this.post(join?'join':'sync',{});
+      const heartbeat=Date.now()-this.lastHeartbeat>4000;
+      if(heartbeat)this.lastHeartbeat=Date.now();
+      const msg=await this.post(join?'join':'sync',join?{}:{since:this.lastRevision,heartbeat});
       if(this.stopped||this.mode!=='http')return;
       if(join){this.announce(msg,true);this.lastSeq=-1;}
-      if(msg.state)this.receiveSnapshot(msg.state,msg.revision);
+      this.receiveResponse(msg);
       this.failures=0;
     }catch(error){
       if(this.stopped)return;
@@ -176,7 +205,7 @@ export class RoomConnection {
         message.includes('Failed to fetch')?'The multiplayer service is unreachable. Retrying automatically.':message);
       this.joined=false;
     }
-    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):LOOP;
+    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:LOOP);
     this.tick=window.setTimeout(()=>this.poll(!this.joined),delay);
   }
   publishAppearance(appearance:SharedAppearance){
@@ -189,7 +218,7 @@ export class RoomConnection {
         this.ws.send(JSON.stringify({type:'appearance',appearance:compact}));
       }else if(this.mode==='http'){
         void this.post('appearance',{appearance:compact}).then(msg=>{
-          if(!this.stopped&&msg.state)this.receiveSnapshot(msg.state,msg.revision);
+          if(!this.stopped)this.receiveResponse(msg);
         }).catch(error=>this.handlers.onError('Could not sync appearance: '+String(error)));
       }
     }).catch(error=>this.handlers.onError('Unable to prepare shared artwork: '+String(error)));
@@ -198,7 +227,7 @@ export class RoomConnection {
     if(this.mode==='websocket'&&this.ws?.readyState===WebSocket.OPEN)
       this.ws.send(JSON.stringify({type:'resync'}));
     else if(this.mode==='http'&&this.joined)
-      void this.post('sync',{}).then(msg=>{if(!this.stopped&&msg.state)this.receiveSnapshot(msg.state,msg.revision);}).catch(()=>{});
+      void this.post('sync',{}).then(msg=>{if(!this.stopped)this.receiveResponse(msg);}).catch(()=>{});
   }
   send(command:Command){
     if(!this.joined)throw new Error('Still connecting. Please retry your move.');
@@ -206,14 +235,16 @@ export class RoomConnection {
       this.ws.send(JSON.stringify({type:'command',command}));return;
     }
     if(this.mode==='http'){
+      // Predict every accepted action immediately, not only movement.
+      if(this.managed){this.pending.set(command.id,command);this.renderPrediction();}
       // Serialize moves; a lost response may be retried with the SAME command ID.
       this.commandQueue=this.commandQueue.then(async()=>{
         if(this.stopped)return;
         for(let attempt=0;attempt<3;attempt++){
           if(this.stopped)return;
-          try{const msg=await this.post('command',{command});if(!this.stopped&&msg.state)this.receiveSnapshot(msg.state,msg.revision);return;}
+          try{const msg=await this.post('command',{command});if(!this.stopped)this.receiveResponse(msg);return;}
           catch(error){const status=(error as {status?:number})?.status;
-            if(attempt===2||status!==undefined&&status<500){if(!this.stopped){this.handlers.onError('Move was not confirmed: '+String(error));this.requestSnapshot();}return;}
+            if(attempt===2||status!==undefined&&status<500){if(!this.stopped){this.pending.delete(command.id);this.renderPrediction();this.handlers.onError('Move was not confirmed: '+String(error));this.requestSnapshot();}return;}
             await new Promise(resolve=>window.setTimeout(resolve,250*(attempt+1)));
           }
         }
@@ -225,7 +256,7 @@ export class RoomConnection {
   close(){
     if(this.stopped)return;
     const wasHttp=this.mode==='http'&&this.joined;
-    this.stopped=true;this.clearTimer();
+    this.stopped=true;this.clearTimer();this.pending.clear();this.latestMotion=null;if(this.motionTimer!==undefined)window.clearTimeout(this.motionTimer);
     if(this.tick!==undefined)window.clearTimeout(this.tick);
     this.ws?.close();this.ws=null;
     if(wasHttp)void this.post('leave',{}).catch(()=>{});

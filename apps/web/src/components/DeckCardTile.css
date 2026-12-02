@@ -295,3 +295,5 @@
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-trace-cardstock{z-index:1}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .tcgb-starlight-card{z-index:2}
 .tcg-builder[data-game] .tcgb-art-tile.tcgb-result .sl-info-cardstock{z-index:1;mask-image:linear-gradient(to top,#000 0%,#000 10%,#0009 18%,transparent 32%);-webkit-mask-image:linear-gradient(to top,#000 0%,#000 10%,#0009 18%,transparent 32%)}
+
+.tcgb-art-tile .tcgb-card-hit{touch-action:pan-y;user-select:none;-webkit-touch-callout:none;}

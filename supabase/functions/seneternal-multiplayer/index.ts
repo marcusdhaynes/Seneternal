@@ -1,7 +1,7 @@
 import postgres from 'npm:postgres@3.4.7';
-import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatAppearance,type SharedAppearance,type Command,type GameKind,type GameState,type Player} from './core.ts';
+import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatAppearance,type SharedAppearance,type Command,type GameKind,type GameState,type Player,BOARD_W,validDiceFlight} from './core.ts';
 type Room={state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number};
-const db=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:1,idle_timeout:10,connect_timeout:10});
+const db=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:4,idle_timeout:10,connect_timeout:10});
 const kinds:GameKind[]=['sandbox','boardgame','tcg','rpg','wargame','dice','party','custom'];
 const origins=new Set(['https://seneternal.com','https://www.seneternal.com','https://marcusdhaynes.github.io','http://localhost:5173','http://127.0.0.1:5173','tauri://localhost','http://tauri.localhost','https://tauri.localhost']);
 class Rejected extends Error {}
@@ -55,7 +55,7 @@ Deno.serve(async req=>{
    await db`select room_id from app_seneternal.multiplayer_rooms limit 1`;
    return reply({ok:true,version:'supabase-1',transport:'https'});
   }
-  if(req.method!=='POST'||!['join','sync','command','appearance','leave'].includes(action||''))return reply({error:'Unknown room action'},404);
+  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion'].includes(action||''))return reply({error:'Unknown room action'},404);
   if(Number(req.headers.get('content-length')||0)>1048576)return reply({error:'Request too large'},413);
   const reader=req.body?.getReader();if(!reader)return reply({error:'Request body required'},400);
   let size=0;const decoder=new TextDecoder();let raw='';
@@ -65,6 +65,28 @@ Deno.serve(async req=>{
   const room=String(body.room||''),actor=String(body.actor||''),token=String(body.token||'');
   if(!/^[a-zA-Z0-9_-]{3,48}$/.test(room)||!/^[a-zA-Z0-9_-]{6,80}$/.test(actor)||!/^[a-f0-9]{32,128}$/i.test(token))return reply({error:'Invalid room or player identity'},400);
   const signature=await hash(token);
+  const pending=Array.isArray(body.pending)?body.pending.filter((id):id is string=>typeof id==='string'&&id.length<=120).slice(0,128):[];
+  const motions=async()=>{const rows=await db`select actor,packet from app_seneternal.multiplayer_motion where room_id=${room} and actor<>${actor} and expires_at>now()`;return rows.map(row=>({...row.packet,actor:row.actor,receivedAt:Date.now()}));};
+  if(action==='motion'||action==='sync'&&typeof body.since==='number'&&body.heartbeat!==true){
+   const rows=await db`select data from app_seneternal.multiplayer_rooms where room_id=${room}`;
+   const entry=rows[0]?.data as Room|undefined;
+   if(!entry||entry.identities[actor]!==signature)fail('Join first');
+   if(action==='sync')return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor)})});
+   const player=entry.state.players.find(p=>p.id===actor);if(!player)fail('Not seated');
+   const m=body.motion as Record<string,unknown>;
+   if(!m||typeof m!=='object'||typeof m.id!=='string'||!/^[-a-f0-9]{1,80}$/i.test(m.id)||!Number.isSafeInteger(m.seq)||Number(m.seq)<0)fail('Invalid motion');
+   const bound=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=BOARD_W;
+   let packet:Record<string,unknown>={id:m.id,seq:m.seq,kind:m.kind,seat:player.seat};
+   if(m.kind==='dice'){
+    if(!Array.isArray(m.dice)||m.dice.length<1||m.dice.length>20||m.dice.some(d=>!d||![2,4,6,8,10,12,20,100].includes(d.sides)||!Array.isArray(d.frame)||d.frame.length!==8||!d.frame.every(Number.isFinite)||!bound(d.frame[1])||!bound(d.frame[2])||d.frame[3]<0||d.frame[3]>500||Math.abs(Math.hypot(...d.frame.slice(4))-1)>.03))fail('Invalid dice motion');
+    packet.dice=m.dice.map(d=>({sides:d.sides,frame:d.frame}));
+   }else if(m.kind==='drag'){
+    if(!Array.isArray(m.items)||m.items.length>100)fail('Invalid drag');
+    packet.items=m.items.filter(item=>item&&typeof item.id==='string'&&bound(item.x)&&bound(item.y)&&entry.state.objects.some(o=>o.id===item.id&&!o.locked&&(!o.owner||o.owner===actor)&&o.zone==='TABLE')).map(item=>({id:item.id,x:item.x,y:item.y}));
+   }else if(m.kind!=='stop')fail('Invalid motion kind');
+   await db`insert into app_seneternal.multiplayer_motion(room_id,actor,packet,expires_at) values(${room},${actor},${db.json(packet)},now()+interval '2 seconds') on conflict(room_id,actor) do update set packet=excluded.packet,expires_at=excluded.expires_at where app_seneternal.multiplayer_motion.packet->>'id'<>excluded.packet->>'id' or (app_seneternal.multiplayer_motion.packet->>'seq')::bigint<(excluded.packet->>'seq')::bigint`;
+   return reply({ok:true});
+  }
   const result=await db.begin(async tx=>{
    // Serialize all requests for one room, including simultaneous first joins.
    await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal:'+room},0))`;
@@ -106,8 +128,9 @@ Deno.serve(async req=>{
     entry.revision++;
     await tx`insert into app_seneternal.multiplayer_rooms(room_id,data) values(${room},${tx.json(entry)}) on conflict(room_id) do update set data=excluded.data,updated_at=now()`;
    }
-   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision};
+   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id))};
   });
+  if(action==='sync')return reply({...result,motions:await motions()});
   return reply(result);
  }catch(error){
   if(error instanceof Rejected)return reply({error:error.message},400);

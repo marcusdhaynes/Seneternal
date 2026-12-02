@@ -512,20 +512,7 @@ export default function App(){
       payload:type==='THROW_TRAY'||type==='REROLL_DIE'
         ?{...payload,expiresAt:Date.now()+THROWN_DIE_LIFETIME_MS}:payload};
     if(isConnected){
-      // Apply movement optimistically on this client's playmat, instead of
-      // waiting for the relay round trip to snap a just-released card.
-      // The next authoritative onState always reconciles the preview.
-      const immediate=type==='MOVE'||type==='MOVE_STACK'||
-        (type==='BATCH_CARD_ACTION'&&(payload.action==='move'||payload.action==='return-to-box'));
-      const before=current.current;
-      if(immediate){
-        try{
-          const preview=applyCommand(before,command);
-          current.current=preview;setGame(preview);
-        }catch{/* The server will validate and resolve the command. */}
-      }
-      try{connection.current?.send(command);}
-      catch(e){if(immediate){current.current=before;setGame(before);}inform(String(e));}
+      try{connection.current?.send(command);}catch(e){inform(String(e));}
       return;
     }
     try{
@@ -582,9 +569,9 @@ export default function App(){
         },
         onState:state=>{
           const clean=expireThrownDice(state,Date.now());
-          const cosmeticsOnly=snapshotRoom.current===clean.roomId&&clean.seq===current.current.seq;
+          const newRoom=snapshotRoom.current!==clean.roomId;
           current.current=clean;setGame(clean);
-          if(!cosmeticsOnly){
+          if(newRoom){
             snapshotRoom.current=clean.roomId;
             setInitial(clean);setHistory([]);setRedoStack([]);setReceipt([]);
             setReplayAt(null);setBook(null);
@@ -599,7 +586,7 @@ export default function App(){
           setHistory(h=>[...h,event as EventRecord]);
           setReceipt(rows=>[...rows,receiptForCommand(event as EventRecord,before,next)]);
         }catch{connection.current?.requestSnapshot();}},
-        onPlayers:players=>{const next={...current.current,players};current.current=next;setGame(next);},
+        onPlayers:players=>{if(JSON.stringify(current.current.players)===JSON.stringify(players))return;const next={...current.current,players};current.current=next;setGame(next);},
         onStatus:setOnlineStatus,onError:inform
       },creating);
     }catch(e){inform(e instanceof Error?e.message:String(e));}
@@ -995,6 +982,7 @@ export default function App(){
         onCoinDuplicate={id=>takeAction('CLONE',{id,newId:createId()})}
         onTokenAdjust={(ids,value,sign)=>takeAction('TOKEN_ADJUST',{ids,value,sign,custom:customCoinValue,seat})}
         onDicePlace={(sides,x,y)=>takeAction('ADD',{object:{id:createId(),kind:'die',name:'D'+String(sides).padStart(2,'0'),x,y,rotation:0,faceUp:true,color:'#b9c6b9',zone:'TABLE',order:game.objects.length+100,sides,value:1,matSeat:seat,description:'Placed die',throwDice:true,throwRolls:[1],throwQuantity:1,throwTotal:1,throwExpiresAt:Date.now()+THROWN_DIE_LIFETIME_MS}})}
+        onLiveMotion={motion=>connection.current?.publishMotion(motion)}
         onDiceThrow={throws=>takeAction('THROW_TRAY',{seat,throws})}
         onDiceReroll={(id,rolls,x,y,rotation,quaternion,altitude,flight)=>takeAction('REROLL_DIE',{id,rolls,x,y,rotation,quaternion,altitude,flight})}
         onMergeCenter={(targetSeat,boundary,merged)=>takeAction('SET_CENTER_MERGE',{seat:targetSeat,boundary,merged})}

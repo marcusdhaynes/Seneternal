@@ -20,6 +20,8 @@ export interface StaticDiePlacement {
   quaternion?:[number,number,number,number];
   altitude?:number;
   flight?:DiceFlightFrame[];
+  live?:boolean;
+  livePose?:{from:DiceFlightFrame;to:DiceFlightFrame;at:number};
   flightStarted?:number;
   flightParent?:Container;
   quantity?:number;
@@ -435,6 +437,15 @@ export function createStaticDice3D(
       const scale=Math.hypot(edge.x-p.x,edge.y-p.y)*Math.max(xScale,yScale);
       let x=p.x*xScale,y=p.y*yScale;
       let altitude=entry.altitude??radiusFor(entry.sides),replaying=false;
+      if(entry.livePose&&visual.piece.parent){
+        const {from,to,at}=entry.livePose,parent=visual.piece.parent;
+        const f=Math.max(0,Math.min(1,(now-at)/90));
+        const pose=sampleSharedFlight([from,[Math.max(from[0]+1,to[0]),...to.slice(1)] as DiceFlightFrame],from[0]+f*Math.max(1,to[0]-from[0]));
+        const point=parent.toGlobal({x:pose[1],y:pose[2]});x=point.x*xScale;y=point.y*yScale;altitude=pose[3];
+        const o=parent.toGlobal({x:0,y:0}),r=parent.toGlobal({x:1,y:0});
+        const angle=Math.atan2((r.y-o.y)*yScale,(r.x-o.x)*xScale);
+        visual.group.quaternion.set(...rotateFlightQuaternion([pose[4],pose[5],pose[6],pose[7]],-angle));
+      }
       if(entry.flight?.length&&entry.flightParent&&!entry.flightParent.destroyed){
         const parent=entry.flightParent;
         const age=entry.flightStarted===undefined?Infinity:now-entry.flightStarted;
@@ -480,7 +491,7 @@ export function createStaticDice3D(
         visual.caption.scale.set(42*scale,DICE_RACK_LABEL_HEIGHT*scale,1);
         visual.caption.visible=true;
       }
-      const opacity=entry.source||replaying?1:
+      const opacity=entry.source||replaying||entry.live?1:
         looseDieOpacity(Date.now()-(entry.shownAt??Date.now()),entry.fadeAfterMs??0);
       visual.group.visible=opacity>0;
       if(visual.caption)visual.caption.visible=opacity>0;

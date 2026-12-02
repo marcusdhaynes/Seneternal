@@ -47,11 +47,12 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
   document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape);};
  },[revealed]);
- const zoom=()=>{if(root.current&&art.current&&art.current.complete&&art.current.naturalWidth>0){onZoom({card,origin:root.current,art:art.current});return true;}return false;};
+ const zoom=()=>{if(root.current&&art.current){onZoom({card,origin:root.current,art:art.current});return true;}return false;};
  const down=(e:PointerEvent<HTMLElement>)=>{
   if(e.button!==0||gesture.current||(e.target as HTMLElement).closest('button:not(.tcgb-card-hit)'))return;
   const g={id:e.pointerId,x:e.clientX,y:e.clientY,timer:0,held:false,moved:false};
   gesture.current=g;
+  try{e.currentTarget.setPointerCapture(e.pointerId);}catch{/* Global cancellation still applies. */}
   g.timer=window.setTimeout(()=>{if(gesture.current===g&&!g.moved){g.held=zoom();if(g.held)setRevealed(false);}},CARD_HOLD_MS);
  };
  const move=(e:PointerEvent<HTMLElement>)=>{
@@ -65,8 +66,8 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  };
  return <article ref={root} data-card-game={card.game} className={'tcgb-result tcgb-art-tile'+(infoActive?' info-visible':'')+(inspection.trace&&traceReady?' trace-visible':'')+(inspectMode==='trace-all'?' trace-all-mode':'')+(inspection.quantity?' quantity-visible':'')+(inspectMode==='off'?' inspection-off':'')} aria-label={card.name}
   onPointerEnter={e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')setHovered(true);}}
-  onPointerLeave={()=>{clear();setHovered(false);}}
-  onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={clear}
+  onPointerLeave={()=>{if(!gesture.current)setHovered(false);}}
+  onPointerDownCapture={down} onPointerMove={move} onPointerUp={up} onPointerCancel={clear} onLostPointerCapture={clear}
   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setFocused(false);}}
   onContextMenu={e=>e.preventDefault()}>
   <button className="tcgb-thumb tcgb-card-hit" type="button" aria-label={'Reveal '+card.name+'; hold to enlarge'} aria-expanded={infoActive||inspection.trace}
@@ -92,7 +93,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
  </article>;
 }
 function imageRect(img:HTMLImageElement):CardRect{
- const r=img.getBoundingClientRect(),aspect=img.naturalWidth/img.naturalHeight;
+ const r=img.getBoundingClientRect(),aspect=img.naturalWidth/img.naturalHeight||5/7;
  return fitCardRect({left:r.left,top:r.top,width:r.width,height:r.height},aspect,0);
 }
 function viewportRect():CardRect{
@@ -144,6 +145,6 @@ export function CardArtworkZoom({request,onClose}:{request:CardZoomRequest;onClo
  return createPortal(<div ref={overlay} className="tcgb-art-zoom" role="dialog" aria-modal="true" aria-label={'Enlarged '+request.card.name+'. Tap anywhere to close.'} tabIndex={-1}
   onPointerDown={e=>{if(e.button===0){e.preventDefault();e.stopPropagation();close();}}} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();close();}}}>
   <div ref={shade} className="tcgb-art-zoom-shade"/>
-  <img ref={photo} className="tcgb-art-zoom-photo" src={request.art.currentSrc||request.art.src} alt={request.card.name} draggable={false}/>
+  <img ref={photo} className="tcgb-art-zoom-photo" src={request.art.currentSrc||request.art.src||bestCardImage(request.card.image)} alt={request.card.name} draggable={false}/>
  </div>,document.body);
 }

@@ -1,4 +1,4 @@
-import {Container,Graphics,Sprite,Text} from 'pixi.js';
+import {Container,Graphics,Sprite,Text,Polygon} from 'pixi.js';
 import {physicalControlTexture} from './PhysicalPlaymatControl';
 import {drawerPalette} from './RealisticSideDrawer';
 import {RADIAL_ACTIONS,RADIAL_CATEGORIES,type RadialAction} from '../lib/radialWheel';
@@ -11,7 +11,8 @@ export function makePlaymatRadial(
  choose:(action:RadialAction)=>void,
  onExpansion:(expanded:boolean)=>void,
  getSelectionLabel:()=>string,
- finish='walnut'
+ finish='walnut',
+ onControlDown:(pointerId:number)=>void=()=>{}
 ):Container{
  const wheel=new Container();
  wheel.position.set(x,y);
@@ -23,6 +24,17 @@ export function makePlaymatRadial(
  let activeCategory=1;
  let holdTimer:number|undefined;
  const children:Container[]=[];
+ const descriptions:Record<RadialAction,string>={'rotate-cw':'Rotate clockwise 45°','tap-toggle':'Tap / Untap','rotate-ccw':'Rotate counterclockwise 45°',shuffle:'Shuffle stack',flip:'Flip card',reveal:'Reveal card','scale-smaller':'Decrease size','scale-original':'Restore original size','scale-bigger':'Increase size'};
+ const tooltip=new Container();tooltip.eventMode='none';tooltip.zIndex=1000;tooltip.visible=false;wheel.addChild(tooltip);
+ const hide=()=>{tooltip.visible=false;};
+ const show=(name:string,x:number,y:number)=>{
+   tooltip.removeChildren().forEach(child=>child.destroy({children:true}));
+   const text=txt(name,0,0,Math.max(9,radius*.095));
+   const width=text.width+12,height=text.height+8;
+   tooltip.addChild(new Graphics().roundRect(-width/2,-height/2,width,height,4).fill(0x15100d).stroke({color:0xd6b87f,width:.7}),text);
+   tooltip.position.set(x,y);tooltip.visible=true;
+ };
+ const bind=(node:Container,name:string,x:number,y:number)=>{node.on('pointerover',()=>show(name,x,y));node.on('pointerout',hide);node.on('pointerupoutside',hide);node.on('pointercancel',hide);};
  const palette=drawerPalette(finish);
  const rgb=(hex:string)=>parseInt(hex.slice(1),16);
  const mix=(a:number,b:number,t:number)=>{
@@ -39,6 +51,7 @@ export function makePlaymatRadial(
    for(let i=0;i<=steps;i++){const q=p(outer,start+(end-start)*i/steps);g.lineTo(q.x,q.y);}
    for(let i=steps;i>=0;i--){const q=p(inner,start+(end-start)*i/steps);g.lineTo(q.x,q.y);}
    g.closePath().fill(color).stroke({color:stroke,width:Math.max(.5,radius*.008)});
+   const points:number[]=[];for(let i=0;i<=steps;i++){const q=p(outer,start+(end-start)*i/steps);points.push(q.x,q.y);}for(let i=steps;i>=0;i--){const q=p(inner,start+(end-start)*i/steps);points.push(q.x,q.y);}g.hitArea=new Polygon(points);
    return g;
  };
  // Individual machined wedge keys: stationary socket, metal bevel,
@@ -62,18 +75,20 @@ export function makePlaymatRadial(
  };
  const polar=(r:number,deg:number)=>({x:Math.sin(deg*Math.PI/180)*r,y:-Math.cos(deg*Math.PI/180)*r});
  const draw=()=>{
+   hide();
    for(const child of children){wheel.removeChild(child);child.destroy({children:true});}
    children.length=0;
    const add=(child:Container)=>{wheel.addChild(child);children.push(child);};
    if(!collapsed){
      // The lower half of the same 30%-mat-width action semicircle.
-     add(new Graphics().arc(0,1,radius,0,Math.PI).lineTo(0,1).closePath().fill({color:0x080806,alpha:.65}));
-     add(new Graphics().arc(0,0,radius*.985,0,Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)}));
+     const shadow=new Graphics().arc(0,1,radius,0,Math.PI).lineTo(0,1).closePath().fill({color:0x080806,alpha:.65});shadow.eventMode='none';add(shadow);
+     const base=new Graphics().arc(0,0,radius*.985,0,Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';add(base);
      for(let i=0;i<3;i++){
        const start=90+i*60;
        const inner=key(radius*.335,radius*.61,start,start+60,i===activeCategory);
        inner.eventMode='static';inner.cursor='pointer';
-       inner.on('pointerdown',e=>{e.stopPropagation();activeCategory=i;draw();});
+       const innerAt=polar(radius*.47,start+30);bind(inner,RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);
+       inner.on('pointerdown',e=>{e.stopPropagation();onControlDown(e.pointerId);activeCategory=i;show(RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);});
        add(inner);
        const label=polar(radius*.47,start+30);
        add(txt(RADIAL_CATEGORIES[i],label.x,label.y,Math.max(8,radius*.13)));
@@ -84,7 +99,9 @@ export function makePlaymatRadial(
          outer.eventMode='static';outer.cursor='pointer';
          outer.on('pointerover',()=>{outer.tint=0xe8dcc1;});
          outer.on('pointerout',()=>{outer.tint=0xffffff;});
-         outer.on('pointerdown',event=>{event.stopPropagation();choose(action.id);});
+         const tip=polar(radius*1.10,(begin+end)/2);bind(outer,descriptions[action.id],tip.x,tip.y);
+         outer.on('pointerdown',event=>{event.stopPropagation();onControlDown(event.pointerId);show(descriptions[action.id],tip.x,tip.y);});
+         outer.on('pointertap',event=>{event.stopPropagation();onControlDown(event.pointerId);choose(action.id);});
          add(outer);
          const labelPos=polar(radius*.80,(begin+end)/2);
          const glyph=action.id==='tap-toggle'?'↷':action.id==='rotate-cw'?'↻':action.id==='rotate-ccw'?'↺':action.id==='shuffle'?'⇄':action.id==='flip'?'⇅':action.id==='reveal'?'▣':action.label;
@@ -98,13 +115,14 @@ export function makePlaymatRadial(
    centerFace.eventMode='none';center.addChild(centerFace);
    center.eventMode='static';center.cursor='pointer';
    center.on('pointerdown',event=>{
-     event.stopPropagation();
+     event.stopPropagation();onControlDown(event.pointerId);show(collapsed?'Hold to expand':'Hold to collapse',0,-radius*.45);
      if(holdTimer!==undefined)clearTimeout(holdTimer);
      holdTimer=window.setTimeout(()=>{
        holdTimer=undefined;collapsed=!collapsed;draw();onExpansion(!collapsed);
      },450);
    });
    const stop=()=>{if(holdTimer!==undefined){clearTimeout(holdTimer);holdTimer=undefined;}};
+   bind(center,collapsed?'Hold to expand':'Hold to collapse',0,-radius*.45);
    center.on('pointerup',stop);center.on('pointerupoutside',stop);center.on('pointercancel',stop);
    add(center);
    add(txt(getSelectionLabel(),0,radius*.09,Math.max(8,radius*.13)));

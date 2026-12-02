@@ -63,3 +63,20 @@ try{
  assert.equal((await call('sync',b)).state.objects.find(o=>o.id===die.id).throwTotal,2);
  console.log('PASS: production TCG throws and rerolls preserve the original trajectory and authoritative result for both players');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+// Live motion is delivered before the final durable dice command.
+room='table-'+randomBytes(8).toString('hex');
+await call('join',a,{create:true,kind:'tcg'});
+try{
+ const joined=await call('join',b,{kind:'tcg'});
+ const motion={id:randomUUID(),seq:1,kind:'dice',dice:[{sides:6,frame:[0,1200,1400,45,0,0,0,1]}]};
+ await call('motion',a,{motion});
+ const live=await call('sync',b,{since:joined.revision,heartbeat:false});
+ assert.equal(live.state,undefined,'unchanged board must not be resent');
+ assert.deepEqual(live.motions[0].dice,motion.dice);
+ assert.equal(live.motions[0].actor,a.actor);
+ assert.equal(live.motions[0].seat,0);
+ await call('motion',a,{motion:{id:motion.id,seq:2,kind:'stop'}});
+ assert.equal((await call('sync',b,{since:joined.revision,heartbeat:false})).motions[0].kind,'stop');
+ console.log('PASS: live dice frames arrive before any final command; unchanged board omitted');
+}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
