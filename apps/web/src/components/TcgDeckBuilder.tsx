@@ -4,6 +4,7 @@ import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,
 import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
+import './LorcanaDeckStudio.css';
 import {DeckSplitHandle} from './DeckSplitHandle';
 import {DeckCardTile,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
 import type {CardInspectMode} from '../lib/cardInspectMode';
@@ -48,6 +49,11 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
 
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
+ useEffect(()=>{
+  if((!settingsOpen&&!chosen)||cardZoom||showFilters)return;
+  const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();if(settingsOpen)setSettingsOpen(false);else setChosen(null);}};
+  document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key);
+ },[settingsOpen,chosen,cardZoom,showFilters]);
  const [showImages,setShowImages]=useState(()=>{
   try{return localStorage.getItem('seneternal.tcg.images.v1')!=='off';}catch{return true;}
  });
@@ -244,7 +250,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  <section ref={builderRef} className="tcg-builder" data-game={game} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
 
   <header className="tcgb-header">
-   <div className="tcgb-brand"><div className="tcgb-icon"><Settings2 size={18}/></div><div><b>TCG STUDIO</b><small>Universal deck builder</small></div></div>
+   <div className="tcgb-brand"><div className="tcgb-icon">{game==='lorcana'?<svg viewBox="0 0 32 32" width="23" height="23" fill="none" aria-hidden="true"><path d="M16 2 19 12 30 16 19 20 16 30 12 20 2 16 12 12Z" stroke="currentColor" strokeWidth="1.1"/><path d="M16 7Q20 13 24 16Q20 19 16 25Q12 19 8 16Q12 13 16 7Z" stroke="currentColor" strokeWidth=".75"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>:<Settings2 size={18}/>}</div><div><b>{game==='lorcana'?'LORCANA STUDIO':'TCG STUDIO'}</b><small>{game==='lorcana'?'Illumine · Collect · Create':'Universal deck builder'}</small></div></div>
    <div className="tcgb-pickers">
     <label>TCG<select aria-label="Select trading card game" value={game} onChange={e=>pickGame(e.target.value as TcgId)}>
      {TCGS.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select></label>
@@ -253,7 +259,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     <button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={18}/></button>
    </div>
    <button className={settingsOpen?'is-active':''} title="TCG and deck builder settings"
-    onClick={()=>setSettingsOpen(v=>!v)} aria-label="Open TCG settings"><Settings2 size={16}/><span>Settings</span></button>
+    onClick={()=>{setShowFilters(false);setChosen(null);setSettingsOpen(v=>!v);}} aria-expanded={settingsOpen} aria-label="Open TCG settings"><Settings2 size={16}/><span>Settings</span></button>
    <button title="Close" aria-label="Close TCG settings" onClick={onClose}><X size={19}/></button>
   </header>
   <div ref={splitRef} className="tcgb-main tcgb-split" data-deck-share={deckShare===0?'closed':deckShare===1?'full':'split'} style={{gridTemplateColumns:deckSplitColumns(deckShare)}}>
@@ -372,7 +378,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   </div>
   <footer className="tcgb-footnote"><span><a href={config.url} target="_blank" rel="noreferrer">{config.provider}</a> · {game==='riftbound'?'Riot authorization required':'Locally cached · 24h'} · Unofficial catalogue viewer</span>
    {notice&&<span role="status"><Check size={13}/>{notice}</span>}</footer>
-  {settingsOpen&&<div className="tcgb-settings-pane" aria-label="TCG settings">
+  {settingsOpen&&<div className="tcgb-settings-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}><div className="tcgb-settings-pane" role="dialog" aria-modal="true" aria-label="TCG settings">
    <div className="tcgb-settings-heading"><div><strong>TCG & DECK BUILDER SETTINGS</strong>
     <small>Table interactions · card browser · catalogue</small></div>
     <button onClick={()=>setSettingsOpen(false)} aria-label="Return to deck builder"><X size={17}/></button></div>
@@ -422,9 +428,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      <a target="_blank" rel="noreferrer" href={config.url}>View {config.provider} API documentation ↗</a>
     </section>
    </div>
-  </div>}
+  </div></div>}
   {cardZoom&&<CardArtworkZoom request={cardZoom} onClose={()=>setCardZoom(null)}/>}
-  {chosen&&!settingsOpen&&<div className="tcgb-preview-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setChosen(null);}}>
+  {chosen&&!settingsOpen&&<div className="tcgb-preview-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setChosen(null);}}>
    <aside className="tcgb-preview"><header><b>{chosen.name}</b><button onClick={()=>setChosen(null)} aria-label="Close details"><X size={17}/></button></header>
     <div className="tcgb-preview-content">
      {showImages&&chosen.image&&<img src={bestCardImage(chosen.image)} loading="lazy" alt={chosen.name}

@@ -1,4 +1,4 @@
-import {useState,type RefObject} from 'react';
+import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,Grid2X2,List,Minus,Plus,SlidersHorizontal,X} from 'lucide-react';
 import {INKS,COSTS,RARITIES,SETS,KEYWORDS,CLASSIFICATIONS,FRANCHISES,FILTER_KEYS,cardValues,canonical,type CardFilters,type FilterKey} from '../lib/cardFilters';
@@ -36,6 +36,19 @@ export function makeFilterGroups(cards:CatalogCard[],game:TcgId):Group[]{
 type Props={inspectMode:CardInspectMode;setInspectMode:(mode:CardInspectMode)=>void;panelRoot:RefObject<HTMLElement|null>;groups:Group[];game:TcgId;filters:CardFilters;toggle:(key:FilterKey,value:string)=>void;reset:()=>void;ownedOnly:boolean;setOwnedOnly:(v:boolean)=>void;showFilters:boolean;setShowFilters:(v:boolean)=>void;count:number;loading:boolean;cardsPerRow:number;setCardsPerRow:(v:number)=>void;layout:'grid'|'list';setLayout:(v:'grid'|'list')=>void;sort:string;setSort:(v:string)=>void;descending:boolean;setDescending:(v:boolean)=>void;missingMetadata:boolean};
 export function DeckBrowseControls(p:Props){
  const [viewOpen,setViewOpen]=useState(false),[filterSearch,setFilterSearch]=useState('');
+ const viewAnchor=useRef<HTMLDivElement>(null);
+ useEffect(()=>{
+  if(!viewOpen)return;
+  const outside=(e:PointerEvent)=>{const anchor=viewAnchor.current;if(anchor&&!e.composedPath().includes(anchor))setViewOpen(false);};
+  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();setViewOpen(false);viewAnchor.current?.querySelector('button')?.focus({preventScroll:true});}};
+  document.addEventListener('pointerdown',outside,true);document.addEventListener('keydown',escape);
+  return()=>{document.removeEventListener('pointerdown',outside,true);document.removeEventListener('keydown',escape);};
+ },[viewOpen]);
+ useEffect(()=>{
+  if(!p.showFilters)return;
+  const escape=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();p.setShowFilters(false);}};
+  document.addEventListener('keydown',escape);return()=>document.removeEventListener('keydown',escape);
+ },[p.showFilters,p.setShowFilters]);
  const active=FILTER_KEYS.reduce((n,key)=>n+(p.filters[key]?.length??0),p.ownedOnly?1:0);
  const buttons=(group:Group)=>group.options.map(option=>{
   const selected=p.filters[group.key]?.includes(option.value)??false;
@@ -47,7 +60,7 @@ export function DeckBrowseControls(p:Props){
  });
  return <>
  <div className="tcgb-resultbar tcgb-dense-bar">
-  <div className="tcgb-view-anchor"><button type="button" className={viewOpen?'is-active':''} onClick={()=>setViewOpen(!viewOpen)} aria-expanded={viewOpen}>View <ChevronDown size={12}/></button>
+  <div ref={viewAnchor} className="tcgb-view-anchor"><button type="button" className={viewOpen?'is-active':''} onClick={()=>setViewOpen(!viewOpen)} aria-expanded={viewOpen}>View <ChevronDown size={12}/></button>
    {viewOpen&&<div className="tcgb-view-menu"><b>Layout</b><div><button aria-pressed={p.layout==='grid'} onClick={()=>p.setLayout('grid')} title="Grid"><Grid2X2 size={15}/></button><button aria-pressed={p.layout==='list'} onClick={()=>p.setLayout('list')} title="List"><List size={15}/></button></div>
    <b>Zoom</b><div><button onClick={()=>p.setCardsPerRow(Math.max(1,p.cardsPerRow-1))} aria-label="Fewer cards per row"><Plus size={14}/></button><span>{p.cardsPerRow}/Row</span><button onClick={()=>p.setCardsPerRow(Math.min(8,p.cardsPerRow+1))} aria-label="More cards per row"><Minus size={14}/></button></div>
    <b>Sort By</b><select aria-label="Sort cards" value={p.sort} onChange={e=>p.setSort(e.target.value)}>
@@ -64,7 +77,7 @@ export function DeckBrowseControls(p:Props){
   </div>
  </div>
 
- {p.showFilters&&p.panelRoot.current&&createPortal(<div className="tcgb-filter-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>
+ {p.showFilters&&p.panelRoot.current&&createPortal(<div className="tcgb-filter-overlay" onPointerDown={e=>{if(e.target===e.currentTarget)p.setShowFilters(false)}}>
  <section className="tcgb-filter-panel" aria-label="Filters">
   <header><strong>Filters</strong><input aria-label="Find filter option" placeholder="Find Filter…" value={filterSearch} onChange={e=>setFilterSearch(e.target.value)}/><button onClick={()=>p.setShowFilters(false)} aria-label="Close filters"><X size={15}/></button></header>
   <div className="tcgb-filter-body">
