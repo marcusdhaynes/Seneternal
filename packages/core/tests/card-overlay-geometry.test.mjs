@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {STARLIGHT_TEMPLATES,starlightTemplate,starlightFrame} from '../../../apps/web/src/lib/starlightTemplates.ts';
+import {STARLIGHT_TEMPLATES,starlightTemplate,starlightFrame,emblemDigitLayout} from '../../../apps/web/src/lib/starlightTemplates.ts';
 import {CARD_SYMBOL_PATHS} from '../../../apps/web/src/lib/cardSymbolPaths.ts';
 const css=readFileSync(new URL('../../../apps/web/src/components/DeckCardTile.css',import.meta.url),'utf8');
 const trace=readFileSync(new URL('../../../apps/web/src/components/StarlightCard.tsx',import.meta.url),'utf8');
@@ -18,6 +18,12 @@ for(const type of ['character','action','song','item','location'])for(const widt
   }
   assert.ok(bottom(layout.cost)<=layout.name[1]);
   assert.ok(bottom(layout.rules)<=layout.footer[1]);
+  assert.ok(layout.crest[2]*frame.width/100>=width*.10);
+  assert.ok(layout.crest[3]*frame.height/100>=width*.025);
+  for(const kind of ['cost','strength','willpower','movement'])for(const value of ['0','3','12','100']){
+   const d=emblemDigitLayout(kind,value,true);assert.equal(d.x,50);assert.ok(d.y>=44&&d.y<=51);assert.ok(d.size>=22&&d.size<=46);
+  }
+  assert.match(trace,/getBBox\(\)/);assert.match(trace,/StarlightInkCrest/);assert.match(trace,/Math.max\(4,base\*\.65\)/);
   if(type==='character'){assert.ok(right(layout.name)<=layout.stats[0]);assert.ok(right(layout.rules)<=layout.lore[0]);}
   if(type==='location'){assert.ok(layout.movement[0]<layout.name[0]);assert.ok(layout.stats[0]>layout.name[0]);assert.ok(right(layout.rules)<=layout.lore[0]);}
   for(const name of ['willpower','movement','cost','lore','strength'])assert.match(CARD_SYMBOL_PATHS[name],/^M.*Z$/);

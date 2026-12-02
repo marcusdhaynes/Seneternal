@@ -81,3 +81,13 @@ test('supplied symbols replace generic shapes and both trace directions fade',()
  assert.match(css,/transition:opacity \.28s ease/);
  assert.match(src('CardFluid.tsx'),/float caustic\(/);
 });
+
+test('digits use measured optical centering and a lightweight face, while crests cannot shrink with the text',()=>{
+ const trace=src('StarlightCard.tsx');
+ assert.match(trace,/el\.getBBox\(\)/);
+ assert.match(trace,/digit\.x-b\.x-b\.width\/2/);
+ assert.match(trace,/fontWeight="500"/);
+ assert.match(trace,/Math\.max\(4,base\*\.65\)/);
+ assert.match(trace,/className="sl-crest-zone"/);
+ assert.match(css,/\.sl-ink-crest:only-child\{max-width:100%\}/);
+});

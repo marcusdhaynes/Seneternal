@@ -28,6 +28,13 @@ import rare from '../assets/lorcana/rare.svg';
 import superRare from '../assets/lorcana/super_rare.svg';
 import legendary from '../assets/lorcana/legendary.svg';
 
+import amberStarlight from '../assets/lorcana/amber-starlight.svg';
+import amethystStarlight from '../assets/lorcana/amethyst-starlight.svg';
+import emeraldStarlight from '../assets/lorcana/emerald-starlight.svg';
+import rubyStarlight from '../assets/lorcana/ruby-starlight.svg';
+import sapphireStarlight from '../assets/lorcana/sapphire-starlight.svg';
+import steelStarlight from '../assets/lorcana/steel-starlight.svg';
+
 const canon=(v:string)=>v.toLowerCase().replace(/_/g,' ').trim();
 
 const INK_FILES:Record<string,string>={
@@ -46,6 +53,12 @@ const RARITY_DRAWN:Record<string,{fill:string;stroke:string}>={
  promo:{fill:'#123a5e',stroke:'#6cb2f5'},
  promotional:{fill:'#123a5e',stroke:'#6cb2f5'},
 };
+
+const STARLIGHT_INKS:Record<string,string>={amber:amberStarlight,amethyst:amethystStarlight,emerald:emeraldStarlight,ruby:rubyStarlight,sapphire:sapphireStarlight,steel:steelStarlight};
+export function StarlightInkCrest({ink}:{ink:string}){
+ const src=STARLIGHT_INKS[canon(ink)];
+ return src?<img className="sl-ink-crest" src={src} alt={ink} width={200} height={200} draggable={false}/>:<span className="sl-ink-crest-fallback">{ink}</span>;
+}
 
 export function InkIcon({ink,size=14}:{ink:string;size?:number}){
  const src=INK_FILES[canon(ink)];

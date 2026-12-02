@@ -234,3 +234,27 @@
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity{height:min(30px,10cqw);padding:min(2px,.65cqw) 5%;background:linear-gradient(to top,#10091fe8,#10091f22)}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity button{font-size:clamp(4px,6cqw,20px);border-width:min(1px,.4cqw)}
 .tcg-builder[data-game] .tcgb-card-gallery .tcgb-art-tile.tcgb-result.trace-visible .tcgb-card-quantity span{font-size:clamp(4px,5.5cqw,19px)}
+
+/* Optical registration: independent crest sizing, actual digit ink bounds,
+   and a non-vanishing typographic floor for the semantic overlay. */
+.tcgb-starlight-card .sl-template{font-size:4.55cqw;color:#fffdfb;text-shadow:0 1px 1px #100919,0 0 2px #cfc0ff55}
+.tcgb-starlight-card .sl-template-location{font-size:3.65cqw}
+.tcgb-starlight-card .sl-zone .sl-content{box-sizing:border-box;min-width:0;max-width:100%;overflow:visible;opacity:1;visibility:visible}
+.tcgb-starlight-card .sl-zone.sl-name strong{font-weight:650;font-size:1.16em;line-height:1.06}
+.tcgb-starlight-card .sl-zone.sl-name small{font-weight:450;font-size:.86em;line-height:1.13}
+.tcgb-starlight-card .sl-zone.sl-class{font-size:.89em;box-sizing:border-box}
+.tcgb-starlight-card .sl-zone.sl-class .sl-content{padding:0 15%;width:100%;text-align:center;justify-content:center;line-height:1.08}
+.tcgb-starlight-card .sl-crest-zone{position:absolute;display:flex;align-items:center;justify-content:flex-start;gap:2%;z-index:2;pointer-events:none;overflow:visible}
+.tcgb-starlight-card .sl-crest-zone .sl-ink-crest{display:block!important;width:auto!important;height:100%!important;max-width:50%;min-width:0;aspect-ratio:1;object-fit:contain;filter:none!important;opacity:1!important;visibility:visible!important;flex:0 1 auto}
+.tcgb-starlight-card .sl-crest-zone .sl-ink-crest:only-child{max-width:100%}
+.tcgb-starlight-card .sl-ink-crest-fallback{font-size:.7em;color:white}
+.tcgb-starlight-card .sl-zone.sl-stats .sl-content{gap:0;justify-content:space-between}
+.tcgb-starlight-card .sl-template-character .sl-zone.sl-stats .sl-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+.tcgb-starlight-card .sl-template-character .sl-stat{width:100%;height:auto;aspect-ratio:1;max-height:100%}
+.tcgb-starlight-card .sl-emblem-number{font-weight:500;stroke:none!important;stroke-width:0!important;text-shadow:none;filter:none}
+.tcgb-starlight-card .sl-emblem-number.sl-number-on-fill{fill:#130b23;stroke:none!important}
+.tcgb-starlight-card .sl-lore-stack{justify-content:center;gap:2%}
+.tcgb-starlight-card .sl-zone.sl-rules{font-size:.88em}
+.tcgb-starlight-card .sl-zone.sl-rules .sl-content{line-height:1.16}
+.tcgb-starlight-card .sl-abilities p{margin-bottom:.29em}
+.tcgb-starlight-card .sl-zone.sl-footer .sl-content{align-items:center;white-space:normal}
