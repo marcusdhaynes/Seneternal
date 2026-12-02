@@ -8,7 +8,7 @@ type Profile={username:string;nickname:string;display_name:string;discoverable:b
 type Person={user_id:string;username:string;nickname:string;display_name:string};
 type Friend=Person&{id:string;state:'pending'|'accepted';incoming:boolean};
 type Invite={id:string;nickname:string;room:string;relay:string};
-type Props={open:boolean;onClose:()=>void;onIdentity:(name:string)=>void;onHosting:()=>void;room:string;relay:string;connected:boolean;onJoin:(room:string,relay:string)=>void;onShare:()=>void;onSignedIn:(signedIn:boolean)=>void};
+type Props={open:boolean;onClose:()=>void;onIdentity:(name:string)=>void;onHosting:()=>void;onCreateTable:()=>void;room:string;relay:string;connected:boolean;onJoin:(room:string,relay:string)=>void;onShare:()=>void;onSignedIn:(signedIn:boolean)=>void};
 const row=<T,>(v:unknown):T[]=>Array.isArray(v)?v as T[]:[];
 const err=(e:unknown)=>e instanceof Error?e.message:String(e);
 function safeStorage():Storage{try{return localStorage;}catch{const values=new Map<string,string>();return {length:0,clear:()=>values.clear(),getItem:k=>values.get(k)??null,key:()=>null,removeItem:k=>{values.delete(k);},setItem:(k,v)=>{values.set(k,v);}};}}
@@ -20,6 +20,8 @@ export function SomnielAccount(p:Props){
  const [tab,setTab]=useState<'profile'|'friends'|'settings'>('friends');
  const loginRoot=useRef<HTMLDivElement>(null),busyRef=useRef(false),latest=useRef(p);latest.current=p;
  const sessionEpoch=useRef(0);
+ const restoration=useRef<Promise<IdentityUser|null>|null>(null);
+ const [pendingInvite,setPendingInvite]=useState<{user:string;expires:number}|null>(null);
  const applyIdentity=(u:IdentityUser|null)=>{setUser(u);latest.current.onSignedIn(!!u);};
  const sync=async()=>{
   const epoch=sessionEpoch.current;
@@ -36,7 +38,8 @@ export function SomnielAccount(p:Props){
  const signedIn=async()=>{const u=await account.getUser();applyIdentity(u);latest.current.onClose();setNotice('');try{await loadProfile(u);}catch(e){setNotice(err(e));}};
  const run=async(fn:()=>Promise<void>)=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setNotice('');try{await fn();}catch(e){setNotice(err(e));}finally{busyRef.current=false;setBusy(false);}};
  useEffect(()=>{let alive=true;
-  restoreAccount(account).then(async u=>{if(!alive||!u)return;applyIdentity(u);try{await loadProfile(u);}catch(e){if(alive)setNotice(err(e));}}).catch(e=>{if(alive)setNotice(err(e));}).finally(()=>{if(alive)setBoot(false);});
+  const restored=restoration.current??(restoration.current=restoreAccount(account));
+  restored.then(async u=>{if(!alive||!u)return;applyIdentity(u);try{await loadProfile(u);}catch(e){if(alive)setNotice(err(e));}}).catch(e=>{if(alive)setNotice(err(e));}).finally(()=>{if(alive)setBoot(false);});
   return()=>{alive=false;};
  },[account]);
  useEffect(()=>{if(!user||!profile||!p.open)return;let alive=true;const refresh=()=>{if(alive&&!busyRef.current&&document.visibilityState==='visible')void sync().catch(()=>{});};refresh();const timer=window.setInterval(refresh,8000);return()=>{alive=false;window.clearInterval(timer);};},[user?.id,profile?.username,p.open]);
@@ -65,11 +68,14 @@ export function SomnielAccount(p:Props){
   return()=>{alive=false;root.replaceChildren();};
  },[p.open,user,boot,account]);
  useEffect(()=>{if(!p.open)return;const listener=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();latest.current.onClose();}};document.addEventListener('keydown',listener);return()=>document.removeEventListener('keydown',listener);},[p.open]);
+ useEffect(()=>{if(!pendingInvite)return;const cancel=window.setTimeout(()=>{setPendingInvite(null);setNotice('Table connection timed out. Try inviting again.');},Math.max(0,pendingInvite.expires-Date.now()));return()=>window.clearTimeout(cancel);},[pendingInvite]);
+ useEffect(()=>{if(!pendingInvite||!user||!p.connected||!validRoom(p.room)||!validRelay(p.relay)||busyRef.current)return;const target=pendingInvite;setPendingInvite(null);void run(async()=>{await account.rpc('seneternal_invite_send',{p_user:target.user,p_room:p.room,p_relay:p.relay});await sync();setNotice('Game Invitation Sent.');});},[pendingInvite,user,p.connected,p.room,p.relay,busy]);
  if(!p.open)return null;
- const signout=()=>void run(async()=>{sessionEpoch.current++;try{await account.signOut();}finally{applyIdentity(null);setProfile(null);setFriends([]);setInvites([]);setResults([]);setNotice('Signed Out.');}});
+ const signout=()=>void run(async()=>{sessionEpoch.current++;setPendingInvite(null);try{await account.signOut();}finally{applyIdentity(null);setProfile(null);setFriends([]);setInvites([]);setResults([]);setNotice('Signed Out.');}});
  const save=()=>void run(async()=>{if(!validNickname(nickname)||!displayName.trim())throw Error('Choose a unique nickname (3–32 characters) and a display name.');await account.rpc('seneternal_save_profile',{p_nickname:nickname.trim(),p_name:displayName.trim(),p_discoverable:discoverable});if(user)await loadProfile(user);setTab('friends');setNotice('Account Saved.');});
  const search=()=>void run(async()=>{if(query.trim().length<3)throw Error('Enter the exact username or nickname.');setResults(row<Person>(await account.rpc('seneternal_search',{p_query:query.trim()})));});
- const action=(name:string,args:Record<string,unknown>,message:string)=>void run(async()=>{await account.rpc(name,args);await sync();setNotice(message);});
+ const action=(name:string,args:Record<string,unknown>,message:string)=>void run(async()=>{const result=await account.rpc(name,args);if(name==='seneternal_friend_accept'&&result!==true)throw Error('This friend request is no longer available.');await sync();setNotice(message);});
+ const invite=(f:Friend)=>{if(!validRelay(p.relay)){setNotice('Configure a secure multiplayer relay first.');return;}if(p.connected&&validRoom(p.room)){action('seneternal_invite_send',{p_user:f.user_id,p_room:p.room,p_relay:p.relay},'Game Invitation Sent.');return;}setPendingInvite({user:f.user_id,expires:Date.now()+45000});setNotice('Creating Table…');p.onCreateTable();};
  return createPortal(<div className="sen-account-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)p.onClose();}}>
   <section className="sen-account-panel" role="dialog" aria-modal="true" aria-label={user?'Seneternal Account':'Somniel Login'}>
    <button type="button" className="sen-account-close" aria-label="Close Account" onClick={p.onClose}><X size={16}/></button>
@@ -77,19 +83,19 @@ export function SomnielAccount(p:Props){
     <header className="sen-account-heading"><UserRound size={28}/><div><strong>{profile?.display_name||'Your Account'}</strong><small>{profile?.nickname||'Customize Your Profile'}</small></div></header>
     <nav className="sen-account-tabs"><button type="button" aria-pressed={tab==='profile'} onClick={()=>setTab('profile')}><UserRound size={14}/> Account</button><button type="button" aria-pressed={tab==='friends'} onClick={()=>setTab('friends')}><Users size={14}/> Friends</button><button type="button" aria-pressed={tab==='settings'} onClick={()=>setTab('settings')}><Settings2 size={14}/> Settings</button></nav>
     <main className="sen-account-content">
-    {(!profile||tab==='profile')&&<div className="sen-account-fields"><label>Somniel Username<input readOnly value={profile?.username??'Assigned From Your Somniel Account'}/></label><label>Unique Nickname<input value={nickname} maxLength={32} onChange={e=>setNickname(e.target.value)} placeholder="Choose A Nickname"/></label><label>Display Name<input value={displayName} maxLength={60} onChange={e=>setDisplayName(e.target.value)}/></label><label className="sen-account-check"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/> Discoverable By Username Or Nickname</label><button disabled={busy} onClick={save}><Check size={14}/> Save Account</button></div>}
+    {(tab==='profile'||(!profile&&tab==='friends'))&&<div className="sen-account-fields"><label>Somniel Username<input readOnly value={profile?.username??'Assigned From Your Somniel Account'}/></label><label>Unique Nickname<input value={nickname} maxLength={32} onChange={e=>setNickname(e.target.value)} placeholder="Choose A Nickname"/></label><label>Display Name<input value={displayName} maxLength={60} onChange={e=>setDisplayName(e.target.value)}/></label><label className="sen-account-check"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/> Discoverable By Username Or Nickname</label><button disabled={busy} onClick={save}><Check size={14}/> Save Account</button></div>}
     {profile&&tab==='friends'&&<>
      <form className="sen-account-search" onSubmit={e=>{e.preventDefault();search();}}><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Username Or Nickname" aria-label="Find A Friend"/><button disabled={busy} type="submit" aria-label="Search"><Search size={16}/></button></form>
      {results.map(person=><div className="sen-friend" key={person.user_id}><div><strong>{person.nickname}</strong><small>@{person.username}</small></div><button disabled={busy||friends.some(f=>f.user_id===person.user_id)} title="Request Friend" aria-label={'Request '+person.nickname} onClick={()=>action('seneternal_friend_request',{p_user:person.user_id},'Friend Request Sent.')}><Plus size={16}/></button></div>)}
      {!!invites.length&&<h3>Game Invitations</h3>}
      {invites.map(i=><div key={i.id} className="sen-friend"><div><strong>{i.nickname}</strong><small>Table {i.room}</small></div><button disabled={busy} title="Join Table" onClick={()=>{if(!validRoom(i.room)||!validRelay(i.relay)){setNotice('Invalid Table Invitation.');return;}p.onJoin(i.room,i.relay);action('seneternal_invite_dismiss',{p_id:i.id},'Joining Table.');p.onClose();}}><Gamepad2 size={16}/></button><button title="Decline" onClick={()=>action('seneternal_invite_dismiss',{p_id:i.id},'Invitation Declined.')}><X size={14}/></button></div>)}
      <h3>Friends & Requests</h3>
-     {friends.map(f=><div className="sen-friend" key={f.id}><div><strong>{f.nickname}</strong><small>{f.state==='accepted'?'@'+f.username:f.incoming?'Incoming Request':'Request Sent'}</small></div>{f.state==='accepted'?<button disabled={busy||!p.connected||!validRoom(p.room)||!validRelay(p.relay)} title="Invite To Current Table" aria-label={'Invite '+f.nickname} onClick={()=>action('seneternal_invite_send',{p_user:f.user_id,p_room:p.room,p_relay:p.relay},'Game Invitation Sent.')}><Send size={15}/></button>:f.incoming?<button disabled={busy} title="Accept Request" onClick={()=>action('seneternal_friend_accept',{p_id:f.id},'Friend Added.')}><Check size={16}/></button>:null}<button disabled={busy} title="Remove" onClick={()=>action('seneternal_friend_remove',{p_id:f.id},'Removed.')}><X size={14}/></button></div>)}
+     {friends.map(f=><div className="sen-friend" key={f.id}><div><strong>{f.nickname}</strong><small>{f.state==='accepted'?'@'+f.username:f.incoming?'Incoming Request':'Request Sent'}</small></div>{f.state==='accepted'?<button disabled={busy||!!pendingInvite} title={p.connected?'Invite To Current Table':'Create Table And Invite'} aria-label={'Invite '+f.nickname} onClick={()=>invite(f)}><Send size={15}/></button>:f.incoming?<button disabled={busy} title="Accept Request" onClick={()=>action('seneternal_friend_accept',{p_id:f.id},'Friend Added.')}><Check size={16}/></button>:null}<button disabled={busy} title="Remove" onClick={()=>action('seneternal_friend_remove',{p_id:f.id},'Removed.')}><X size={14}/></button></div>)}
      {!friends.length&&<p>Find Friends By Their Unique Username Or Nickname.</p>}
      <button className="sen-account-host" onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> {p.connected?'Table Settings':'Create Or Join A Table'}</button>
      {p.connected&&<button className="sen-account-host" onClick={p.onShare}><Link2 size={14}/> Share Table Link</button>}
     </>}
-    {profile&&tab==='settings'&&<div className="sen-account-fields"><label>Account Email<input readOnly value={user.email||''}/></label><button onClick={()=>setTab('profile')}><Settings2 size={15}/> Account & Privacy</button><button onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> Multiplayer Settings</button><button disabled={busy} onClick={signout}><LogOut size={15}/> Sign Out</button></div>}
+    {tab==='settings'&&<div className="sen-account-fields"><label>Account Email<input readOnly value={user.email||''}/></label><button onClick={()=>setTab('profile')}><Settings2 size={15}/> Account & Privacy</button><button onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> Multiplayer Settings</button><button disabled={busy} onClick={signout}><LogOut size={15}/> Sign Out</button></div>}
     </main><p className="sen-account-status" role="status">{notice||'Somniel Shared Account'}</p>
    </>}
   </section>

@@ -48,3 +48,5 @@
 .sen-account-host{width:100%;margin-top:2px}
 .sen-account-status{min-height:16px;font-size:11px;margin:10px 0 0;color:#dfc49a;overflow-wrap:anywhere}
 .sen-account-loading{padding:30px 12px;text-align:center;color:#e4c9a0}
+
+.sen-account-panel:has(.sen-somniel-login #showLogin[aria-pressed=true]):not(:has(#verificationPanel:not([hidden]))){min-height:min(634px,calc(100dvh - 16px))}
