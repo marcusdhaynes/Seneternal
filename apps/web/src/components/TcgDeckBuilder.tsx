@@ -5,6 +5,7 @@ import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
 import './LorcanaDeckStudio.css';
+import {LORCANA_INKS,STUDIO_THEMES,STUDIO_THEME_KEY,normalizeStudioTheme,studioThemeStyle,type StudioTheme} from '../lib/lorcanaStudioTheme';
 import {DeckSplitHandle} from './DeckSplitHandle';
 import {DeckCardTile,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
 import type {CardInspectMode} from '../lib/cardInspectMode';
@@ -49,6 +50,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
 
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
+ const [studioTheme,setStudioTheme]=useState<StudioTheme>(()=>{try{return normalizeStudioTheme(localStorage.getItem(STUDIO_THEME_KEY));}catch{return 'spectrum';}});
+ useEffect(()=>{try{localStorage.setItem(STUDIO_THEME_KEY,studioTheme);}catch{/* ephemeral */}},[studioTheme]);
  useEffect(()=>{
   if((!settingsOpen&&!chosen)||cardZoom||showFilters)return;
   const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();if(settingsOpen)setSettingsOpen(false);else setChosen(null);}};
@@ -247,7 +250,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
   }catch(e){setImportStatus(e instanceof Error?e.message:String(e));}
  };
  return <div className="tcg-builder-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
- <section ref={builderRef} className="tcg-builder" data-game={game} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
+ <section ref={builderRef} className="tcg-builder" data-game={game} data-studio-theme={game==='lorcana'?studioTheme:undefined} style={game==='lorcana'?studioThemeStyle(studioTheme) as React.CSSProperties:undefined} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
 
   <header className="tcgb-header">
    <div className="tcgb-brand"><div className="tcgb-icon">{game==='lorcana'?<svg viewBox="0 0 32 32" width="23" height="23" fill="none" aria-hidden="true"><path d="M16 2 19 12 30 16 19 20 16 30 12 20 2 16 12 12Z" stroke="currentColor" strokeWidth="1.1"/><path d="M16 7Q20 13 24 16Q20 19 16 25Q12 19 8 16Q12 13 16 7Z" stroke="currentColor" strokeWidth=".75"/><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>:<Settings2 size={18}/>}</div><div><b>{game==='lorcana'?'LORCANA STUDIO':'TCG STUDIO'}</b><small>{game==='lorcana'?'Illumine · Collect · Create':'Universal deck builder'}</small></div></div>
@@ -383,6 +386,15 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     <small>Table interactions · card browser · catalogue</small></div>
     <button onClick={()=>setSettingsOpen(false)} aria-label="Return to deck builder"><X size={17}/></button></div>
    <div className="tcgb-settings-content">
+    {game==='lorcana'&&<section className="tcgb-studio-themes"><h3>Lorcana Theme</h3>
+     <p>Six enchanted inks, high-resolution metallic finishes, and gold detailing. Changes apply instantly.</p>
+     <div className="tcgb-theme-options" role="group" aria-label="Lorcana color theme">
+      {(Object.keys(STUDIO_THEMES) as StudioTheme[]).map(id=>{const palette=STUDIO_THEMES[id];return <button type="button" key={id} className="tcgb-theme-option" aria-pressed={studioTheme===id} onClick={()=>setStudioTheme(id)}>
+       <span className="tcgb-theme-swatch" aria-hidden="true">{palette.swatches.map(ink=><span key={ink} style={{backgroundColor:LORCANA_INKS[ink]}}/>)}</span>
+       <span className="tcgb-theme-copy"><b>{palette.name}</b><small>{palette.description}</small></span>{studioTheme===id&&<Check size={14} aria-hidden="true"/>}
+      </button>;})}
+     </div>
+    </section>}
     <section><h3>Table interactions</h3>
      <label className="tcgb-toggle"><input type="checkbox" checked={snapMerged}
       onChange={e=>onSnapMerged(e.target.checked)}/>
