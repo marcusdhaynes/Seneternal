@@ -119,5 +119,5 @@ test('both drawer accessories share drag and collision behavior, but only the bo
  assert.match(table,/getSolidContacts,saved.dock,1,drawerGroup,true/);
  assert.match(table,/deckbox\?\(_scale:number\)=>book.scale.set\(1\)/);
  assert.match(table,/visibleBookColliders\(board,1,1,book,mat\)/);
- assert.match(app,/onOpenDeckbuilder=\{\(\)=>\{setBook\(null\);setTcgStudioOpen\(true\);\}\}/);
+ assert.match(app,/onOpenDeckbuilder=\{intent=>/);assert.match(app,/if\(intent==='hold'\)\{setDeckboxGame\(null\);setStudioInitialGame\(tcg\);setTcgStudioOpen\(true\)/);assert.match(app,/setDeckboxGame\(tcg\)/);
 });
