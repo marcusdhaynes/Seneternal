@@ -22,8 +22,8 @@ test('long press timer cancels on movement, release, cancel and object destructi
  assert.match(table,/book.on\('destroyed',cleanup\)/);
  assert.match(table,/onOpenDeckbuilder\('tap'\)/);assert.match(table,/onOpenDeckbuilder\('hold'\)/);
 });
-test('all tag widths use a shared catalogue-wide measurement; long values wrap',()=>{
+test('dropdown tags match longest label; selected tags use their own text width',()=>{
  const a=src('components/DeckTagSearch.tsx'),css=src('components/DeckBuilderSearch.css');
  assert.match(a,/for\(const group of p.groups\)/);assert.match(a,/measureText\(option.label\?\?option.value\)/);
- assert.match(a,/--tcgb-tag-width/);assert.match(css,/width:var\(--tcgb-tag-width,max-content\);max-width:100%/);assert.match(a,/setTagWidth\(Math.ceil\(max\)\+18\)/);assert.doesNotMatch(a,/titleWidth|Math.max\(80|<small>\{t.title\}/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/drop-shadow\(0 0 2px #000e\)/);
+ assert.match(a,/--tcgb-tag-width/);assert.match(css,/width:var\(--tcgb-tag-width,max-content\)!important;max-width:100%/);assert.match(a,/setTagWidth\(Math.ceil\(max\)\)/);assert.match(css,/button\.tcgb-search-tag\{[^}]*width:max-content!important;[^}]*padding:0!important;[^}]*border:0!important/);assert.match(a,/className="tcgb-search-tag"[^>]*onClick=\{\(\)=>p.toggle\(t.key,t.value\)\}>\{t.label\}<\/button>/);assert.doesNotMatch(a,/titleWidth|Math.max\(80|<small>\{t.title\}/);assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/drop-shadow\(0 0 2px #000e\)/);
 });

@@ -20,9 +20,8 @@ export function DeckTagSearch(p:Props){
    for(const group of p.groups){
     for(const option of group.options)max=Math.max(max,ctx.measureText(option.label??option.value).width);
    }
-   // 11px remove icon + 2px gap + 3px left/right padding + 2px border.
-   // Category names are retained in accessible labels and tooltips, not in the bubble.
-   setTagWidth(Math.ceil(max)+18);
+   // Only the actual label width: no category, icon, border or padding allowance.
+   setTagWidth(Math.ceil(max));
   };
   measure();void document.fonts?.ready.then(measure);
   return()=>{alive=false;};
@@ -43,7 +42,7 @@ export function DeckTagSearch(p:Props){
   <div className="tcgb-tag-field">
    <Search className="tcgb-tag-search-icon" size={15} aria-hidden="true"/>
    <div className="tcgb-tag-inputs">
-    {tags.map(t=><span key={t.key+':'+t.value} className="tcgb-search-tag" title={t.title+': '+t.label}><span>{t.label}</span><button type="button" aria-label={'Remove '+t.title+': '+t.label} onClick={()=>p.toggle(t.key,t.value)}><X size={11}/></button></span>)}
+    {tags.map(t=><button key={t.key+':'+t.value} className="tcgb-search-tag" type="button" title={t.title+': '+t.label+' · Click to remove'} aria-label={'Remove '+t.title+': '+t.label} onClick={()=>p.toggle(t.key,t.value)}>{t.label}</button>)}
     <input ref={input} value={p.query} onChange={e=>{p.setQuery(e.target.value);setCategory('all');setOpen(true);}} onFocus={()=>{if(p.query.trim())setOpen(true);}} placeholder={tags.length?'Search or add tags…':'Search cards, or type a tag…'} aria-label="Search cards" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id} aria-activedescendant={open&&active?id+'-'+Math.min(cursor,ordered.length-1):undefined} onKeyDown={e=>{
      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!open){setOpen(true);setCursor(0);}else setCursor(i=>Math.max(0,Math.min(ordered.length-1,i+(e.key==='ArrowDown'?1:-1))));}
      else if(e.key==='Enter'&&open&&active){e.preventDefault();choose(active);}
