@@ -11,15 +11,17 @@ export function useIlluminaryField(root:RefObject<HTMLElement|null>,enabled:bool
   const measure=()=>{
    pending=0;const r=host.getBoundingClientRect();
    if(!r.width||!r.height)return;
-   host.style.setProperty('--illum-field-w',r.width+'px');
-   host.style.setProperty('--illum-field-h',r.height+'px');
-   host.style.setProperty('--illum-field-x','0px');host.style.setProperty('--illum-field-y','0px');
-   for(const surface of surfaces){
-    if(!(surface instanceof HTMLElement)||!surface.isConnected)continue;
-    const b=surface.getBoundingClientRect();
-    if(!b.width||!b.height)continue;
-    surface.style.setProperty('--illum-field-x',(r.left-b.left)+'px');
-    surface.style.setProperty('--illum-field-y',(r.top-b.top)+'px');
+   // Read all bounds before changing any styles to avoid layout thrashing.
+   const boxes=surfaces.flatMap(surface=>{
+    if(!(surface instanceof HTMLElement)||!surface.isConnected)return [];
+    const b=surface.getBoundingClientRect();return b.width&&b.height?[{surface,b}]:[];
+   });
+   const set=(node:HTMLElement,key:string,value:string)=>{if(node.style.getPropertyValue(key)!==value)node.style.setProperty(key,value);};
+   set(host,'--illum-field-w',r.width+'px');set(host,'--illum-field-h',r.height+'px');
+   set(host,'--illum-field-x','0px');set(host,'--illum-field-y','0px');
+   for(const {surface,b} of boxes){
+    set(surface,'--illum-field-x',(r.left-b.left)+'px');
+    set(surface,'--illum-field-y',(r.top-b.top)+'px');
    }
   };
   const schedule=()=>{if(!pending)pending=requestAnimationFrame(measure);};
@@ -32,7 +34,7 @@ export function useIlluminaryField(root:RefObject<HTMLElement|null>,enabled:bool
    for(const surface of surfaces)if(!observed.has(surface)){resize?.observe(surface);observed.add(surface);}
    schedule();
   };
-  collect();measure();
+  collect();if(pending)cancelAnimationFrame(pending);measure();
   const mutations=new MutationObserver(collect);mutations.observe(host,{childList:true,subtree:true});
   host.addEventListener('scroll',schedule,true);window.addEventListener('resize',schedule);
   return()=>{

@@ -194,6 +194,7 @@
  background-size:100% 100%,var(--illum-field-w) var(--illum-field-h),1024px 1024px;
  background-position:0 0,var(--illum-field-x) var(--illum-field-y),0 0;
  background-repeat:no-repeat,no-repeat,repeat;
+ background-origin:border-box;
  background-attachment:scroll;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-library,.tcgb-deck,.tcgb-deckbody){
