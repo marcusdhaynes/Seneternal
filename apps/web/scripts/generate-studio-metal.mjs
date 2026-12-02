@@ -14,7 +14,7 @@ const materials=[
  ['champagne',[175,132,76],0,.24,.82,.12,317],
  ['bronze',[112,72,49],2,.39,.57,.27,815]
 ];
-const dir=process.argv[2]||fileURLToPath(new URL('../src/assets/metal/',import.meta.url));mkdirSync(dir,{recursive:true});
+const outputDirectory=process.argv[2]||fileURLToPath(new URL('../src/assets/metal/',import.meta.url));mkdirSync(outputDirectory,{recursive:true});
 const table=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i>>>0;});
 const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};
 function chunk(tag,data){const type=Buffer.from(tag);let c=0xffffffff;for(const b of type)c=table[(c^b)&255]^(c>>>8);for(const b of data)c=table[(c^b)&255]^(c>>>8);return Buffer.concat([u32(data.length),type,data,u32((c^0xffffffff)>>>0)]);}
@@ -80,7 +80,7 @@ function bake([name,base,dir,rough,polish,patina,seed]){
   const l=.31+polish*.23*softbox+.18*rim+fine-oxide+Math.min(.13,wear[i]*.48)+(rand()-.5)*.013;
   pixels[i]=clamp(Math.round(l*255),0,255);
  }
- writeFileSync(join(dir,name+'.png'),png(pixels,base));
+ writeFileSync(join(outputDirectory,name+'.png'),png(pixels,base));
 }
 for(const m of materials)bake(m);
 console.log('Baked six distinct 2048 x 2048 physically shaded metal surfaces.');
