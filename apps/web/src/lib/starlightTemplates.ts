@@ -2,11 +2,11 @@ import type {CatalogCard} from './tcgCatalog.ts';
 export type LorcanaTemplate='character'|'action'|'song'|'item'|'location'|'other';
 export type Zone=readonly [number,number,number,number];
 type Layout={cost:Zone;name:Zone;classification:Zone;crest:Zone;rules:Zone;footer:Zone;stats?:Zone;lore?:Zone;movement?:Zone};
-const portrait={cost:[4,3.5,15,12],name:[5,53.3,90,9],classification:[5,62.9,90,4.5],crest:[5.3,62.5,12.7,5.3],rules:[6,68,88,18.5],footer:[5,87.5,90,5]} as const;
+const portrait={cost:[1.5,1.35,15,10.8],name:[5,53.3,90,9],classification:[5,62.9,90,4.5],crest:[5.3,62.5,12.7,5.3],rules:[6,68,88,18.5],footer:[5,87.5,90,5]} as const;
 export const STARLIGHT_TEMPLATES:Record<LorcanaTemplate,Layout>={
  character:{...portrait,name:[6,53.3,62,9],stats:[71.5,53.3,24,10.3],rules:[6,68,81,18.5],lore:[87.5,68,8,18.5]},
  action:{...portrait},song:{...portrait},item:{...portrait},
- location:{cost:[83,4,13,17],name:[17,48,66,15],classification:[5,64,90,5],crest:[5.3,63.7,12.7,5.6],rules:[5,69,82,16],footer:[5,86,90,6],stats:[82,49,13,15],movement:[5,48,13,15],lore:[87,69,9,16]},
+ location:{cost:[81.5,2.5,13,17],name:[17,48,66,15],classification:[5,64,90,5],crest:[5.3,63.7,12.7,5.6],rules:[5,69,82,16],footer:[5,86,90,6],stats:[82,49,13,15],movement:[5,48,13,15],lore:[87,69,9,16]},
  other:{cost:[80,3,15,12],name:[5,3,73,13],classification:[5,57,90,7],crest:[5.3,57,12.7,7],rules:[5,65,90,20],footer:[5,86,90,6],stats:[5,47,90,9]}
 };
 export function starlightTemplate(card:Pick<CatalogCard,'game'|'type'|'types'>):LorcanaTemplate{
@@ -22,7 +22,14 @@ export function starlightFrame(width:number,height:number,aspect:number){
 }
 
 export function emblemDigitLayout(kind:'cost'|'strength'|'willpower'|'lore'|'movement',value:string,inkable=false){
- const y=kind==='willpower'?46:kind==='movement'?50:kind==='strength'?50.5:50.5;
- const single=kind==='movement'?38:kind==='cost'&&inkable?45:46;
- return {x:50,y,size:value.length>2?22:value.length>1?32:single};
+ const y=kind==='cost'?50:kind==='willpower'?46:kind==='movement'?50:50.5;
+ const single=kind==='movement'?38:kind==='cost'?43:46;
+ return {x:50,y,size:value.length>2?22:value.length>1?(kind==='cost'?31:32):single,weight:kind==='cost'?300:500};
+}
+
+// Cost outline erosion is in the emblem's 100-unit coordinate space, not screen pixels.
+export const INKABLE_COST_EROSION=1.15;
+export function costBadgeFrame(frame:{left:number;top:number;width:number;height:number},zone:Zone){
+ const w=zone[2]*frame.width/100,h=zone[3]*frame.height/100,size=Math.min(w,h);
+ return {left:frame.left+zone[0]*frame.width/100+(w-size)/2,top:frame.top+zone[1]*frame.height/100+(h-size)/2,size};
 }

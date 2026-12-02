@@ -258,3 +258,9 @@
 .tcgb-starlight-card .sl-zone.sl-rules .sl-content{line-height:1.16}
 .tcgb-starlight-card .sl-abilities p{margin-bottom:.29em}
 .tcgb-starlight-card .sl-zone.sl-footer .sl-content{align-items:center;white-space:normal}
+
+/* Cost badge only: center the original-aspect symbol in its registered zone.
+   Do not allow inherited glow or bold text to add apparent stroke thickness. */
+.tcgb-starlight-card .sl-zone.sl-cost .sl-cost-emblem{width:100%;height:100%;max-width:none;aspect-ratio:auto;flex:none}
+.tcgb-starlight-card .sl-zone.sl-cost .sl-emblem{width:100%!important;height:100%!important;filter:none;text-shadow:none}
+.tcgb-starlight-card .sl-emblem-number.sl-cost-number{font-family:'Segoe UI Light','Segoe UI','Helvetica Neue',Arial,sans-serif;font-weight:300;stroke:none!important;stroke-width:0!important;text-shadow:none;filter:none}

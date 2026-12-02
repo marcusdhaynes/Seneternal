@@ -86,7 +86,7 @@ test('digits use measured optical centering and a lightweight face, while crests
  const trace=src('StarlightCard.tsx');
  assert.match(trace,/el\.getBBox\(\)/);
  assert.match(trace,/digit\.x-b\.x-b\.width\/2/);
- assert.match(trace,/fontWeight="500"/);
+ assert.match(trace,/fontWeight=\{digit.weight\}/);
  assert.match(trace,/Math\.max\(4,base\*\.65\)/);
  assert.match(trace,/className="sl-crest-zone"/);
  assert.match(css,/\.sl-ink-crest:only-child\{max-width:100%\}/);
