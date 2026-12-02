@@ -36,7 +36,7 @@
  background:radial-gradient(circle at 32% 22%,#ffdf9d40,transparent 40%,#170c1175),var(--studio-gold);background-size:100% 100%,256px 256px;
  color:#ffedc1;border-color:#e4c18b;box-shadow:inset 0 0 0 2px #3e2634,inset 0 0 0 3px #f3d19c9f,0 1px 5px #090515;
 }
-.tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-quick-facets,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions){
+.tcg-builder[data-game="lorcana"].tcg-builder :is(.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions){
  background:linear-gradient(180deg,#d7c9f016,transparent 22%,#05020e55),var(--studio-titanium);
  background-size:100% 100%,1024px 1024px;border-color:#806b8d;box-shadow:inset 0 1px 0 #d8c2f025;
 }
@@ -124,7 +124,7 @@
  background-blend-mode:normal,color,normal;background-size:100% 100%,100% 100%,1024px 1024px;
  border-bottom-color:var(--studio-outline);
 }
-.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme] :is(.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-quick-facets,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions){
+.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme] :is(.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions){
  background:linear-gradient(180deg,#eee1ff16,transparent 25%,#05030b4d),linear-gradient(var(--studio-control-tint),var(--studio-control-tint)),var(--studio-titanium);
  background-blend-mode:normal,color,normal;background-size:100% 100%,100% 100%,1024px 1024px;
 }
@@ -188,7 +188,7 @@
  --illum-field-w:100%;--illum-field-h:100%;--illum-field-x:0px;--illum-field-y:0px;
  background-color:#201c29;
 }
-.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"],.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-library,.tcgb-deck,.tcgb-deckbody,.tcgb-results,.tcgb-owned-gallery,.tcgb-header,.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-quick-facets,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions,.tcgb-view-menu,.tcgb-filter-panel,.tcgb-preview,.tcgb-settings-pane,.tcgb-facet-group,.tcgb-settings-content section,.tcgb-import-preview,.tcgb-bars,.tcgb-card-notes,.tcgb-settings-heading,.tcgb-filter-panel>header,.tcgb-preview>header,.tcgb-filter-panel>footer),.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] button:not(.tcgb-card-hit):not(.tcgb-deck-handle):not(.tcgb-facet.icon-only):not(.tcgb-card-quantity button):not(.tcgb-card-detail-link):not(.tcgb-theme-option),.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(input:not([type=checkbox]):not([type=range]),select,textarea),.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-inspect-pill,.tcgb-icon,.tcgb-deck-rail){
+.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"],.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-library,.tcgb-deck,.tcgb-deckbody,.tcgb-results,.tcgb-owned-gallery,.tcgb-header,.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions,.tcgb-view-menu,.tcgb-filter-panel,.tcgb-preview,.tcgb-settings-pane,.tcgb-facet-group,.tcgb-settings-content section,.tcgb-import-preview,.tcgb-bars,.tcgb-card-notes,.tcgb-settings-heading,.tcgb-filter-panel>header,.tcgb-preview>header,.tcgb-filter-panel>footer),.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] button:not(.tcgb-card-hit):not(.tcgb-deck-handle):not(.tcgb-facet.icon-only):not(.tcgb-card-quantity button):not(.tcgb-card-detail-link):not(.tcgb-theme-option),.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(input:not([type=checkbox]):not([type=range]),select,textarea),.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-inspect-pill,.tcgb-icon,.tcgb-deck-rail){
  background-image:var(--illum-veil),var(--illum-field),var(--illum-alloy);
  background-blend-mode:normal,normal,normal;
  background-size:100% 100%,var(--illum-field-w) var(--illum-field-h),1024px 1024px;
@@ -205,7 +205,7 @@
  box-shadow:inset 0 1px 0 #e5c48a55;
 }
 .tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] .tcgb-owned-gallery{--illum-alloy:var(--studio-obsidian)}
-.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-header,.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-quick-facets,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions,.tcgb-settings-heading,.tcgb-filter-panel>header,.tcgb-preview>header,.tcgb-filter-panel>footer){
+.tcg-builder[data-game="lorcana"].tcg-builder[data-studio-theme="spectrum"] :is(.tcgb-header,.tcgb-searchrow,.tcgb-resultbar,.tcgb-inspect-toolbar,.tcgb-pagination,.tcgb-footnote,.tcgb-deckhead,.tcgb-sections,.tcgb-tabs,.tcgb-actions,.tcgb-settings-heading,.tcgb-filter-panel>header,.tcgb-preview>header,.tcgb-filter-panel>footer){
  --illum-alloy:var(--studio-titanium);
  --illum-veil:linear-gradient(180deg,#f4e3cc29 0%,#b8b5c510 12%,transparent 35%,#06040d58 93%,#b7a17d25 100%);
  border-color:#ab9062;box-shadow:inset 0 1px 0 #eed9b04a,inset 0 -1px 0 #07040b99;
