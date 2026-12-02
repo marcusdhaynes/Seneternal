@@ -58,13 +58,12 @@
 .tcg-builder[data-game].tcg-builder .tcgb-tag-search .tcgb-tag-category-items>button:is(:hover,[aria-selected=true],:focus-visible){background:#554164!important;color:#fff4d3!important}
 .tcg-builder[data-game].tcg-builder .tcgb-tag-search .tcgb-tag-inputs button.tcgb-search-tag{background:#4c395d!important;background-image:none!important;box-shadow:none!important;transition:none!important}
 .tcg-builder[data-game].tcg-builder .tcgb-tag-search .tcgb-tag-options{contain:layout paint;overscroll-behavior:contain;overflow-anchor:none}
-.tcg-builder[data-game].tcg-builder .tcgb-tag-category{content-visibility:auto;contain-intrinsic-size:auto 120px}
 
 /* Single compact deck header and footer. Retain additional game-specific sections. */
 .tcg-builder[data-game].tcg-builder .tcgb-compact-meta{display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,.43fr) minmax(56px,.50fr);gap:3px!important;align-items:end}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-meta>label{width:auto!important;min-width:0!important;max-width:none!important}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-meta :is(input,select){width:100%;min-width:0!important;text-overflow:ellipsis;font-size:10px!important}
-.tcg-builder[data-game].tcg-builder .tcgb-compact-numbers{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap!important;gap:2px!important;padding:2px 0!important;white-space:nowrap;font-size:clamp(8px,2.8cqw,11px);font-weight:500;line-height:1.15;font-variant-numeric:tabular-nums;overflow-x:auto}
+.tcg-builder[data-game].tcg-builder .tcgb-compact-numbers{display:flex;align-items:center;justify-content:space-between;flex-wrap:nowrap!important;gap:2px!important;padding:2px 0!important;white-space:nowrap;font-size:clamp(8px,2.6cqw,11px);font-weight:500;line-height:1.15;font-variant-numeric:tabular-nums;overflow-x:auto}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-numbers>span{flex:none;font:inherit}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px!important}
 .tcg-builder[data-game].tcg-builder .tcgb-compact-actions>button{min-width:0;padding:2px!important;font-size:10px!important;gap:2px;white-space:nowrap;justify-content:center}

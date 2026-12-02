@@ -310,7 +310,337 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       {config.formats.map(f=><option key={f}>{f}</option>)}</select></label>
     </div>
     <div className="tcgb-numbers tcgb-compact-numbers">
-     <span>{active?deckQuantity(active):0} Cards</span><span>{stats?.unique||0} Uniques</span><span>{stats?.unknownPrices?'From $':'$'}{(stats?.price||0).toFixed(2)}</span>
+     <span>{active?deckQuantity(active):0} Cards</span><span>{stats?.unique||0} Uniques</span><span>{stats?.unknownPrices?'Price From </span>
+     <span className={warnings.some(w=>w.severity==='warning')?'tcgb-alert':''}>{warnings.length} Notices</span>
+    </div></div>
+    <div className="tcgb-deckbody">
+     {view==='cards'&&<div className="tcgb-card-gallery tcgb-owned-gallery" style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
+      {entries.map(e=><DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
+       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)}
+      {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
+     </div>}
+     {view==='stats'&&stats&&<div className="tcgb-statistics">
+      <div className="tcgb-statline"><span>Total</span><b>{stats.total}</b><span>Unique</span><b>{stats.unique}</b></div>
+      <h4>Cost Curve</h4><div className="tcgb-bars">{stats.costBuckets.map(b=><div key={b.label} title={b.label+': '+b.value}>
+       <div style={{height:Math.max(2,100*b.value/Math.max(1,...stats.costBuckets.map(v=>v.value)))+'%'}}/><small>{b.label}</small></div>)}</div>
+      <h4>Colors</h4><div className="tcgb-stats-list">{stats.colors.map(([name,count])=><div key={name}><span className="tcgb-result-meta">{game==='lorcana'&&<InkIcon ink={name} size={13}/>}{name}</span><b>{count}</b></div>)}</div>
+      <h4>Types</h4><div className="tcgb-stats-list">{stats.types.map(([name,count])=><div key={name}>{name}<b>{count}</b></div>)}</div>
+      <h4>Deck Checks</h4>{warnings.length?warnings.map((w,i)=><p className="tcgb-warning" key={i}>{w.message}</p>):
+       <p className="tcgb-help">No structural warnings. Check the latest official format rules before competitive play.</p>}
+      <label>Notes<textarea rows={3} value={active?.description||''} onChange={e=>edit(d=>({...d,description:e.target.value,updated:Date.now()}))}/></label>
+     </div>}
+     {(view==='import'||view==='export')&&<div className="tcgb-import">
+      <div className="tcgb-format-transfers">{(['txt','json'] as const).map(extension=><div className="tcgb-transfer-row" key={extension}>
+       <strong>{extension.toUpperCase()}</strong><button type="button" title={'Import '+extension.toUpperCase()} aria-label={'Import '+extension.toUpperCase()} onClick={()=>{setView('import');(extension==='txt'?txtUpload:jsonUpload).current?.click();}}><Upload size={15}/></button>
+       <button type="button" title={'Export '+extension.toUpperCase()} aria-label={'Export '+extension.toUpperCase()} disabled={!active} onClick={()=>exportDeck(extension)}><Download size={15}/></button>
+      </div>)}</div>
+      {view==='import'&&<>
+      <p className="tcgb-help">Auto-detects the TCG from card names, set identifiers, or the file format. Paste card lists, or upload TXT, CSV, JSON, YDK, DEC, DCK, XML, COD and Markdown deck exports.</p>
+      <textarea rows={9} value={importText} aria-label="Universal decklist input"
+       onChange={e=>{setImportText(e.target.value);setImportPending(null);setImportResolved(null);setImportStatus('');}}
+       placeholder={'4 Mother Gothel - Selfish Manipulator\n4 The Queen\'s Castle - Mirror Chamber\n2 Jafar - Striking Illusionist'}/>
+      <label>Identify Game<select aria-label="Deck import game detection" value={importChoice}
+       onChange={e=>setImportChoice(e.target.value as TcgId|'auto')}>
+       <option value="auto">Auto-Detect TCG</option>
+       {TCGS.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+      </select></label>
+      <div className="tcgb-import-actions">
+       <button onClick={()=>void startImport(importText,'Pasted decklist')}
+        disabled={importRunning||!importText.trim()}>
+        <FileInput size={14}/>{importRunning?'Identifying…':'Detect & Preview'}</button>
+       <label className="tcgb-file"><Upload size={14}/> Upload Deck File
+        <input type="file" accept=".txt,.csv,.json,.ydk,.dec,.dek,.dck,.xml,.cod,.md,.tsv,.deck"
+         onChange={event=>void importFile(event)}/></label>
+      </div>
+      {importStatus&&<p className="tcgb-import-status" role="status">{importStatus}</p>}
+      {importPending&&<div className="tcgb-import-preview">
+       <strong>{configFor(importPending.game).name}</strong>
+       <small>{importPending.detection.confidence} detection · {importPending.parsed.rows.length} lines</small>
+       {importResolved&&<>
+        <div className="tcgb-import-counts">
+         <span>{importResolved.matched.length} matched</span>
+         <span>{importResolved.missing.length} unmatched</span>
+        </div>
+        {importResolved.missing.length>0&&<div className="tcgb-missing">
+         <b>Needs review — these cards will NOT be silently replaced:</b>
+         {importResolved.missing.slice(0,60).map((row,i)=><small key={i}>{row.raw}</small>)}
+        </div>}
+        {importPending.parsed.ignored.length>0&&<div className="tcgb-missing">
+         <b>Unrecognized lines:</b>
+         {importPending.parsed.ignored.slice(0,20).map((row,i)=><small key={i}>{row}</small>)}
+        </div>}
+        <button className="tcgb-load" disabled={!importResolved.matched.length}
+         onClick={commitImport}>Create New Deck With {importResolved.matched.length} Matched Lines</button>
+       </>}
+      </div>}
+      <p className="tcgb-help">Imports never overwrite existing decks. If a provider or format cannot be recognized, choose a TCG manually. Private deck URLs and proprietary binary formats require an export file.</p>
+     </>}
+     </div>}
+    </div>
+    <input ref={txtUpload} hidden type="file" accept=".txt,.csv,.ydk,.dec,.dek,.dck,.xml,.cod,.md,.tsv,.deck" onChange={event=>void importFile(event)}/>
+    <input ref={jsonUpload} hidden type="file" accept=".json,application/json" onChange={event=>void importFile(event)}/>
+    <footer className="tcgb-actions tcgb-compact-actions">
+     <button type="button" onClick={()=>setView(v=>v==='cards'?'stats':'cards')} title={view==='cards'?'Show Stats':'Show Cards'}>{view==='cards'?<BarChart3 size={14}/>:<Layers size={14}/>} {view==='cards'?'Stats':'Cards'}</button>
+     <button type="button" className={view==='import'?'is-active':''} onClick={()=>setView(v=>v==='import'?'cards':'import')}><Upload size={14}/> Import</button>
+     <button type="button" className={view==='export'?'is-active':''} onClick={()=>setView(v=>v==='export'?'cards':'export')}><Download size={14}/> Export</button>
+     <button type="button" className="tcgb-delete" title="Delete Deck" aria-label="Delete Deck" onClick={()=>{
+      if(active&&window.confirm('Delete deck '+active.name+'?')){setDecks(ds=>ds.filter(d=>d.id!==active.id));setActiveId('');}
+     }}><Trash2 size={14}/> Trash</button></footer>
+   </aside>
+  </div>
+  <footer className="tcgb-footnote"><span><a href={config.url} target="_blank" rel="noreferrer">{config.provider}</a> · {game==='riftbound'?'Riot authorization required':'Locally cached · 24h'} · Unofficial catalogue viewer</span>
+   {notice&&<span role="status"><Check size={13}/>{notice}</span>}</footer>
+  {settingsOpen&&<div className="tcgb-settings-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}><div className="tcgb-settings-pane" role="dialog" aria-modal="true" aria-label="TCG settings">
+   <div className="tcgb-settings-heading"><div><strong>TCG & Deck Builder Settings</strong>
+    <small>Table interactions · card browser · catalogue</small></div>
+    <button onClick={()=>setSettingsOpen(false)} aria-label="Return to deck builder"><X size={17}/></button></div>
+   <div className="tcgb-settings-content">
+    {game==='lorcana'&&<section className="tcgb-studio-themes"><h3>Lorcana Theme</h3>
+     <p>Six enchanted inks, high-resolution metallic finishes, and gold detailing. Changes apply instantly.</p>
+     <div className="tcgb-theme-options" role="group" aria-label="Lorcana color theme">
+      {(Object.keys(STUDIO_THEMES) as StudioTheme[]).map(id=>{const palette=STUDIO_THEMES[id];return <button type="button" key={id} className="tcgb-theme-option" aria-pressed={studioTheme===id} onClick={()=>setStudioTheme(id)}>
+       <span className="tcgb-theme-swatch" aria-hidden="true">{palette.swatches.map(ink=><span key={ink} style={{backgroundColor:LORCANA_INKS[ink]}}/>)}</span>
+       <span className="tcgb-theme-copy"><b>{palette.name}</b><small>{palette.description}</small></span>{studioTheme===id&&<Check size={14} aria-hidden="true"/>}
+      </button>;})}
+     </div>
+    </section>}
+    <section><h3>Table Interactions</h3>
+     <label className="tcgb-toggle"><input type="checkbox" checked={snapMerged}
+      onChange={e=>onSnapMerged(e.target.checked)}/>
+      <span><b>Snap While Merged</b><small>Use the 13 horizontal card positions even when play zones are merged.</small></span></label>
+     <p><strong>Card selection hold: 250 ms (fixed)</strong> — keep the pointer still to select; tap further cards once. Drag past the 13 px resistance to move your selection, or hold a selected card to open the wheel.</p>
+     <label>Merge Hover Delay <strong>{mergeHoverMs} ms</strong>
+      <input type="range" min="0" max="3000" step="100" value={mergeHoverMs}
+       onChange={e=>onMergeHoverMs(Number(e.target.value))}/></label>
+    </section>
+    <section><h3>Card Browser</h3>
+     <label className="tcgb-toggle"><input type="checkbox" checked={showImages}
+      onChange={e=>setShowImages(e.target.checked)}/>
+      <span><b>Show Card Artwork</b><small>Load image thumbnails lazily for visible catalogue cards.</small></span></label>
+     <label className="tcgb-toggle"><input type="checkbox" checked={compact}
+      onChange={e=>setCompact(e.target.checked)}/>
+      <span><b>Dense Results</b><small>Fit more cards onscreen with smaller rows.</small></span></label>
+     <div className="tcgb-setting-actions">
+      <button onClick={()=>{
+       try{localStorage.setItem('seneternal.tcg.preferred.v1',game);}catch{/* ephemeral */}
+       message(config.name+' set as preferred TCG');
+      }}>Save {config.name} as default</button>
+      <button disabled={loading} onClick={()=>{forceReload.current=true;setSettingsOpen(false);setRefresh(v=>v+1);}}>Refresh {config.provider} catalogue</button>
+     </div>
+    </section>
+    <section><h3>Decks & Providers</h3>
+     <p>Decks autosave in this browser. Export JSON to preserve full card and section data, or TXT for portable card counts and names.</p>
+     <p>Card filters and sections adapt to each TCG. Structural checks are advisory; format rules and banned lists can change.</p>
+     <p>Riftbound uses only officially authorized Riot content. An approved application and a secure server-side catalogue endpoint are required; API keys must not be embedded in this website.</p>
+     <label>Approved Riot catalogue endpoint (URL only)
+      <input value={riotEndpoint} placeholder="https://your-relay.example/api/tcg/riftbound/catalog"
+       onChange={e=>setRiotEndpoint(e.target.value)} aria-label="Authorized Riftbound catalogue URL"/></label>
+     <button disabled={loading} onClick={()=>{
+      try{
+       if(riotEndpoint.trim()){
+        const endpoint=new URL(riotEndpoint.trim());
+        if(endpoint.protocol!=='https:'&&endpoint.hostname!=='localhost')throw Error('HTTPS required');
+        localStorage.setItem('seneternal.tcg.riftbound.endpoint.v1',endpoint.href);
+       }else localStorage.removeItem('seneternal.tcg.riftbound.endpoint.v1');
+       message('Riot endpoint saved (no secret stored)');
+       if(game==='riftbound'){setSettingsOpen(false);forceReload.current=true;setRefresh(v=>v+1);}
+      }catch(e){message(e instanceof Error?e.message:'Invalid endpoint URL');}
+     }}>Apply Riot endpoint</button>
+     <a target="_blank" rel="noreferrer" href={config.url}>View {config.provider} API documentation ↗</a>
+    </section>
+   </div>
+  </div></div>}
+  {cardZoom&&<CardArtworkZoom request={cardZoom} onClose={()=>setCardZoom(null)}/>}
+  {chosen&&!settingsOpen&&<div className="tcgb-preview-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setChosen(null);}}>
+   <aside className="tcgb-preview"><header><b>{chosen.name}</b><button onClick={()=>setChosen(null)} aria-label="Close details"><X size={17}/></button></header>
+    <div className="tcgb-preview-content">
+     {showImages&&chosen.image&&<img src={bestCardImage(chosen.image)} loading="lazy" alt={chosen.name}
+       onError={e=>{const el=e.currentTarget;if(el.src!==chosen.image)el.src=chosen.image;}}/>}
+     <div><small>{chosen.set} · {chosen.number}</small><p className="tcgb-result-meta">{game==='lorcana'&&chosen.colors.map(ink=><InkIcon key={ink} ink={ink} size={14}/>)}{game==='lorcana'&&chosen.rarity&&<RarityIcon rarity={chosen.rarity} size={14}/>}{[chosen.type,chosen.colors.join('/'),chosen.rarity].filter(Boolean).join(' · ')}</p>
+      {chosen.cost&&<p>Cost: {chosen.cost}</p>}
+      {chosen.text&&<pre>{chosen.text}</pre>}
+      {Object.entries(chosen.attributes).filter(([,v])=>v).map(([k,v])=><div className="tcgb-attribute" key={k}><span>{k}</span><b>{v}</b></div>)}
+      <button className="tcgb-load" onClick={()=>{add(chosen);setChosen(null);}}><Plus size={16}/> Add to {section}</button>
+      {active?.entries.filter(e=>e.card.id===chosen.id).map(e=><div className="tcgb-card-notes" key={e.section}>
+       <h4>{e.section} · {e.quantity} copies</h4>
+       <label>Owned<input type="number" value={e.owned} min="0" max="999"
+        onChange={event=>edit(d=>patchDeckEntry(d,e.section,e.card.id,{owned:Number(event.target.value)}))}/></label>
+       <label>Tags<input value={e.tags.join(', ')} placeholder="Combo, draw, synergy…"
+        onChange={event=>edit(d=>patchDeckEntry(d,e.section,e.card.id,{tags:event.target.value.split(',').map(t=>t.trim()).filter(Boolean)}))}/></label>
+       <label>Notes<input value={e.notes} placeholder="Notes"
+        onChange={event=>edit(d=>patchDeckEntry(d,e.section,e.card.id,{notes:event.target.value}))}/></label>
+      </div>)}
+     </div>
+    </div>
+   </aside></div>}
+ </section></div>;
+}
+:'Price </span>
+     <span className={warnings.some(w=>w.severity==='warning')?'tcgb-alert':''}>{warnings.length} Notices</span>
+    </div></div>
+    <div className="tcgb-deckbody">
+     {view==='cards'&&<div className="tcgb-card-gallery tcgb-owned-gallery" style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
+      {entries.map(e=><DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
+       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)}
+      {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
+     </div>}
+     {view==='stats'&&stats&&<div className="tcgb-statistics">
+      <div className="tcgb-statline"><span>Total</span><b>{stats.total}</b><span>Unique</span><b>{stats.unique}</b></div>
+      <h4>Cost Curve</h4><div className="tcgb-bars">{stats.costBuckets.map(b=><div key={b.label} title={b.label+': '+b.value}>
+       <div style={{height:Math.max(2,100*b.value/Math.max(1,...stats.costBuckets.map(v=>v.value)))+'%'}}/><small>{b.label}</small></div>)}</div>
+      <h4>Colors</h4><div className="tcgb-stats-list">{stats.colors.map(([name,count])=><div key={name}><span className="tcgb-result-meta">{game==='lorcana'&&<InkIcon ink={name} size={13}/>}{name}</span><b>{count}</b></div>)}</div>
+      <h4>Types</h4><div className="tcgb-stats-list">{stats.types.map(([name,count])=><div key={name}>{name}<b>{count}</b></div>)}</div>
+      <h4>Deck Checks</h4>{warnings.length?warnings.map((w,i)=><p className="tcgb-warning" key={i}>{w.message}</p>):
+       <p className="tcgb-help">No structural warnings. Check the latest official format rules before competitive play.</p>}
+      <label>Notes<textarea rows={3} value={active?.description||''} onChange={e=>edit(d=>({...d,description:e.target.value,updated:Date.now()}))}/></label>
+     </div>}
+     {(view==='import'||view==='export')&&<div className="tcgb-import">
+      <div className="tcgb-format-transfers">{(['txt','json'] as const).map(extension=><div className="tcgb-transfer-row" key={extension}>
+       <strong>{extension.toUpperCase()}</strong><button type="button" title={'Import '+extension.toUpperCase()} aria-label={'Import '+extension.toUpperCase()} onClick={()=>{setView('import');(extension==='txt'?txtUpload:jsonUpload).current?.click();}}><Upload size={15}/></button>
+       <button type="button" title={'Export '+extension.toUpperCase()} aria-label={'Export '+extension.toUpperCase()} disabled={!active} onClick={()=>exportDeck(extension)}><Download size={15}/></button>
+      </div>)}</div>
+      {view==='import'&&<>
+      <p className="tcgb-help">Auto-detects the TCG from card names, set identifiers, or the file format. Paste card lists, or upload TXT, CSV, JSON, YDK, DEC, DCK, XML, COD and Markdown deck exports.</p>
+      <textarea rows={9} value={importText} aria-label="Universal decklist input"
+       onChange={e=>{setImportText(e.target.value);setImportPending(null);setImportResolved(null);setImportStatus('');}}
+       placeholder={'4 Mother Gothel - Selfish Manipulator\n4 The Queen\'s Castle - Mirror Chamber\n2 Jafar - Striking Illusionist'}/>
+      <label>Identify Game<select aria-label="Deck import game detection" value={importChoice}
+       onChange={e=>setImportChoice(e.target.value as TcgId|'auto')}>
+       <option value="auto">Auto-Detect TCG</option>
+       {TCGS.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
+      </select></label>
+      <div className="tcgb-import-actions">
+       <button onClick={()=>void startImport(importText,'Pasted decklist')}
+        disabled={importRunning||!importText.trim()}>
+        <FileInput size={14}/>{importRunning?'Identifying…':'Detect & Preview'}</button>
+       <label className="tcgb-file"><Upload size={14}/> Upload Deck File
+        <input type="file" accept=".txt,.csv,.json,.ydk,.dec,.dek,.dck,.xml,.cod,.md,.tsv,.deck"
+         onChange={event=>void importFile(event)}/></label>
+      </div>
+      {importStatus&&<p className="tcgb-import-status" role="status">{importStatus}</p>}
+      {importPending&&<div className="tcgb-import-preview">
+       <strong>{configFor(importPending.game).name}</strong>
+       <small>{importPending.detection.confidence} detection · {importPending.parsed.rows.length} lines</small>
+       {importResolved&&<>
+        <div className="tcgb-import-counts">
+         <span>{importResolved.matched.length} matched</span>
+         <span>{importResolved.missing.length} unmatched</span>
+        </div>
+        {importResolved.missing.length>0&&<div className="tcgb-missing">
+         <b>Needs review — these cards will NOT be silently replaced:</b>
+         {importResolved.missing.slice(0,60).map((row,i)=><small key={i}>{row.raw}</small>)}
+        </div>}
+        {importPending.parsed.ignored.length>0&&<div className="tcgb-missing">
+         <b>Unrecognized lines:</b>
+         {importPending.parsed.ignored.slice(0,20).map((row,i)=><small key={i}>{row}</small>)}
+        </div>}
+        <button className="tcgb-load" disabled={!importResolved.matched.length}
+         onClick={commitImport}>Create New Deck With {importResolved.matched.length} matched lines</button>
+       </>}
+      </div>}
+      <p className="tcgb-help">Imports never overwrite existing decks. If a provider or format cannot be recognized, choose a TCG manually. Private deck URLs and proprietary binary formats require an export file.</p>
+     </>}
+     </div>}
+    </div>
+    <input ref={txtUpload} hidden type="file" accept=".txt,.csv,.ydk,.dec,.dek,.dck,.xml,.cod,.md,.tsv,.deck" onChange={event=>void importFile(event)}/>
+    <input ref={jsonUpload} hidden type="file" accept=".json,application/json" onChange={event=>void importFile(event)}/>
+    <footer className="tcgb-actions tcgb-compact-actions">
+     <button type="button" onClick={()=>setView(v=>v==='cards'?'stats':'cards')} title={view==='cards'?'Show Stats':'Show Cards'}>{view==='cards'?<BarChart3 size={14}/>:<Layers size={14}/>} {view==='cards'?'Stats':'Cards'}</button>
+     <button type="button" className={view==='import'?'is-active':''} onClick={()=>setView(v=>v==='import'?'cards':'import')}><Upload size={14}/> Import</button>
+     <button type="button" className={view==='export'?'is-active':''} onClick={()=>setView(v=>v==='export'?'cards':'export')}><Download size={14}/> Export</button>
+     <button type="button" className="tcgb-delete" title="Delete Deck" aria-label="Delete Deck" onClick={()=>{
+      if(active&&window.confirm('Delete deck '+active.name+'?')){setDecks(ds=>ds.filter(d=>d.id!==active.id));setActiveId('');}
+     }}><Trash2 size={14}/> Trash</button></footer>
+   </aside>
+  </div>
+  <footer className="tcgb-footnote"><span><a href={config.url} target="_blank" rel="noreferrer">{config.provider}</a> · {game==='riftbound'?'Riot authorization required':'Locally cached · 24h'} · Unofficial catalogue viewer</span>
+   {notice&&<span role="status"><Check size={13}/>{notice}</span>}</footer>
+  {settingsOpen&&<div className="tcgb-settings-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}><div className="tcgb-settings-pane" role="dialog" aria-modal="true" aria-label="TCG settings">
+   <div className="tcgb-settings-heading"><div><strong>TCG & Deck Builder Settings</strong>
+    <small>Table interactions · card browser · catalogue</small></div>
+    <button onClick={()=>setSettingsOpen(false)} aria-label="Return to deck builder"><X size={17}/></button></div>
+   <div className="tcgb-settings-content">
+    {game==='lorcana'&&<section className="tcgb-studio-themes"><h3>Lorcana Theme</h3>
+     <p>Six enchanted inks, high-resolution metallic finishes, and gold detailing. Changes apply instantly.</p>
+     <div className="tcgb-theme-options" role="group" aria-label="Lorcana color theme">
+      {(Object.keys(STUDIO_THEMES) as StudioTheme[]).map(id=>{const palette=STUDIO_THEMES[id];return <button type="button" key={id} className="tcgb-theme-option" aria-pressed={studioTheme===id} onClick={()=>setStudioTheme(id)}>
+       <span className="tcgb-theme-swatch" aria-hidden="true">{palette.swatches.map(ink=><span key={ink} style={{backgroundColor:LORCANA_INKS[ink]}}/>)}</span>
+       <span className="tcgb-theme-copy"><b>{palette.name}</b><small>{palette.description}</small></span>{studioTheme===id&&<Check size={14} aria-hidden="true"/>}
+      </button>;})}
+     </div>
+    </section>}
+    <section><h3>Table Interactions</h3>
+     <label className="tcgb-toggle"><input type="checkbox" checked={snapMerged}
+      onChange={e=>onSnapMerged(e.target.checked)}/>
+      <span><b>Snap While Merged</b><small>Use the 13 horizontal card positions even when play zones are merged.</small></span></label>
+     <p><strong>Card selection hold: 250 ms (fixed)</strong> — keep the pointer still to select; tap further cards once. Drag past the 13 px resistance to move your selection, or hold a selected card to open the wheel.</p>
+     <label>Merge Hover Delay <strong>{mergeHoverMs} ms</strong>
+      <input type="range" min="0" max="3000" step="100" value={mergeHoverMs}
+       onChange={e=>onMergeHoverMs(Number(e.target.value))}/></label>
+    </section>
+    <section><h3>Card Browser</h3>
+     <label className="tcgb-toggle"><input type="checkbox" checked={showImages}
+      onChange={e=>setShowImages(e.target.checked)}/>
+      <span><b>Show Card Artwork</b><small>Load image thumbnails lazily for visible catalogue cards.</small></span></label>
+     <label className="tcgb-toggle"><input type="checkbox" checked={compact}
+      onChange={e=>setCompact(e.target.checked)}/>
+      <span><b>Dense Results</b><small>Fit more cards onscreen with smaller rows.</small></span></label>
+     <div className="tcgb-setting-actions">
+      <button onClick={()=>{
+       try{localStorage.setItem('seneternal.tcg.preferred.v1',game);}catch{/* ephemeral */}
+       message(config.name+' set as preferred TCG');
+      }}>Save {config.name} as default</button>
+      <button disabled={loading} onClick={()=>{forceReload.current=true;setSettingsOpen(false);setRefresh(v=>v+1);}}>Refresh {config.provider} catalogue</button>
+     </div>
+    </section>
+    <section><h3>Decks & Providers</h3>
+     <p>Decks autosave in this browser. Export JSON to preserve full card and section data, or TXT for portable card counts and names.</p>
+     <p>Card filters and sections adapt to each TCG. Structural checks are advisory; format rules and banned lists can change.</p>
+     <p>Riftbound uses only officially authorized Riot content. An approved application and a secure server-side catalogue endpoint are required; API keys must not be embedded in this website.</p>
+     <label>Approved Riot catalogue endpoint (URL only)
+      <input value={riotEndpoint} placeholder="https://your-relay.example/api/tcg/riftbound/catalog"
+       onChange={e=>setRiotEndpoint(e.target.value)} aria-label="Authorized Riftbound catalogue URL"/></label>
+     <button disabled={loading} onClick={()=>{
+      try{
+       if(riotEndpoint.trim()){
+        const endpoint=new URL(riotEndpoint.trim());
+        if(endpoint.protocol!=='https:'&&endpoint.hostname!=='localhost')throw Error('HTTPS required');
+        localStorage.setItem('seneternal.tcg.riftbound.endpoint.v1',endpoint.href);
+       }else localStorage.removeItem('seneternal.tcg.riftbound.endpoint.v1');
+       message('Riot endpoint saved (no secret stored)');
+       if(game==='riftbound'){setSettingsOpen(false);forceReload.current=true;setRefresh(v=>v+1);}
+      }catch(e){message(e instanceof Error?e.message:'Invalid endpoint URL');}
+     }}>Apply Riot endpoint</button>
+     <a target="_blank" rel="noreferrer" href={config.url}>View {config.provider} API documentation ↗</a>
+    </section>
+   </div>
+  </div></div>}
+  {cardZoom&&<CardArtworkZoom request={cardZoom} onClose={()=>setCardZoom(null)}/>}
+  {chosen&&!settingsOpen&&<div className="tcgb-preview-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setChosen(null);}}>
+   <aside className="tcgb-preview"><header><b>{chosen.name}</b><button onClick={()=>setChosen(null)} aria-label="Close details"><X size={17}/></button></header>
+    <div className="tcgb-preview-content">
+     {showImages&&chosen.image&&<img src={bestCardImage(chosen.image)} loading="lazy" alt={chosen.name}
+       onError={e=>{const el=e.currentTarget;if(el.src!==chosen.image)el.src=chosen.image;}}/>}
+     <div><small>{chosen.set} · {chosen.number}</small><p className="tcgb-result-meta">{game==='lorcana'&&chosen.colors.map(ink=><InkIcon key={ink} ink={ink} size={14}/>)}{game==='lorcana'&&chosen.rarity&&<RarityIcon rarity={chosen.rarity} size={14}/>}{[chosen.type,chosen.colors.join('/'),chosen.rarity].filter(Boolean).join(' · ')}</p>
+      {chosen.cost&&<p>Cost: {chosen.cost}</p>}
+      {chosen.text&&<pre>{chosen.text}</pre>}
+      {Object.entries(chosen.attributes).filter(([,v])=>v).map(([k,v])=><div className="tcgb-attribute" key={k}><span>{k}</span><b>{v}</b></div>)}
+      <button className="tcgb-load" onClick={()=>{add(chosen);setChosen(null);}}><Plus size={16}/> Add to {section}</button>
+      {active?.entries.filter(e=>e.card.id===chosen.id).map(e=><div className="tcgb-card-notes" key={e.section}>
+       <h4>{e.section} · {e.quantity} copies</h4>
+       <label>Owned<input type="number" value={e.owned} min="0" max="999"
+        onChange={event=>edit(d=>patchDeckEntry(d,e.section,e.card.id,{owned:Number(event.target.value)}))}/></label>
+       <label>Tags<input value={e.tags.join(', ')} placeholder="Combo, draw, synergy…"
+        onChange={event=>edit(d=>patchDeckEntry(d,e.section,e.card.id,{tags:event.target.value.split(',').map(t=>t.trim()).filter(Boolean)}))}/></label>
+       <label>Notes<input value={e.notes} placeholder="Notes"
+        onChange={event=>edit(d=>patchDeckEntry(d,e.section,e.card.id,{notes:event.target.value}))}/></label>
+      </div>)}
+     </div>
+    </div>
+   </aside></div>}
+ </section></div>;
+}
+}{(stats?.price||0).toFixed(2)}</span>
      <span className={warnings.some(w=>w.severity==='warning')?'tcgb-alert':''}>{warnings.length} Notices</span>
     </div></div>
     <div className="tcgb-deckbody">
