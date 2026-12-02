@@ -14,10 +14,11 @@ export function DeckTagSearch(p:Props){
    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
    if(!ctx)return;
    // Measure the entire available catalogue, not the current short suggestion list.
+   const family=root.current?getComputedStyle(root.current).fontFamily:'system-ui';
    let max=0;
    for(const group of p.groups){
-    ctx.font='600 8px system-ui';const titleWidth=ctx.measureText(group.title).width;
-    ctx.font='400 10px system-ui';
+    ctx.font='600 8px '+family;const titleWidth=ctx.measureText(group.title).width;
+    ctx.font='600 10px '+family;
     for(const option of group.options)max=Math.max(max,titleWidth+ctx.measureText(option.label??option.value).width);
    }
    setTagWidth(Math.max(80,Math.ceil(max+42)));
