@@ -117,20 +117,20 @@ test('art reaches the equal eight-unit top margin and a round feathered water po
  assert.match(tile,/card.cost!==''\?1:0/);
 });
 
-test('embossed transparent cardstock is above art and water but below semantic text and controls',()=>{
+test('flat paper fibers share the water mask and never cover the revealed artwork',()=>{
  const texture=readFileSync(new URL('../../../apps/web/src/assets/starlight-cardstock.svg',import.meta.url),'utf8');
- assert.match(texture,/feDiffuseLighting/);
+ assert.doesNotMatch(texture,/feDiffuseLighting|feSpecularLighting|surfaceScale/);
+ assert.match(texture,/id="paper-grain"/);
  assert.match(texture,/stitchTiles="stitch"/);
  assert.match(texture,/result="shadow"/);assert.match(texture,/result="highlight"/);
- assert.match(texture,/id="fibers"/);
- assert.ok(tile.indexOf('className="sl-water-window"')<tile.indexOf('className="sl-cardstock sl-trace-cardstock"'));
+ assert.match(texture,/id="fibers"/);assert.match(texture,/stroke-width="\.6"|stroke-width="0\.6"/);
+ assert.match(tile,/<CardFluid\/><div className="sl-cardstock sl-trace-cardstock" aria-hidden="true"\/><\/div>/);
+ assert.match(tile,/<CardFluid\/><div className="sl-cardstock sl-info-cardstock" aria-hidden="true"\/>/);
  assert.ok(tile.indexOf('className="sl-cardstock sl-trace-cardstock"')<tile.indexOf('<StarlightCard card='));
- assert.ok(tile.indexOf('className="sl-cardstock sl-info-cardstock"')<tile.indexOf('className="tcgb-card-overlays"'));
- assert.match(css,/sl-water-window\{[^}]*z-index:0/);
+ assert.match(css,/sl-water-window\{[^}]*mask-image:url/);
  assert.match(css,/sl-trace-cardstock\{z-index:1\}/);
  assert.match(css,/\.tcgb-starlight-card\{z-index:2\}/);
  assert.match(css,/tcgb-card-overlays\{[^}]*z-index:3/);
- assert.match(css,/sl-cardstock\{[^}]*pointer-events:none[^}]*opacity:\.64/);
- assert.match(css,/info-visible \.sl-info-cardstock\{opacity:\.64\}/);
- assert.match(css,/sl-info-cardstock\{z-index:2;opacity:0/);
+ assert.match(css,/sl-cardstock\{[^}]*pointer-events:none[^}]*opacity:\.84/);
+ assert.match(css,/sl-info-cardstock\{z-index:1;mask-image:linear-gradient/);
 });
