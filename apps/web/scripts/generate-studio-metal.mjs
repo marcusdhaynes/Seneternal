@@ -2,46 +2,85 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {deflateSync} from 'node:zlib';
-// Bake seamless metal microstructure once at build time; no live SVG filters,
-// canvas, animation or expensive per-element surface simulation.
-const N=512,TAU=Math.PI*2;
+// High-resolution, seamless material bake. Each alloy has independent
+// anisotropic roughness, machining direction, scratch wear and patina.
+const N=2048;
 const materials=[
- // name, base sRGB, horizontal/vertical brush strength, roughness, patina, seed
- ['titanium',[39,35,51],.72,.19,.27,.09,194],
- ['gunmetal',[21,25,38],.23,.78,.39,.13,483],
- ['amethyst',[57,35,73],.85,.15,.25,.08,672],
- ['obsidian',[24,19,35],.34,.35,.16,.04,951],
- ['champagne',[141,108,65],.83,.14,.23,.18,317],
- ['bronze',[79,49,40],.50,.29,.36,.31,815]
+ // alloy, reference tint, direction, roughness, polish, patina, seed
+ ['titanium',[60,56,72],0,.32,.64,.06,194],
+ ['gunmetal',[35,41,53],1,.48,.45,.10,483],
+ ['amethyst',[76,48,94],0,.22,.82,.04,672],
+ ['obsidian',[35,30,45],2,.19,.86,.035,951],
+ ['champagne',[175,132,76],0,.24,.82,.12,317],
+ ['bronze',[112,72,49],2,.39,.57,.27,815]
 ];
 const dir=process.argv[2]||fileURLToPath(new URL('../src/assets/metal/',import.meta.url));mkdirSync(dir,{recursive:true});
 const table=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i>>>0;});
 const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};
 function chunk(tag,data){const type=Buffer.from(tag);let c=0xffffffff;for(const b of type)c=table[(c^b)&255]^(c>>>8);for(const b of data)c=table[(c^b)&255]^(c>>>8);return Buffer.concat([u32(data.length),type,data,u32((c^0xffffffff)>>>0)]);}
-function png(rgb){const head=Buffer.alloc(13);head.writeUInt32BE(N,0);head.writeUInt32BE(N,4);head[8]=8;head[9]=2;const rows=Buffer.alloc((N*3+1)*N);for(let y=0;y<N;y++){const p=y*(N*3+1);rows[p]=1;for(let i=0;i<N*3;i++)rows[p+1+i]=(rgb[y*N*3+i]-(i>=3?rgb[y*N*3+i-3]:0)+256)&255;}return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('IDAT',deflateSync(rows,{level:8})),chunk('IEND',Buffer.alloc(0))]);}
+
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-function bake([name,base,brushX,brushY,rough,patina,seed]){
- let state=seed;const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
- const grids=new Map();
- function noise(x,y,nx,ny){const key=nx+':'+ny;let g=grids.get(key);if(!g){g=Float32Array.from({length:nx*ny},()=>rand()*2-1);grids.set(key,g);}const u=((x/N*nx)%nx+nx)%nx,v=((y/N*ny)%ny+ny)%ny,ix=Math.floor(u),iy=Math.floor(v);let fx=u-ix,fy=v-iy;fx*=fx*(3-2*fx);fy*=fy*(3-2*fy);const at=(a,b)=>g[(b%ny)*nx+a%nx];return (at(ix,iy)*(1-fx)+at(ix+1,iy)*fx)*(1-fy)+(at(ix,iy+1)*(1-fx)+at(ix+1,iy+1)*fx)*fy;}
- const height=new Float32Array(N*N),oxidation=new Float32Array(N*N);
- // Multiscale, directional machining marks and irregular micro-scratches.
- for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;const horizontal=.60*noise(x,y,7,256)+.25*noise(x,y,21,128)+.15*noise(x,y,3,64),vertical=.63*noise(x,y,256,7)+.24*noise(x,y,128,21)+.13*noise(x,y,64,3);const micro=noise(x,y,256,256),fine=noise(x,y,128,128);height[i]=brushX*horizontal+brushY*vertical+.12*micro+.11*fine;oxidation[i]=.57*noise(x,y,7,9)+.30*noise(x,y,24,20)+.13*noise(x,y,64,64);}
- const rgb=Buffer.alloc(N*N*3);
- const at=(x,y)=>height[((y+N)%N)*N+(x+N)%N];
- for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;
-  const dx=(at(x+1,y)-at(x-1,y))*.60,dy=(at(x,y+1)-at(x,y-1))*.60;
-  const nz=1/Math.sqrt(1+dx*dx+dy*dy),nx=-dx*nz,ny=-dy*nz;
-  // Reflected broad softbox highlights, with anisotropic roughness rather
-  // than a diffuse stone bump effect. Different alloys have distinct polish.
-  const dot=clamp(nx*.25+ny*(-.36)+nz*.899,0,1);
-  const spec=Math.pow(dot,5+18*(1-rough)),grazing=Math.pow(1-nz,2);
-  const softbox=.5+.5*Math.cos(TAU*(y/N+(name==='gunmetal'?x/N*.0:0))+.7);
-  const reflect=.68+.30*softbox+.25*spec+.15*grazing;
-  const ox=oxidation[i]*patina,grain=height[i]*.16;
-  for(let c=0;c<3;c++)rgb[i*3+c]=clamp(Math.round(base[c]*(reflect+grain-ox)+spec*(name==='champagne'?14:7)+(rand()-.5)*2.2),0,255);
+const smooth=t=>t*t*(3-2*t);
+// Palette preserves 256 distinct luminance levels per alloy, minimizing
+// download cost without reducing the spatial resolution or scratch detail.
+function png(indices,base){
+ const head=Buffer.alloc(13);head.writeUInt32BE(N,0);head.writeUInt32BE(N,4);head[8]=8;head[9]=3;
+ const palette=Buffer.alloc(768);
+ for(let i=0;i<256;i++){
+  const l=i/255,reflection=Math.pow(l,1.25),white=Math.pow(l,5)*.32;
+  for(let c=0;c<3;c++)palette[i*3+c]=clamp(Math.round(base[c]*(.27+1.48*reflection)+255*white),0,255);
  }
- writeFileSync(join(dir,name+'.png'),png(rgb));
+ const rows=Buffer.alloc((N+1)*N);
+ for(let y=0;y<N;y++){const row=y*(N+1);rows[row]=1;for(let x=0;x<N;x++)rows[row+1+x]=(indices[y*N+x]-(x?indices[y*N+x-1]:0)+256)&255;}
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',head),chunk('PLTE',palette),chunk('IDAT',deflateSync(rows,{level:6})),chunk('IEND',Buffer.alloc(0))]);
+}
+function bake([name,base,dir,rough,polish,patina,seed]){
+ let state=seed;const rand=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+ const height=new Float32Array(N*N),oxidation=new Float32Array(N*N),wear=new Float32Array(N*N);
+ // Periodic bilinear interpolation of independent multiscale manufacturing maps.
+ function field(target,gx,gy,strength){
+  const g=Float32Array.from({length:gx*gy},()=>rand()*2-1);
+  const ix=new Uint16Array(N),nx=new Uint16Array(N),fx=new Float32Array(N);
+  for(let x=0;x<N;x++){const u=x*gx/N,i=Math.floor(u);ix[x]=i;nx[x]=(i+1)%gx;fx[x]=smooth(u-i);}
+  for(let y=0;y<N;y++){const v=y*gy/N,i=Math.floor(v),f=smooth(v-i),a=i*gx,b=((i+1)%gy)*gx;
+   for(let x=0;x<N;x++){const j=ix[x],k=nx[x],t=fx[x];target[y*N+x]+=strength*((g[a+j]+(g[a+k]-g[a+j])*t)*(1-f)+(g[b+j]+(g[b+k]-g[b+j])*t)*f);}
+  }
+ }
+ const brush=(gx,gy,a)=>field(height,dir===1?gy:gx,dir===1?gx:gy,a);
+ brush(11,1024,dir===2?.22:.59);brush(31,512,.25);brush(5,256,.14);brush(81,1536,.09);
+ if(dir===2){field(height,1024,19,.24);field(height,512,43,.14);}
+ field(height,1024,1024,.075);field(height,256,256,.055);
+ field(oxidation,9,11,.56);field(oxidation,37,41,.31);field(oxidation,128,128,.13);
+ // Fine irregular elongated micro-scratches, faded ends and subpixel edges.
+ for(let i=0;i<18000;i++){
+  const x=rand()*N,y=rand()*N,length=5+Math.pow(rand(),2)*175,depth=(.07+rand()*.26)*(rand()<.72?-1:1);
+  const angle=(dir===1?Math.PI/2:dir===2?rand()*Math.PI:0)+(rand()-.5)*.08;
+  const vx=Math.cos(angle),vy=Math.sin(angle);
+  for(let j=0;j<length;j++){
+   const sx=x+vx*j,sy=y+vy*j,ix=Math.floor(sx),iy=Math.floor(sy),fx=sx-ix,fy=sy-iy;
+   const d=depth*Math.sin(Math.PI*j/length);
+   for(let a=0;a<2;a++)for(let b=0;b<2;b++){
+    const k=((iy+b)&(N-1))*N+((ix+a)&(N-1)),w=(a?fx:1-fx)*(b?fy:1-fy);
+    height[k]+=d*w;wear[k]+=Math.abs(d)*w;
+   }
+  }
+ }
+ // Convert the measured surface slopes to reflected viewing rays. Model
+ // extended studio lights with broad anisotropic lobes (not diffuse noise).
+ const pixels=Buffer.alloc(N*N),strength=.72;
+ const at=(x,y)=>height[(y&(N-1))*N+(x&(N-1))];
+ for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+  const i=y*N+x,dx=(at(x+1,y)-at(x-1,y))*strength,dy=(at(x,y+1)-at(x,y-1))*strength;
+  const nz=1/Math.sqrt(1+dx*dx+dy*dy),rx=-2*dx*nz*nz,ry=-2*dy*nz*nz;
+  const ax=dir===1?ry:rx,ay=dir===1?rx:ry;
+  const narrow=.13+rough*.22,wide=.70+rough*.55;
+  const softbox=Math.exp(-((ax-.06)*(ax-.06)/(wide*wide)+(ay+.16)*(ay+.16)/(narrow*narrow)));
+  const rim=Math.exp(-((ax+.12)*(ax+.12)/.48+(ay-.36)*(ay-.36)/.06));
+  const fine=height[i]*.085,oxide=oxidation[i]*patina*.34;
+  const l=.31+polish*.23*softbox+.18*rim+fine-oxide+Math.min(.13,wear[i]*.48)+(rand()-.5)*.013;
+  pixels[i]=clamp(Math.round(l*255),0,255);
+ }
+ writeFileSync(join(dir,name+'.png'),png(pixels,base));
 }
 for(const m of materials)bake(m);
-console.log('Baked six complementary seamless metal surfaces.');
+console.log('Baked six distinct 2048 x 2048 physically shaded metal surfaces.');
