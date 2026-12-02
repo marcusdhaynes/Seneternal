@@ -1,3 +1,4 @@
+import {createPortal} from 'react-dom';
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {BarChart3,Check,Download,FileInput,Layers,Plus,RefreshCw,ChevronDown,Settings2,Trash2,Upload,X} from 'lucide-react';
 import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,type CatalogUpdate,type TcgId} from '../lib/tcgCatalog';
@@ -48,7 +49,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [section,setSection]=useState('Main'),[page,setPage]=useState(1);
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
  const [cardZoom,setCardZoom]=useState<CardZoomRequest|null>(null);
- const [view,setView]=useState<'cards'|'stats'|'import'|'export'>('cards');
+ const [view,setView]=useState<'cards'|'stats'|'import'>('cards');
  const [deckShare,setDeckShare]=useState(0);
  useEffect(()=>{if(initialDeckId)setDeckShare(.5);},[initialDeckId]);
  const txtUpload=useRef<HTMLInputElement>(null),jsonUpload=useRef<HTMLInputElement>(null);
@@ -258,7 +259,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
    await startImport(content,file.name);
   }catch(e){setImportStatus(e instanceof Error?e.message:String(e));}
  };
- return <div className="tcg-builder-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
+ return createPortal(<div className="tcg-builder-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}>
  <section ref={builderRef} className="tcg-builder" data-game={game} data-studio-theme={game==='lorcana'?studioTheme:undefined} style={game==='lorcana'?studioThemeStyle(studioTheme) as React.CSSProperties:undefined} role="dialog" aria-modal="true" aria-label="Universal TCG deck builder">
 
   <header className="tcgb-header">
@@ -329,11 +330,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
        <p className="tcgb-help">No structural warnings. Check the latest official format rules before competitive play.</p>}
       <label>Notes<textarea rows={3} value={active?.description||''} onChange={e=>edit(d=>({...d,description:e.target.value,updated:Date.now()}))}/></label>
      </div>}
-     {(view==='import'||view==='export')&&<div className="tcgb-import">
-      <div className="tcgb-format-transfers">{(['txt','json'] as const).map(extension=><div className="tcgb-transfer-row" key={extension}>
-       <strong>{extension.toUpperCase()}</strong><button type="button" title={'Import '+extension.toUpperCase()} aria-label={'Import '+extension.toUpperCase()} onClick={()=>{setView('import');(extension==='txt'?txtUpload:jsonUpload).current?.click();}}><Upload size={15}/></button>
-       <button type="button" title={'Export '+extension.toUpperCase()} aria-label={'Export '+extension.toUpperCase()} disabled={!active} onClick={()=>exportDeck(extension)}><Download size={15}/></button>
-      </div>)}</div>
+     {view==='import'&&<div className="tcgb-import">
+      
       {view==='import'&&<>
       <p className="tcgb-help">Auto-detects the TCG from card names, set identifiers, or the file format. Paste card lists, or upload TXT, CSV, JSON, YDK, DEC, DCK, XML, COD and Markdown deck exports.</p>
       <textarea rows={9} value={importText} aria-label="Universal decklist input"
@@ -381,11 +379,13 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     <input ref={jsonUpload} hidden type="file" accept=".json,application/json" onChange={event=>void importFile(event)}/>
     <footer className="tcgb-actions tcgb-compact-actions">
      <button type="button" onClick={()=>setView(v=>v==='cards'?'stats':'cards')} title={view==='cards'?'Show Stats':'Show Cards'}>{view==='cards'?<BarChart3 size={14}/>:<Layers size={14}/>} {view==='cards'?'Stats':'Cards'}</button>
-     <button type="button" className={view==='import'?'is-active':''} onClick={()=>setView(v=>v==='import'?'cards':'import')}><Upload size={14}/> Import</button>
-     <button type="button" className={view==='export'?'is-active':''} onClick={()=>setView(v=>v==='export'?'cards':'export')}><Download size={14}/> Export</button>
+<div className="tcgb-format-transfers">{(['txt','json'] as const).map(extension=><div className="tcgb-transfer-row" key={extension}>
+       <strong>{extension.toUpperCase()}</strong><button type="button" title={'Import '+extension.toUpperCase()} aria-label={'Import '+extension.toUpperCase()} onClick={()=>{setView('import');(extension==='txt'?txtUpload:jsonUpload).current?.click();}}><Upload size={15}/></button>
+       <button type="button" title={'Export '+extension.toUpperCase()} aria-label={'Export '+extension.toUpperCase()} disabled={!active} onClick={()=>exportDeck(extension)}><Download size={15}/></button>
+      </div>)}</div>
      <button type="button" className="tcgb-delete" title="Delete Deck" aria-label="Delete Deck" onClick={()=>{
       if(active&&window.confirm('Delete deck '+active.name+'?')){setDecks(ds=>ds.filter(d=>d.id!==active.id));setActiveId('');}
-     }}><Trash2 size={14}/> Trash</button></footer>
+     }}><Trash2 size={14}/></button></footer>
    </aside>
   </div>
   <footer className="tcgb-footnote"><span><a href={config.url} target="_blank" rel="noreferrer">{config.provider}</a> · {game==='riftbound'?'Riot authorization required':'Locally cached · 24h'} · Unofficial catalogue viewer</span>
@@ -803,5 +803,5 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      </div>
     </div>
    </aside></div>}
- </section></div>;
+ </section></div>,document.body);
 }

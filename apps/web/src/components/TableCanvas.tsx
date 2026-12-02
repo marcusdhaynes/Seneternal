@@ -141,7 +141,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number}[])=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -489,6 +489,20 @@ function bookDockGeometry(){
   // Keep the previous physical footprint independent of dice spacing.
   const labelBottom=top+68+3*39+DICE_RACK_LABEL_OFFSET+DICE_RACK_LABEL_HEIGHT/2;
   return rightBookDock(x,top,TCG_MAT_HEIGHT/2,TCG_MAT.cardWidth,labelBottom);
+}
+/** Exact visible physical deckbox hit, including drawer clipping and rotation. */
+function deckboxDropAt(root:Container,point:Point):boolean{
+ const visit=(node:Container):boolean=>{
+  if(!node.visible||!node.renderable||node.destroyed||node.alpha<=0)return false;
+  if(node.label==='seneternal-drawer-deckbox'&&node.hitArea instanceof Rectangle){
+   const local=node.toLocal(point),hit=node.hitArea;
+   if(!hit.contains(local.x,local.y))return false;
+   if(node.parent?.label==='seneternal-right-drawer'&&local.x<TCG_MAT_WIDTH/2-node.parent.x-node.x)return false;
+   return true;
+  }
+  return node.children.some(child=>child instanceof Container&&visit(child));
+ };
+ return visit(root);
 }
 function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number}[]{
   const colliders:{left:number;top:number;right:number;bottom:number}[]=[];
@@ -1758,7 +1772,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onCoinModify,onCoinDuplicate,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onCoinModify,onCoinDuplicate,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
@@ -2087,7 +2101,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     lastTap.current=null;
   };
   const deckboxCallback=useRef(onOpenDeckbuilder);deckboxCallback.current=onOpenDeckbuilder;
-  const callbacks=useRef({onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow});callbacks.current={onSelect,onMove,onMoveStack,onMoveSelection,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow};
+  const callbacks=useRef({onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow});callbacks.current={onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow};
   type ActiveDrag={
     id:string;pointerId:number;visual:Container;card:boolean;
     x:number;y:number;startX:number;startY:number;
@@ -4305,6 +4319,20 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       lastTap.current=null;
       const current=session.current;
+      // Return to the physical storage box, NOT the live draw pile.
+      if(current&&currentKind.current==='tcg'&&d.card){
+        const rect=current.app.canvas.getBoundingClientRect();
+        const point=new Point((event.clientX-rect.left)*current.app.renderer.width/rect.width,(event.clientY-rect.top)*current.app.renderer.height/rect.height);
+        if(rect.width>0&&rect.height>0&&deckboxDropAt(current.board,point)){
+          const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
+          const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&(o.kind==='card'||o.kind==='deck')));
+          // Restore optimistic drag coordinates before the authoritative
+          // removal, including non-card pieces in a mixed selection.
+          for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
+          if(ids.length){updateSelection(new Set<string>());callbacks.current.onReturnToDeckbox(ids);}
+          return;
+        }
+      }
       if(current&&!isBattleView(viewRef.current.kind)){
         const dx=d.x-d.startX,dy=d.y-d.startY;
         const members=d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];

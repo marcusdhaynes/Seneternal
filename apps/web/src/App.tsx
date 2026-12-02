@@ -512,7 +512,7 @@ export default function App(){
       // waiting for the relay round trip to snap a just-released card.
       // The next authoritative onState always reconciles the preview.
       const immediate=type==='MOVE'||type==='MOVE_STACK'||
-        (type==='BATCH_CARD_ACTION'&&payload.action==='move');
+        (type==='BATCH_CARD_ACTION'&&(payload.action==='move'||payload.action==='return-to-box'));
       const before=current.current;
       if(immediate){
         try{
@@ -968,6 +968,7 @@ export default function App(){
             ...(action==='shuffle'?{seed:Date.now()%10000000}:{}),
 });
         }}
+        onReturnToDeckbox={ids=>takeAction('BATCH_CARD_ACTION',{action:'return-to-box',ids})}
         onMoveSelection={(ids,anchorId,x,y)=>{
           takeAction('BATCH_CARD_ACTION',{action:'move',ids,anchorId,x,y,
             snapMerged:playmat.snapMerged,snapMergedSeat:seat,

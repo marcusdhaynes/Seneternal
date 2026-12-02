@@ -15,9 +15,9 @@ test('compact section selector replaces tabs and summary is one line',()=>{
  assert.match(builder,/\?\x27Side\x27/);assert.match(builder,/\?\x27Maybe\x27/);
  assert.match(css,/\.tcgb-compact-numbers\{[^}]*flex-wrap:nowrap!important/);
 });
-test('four bottom controls and identical import export actions for TXT and JSON',()=>{
+test('compact footer has Stats/Cards, static format labels, four transfer actions and square trash',()=>{
  const footer=builder.slice(builder.indexOf('className="tcgb-actions tcgb-compact-actions"'),builder.indexOf('</footer>',builder.indexOf('className="tcgb-actions tcgb-compact-actions"')));
- assert.equal((footer.match(/<button /g)||[]).length,4);assert.match(footer,/v==='cards'\?'stats':'cards'/);
+ assert.equal((footer.match(/<button /g)||[]).length,4);assert.match(footer,/<strong>\{extension.toUpperCase\(\)\}<\/strong>/);assert.doesNotMatch(footer,/> Trash<|\/> Import<|\/> Export</);assert.match(footer,/v==='cards'\?'stats':'cards'/);
  assert.match(builder,/\(\['txt','json'\] as const\).map/);assert.match(builder,/aria-label=\{'Import '\+extension.toUpperCase\(\)\}/);assert.match(builder,/aria-label=\{'Export '\+extension.toUpperCase\(\)\}/);
 });
 test('saved-deck hold edits the selected ID and tap loads main and side to deck and reserve',()=>{

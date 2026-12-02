@@ -1183,7 +1183,7 @@ export function validateCommand(state: GameState, command: Command): string | nu
        new Set(raw).size!==raw.length)return 'Invalid selected card IDs';
     const action=String(command.payload.action||'');
     if(!['flip','reveal','tap-toggle','rotate-cw','rotate-ccw','scale-original','scale-smaller',
-         'scale-bigger','shuffle','send-to','lock','move'].includes(action))
+         'scale-bigger','shuffle','send-to','lock','move','return-to-box'].includes(action))
       return 'Invalid wheel action';
     const selected=raw.map(id=>state.objects.find(o=>o.id===id));
     if(selected.some(o=>!o||!['card','deck','token','marker'].includes(o.kind)))
@@ -1197,6 +1197,8 @@ export function validateCommand(state: GameState, command: Command): string | nu
         !Number.isFinite(command.payload.x)||!Number.isFinite(command.payload.y))
         return 'Invalid selected-group move';
     }
+    if(action==='return-to-box'&&selected.some(o=>o!.kind!=='card'&&o!.kind!=='deck'))
+      return 'Only cards can be returned to the deck box';
     if(action==='send-to'){
       if(selected.some(o=>o!.kind!=='card'&&o!.kind!=='deck'))
         return 'Only cards can be sent to a pile';
@@ -1657,6 +1659,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
           applyPocketDrop(picked,snapped.freePlacement?snapped.x:tx,
             snapped.freePlacement?snapped.y:ty,snapped.seat);
       }
+      if(action==='return-to-box')objects=objects.filter(o=>!idSet.has(o.id));
       if(action==='flip')for(const card of picked)card.faceUp=!card.faceUp;
       if(action==='reveal')for(const card of picked)card.faceUp=true;
       if(action==='tap-toggle')for(const card of picked){
@@ -1727,7 +1730,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
           }
         }
       }
-      message=action==='shuffle'
+      message=action==='return-to-box'?'Returned '+picked.length+' cards to the deck box':action==='shuffle'
         ?'Shuffled '+picked.length+' cards · Seat '+(Number(picked[0]?.matSeat??0)+1)
         :picked.length+' selected cards · '+action.replaceAll('-', ' ');
     }break;

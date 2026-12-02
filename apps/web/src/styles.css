@@ -478,7 +478,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 /* Universal TCG Studio: compact 2.5D parchment-on-emerald tooling. */
 .tcg-builder-backdrop{
- position:fixed;inset:0;z-index:200;background:#010b0bca;
+ position:fixed;inset:0;z-index:2147483647;background:#010b0bca;
  display:flex;align-items:center;justify-content:center;padding:14px;
  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)
 }
@@ -2748,7 +2748,7 @@ body>.reader-backdrop{
 .seneternal-dice-hover-top-layer,
 .seneternal-book-hover-top-layer,
 .seneternal-coin-hover-top-layer{
- z-index:2147483647!important;
+ z-index:10000!important;
  pointer-events:none!important;
 }
 .seneternal-coin-above-card.seneternal-coin-hover-top-layer{
