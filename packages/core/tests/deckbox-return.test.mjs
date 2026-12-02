@@ -17,6 +17,6 @@ test('return rejects locked, opponent-owned and non-card pieces',()=>{
 });
 test('physical box hit runs before normal movement; deck overlays are body portals above hover zoom',()=>{
  const t=src('components/TableCanvas.tsx'),a=src('App.tsx'),b=src('components/TcgDeckBuilder.tsx'),s=src('styles.css'),c=src('components/SavedDeckbox.css');
- assert.match(t,/deckboxDropAt\(current.board,point\)/);assert.match(t,/onReturnToDeckbox\(ids\)/);assert.match(a,/action:'return-to-box',ids/);
+ assert.match(t,/deckboxDropAt\(current.board,point\)/);assert.match(t,/target===armedTarget/);assert.match(t,/onReturnToDeckbox\(ids\)/);assert.match(a,/action:'return-to-box',ids/);
  assert.match(b,/return createPortal\(<div className="tcg-builder-backdrop"/);assert.match(s,/z-index:2147483647;background:#010b0bca/);assert.match(c,/z-index:2147483647/);
 });

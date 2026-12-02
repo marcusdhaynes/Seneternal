@@ -118,7 +118,7 @@ import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
 import {makeDrawerDeckbox} from './DrawerDeckbox';
-import {DECKBOX_HOLD_MS,DECKBOX_DRAG_SLOP,deckboxIntent,type DeckboxIntent} from '../lib/deckboxGesture';
+import {DECKBOX_HOLD_MS,DECKBOX_DRAG_SLOP,DECKBOX_RETURN_HOLD_MS,deckboxReturnReady,deckboxIntent,type DeckboxIntent} from '../lib/deckboxGesture';
 import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
@@ -491,16 +491,17 @@ function bookDockGeometry(){
   return rightBookDock(x,top,TCG_MAT_HEIGHT/2,TCG_MAT.cardWidth,labelBottom);
 }
 /** Exact visible physical deckbox hit, including drawer clipping and rotation. */
-function deckboxDropAt(root:Container,point:Point):boolean{
- const visit=(node:Container):boolean=>{
-  if(!node.visible||!node.renderable||node.destroyed||node.alpha<=0)return false;
+function deckboxDropAt(root:Container,point:Point):Container|null{
+ const visit=(node:Container):Container|null=>{
+  if(!node.visible||!node.renderable||node.destroyed||node.alpha<=0)return null;
   if(node.label==='seneternal-drawer-deckbox'&&node.hitArea instanceof Rectangle){
    const local=node.toLocal(point),hit=node.hitArea;
-   if(!hit.contains(local.x,local.y))return false;
-   if(node.parent?.label==='seneternal-right-drawer'&&local.x<TCG_MAT_WIDTH/2-node.parent.x-node.x)return false;
-   return true;
+   if(!hit.contains(local.x,local.y))return null;
+   if(node.parent?.label==='seneternal-right-drawer'&&local.x<TCG_MAT_WIDTH/2-node.parent.x-node.x)return null;
+   return node;
   }
-  return node.children.some(child=>child instanceof Container&&visit(child));
+  for(const child of node.children)if(child instanceof Container){const match=visit(child);if(match)return match;}
+  return null;
  };
  return visit(root);
 }
@@ -4114,6 +4115,28 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
 
   useEffect(()=>{
     let lastSnapPreview='';
+    let returnTarget:Container|null=null,returnEntered=0,returnTimer:number|undefined,returnGlow:Graphics|null=null,returnPoint:Point|null=null;
+    const clearReturn=()=>{
+      if(returnTimer!==undefined)window.clearTimeout(returnTimer);returnTimer=undefined;
+      if(returnGlow&&!returnGlow.destroyed){returnGlow.removeFromParent();returnGlow.destroy({children:true});}
+      returnGlow=null;returnTarget=null;returnEntered=0;returnPoint=null;
+    };
+    const updateReturn=(target:Container|null,point:Point,board:Container)=>{
+      if(target===returnTarget){returnPoint=point;return;}
+      clearReturn();if(!target)return;
+      returnTarget=target;returnEntered=performance.now();returnPoint=point;
+      returnTimer=window.setTimeout(()=>{
+        returnTimer=undefined;
+        if(!drag.current?.moved||target.destroyed||!returnPoint||deckboxDropAt(board,returnPoint)!==target||
+          !deckboxReturnReady(returnEntered,performance.now(),returnTarget===target))return;
+        if(!(target.hitArea instanceof Rectangle))return;
+        const hit=target.hitArea;
+        const glow=new Graphics();glow.eventMode='none';glow.label='seneternal-deckbox-return-highlight';
+        glow.roundRect(hit.x+1,hit.y+1,hit.width-2,hit.height-2,5).fill({color:0xff6759,alpha:.24}).stroke({color:0xffaa8b,width:2,alpha:1});
+        const caption=label('RELEASE TO REMOVE',8,0xffe2cc,'bold');caption.eventMode='none';glow.addChild(caption);
+        target.addChild(glow);returnGlow=glow;
+      },DECKBOX_RETURN_HOLD_MS);
+    };
     const clearHighlight=()=>{
       lastSnapPreview='';
       const hint=snapHighlight.current;
@@ -4131,7 +4154,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         }
       }
       drag.current=null;
-      clearHighlight();
+      clearReturn();clearHighlight();
     };
     cancelActiveDrag.current=()=>discard();
     const move=(event:PointerEvent)=>{
@@ -4198,6 +4221,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }else if(!d.visual.destroyed){
         d.visual.position.set(d.x,d.y);
       }
+      const returnPosition=coord(event.clientX,event.clientY);
+      const boxTarget=d.card&&!d.locked&&currentKind.current==='tcg'?deckboxDropAt(current.board,returnPosition):null;
+      updateReturn(boxTarget,returnPosition,current.board);
+      if(boxTarget){clearHighlight();return;}
       const hint=snapHighlight.current;
       if(hint&&!hint.destroyed){
         if(hint.parent!==parent)parent.addChild(hint);
@@ -4272,7 +4299,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(object?.tokenCoin&&!d.wheel&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>3)move(event);
       if(d.timer!==null)window.clearTimeout(d.timer);
       if(cardPeekRef.current){setCardPeek(null);cardPeekRef.current=null;}
-      drag.current=null;clearHighlight();
+      // Capture armed state before clearing all drag feedback.
+      const armedTarget=returnGlow&&!returnGlow.destroyed&&deckboxReturnReady(returnEntered,performance.now(),!!returnTarget)?returnTarget:null;
+      drag.current=null;clearReturn();clearHighlight();
       // A locked card can be unlocked from its wheel, never moved.
       if(d.locked&&d.moved)return;
       // A simple tap joins selection mode. No further holds required.
@@ -4323,13 +4352,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(current&&currentKind.current==='tcg'&&d.card){
         const rect=current.app.canvas.getBoundingClientRect();
         const point=new Point((event.clientX-rect.left)*current.app.renderer.width/rect.width,(event.clientY-rect.top)*current.app.renderer.height/rect.height);
-        if(rect.width>0&&rect.height>0&&deckboxDropAt(current.board,point)){
+        const target=rect.width>0&&rect.height>0?deckboxDropAt(current.board,point):null;
+        if(target){
           const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
           const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&(o.kind==='card'||o.kind==='deck')));
           // Restore optimistic drag coordinates before the authoritative
           // removal, including non-card pieces in a mixed selection.
           for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
-          if(ids.length){updateSelection([]);callbacks.current.onReturnToDeckbox(ids);}
+          if(ids.length&&target===armedTarget){updateSelection([]);callbacks.current.onReturnToDeckbox(ids);}
           return;
         }
       }
@@ -4373,7 +4403,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     window.addEventListener('pointercancel',cancel);
     return()=>{
       cancelActiveDrag.current=()=>{};
-      discard();
+      discard();clearReturn();
       window.removeEventListener('pointermove',move);
       window.removeEventListener('pointerup',end);
       window.removeEventListener('pointercancel',cancel);

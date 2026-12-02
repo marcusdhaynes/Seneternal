@@ -22,9 +22,11 @@ function Emblem({kind,value,inkable=false}:{kind:'cost'|'strength'|'willpower'|'
    if(b.width>0&&b.height>0)el.setAttribute('transform','translate('+(digit.x-b.x-b.width/2)+' '+(digit.y-b.y-b.height/2)+')');
   };
   center();
-  let alive=true;const observer=new ResizeObserver(center);if(el.ownerSVGElement)observer.observe(el.ownerSVGElement);
+  // SVG viewBox coordinates are independent of the displayed card size.
+  // Re-centering every emblem on every divider frame is unnecessary.
+  let alive=true;
   void document.fonts?.ready.then(()=>{if(alive)center();});
-  return()=>{alive=false;observer.disconnect();};
+  return()=>{alive=false;};
  },[kind,value,digit.x,digit.y,digit.size,digit.weight]);
  return <svg className="sl-emblem" viewBox="0 0 100 100" role={value!==undefined?'img':undefined} aria-label={value!==undefined?kind+' '+value:undefined} aria-hidden={value===undefined?true:undefined}>
   <g fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round">
@@ -68,9 +70,16 @@ export const StarlightCard=memo(function StarlightCard({card,imageAspect}:{card:
     field.style.fontSize=lo+'px';
    }
   };
-  let frameId=0;const schedule=()=>{cancelAnimationFrame(frameId);frameId=requestAnimationFrame(fit);};
+  const builder=el.closest('.tcg-builder');
+  const resizing=()=>!!el.closest('.tcgb-resizing');
+  let frameId=0;const schedule=()=>{
+   cancelAnimationFrame(frameId);
+   if(resizing())return;
+   frameId=requestAnimationFrame(()=>{if(!resizing())fit();});
+  };
   schedule();const observer=new ResizeObserver(schedule);observer.observe(el);
-  return()=>{observer.disconnect();cancelAnimationFrame(frameId);};
+  builder?.addEventListener('tcgb-split-settled',schedule);
+  return()=>{builder?.removeEventListener('tcgb-split-settled',schedule);observer.disconnect();cancelAnimationFrame(frameId);};
  },[card,ratio]);
  const classifications=kind==='character'?info.classifications:info.types;
  const rules=info.rules;

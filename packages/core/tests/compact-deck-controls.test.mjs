@@ -4,8 +4,7 @@ import {readFileSync} from 'node:fs';
 const src=p=>readFileSync(new URL('../../../apps/web/src/'+p,import.meta.url),'utf8');
 const builder=src('components/TcgDeckBuilder.tsx'),tag=src('components/DeckTagSearch.tsx'),hook=src('lib/useIlluminaryField.ts'),css=src('components/DeckBuilderSearch.css'),app=src('App.tsx'),box=src('components/SavedDeckbox.tsx');
 test('tag scrolling never schedules per-tag illumination or mouse-driven scrolling',()=>{
- assert.match(hook,/filter\(node=>!node.closest\('\.tcgb-tag-search'\)\)/);
- assert.match(hook,/event.target.closest\('\.tcgb-tag-search'\)\)return/);
+ assert.doesNotMatch(builder,/useIlluminaryField/);
  assert.doesNotMatch(tag,/onMouseEnter=\{\(\)=>setCursor/);
  assert.match(tag,/if\(keyboardScroll.current\)/);
  assert.match(css,/\.tcgb-tag-category-items>button\{background:#382b48!important;background-image:none!important/);

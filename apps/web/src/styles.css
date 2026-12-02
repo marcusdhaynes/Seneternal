@@ -4592,3 +4592,8 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .tcgb-card-title strong,.tcgb-card-title>span{display:block}
 .tcgb-card-info-scroll{scrollbar-gutter:stable}
 @container(max-width:110px){.tcgb-art-tile[data-card-game=lorcana] .tcgb-card-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.tcgb-card-info-scroll{font-size:10px}.tcgb-card-inks img{width:12px;height:12px}}
+
+/* Divider motion keeps gallery geometry live, while expensive trace text
+   fits are deferred to the settled event. No animated width transitions. */
+.tcg-builder[data-game] .tcgb-split.tcgb-resizing :is(.tcgb-card-trace,.tcgb-card-smoke,.tcgb-card-quantity,.tcgb-notes-only){transition:none!important}
+.tcg-builder[data-game] .tcgb-split.tcgb-resizing .tcgb-card-gallery{overflow-anchor:none}

@@ -14,7 +14,9 @@ export function DeckSplitHandle({share,onChange,container}:Props){
   const el=container.current;if(!el)return;
   el.dataset.deckShare=moving?'split':next===0?'closed':next===1?'full':'split';
   el.style.gridTemplateColumns=deckSplitColumns(next);
+  const wasMoving=el.classList.contains('tcgb-resizing');
   el.classList.toggle('tcgb-resizing',moving);
+  if(wasMoving&&!moving)el.dispatchEvent(new Event('tcgb-split-settled',{bubbles:true}));
  };
  const stop=()=>{
   if(frame.current!==null)cancelAnimationFrame(frame.current);

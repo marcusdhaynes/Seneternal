@@ -9,7 +9,6 @@ import {DeckTagSearch} from './DeckTagSearch';
 import {rememberDeckboxGame} from '../lib/deckboxContext';
 import './DeckBuilderSearch.css';
 import './LorcanaDeckStudio.css';
-import {useIlluminaryField} from '../lib/useIlluminaryField';
 import {LORCANA_INKS,STUDIO_THEMES,STUDIO_THEME_KEY,normalizeStudioTheme,studioThemeStyle,type StudioTheme} from '../lib/lorcanaStudioTheme';
 import {DeckSplitHandle} from './DeckSplitHandle';
 import {DeckCardTile,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
@@ -60,7 +59,6 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [showFilters,setShowFilters]=useState(false);
  const [settingsOpen,setSettingsOpen]=useState(false);
  const [studioTheme,setStudioTheme]=useState<StudioTheme>(()=>{try{return normalizeStudioTheme(localStorage.getItem(STUDIO_THEME_KEY));}catch{return 'spectrum';}});
- useIlluminaryField(builderRef,game==='lorcana'&&studioTheme==='spectrum');
  useEffect(()=>{try{localStorage.setItem(STUDIO_THEME_KEY,studioTheme);}catch{/* ephemeral */}},[studioTheme]);
  useEffect(()=>{
   if((!settingsOpen&&!chosen)||cardZoom||showFilters)return;

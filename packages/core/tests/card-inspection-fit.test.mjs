@@ -96,7 +96,7 @@ test('All reuses warmed semantic DOM rather than mounting every card at selectio
  assert.match(tile,/const traceReady=canTrace&&\(prepared\|\|inspection\.trace&&active\)/);
  assert.match(tile,/rootMargin:'280px'/);
  assert.match(src('StarlightCard.tsx'),/StarlightCard=memo\(/);
- assert.match(src('StarlightCard.tsx'),/schedule\(\);const observer=new ResizeObserver/);
+ assert.match(src('StarlightCard.tsx'),/schedule\(\);const observer=new ResizeObserver/);assert.match(src('StarlightCard.tsx'),/if\(resizing\(\)\)return/);
  assert.match(css,/trace-all-mode\.trace-visible \.tcgb-card-trace\{transition:opacity \.09s/);
  assert.match(src('TcgDeckBuilder.tsx'),/preload.src=import.meta.env.BASE_URL\+'card-water-v3\.png'/);
 });
