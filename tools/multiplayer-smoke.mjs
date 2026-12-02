@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 const endpoint='https://tbrqqjrzknhdnwcpkqro.supabase.co/functions/v1/seneternal-multiplayer';
 const origin='https://seneternal.com';
-const room='table-'+randomBytes(8).toString('hex');
+let room='table-'+randomBytes(8).toString('hex');
 const a={actor:'player_'+randomUUID(),token:randomBytes(32).toString('hex')};
 const b={actor:'player_'+randomUUID(),token:randomBytes(32).toString('hex')};
 async function call(path,identity,extra={},expected=200){
@@ -40,4 +40,26 @@ try{
  assert.equal(next.state.seq,2);
  assert.equal((await call('sync',a)).state.seq,2);
  console.log('PASS: production HTTPS health, CORS, two players, shared moves, duplicate protection, identity rejection and reconnect');
+}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+// Verify recorded 3D motion survives the actual production edge-function path.
+room='table-'+randomBytes(8).toString('hex');
+await call('join',a,{create:true,kind:'tcg'});
+try{
+ await call('join',b,{kind:'tcg'});
+ const flight=[[0,1200,1400,45,0,0,0,1],[100,1250,1420,20,0,0,1,0],[200,1300,1450,10,0,0,1,0]];
+ const command={id:randomUUID(),actor:a.actor,type:'THROW_TRAY',payload:{seat:0,expiresAt:Date.now()+10000,throws:[{sides:6,rolls:[4],x:1300,y:1450,rotation:0,quaternion:[0,0,1,0],altitude:10,flight}]}};
+ const own=await call('command',a,{command});
+ const other=await call('sync',b);
+ const die=other.state.objects.find(o=>o.throwDice);
+ assert.ok(die);
+ assert.deepEqual(die.throwFlight,flight);
+ assert.equal(die.throwActor,a.actor);
+ assert.equal(die.throwSeat,0);
+ assert.equal(die.throwTotal,4);
+ assert.deepEqual(die,own.state.objects.find(o=>o.id===die.id));
+ const reroll={id:randomUUID(),actor:a.actor,type:'REROLL_DIE',payload:{id:die.id,rolls:[2],x:1300,y:1450,rotation:0,expiresAt:Date.now()+10000,flight}};
+ await call('command',a,{command:reroll});
+ assert.equal((await call('sync',b)).state.objects.find(o=>o.id===die.id).throwTotal,2);
+ console.log('PASS: production TCG throws and rerolls preserve the original trajectory and authoritative result for both players');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}

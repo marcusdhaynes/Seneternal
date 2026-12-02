@@ -1462,11 +1462,12 @@ function recordSharedFlight(traces:DiceFlightFrame[][],parent:Container,app:Appl
   frames.forEach((frame,i)=>{
     const trace=traces[i]??(traces[i]=[]);
     const time=Math.max(0,Math.min(6999,Math.round(ms)));
-    if(trace.length>=80||trace.length&&time<=trace[trace.length-1][0])return;
+    if(trace.length>=80||trace.length&&time<trace[trace.length-1][0])return;
     const point=parent.toLocal(new Point(frame.x/sx,frame.y/sy),app.stage);
     const q=rotateFlightQuaternion(frame.quaternion,angle);
     const bounded=(v:number,max:number)=>Math.max(0,Math.min(max,v));
-    trace.push([trace.length?time:0,bounded(point.x,BOARD_W),bounded(point.y,BOARD_W),bounded(frame.altitude,500),...q]);
+    const next:DiceFlightFrame=[trace.length?time:0,bounded(point.x,BOARD_W),bounded(point.y,BOARD_W),bounded(frame.altitude,500),...q];
+    if(trace.length&&time===trace[trace.length-1][0])trace[trace.length-1]=next;else trace.push(next);
   });
 }
 function markHeldStack(piece:Container,count:number){
@@ -2301,9 +2302,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         if(body.children[0])body.children[0].visible=false;count.text='';
       }
     };
-    const flightParent=duelLayers.current?.get(seatRef.current)??board;
     const traces:DiceFlightFrame[][]=[];
-    const recordFlight=(ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>recordSharedFlight(traces,flightParent,app,sx,sy,ms,frames);
+    const recordFlight=(ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>recordSharedFlight(traces,duelLayers.current?.get(seatRef.current)??board,app,sx,sy,ms,frames);
     let thrown=false;
     const commitResults=(results:RollFallbackResult[])=>{
       if(thrown)return;thrown=true;
@@ -2398,7 +2398,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     obstacles.push(...drawerCoinSolids(board,sx,sy).map(solid=>({...solid,sides:2})));
     const parent=visual.parent??board;
     const traces:DiceFlightFrame[][]=[];
-    const recordFlight=(ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>recordSharedFlight(traces,parent,app,sx,sy,ms,frames);
+    const recordFlight=(ms:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>recordSharedFlight(traces,duelLayers.current?.get(seatRef.current)??board,app,sx,sy,ms,frames);
     let rerollCommitted=false;
     const commitReroll=(results:RollFallbackResult[])=>{
       if(rerollCommitted)return;rerollCommitted=true;
@@ -2409,7 +2409,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const result=results[0];if(!result)return;
       dieShownAt.current.set(id,{fingerprint:'reroll-in-progress',at:Date.now()});
       const safe=tableEdge?containTablePoint({x:result.x,y:result.y},tableEdge,0):result;
-      const at=parent.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage);
+      const at=(duelLayers.current?.get(seatRef.current)??board).toLocal(new Point(safe.x/sx,safe.y/sy),app.stage);
       diceRerollCallback.current(id,result.rolls,
         Math.max(0,Math.min(BOARD_W,at.x)),
         Math.max(0,Math.min(BOARD_W,at.y)),
@@ -4735,13 +4735,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     };
     eyeHoldHandler.current=()=>{
-      if(isBattleView(viewRef.current.kind)){
-        selectView({kind:'self',opponent:null});
-        requestAnimationFrame(()=>focusMyMat.current());
-      }else{
-        selectView({kind:'targeting',opponent:null});
-        resetCamera.current(); // reveal every available opponent to select
-      }
+      // A single hold always enters opponent targeting, even from an
+      // existing matchup. A normal tap remains the overview/self toggle.
+      cancelActiveDrag.current();
+      selectView({kind:'targeting',opponent:null});
+      resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
       !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay');
@@ -4922,6 +4920,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const down=(event:PointerEvent)=>{
       if(activeBookPointer===event.pointerId)return; // Book dragging never pans or clears the table.
       if(onCardMenu(event.target))return; // Menu taps never initiate tabletop pan.
+      if(controlPointer.current===event.pointerId)return; // Controls must not clear selection or interrupt their own gesture.
       cancelMatSettle();interruptFocus();
       // A click anywhere else on the tabletop discards a pending roll.
       // Pixi receives source-die pointerdown first and marks dicePointer,

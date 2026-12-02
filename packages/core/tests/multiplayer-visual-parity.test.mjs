@@ -15,3 +15,5 @@ for(let seat=0;seat<12;seat++)test('radial points below the mat from seat '+seat
 const canvas=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
 test('opponent rack sources use the same static mesh pipeline',()=>{assert.match(canvas,/collectOpponentDice\(board\)/);assert.match(canvas,/id:node.label,piece:node,sides,source:true/);assert.match(canvas,/radial.rotation=hand.angle/);});
 test('eye hold timer belongs to persistent host, not disposable Pixi scene',()=>{assert.match(canvas,/press.timer=window.setTimeout/);assert.match(canvas,/window.addEventListener\('pointerup',eyeRelease,true\)/);assert.doesNotMatch(canvas,/eye.on\('pointerdown'/);});
+
+test('classification artwork only emits light for the selected sword or shield',()=>{const med=readFileSync(new URL('../../../apps/web/src/components/EngravedMedallions.ts',import.meta.url),'utf8');assert.match(med,/\(kind==='sword'\|\|kind==='shield'\)&&!active/);assert.match(med,/ctx\.shadowBlur=0;ctx\.strokeStyle=hover/);});

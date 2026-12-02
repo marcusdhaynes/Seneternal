@@ -15,5 +15,6 @@ test('approved castle and eye use the original reference artwork, with no extra 
  assert.ok(!source.includes('castle.addChild(modeMark)'));
  assert.ok(!source.includes('castle.addChild(castleMark)'));
  assert.ok(source.includes('if(!held)onCastleTap()'));
- assert.ok(source.includes('held=true;onEyeHold()'));
+ assert.ok(source.includes('press.held=true;eyeHoldHandler.current()'));
+ assert.ok(source.includes("window.addEventListener('pointerup',eyeRelease,true)"));
 });
