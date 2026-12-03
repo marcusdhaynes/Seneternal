@@ -4612,15 +4612,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-chat-notice{position:absolute;bottom:12px;right:12px;z-index:150}
 
 .seneternal-card-tabs{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;z-index:89;pointer-events:none;visibility:hidden}
-.seneternal-card-tab{position:absolute;display:grid;place-items:center;pointer-events:auto;cursor:pointer;width:26px;height:24px;padding:0;color:#f7deb0;font:bold 16px Georgia,serif;background:linear-gradient(145deg,#9b7146 0%,#4e3020 15%,#38271d 45%,#1f1712 82%,#8d7045 100%);border:1px solid #bca06a;border-radius:8px;box-shadow:inset 0 0 0 2px #20170e,inset 0 2px 3px #ffdc8e55,1px 3px 5px #0009;opacity:var(--control-idle,.3);transition:opacity .18s ease;touch-action:none}
-.seneternal-card-tab:hover,.seneternal-card-tab:focus-visible,.seneternal-card-tab:active{opacity:1}
-.seneternal-card-tab.tab-right{left:var(--card-half-width);top:-12px;border-radius:0 9px 9px 0}.seneternal-card-tab.tab-left{right:var(--card-half-width);top:-12px;border-radius:9px 0 0 9px}
-.seneternal-card-tab.tab-top{bottom:var(--card-half-height);left:-13px;border-radius:9px 9px 0 0}.seneternal-card-tab.tab-bottom{top:var(--card-half-height);left:-13px;border-radius:0 0 9px 9px}
-.seneternal-card-tab.tab-top-right{left:calc(var(--card-half-width) - 5px);bottom:calc(var(--card-half-height) - 5px)}.seneternal-card-tab.tab-bottom-left{right:calc(var(--card-half-width) - 5px);top:calc(var(--card-half-height) - 5px)}.seneternal-card-tab.tab-top-left{right:calc(var(--card-half-width) - 5px);bottom:calc(var(--card-half-height) - 5px)}
 .seneternal-full-card-peek.seneternal-group-peek{display:flex;align-items:center;justify-content:center;padding:4vh 3vw;box-sizing:border-box}
 .seneternal-peek-cards{display:flex;justify-content:center;align-items:center;gap:8px;position:relative;max-width:94vw;max-height:90vh;pointer-events:auto}
 .seneternal-peek-card{min-width:0;flex:0 1 auto;display:grid;place-items:center}.seneternal-group-peek .seneternal-peek-card img{display:block;width:auto;height:auto;max-height:82vh;max-width:calc((92vw - 8px * (var(--peek-count) - 1))/var(--peek-count));object-fit:contain}
-.seneternal-card-tab.peek-reveal{top:12px;left:50%;transform:translateX(-50%);width:36px;height:32px;z-index:2}
 .seneternal-card-mode-hud{position:absolute;top:100%;right:0;display:grid;gap:5px;min-width:104px;opacity:var(--control-idle,.3);transition:opacity .18s ease}.seneternal-card-mode-hud:hover,.seneternal-card-mode-hud:focus-within{opacity:1}
 .seneternal-card-user-menu,.seneternal-view-choice{background:linear-gradient(145deg,#4c3929,#201b15);border:1px solid #a78b5c;border-radius:7px;display:grid;padding:4px;gap:3px;box-shadow:0 3px 9px #0008}
 .seneternal-card-user-menu button,.seneternal-view-choice button{display:flex;align-items:center;gap:5px;justify-content:flex-start;font-size:11px;padding:5px;background:#30271c;border:1px solid #77603d;color:#f4dfb5;border-radius:4px;cursor:pointer}.seneternal-view-choice [aria-checked=true]{background:#6b5033;border-color:#e6c27e}
@@ -4628,10 +4622,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-multiplayer-dock.card-mode{opacity:var(--control-idle,.3);transition:opacity .18s ease}.seneternal-multiplayer-dock.card-mode:hover,.seneternal-multiplayer-dock.card-mode:focus-within{opacity:1}.seneternal-multiplayer-dock.card-mode .seneternal-card-mode-hud{opacity:1}
 .seneternal-movable-chat{left:12px;right:auto;bottom:12px;width:min(320px,calc(100% - 24px));opacity:var(--control-idle,.3);transition:opacity .18s ease}.seneternal-movable-chat:hover,.seneternal-movable-chat:focus-within{opacity:1}.seneternal-movable-chat header{cursor:grab;touch-action:none;user-select:none}.seneternal-movable-chat header:active{cursor:grabbing}.seneternal-movable-chat.is-minimized{width:max-content;max-width:calc(100% - 24px);padding:5px 8px}.seneternal-voice-controls{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:5px}.seneternal-voice-controls small{font-size:10px;max-width:100%;overflow-wrap:anywhere}
 
-/* Wood-grain tongue and inlaid hardware share the tray's dark brass finish. */
-.seneternal-card-tab{background:repeating-linear-gradient(8deg,#b8885220 0 1px,transparent 1px 4px),linear-gradient(145deg,#ae8758 0%,#694b32 10%,#3f2c20 31%,#281b14 72%,#5c432d 95%);border-color:#b39a68;box-shadow:inset 0 0 0 2px #22180f,inset 0 2px 3px #ffdc8e66,1px 3px 5px #0009;text-shadow:0 1px 2px #000}
-.seneternal-card-tab.tab-shuffle-right{left:calc(var(--card-half-width) - 13px);top:calc(0px - var(--card-half-height) - 12px);width:26px;height:24px;border-radius:50%}
-.seneternal-card-tab.tab-top-right{left:calc(var(--card-half-width) + 3px);bottom:calc(var(--card-half-height) - 8px)}
 .seneternal-group-peek .seneternal-full-card-fallback{max-width:calc((92vw - 8px * (var(--peek-count) - 1))/var(--peek-count));box-sizing:border-box}
 
 .seneternal-control-style{display:flex;gap:4px;margin:6px 0 12px}.seneternal-control-style button{flex:1;min-width:0;padding:8px 4px;font-size:12px}.seneternal-control-style button[aria-checked=true]{box-shadow:inset 0 0 0 1px #c4a570;border-color:#bfa36a}
@@ -4646,8 +4636,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-view-choice button:last-child{border-radius:0 5px 5px 0}
 .seneternal-view-choice button[aria-checked=true]{background:linear-gradient(180deg,#8b663d,#563b23);color:#fff0c9;box-shadow:inset 0 0 0 1px #dbbb80,inset 0 2px 5px #e0b67540}
 .seneternal-view-choice button:hover,.seneternal-view-choice button:focus-visible{color:#fff8de;background:linear-gradient(180deg,#927047,#503824)}
-.seneternal-card-tab{opacity:clamp(.68,calc(.68 + var(--control-idle,.3) * .32),1);color:#fff0ce;border-color:#d6b67d;text-shadow:0 1px 2px #100a05,0 0 2px #100a05}
-.seneternal-card-tab:hover,.seneternal-card-tab:focus-visible,.seneternal-card-tab:active{opacity:1}
 .seneternal-movable-chat{--chat-brass:#b49762;--chat-ink:#f0dfbb;--chat-inlay:#251b15;box-sizing:border-box;left:max(9px,env(safe-area-inset-left));bottom:max(9px,env(safe-area-inset-bottom));right:auto;width:min(260px,calc(100% - 18px));max-height:min(300px,65%);padding:5px;overflow:auto;opacity:1;color:var(--chat-ink);font-size:11px;border:1px solid var(--chat-brass);border-radius:9px;background:repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%);box-shadow:inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a}
 .seneternal-movable-chat.is-minimized{display:flex;align-items:center;flex-wrap:wrap;gap:2px;width:max-content;max-width:calc(100% - 18px);padding:3px;opacity:clamp(.78,calc(.78 + var(--control-idle,.3) * .22),1)}
 .seneternal-movable-chat header{justify-content:flex-start;gap:4px;min-width:0;padding:0 1px 3px;min-height:29px}
@@ -4677,3 +4665,43 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-movable-chat .seneternal-voice-status{flex-basis:100%;font-size:10px;color:#e9c58c;max-width:220px}
 .seneternal-movable-chat button:focus-visible,.seneternal-view-choice button:focus-visible{outline:1px solid #fce2a8;outline-offset:-2px}
 @media(max-width:420px){.seneternal-view-choice button{width:30px;flex-basis:30px;height:28px}.seneternal-movable-chat{width:min(240px,calc(100% - 18px))}}
+
+/* Card hardware is intentionally proportional to a 62 × 88 card. Thin
+   edge-mounted metal tongues, not floating oversized wooden buttons. */
+.seneternal-card-tab{
+ position:absolute;display:flex;align-items:center;justify-content:center;
+ box-sizing:border-box;width:15px;height:11px;min-width:0;min-height:0;margin:0;padding:0;
+ pointer-events:auto;cursor:pointer;touch-action:none;appearance:none;
+ border:.45px solid #a48b5c;border-radius:2px;
+ background:linear-gradient(145deg,#6e6854 0%,#4d5147 12%,#242f2d 32%,#172421 72%,#3b4439 100%);
+ color:#e9d5a4;box-shadow:inset 0 .5px 0 #d3b88065,inset 0 -.6px 0 #0a1514,0 .7px 1.4px #0009;
+ opacity:clamp(.85,calc(.85 + var(--control-idle,.3) * .15),1);
+ transition:opacity .14s ease,background .14s ease,color .14s ease,border-color .14s ease;
+}
+.seneternal-card-tab svg{display:block;flex:none;width:8.8px;height:8.8px;margin:0;pointer-events:none;filter:drop-shadow(0 .35px .2px #080f0e)}
+.seneternal-card-tab:hover,.seneternal-card-tab:focus-visible,.seneternal-card-tab:active{
+ opacity:1;color:#fff0c9;border-color:#e0c48e;
+ background:linear-gradient(145deg,#938064,#46584b 25%,#243a32 80%);
+}
+.seneternal-card-tab:focus-visible{outline:.65px solid #efd29a;outline-offset:.5px}
+.seneternal-card-tab.tab-right,.seneternal-card-tab.tab-left,
+.seneternal-card-tab.tab-top-right,.seneternal-card-tab.tab-bottom-left{
+ width:11px;height:15px;
+}
+.seneternal-card-tab.tab-right{left:calc(var(--card-half-width) - .5px);top:0;transform:translateY(-50%);border-left-color:#18231f;border-radius:0 3px 3px 0}
+.seneternal-card-tab.tab-left{right:calc(var(--card-half-width) - .5px);top:0;transform:translateY(-50%);border-right-color:#18231f;border-radius:3px 0 0 3px}
+.seneternal-card-tab.tab-top{bottom:calc(var(--card-half-height) - .5px);left:0;transform:translateX(-50%);border-bottom-color:#18231f;border-radius:3px 3px 0 0}
+.seneternal-card-tab.tab-bottom{top:calc(var(--card-half-height) - .5px);left:0;transform:translateX(-50%);border-top-color:#18231f;border-radius:0 0 3px 3px}
+.seneternal-card-tab.tab-top-right{left:calc(var(--card-half-width) - .5px);top:calc(0px - var(--card-half-height) + 5px);border-left-color:#18231f;border-radius:0 3px 3px 0}
+.seneternal-card-tab.tab-bottom-left{right:calc(var(--card-half-width) - .5px);bottom:calc(0px - var(--card-half-height) + 5px);border-right-color:#18231f;border-radius:3px 0 0 3px}
+.seneternal-card-tab.tab-top-left,.seneternal-card-tab.tab-shuffle-right{bottom:calc(var(--card-half-height) - .5px);border-bottom-color:#18231f;border-radius:3px 3px 0 0}
+.seneternal-card-tab.tab-top-left{left:calc(0px - var(--card-half-width) + 5px)}
+.seneternal-card-tab.tab-shuffle-right{right:calc(0px - var(--card-half-width) + 5px)}
+.seneternal-card-tab.peek-reveal{top:12px;left:50%;transform:translateX(-50%);width:30px;height:27px;border-width:1px;border-radius:5px;z-index:2}
+.seneternal-card-tab.peek-reveal svg{width:17px;height:17px}
+/* Explicit two-axis centering: the previous shared button rule retained
+   justify-content:flex-start even after the segments changed to grid. */
+.seneternal-view-choice button{display:flex;align-items:center;justify-content:center;align-content:center;padding:0;line-height:1;border:0;text-align:center}
+.seneternal-view-choice button+button{border-left:0;box-shadow:inset 1px 0 #ae8b584f,inset 0 1px 0 #d6b47d30}
+.seneternal-view-choice button[aria-checked=true]{box-shadow:inset 0 0 0 1px #dbbb80,inset 0 2px 5px #e0b67540}
+.seneternal-view-choice button>svg{display:block;flex:0 0 auto;margin:0;width:19px;height:19px;pointer-events:none}
