@@ -1,6 +1,7 @@
 // Real production relay integration smoke check. Runs on GitHub-hosted CI.
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
+import {tcgMatCells} from '../packages/core/src/index.ts';
 const endpoint='https://tbrqqjrzknhdnwcpkqro.supabase.co/functions/v1/seneternal-multiplayer';
 const origin='https://seneternal.com';
 let room='table-'+randomBytes(8).toString('hex');
@@ -124,3 +125,32 @@ room='table-'+randomBytes(8).toString('hex');await call('join',a,{create:true,ki
 room='table-'+randomBytes(8).toString('hex');await call('join',a,{create:true,kind:'tcg'});try{await call('join',b,{kind:'tcg'});const pause=await call('pause',a,{paused:true});assert.equal(pause.extras.pause.actor,a.actor);assert.equal((await call('sync',b)).extras.pause.actor,a.actor);await call('command',b,{command:{id:randomUUID(),actor:b.actor,type:'NEXT_TURN',payload:{}}},400);await call('pause',b,{paused:false});assert.equal((await call('sync',a)).extras.pause,null);console.log('PASS: shared pause, command rejection, and resume');}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
 
 room='table-'+randomBytes(8).toString('hex');await call('join',a,{create:true,kind:'tcg'});try{await call('join',b,{kind:'tcg'});const id=randomUUID();await call('command',a,{command:{id:randomUUID(),actor:a.actor,type:'ADD',payload:{object:{id,kind:'card',name:'Private test card',zone:'HAND',matSeat:0,x:1200,y:1400,faceUp:true,color:'#ffffff'}}}});await call('reveal',b,{target:a.actor,ids:[id]},400);await call('reveal',a,{target:b.actor,ids:[id]});const r=await call('sync',b);assert.equal(r.extras.reveals.at(-1).cards[0].name,'Private test card');assert.equal((await call('sync',a)).extras.reveals.length,0);await call('voice',a,{enabled:true});await call('voice',b,{enabled:true});await call('signal',a,{target:b.actor,description:{type:'offer',sdp:'v=0'}});assert.equal((await call('sync',b)).extras.signals.at(-1).from,a.actor);assert.equal((await call('sync',a)).extras.signals.length,0);console.log('PASS: recipient-only reveal, ownership rejection, voice signaling isolation');}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+// Exercise the live authoritative relay, not only the local reducer.
+// Private hand cards must retain their IDs, and opponents must never
+// receive the private front art until the card returns to the table.
+room='table-'+randomBytes(8).toString('hex');
+await call('join',a,{create:true,kind:'tcg'});
+try{
+ await call('join',b,{kind:'tcg'});
+ const id=randomUUID(),cells=tcgMatCells(0);
+ const hand=cells.find(c=>c.row===3&&c.column===1),play=cells.find(c=>c.row===2&&c.column===1);
+ const act=(type,payload)=>call('command',a,{command:{id:randomUUID(),actor:a.actor,type,payload}});
+ await act('ADD_MANY',{objects:[{id,kind:'card',name:'Hand transfer integration',zone:'HAND',matSeat:0,x:hand.x,y:hand.y,rotation:0,faceUp:true,color:'#ffffff',faceUrl:'https://example.com/hand-card.png',order:0}]});
+ const card=state=>state.objects.find(o=>o.id===id);
+ for(let i=0;i<10;i++){
+  const played=await act('MOVE',{id,x:play.x,y:play.y,snapMergedSeat:0,freePlacement:i%2===0});
+  assert.equal(card(played.state)?.zone,'TABLE');
+  assert.equal(card(played.state)?.owner,a.actor);
+  assert.equal(card((await call('sync',b)).state)?.name,'Hand transfer integration');
+  const returned=i%2===0?await act('BATCH_CARD_ACTION',{action:'send-to',destination:'HAND',matSeat:0,ids:[id]}):await act('MOVE',{id,x:hand.x,y:hand.y,snapMergedSeat:0,freePlacement:false});
+  assert.equal(card(returned.state)?.zone,'HAND');
+  assert.equal(card(returned.state)?.owner,a.actor);
+  const other=card((await call('sync',b)).state);
+  assert.ok(!other||other.faceUrl!=='https://example.com/hand-card.png','Private hand artwork leaked');
+ }
+ // A free tabletop release far outside a pocket must also leave HAND.
+ const loose=await act('MOVE',{id,x:2000,y:2000,snapMergedSeat:0,freePlacement:true});
+ assert.equal(card(loose.state)?.zone,'TABLE');
+ console.log('PASS: production relay ten hand/play round trips, original identity, free placement and private hand projection');
+}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
