@@ -1,3 +1,5 @@
+import {bindAccountScope} from '../lib/accountStorage';
+import type {CloudStatus} from '../lib/accountCloud';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Check,LogOut,Plus,Search,Settings2,UserRound,Users,X,Gamepad2,Send,Link2} from 'lucide-react';
@@ -8,7 +10,7 @@ type Profile={username:string|null;nickname:string;display_name:string;discovera
 type Person={user_id:string;username:string|null;nickname:string;display_name:string};
 type Friend=Person&{id:string;state:'pending'|'accepted';incoming:boolean};
 type Invite={id:string;nickname:string;room:string;relay:string};
-type Props={open:boolean;onClose:()=>void;onIdentity:(name:string)=>void;onHosting:()=>void;onCreateTable:()=>void;room:string;relay:string;connected:boolean;onJoin:(room:string,relay:string,onConfirmed?:()=>void)=>void;onShare:()=>void;onSignedIn:(signedIn:boolean)=>void};
+type Props={open:boolean;onClose:()=>void;onIdentity:(name:string)=>void;onHosting:()=>void;onCreateTable:()=>void;room:string;relay:string;connected:boolean;onJoin:(room:string,relay:string,onConfirmed?:()=>void)=>void;onShare:()=>void;onSignedIn:(signedIn:boolean)=>void;onAccountSession:(session:{account:Account;id:string}|null)=>void;onBeforeSignOut:()=>Promise<void>;games:readonly {id:string;title:string;updated:number;game:{objects:unknown[]};history:unknown[]}[];rooms:readonly {room:string;endpoint:string;seat:number|null;updated:number}[];cloudStatus:CloudStatus;cloudDetail:string;onContinueGame:(id:string)=>void;onContinueRoom:(room:string,relay:string)=>void;onSync:()=>void;showGames:boolean};
 const row=<T,>(v:unknown):T[]=>Array.isArray(v)?v as T[]:[];
 const err=(e:unknown)=>e instanceof Error?e.message:String(e);
 function safeStorage():Storage{try{return localStorage;}catch{const values=new Map<string,string>();return {length:0,clear:()=>values.clear(),getItem:k=>values.get(k)??null,key:()=>null,removeItem:k=>{values.delete(k);},setItem:(k,v)=>{values.set(k,v);}};}}
@@ -17,7 +19,8 @@ export function SomnielAccount(p:Props){
  const [user,setUser]=useState<IdentityUser|null>(null),[boot,setBoot]=useState(true),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null),[nickname,setNickname]=useState(''),[displayName,setDisplayName]=useState(''),[discoverable,setDiscoverable]=useState(true);
  const [friends,setFriends]=useState<Friend[]>([]),[invites,setInvites]=useState<Invite[]>([]),[query,setQuery]=useState(''),[results,setResults]=useState<Person[]>([]);
- const [tab,setTab]=useState<'profile'|'friends'|'settings'>('friends');
+ const [tab,setTab]=useState<'profile'|'friends'|'settings'|'games'>('games');
+ useEffect(()=>{if(p.open&&p.showGames)setTab('games');},[p.open,p.showGames]);
  const memberRoot=useRef<HTMLDivElement>(null),loginRoot=useRef<HTMLDivElement>(null),busyRef=useRef(false),latest=useRef(p);latest.current=p;
  const sessionEpoch=useRef(0);
  const [sharedName,setSharedName]=useState<{userId:string;status:'loading'|'ready'|'missing'|'error';value:string}>({userId:'',status:'loading',value:''});
@@ -62,7 +65,7 @@ export function SomnielAccount(p:Props){
  const nameFeedback={empty:'Choose A Unique Nickname',invalid:'3–32 Characters: Letters, Numbers, Spaces, _ Or -',checking:'Checking Availability…',available:'Valid & Available',taken:'Nickname Already Taken',error:'Could Not Verify Availability'}[nameStatus];
  const restoration=useRef<Promise<IdentityUser|null>|null>(null);
  const [pendingInvite,setPendingInvite]=useState<{user:string;expires:number}|null>(null);
- const applyIdentity=(u:IdentityUser|null)=>{setUser(u);latest.current.onSignedIn(!!u);const name=u?String(u.user_metadata?.display_name??u.user_metadata?.full_name??u.user_metadata?.name??'Player'):'Player';latest.current.onIdentity(name);};
+ const applyIdentity=(u:IdentityUser|null)=>{if(bindAccountScope(u?.id??null)){window.location.reload();return;}setUser(u);latest.current.onSignedIn(!!u);latest.current.onAccountSession(u?{account,id:u.id}:null);const name=u?String(u.user_metadata?.display_name??u.user_metadata?.full_name??u.user_metadata?.name??'Player'):'Player';latest.current.onIdentity(name);};
  const sync=async()=>{
   const epoch=sessionEpoch.current;
   const [f,i]=await Promise.all([account.rpc('seneternal_friends_list'),account.rpc('seneternal_invite_list')]);
@@ -79,7 +82,7 @@ export function SomnielAccount(p:Props){
  const run=async(fn:()=>Promise<void>)=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setNotice('');try{await fn();}catch(e){setNotice(err(e));}finally{busyRef.current=false;setBusy(false);}};
  useEffect(()=>{let alive=true;
   const restored=restoration.current??(restoration.current=restoreAccount(account));
-  restored.then(async u=>{if(!alive||!u)return;applyIdentity(u);try{await loadProfile(u);}catch(e){if(alive)setNotice(err(e));}}).catch(e=>{if(alive)setNotice(err(e));}).finally(()=>{if(alive)setBoot(false);});
+  restored.then(async u=>{if(!alive)return;if(!u){latest.current.onAccountSession(null);return;}applyIdentity(u);try{await loadProfile(u);}catch(e){if(alive)setNotice(err(e));}}).catch(e=>{if(alive){latest.current.onAccountSession(null);setNotice(err(e));}}).finally(()=>{if(alive)setBoot(false);});
   return()=>{alive=false;};
  },[account]);
  useEffect(()=>{if(!user||!profile||!p.open)return;let alive=true;const refresh=()=>{if(alive&&!busyRef.current&&document.visibilityState==='visible')void sync().catch(()=>{});};refresh();const timer=window.setInterval(refresh,8000);return()=>{alive=false;window.clearInterval(timer);};},[user?.id,profile?.username,p.open]);
@@ -111,7 +114,7 @@ export function SomnielAccount(p:Props){
  useEffect(()=>{if(!pendingInvite)return;const cancel=window.setTimeout(()=>{setPendingInvite(null);setNotice('Table connection timed out. Try inviting again.');},Math.max(0,pendingInvite.expires-Date.now()));return()=>window.clearTimeout(cancel);},[pendingInvite]);
  useEffect(()=>{if(!pendingInvite||!user||!p.connected||!validRoom(p.room)||!validRelay(p.relay)||busyRef.current)return;const target=pendingInvite;setPendingInvite(null);void run(async()=>{await account.rpc('seneternal_invite_send',{p_user:target.user,p_room:p.room,p_relay:p.relay});await sync();setNotice('Game Invitation Sent.');});},[pendingInvite,user,p.connected,p.room,p.relay,busy]);
  if(!p.open)return null;
- const signout=()=>void run(async()=>{sessionEpoch.current++;setPendingInvite(null);try{await account.signOut();}finally{applyIdentity(null);setProfile(null);setSharedName({userId:'',status:'loading',value:''});setFriends([]);setInvites([]);setResults([]);setNotice('Signed Out.');}});
+ const signout=()=>void run(async()=>{await latest.current.onBeforeSignOut();sessionEpoch.current++;setPendingInvite(null);try{await account.signOut();}finally{applyIdentity(null);setProfile(null);setSharedName({userId:'',status:'loading',value:''});setFriends([]);setInvites([]);setResults([]);setNotice('Signed Out.');}});
  const save=()=>void run(async()=>{
   if(!canSave)throw Error('Choose a valid, available nickname and display name.');
   const current=nickname.trim();
@@ -129,7 +132,7 @@ export function SomnielAccount(p:Props){
    <button type="button" className="sen-account-close" aria-label="Close Account" onClick={p.onClose}><X size={16}/></button>
    {boot?<div className="sen-account-loading">Checking Somniel Session…</div>:!user?<div ref={loginRoot} className="sen-somniel-login"/>:<>
     <header className="sen-account-heading"><UserRound size={28}/><div><strong>{profile?.display_name||'Your Account'}</strong><small>{profile?.nickname||'Customize Your Profile'}</small></div></header>
-    <nav className="sen-account-tabs"><button type="button" aria-pressed={tab==='profile'} onClick={()=>setTab('profile')}><UserRound size={14}/> Account</button><button type="button" aria-pressed={tab==='friends'} onClick={()=>setTab('friends')}><Users size={14}/> Friends</button><button type="button" aria-pressed={tab==='settings'} onClick={()=>setTab('settings')}><Settings2 size={14}/> Settings</button></nav>
+    <nav className="sen-account-tabs"><button type="button" aria-pressed={tab==='games'} onClick={()=>setTab('games')}><Gamepad2 size={14}/> Games</button><button type="button" aria-pressed={tab==='profile'} onClick={()=>setTab('profile')}><UserRound size={14}/> Account</button><button type="button" aria-pressed={tab==='friends'} onClick={()=>setTab('friends')}><Users size={14}/> Friends</button><button type="button" aria-pressed={tab==='settings'} onClick={()=>setTab('settings')}><Settings2 size={14}/> Settings</button></nav>
     <main className="sen-account-content">
     {(tab==='profile'||(!profile&&tab==='friends'))&&<div className="sen-account-fields"><div ref={memberRoot} className="sen-somniel-login sen-global-account"/>{usernameState==='loading'&&<p role="status">Loading Somniel Username…</p>}{usernameState==='error'&&<span className="sen-shared-name-help" role="status">Could Not Load Somniel Username. <button type="button" onClick={()=>setSharedNameRetry(n=>n+1)}>Retry</button></span>}<label>Unique Nickname<input value={nickname} maxLength={32} disabled={busy} onChange={e=>{setNameCheck({value:'',status:'checking'});setNickname(e.target.value);}} placeholder="Choose A Nickname" aria-describedby="sen-nickname-status" aria-invalid={nameStatus==='invalid'||nameStatus==='taken'} data-name-status={nameStatus}/><span id="sen-nickname-status" className="sen-nickname-status" data-state={nameStatus} role="status">{nameStatus==='available'?<Check size={12}/>:nameStatus==='taken'||nameStatus==='invalid'?<X size={12}/>:null}{nameFeedback}{nameStatus==='error'&&<button type="button" onClick={()=>setNameRetry(n=>n+1)}>Retry</button>}</span></label><label>Display Name<input value={displayName} maxLength={60} onChange={e=>setDisplayName(e.target.value)}/></label><label className="sen-account-check"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/> Discoverable By Username Or Nickname</label><button disabled={!canSave} onClick={save}><Check size={14}/> Save Account</button></div>}
     {profile&&tab==='friends'&&<>
@@ -143,6 +146,15 @@ export function SomnielAccount(p:Props){
      <button className="sen-account-host" onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> {p.connected?'Table Settings':'Create Or Join A Table'}</button>
      {p.connected&&<button className="sen-account-host" onClick={p.onShare}><Link2 size={14}/> Share Table Link</button>}
     </>}
+    {tab==='games'&&<div className="sen-account-games">
+      <div className="sen-account-sync"><span role="status" title={p.cloudDetail}>{p.cloudStatus}</span><button type="button" onClick={p.onSync}>Sync Now</button></div>
+      {p.cloudDetail&&<p className="sen-account-sync-detail">{p.cloudDetail}</p>}
+      <h3>Active Games</h3>
+      {p.rooms.map(r=><div className="sen-friend" key={r.endpoint+'|'+r.room}><div><strong>{r.room}</strong><small>Multiplayer · {r.seat===null?'Spectator':'Seat '+(r.seat+1)}</small></div><button title="Continue Online Game" onClick={()=>{p.onContinueRoom(r.room,r.endpoint);p.onClose();}}>Continue</button></div>)}
+      {p.games.map(g=><div className="sen-friend" key={g.id}><div><strong>{g.title}</strong><small>{g.game.objects.length} objects · {g.history.length} moves</small><small>{new Date(g.updated).toLocaleString()}</small></div><button title="Continue Saved Game" onClick={()=>{p.onContinueGame(g.id);p.onClose();}}>Continue</button></div>)}
+      {!p.games.length&&!p.rooms.length&&<p>No Saved Games Yet. Start A Game And It Will Be Saved To Your Account.</p>}
+      <button className="sen-account-host" onClick={()=>{p.onClose();p.onCreateTable();}}><Plus size={15}/> Create Online Game</button>
+     </div>}
     {tab==='settings'&&<div className="sen-account-fields"><label>Account Email<input readOnly value={user.email||''}/></label><button onClick={()=>setTab('profile')}><Settings2 size={15}/> Account & Privacy</button><button onClick={()=>{p.onClose();p.onHosting();}}><Gamepad2 size={15}/> Multiplayer Settings</button><button disabled={busy} onClick={signout}><LogOut size={15}/> Sign Out</button></div>}
     </main><p className="sen-account-status" role="status">{notice||'Somniel Shared Account'}</p>
    </>}
