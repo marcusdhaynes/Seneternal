@@ -150,7 +150,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -1858,7 +1858,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const artworkCache=useRef(new Map<string,{img:HTMLImageElement;url:string}>());
   const play00Conceal=useRef(new Map<string,boolean>());
   const previousHandState=useRef<GameState|null>(null);
-  const lastShuffleAnimated=useRef<GameState|null>(null);
+  const lastShuffleAnimated=useRef<string>('');
   const rollBubbles=useRef(new Map<string,{node:HTMLDivElement;timer:number}>());
   const showRollBubble=useRef<(id:string,result?:string)=>void>(()=>{});
   const [viewport,setViewport]=useState({width:window.innerWidth,height:window.innerHeight});
@@ -3799,8 +3799,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const cell=tcgMatCells(seat).find(c=>c.row===1&&c.column===column)!;
         const center=tcgMatLocal(cell.x,cell.y,seat);
         // Mirror the corner position: DECK upper-right; RESERVE upper-left.
-        const point=tcgMatWorld(
-          center.x,center.y,seat);
+        const pile=state.objects.filter(o=>['card','deck'].includes(o.kind)&&o.matSeat===seat&&(column===2?o.zone==='DECK':o.zone==='TABLE'&&tcgDropZone(o.x,o.y,seat)?.row===1&&tcgDropZone(o.x,o.y,seat)?.column===0)).sort((a,b)=>a.order-b.order);
+        const anchors=pile.filter((o,i)=>!pile.slice(0,i).some(p=>Math.hypot(p.x-o.x,p.y-o.y)<3));
+        for(const anchor of anchors.length?anchors:[undefined]){
+        const point=anchor?{x:anchor.x,y:anchor.y}:tcgMatWorld(center.x,center.y,seat);
         const draw=new Container();
         draw.position.set(point.x,point.y);
         draw.rotation=cell.angle;
@@ -3815,23 +3817,24 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         draw.on('pointerdown',e=>{e.stopPropagation();controlPointer.current=e.pointerId;});
         draw.on('pointertap',e=>{
           e.stopPropagation();
-          if(column===0)callbacks.current.onDrawReserve();
-          else callbacks.current.onDrawMat();
+          if(column===0)callbacks.current.onDrawReserve(anchor?.id);
+          else callbacks.current.onDrawMat(anchor?.id);
         });
         (seatGroups?.get(seat)??board).addChild(draw);
         paintLayers.buttons.attach(draw);
+        }
       }
     }
     // Animate the shuffling pile, not the whole table. The animation is
     // local-only and does not reorder server-authoritative game objects.
-    if(/shuffle/i.test(state.message??'')&&lastShuffleAnimated.current!==state){
-      lastShuffleAnimated.current=state;
+    if(/shuffle/i.test(state.message??'')&&lastShuffleAnimated.current!==state.roomId+':'+state.seq){
+      lastShuffleAnimated.current=state.roomId+':'+state.seq;
       // Only animate the shuffling player's selected pile. Never animate
       // every player's deck just because the shared state says "shuffle".
       const shuffleSeat=Number(/(?:seat|Seat) (\\d+)/.exec(state.message??'')?.[1]);
       const targets=renderable.filter(o=>
         ['card','deck'].includes(o.kind)&&
-        (Number.isFinite(shuffleSeat)
+        (state.lastShuffleIds?.length?state.lastShuffleIds.includes(o.id):Number.isFinite(shuffleSeat)
           ?o.matSeat===shuffleSeat-1
           :selectedSet.current.has(o.id)));
       const animated=new Set<string>();
@@ -5367,7 +5370,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const item=state.objects.find(o=>o.id===selected);if(!item||!['card','deck'].includes(item.kind)||item.owner&&item.owner!==actorId&&item.owner!=='local')return null;
       const stack=cardStackMembers(state,item.id);
       const fire=(action:RadialAction)=>{const ids=action==='shuffle'?(stack.length?stack.map(o=>o.id):[item.id]):selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
-      return <div ref={cardControlsNode} className="seneternal-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':31*(item.scale??1)+'px','--card-half-height':44*(item.scale??1)+'px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
+      return <div ref={cardControlsNode} className="seneternal-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
         {([['right','rotate-cw','↻','Rotate clockwise'],['left','rotate-ccw','↺','Rotate counterclockwise'],['top','scale-bigger','+','Increase size'],['bottom','scale-smaller','−','Decrease size'],['bottom-left','flip','⇄','Flip'],['top-right','reveal','◉','Reveal'],...(stack.length>1?[['top-left','shuffle','⤨','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,glyph,title])=><button key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}>{glyph}</button>)}
       </div>;
     })()}

@@ -4,6 +4,7 @@ import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,normalizeTableControlPrefs,type TableControlPrefs,type RadialCorner} from './lib/tableControlPrefs';
 import type {RoomChatMessage,RoomParticipant,RoomPause,RoomReveal,RoomExtras} from './lib/roomSocial';
+import RoomVoice from './components/RoomVoice';
 import {UserRound} from 'lucide-react';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
@@ -222,6 +223,9 @@ export default function App(){
   const seenReveals=useRef(new Set<string>());
   const [viewRequest,setViewRequest]=useState<{kind:'me'|'single'|'multiple';serial:number}>();
   const [userMenu,setUserMenu]=useState(false);
+  const [chatPosition,setChatPosition]=useState<{x:number;y:number}|null>(()=>{try{const p=JSON.parse(localStorage.getItem('seneternal.chat-position.v1')||'null');return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?p:null;}catch{return null;}});
+  const chatPanel=useRef<HTMLElement|null>(null);
+  const startChatMove=(e:React.PointerEvent<HTMLElement>)=>{if(e.button!==0||!chatPanel.current||e.target instanceof HTMLElement&&e.target.closest('button'))return;e.preventDefault();const node=chatPanel.current,root=node.parentElement;if(!root)return;const r=node.getBoundingClientRect(),b=root.getBoundingClientRect(),dx=e.clientX-r.left,dy=e.clientY-r.top;const id=e.pointerId;const move=(v:PointerEvent)=>{if(v.pointerId!==id)return;const p={x:Math.max(0,Math.min(Math.max(0,b.width-node.offsetWidth),v.clientX-b.left-dx)),y:Math.max(0,Math.min(Math.max(0,b.height-node.offsetHeight),v.clientY-b.top-dy))};node.style.left=p.x+'px';node.style.top=p.y+'px';node.style.right='auto';node.style.bottom='auto';};const up=(v:PointerEvent)=>{if(v.pointerId!==id)return;window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);const p={x:parseFloat(node.style.left),y:parseFloat(node.style.top)};if(Number.isFinite(p.x)&&Number.isFinite(p.y)){setChatPosition(p);try{localStorage.setItem('seneternal.chat-position.v1',JSON.stringify(p));}catch{}}};window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);};
   const [radialPaused,setRadialPaused]=useState(false),[radialMuted,setRadialMuted]=useState(false),[chatOpen,setChatOpen]=useState(false),[rosterOpen,setRosterOpen]=useState(false);
   const [chatMessages,setChatMessages]=useState<RoomChatMessage[]>([]),[chatDraft,setChatDraft]=useState(''),[participants,setParticipants]=useState<RoomParticipant[]>([]),[roomOwner,setRoomOwner]=useState(false);
   const [chatRead,setChatRead]=useState(0);
@@ -912,7 +916,7 @@ export default function App(){
     }catch(e){setScriptOutput('Lua error: '+String(e));}
   }
   return <div className="seneternal-home"><UpdateBanner/>
-    <div className="seneternal-multiplayer-dock" role="group" aria-label="Account Quick Access">
+    <div className={'seneternal-multiplayer-dock'+(tableControlPrefs.controlMode==='card'?' card-mode':'')} style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} role="group" aria-label="Account Quick Access">
       <button type="button" className="seneternal-multiplayer-open" onClick={()=>tableControlPrefs.controlMode==='card'?setUserMenu(v=>!v):setAccountOpen(v=>!v)} title={accountSignedIn?'Account & Friends':'Somniel Login'} aria-label={accountSignedIn?'Account & Friends':'Sign In'} aria-expanded={accountOpen}>
         <UserRound size={19}/>{accountSignedIn&&<span style={{color:'#85e3a1'}}>●</span>}
       </button>
@@ -948,8 +952,8 @@ export default function App(){
       }}/>}
         onOpenDeckbuilder={intent=>{const tcg=currentDeckboxGame(game.objects,seat,rememberedDeckboxGame());setBook(null);if(intent==='hold'){setDeckboxGame(null);setStudioInitialGame(tcg);setTcgStudioOpen(true);setStudioDeckId(undefined);}else{setTcgStudioOpen(false);setDeckboxGame(tcg);}}}
         onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
-        onDrawMat={()=>takeAction('DRAW',{matSeat:seat})}
-        onDrawReserve={()=>takeAction('DRAW',{matSeat:seat,source:'RESERVE'})}
+        onDrawMat={anchorId=>takeAction('DRAW',{matSeat:seat,anchorId})}
+        onDrawReserve={anchorId=>takeAction('DRAW',{matSeat:seat,source:'RESERVE',anchorId})}
         onCardAction={(id,action)=>{
           const card=game.objects.find(o=>o.id===id);
           if(!card)return;
@@ -1047,8 +1051,12 @@ export default function App(){
           }
         }} readonly={replayAt!==null}/>
       {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
-      {chatOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table chat"><header><strong>Table Chat</strong><button onClick={()=>setChatOpen(false)} aria-label="Close chat">×</button></header>{!isConnected?<p>Join an online table to chat with players.</p>:<><div className="seneternal-chat-scroll">{chatMessages.map(m=><p key={m.id}><b>{m.name}</b> {m.text}</p>)}{!chatMessages.length&&<p>No messages yet.</p>}</div><form onSubmit={e=>{e.preventDefault();const value=chatDraft.trim();if(!value)return;void connection.current?.sendChat(value).then(()=>setChatDraft('')).catch(e=>inform(String(e)));}}><input aria-label="Chat message" maxLength={500} value={chatDraft} onChange={e=>setChatDraft(e.target.value)} placeholder="Message the table…"/><button type="submit">Send</button></form></>}</section>}
-      {rosterOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table players"><header><strong>Players</strong><button onClick={()=>setRosterOpen(false)} aria-label="Close players">×</button></header><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{(isConnected?participants:game.players.map(p=>({...p,removed:false}))).map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.removed?' · Removed':p.online?' · Online':' · Offline'}</span>{roomOwner&&p.id!==actor&&<button onClick={()=>{if(!p.removed&&!window.confirm('Remove '+p.name+' from this table? Their cards will be kept.'))return;void connection.current?.managePlayer(p.id,!!p.removed).catch(e=>inform(String(e)));}}>{p.removed?'Restore':'Remove'}</button>}</div>)}</section>}
+      {(tableControlPrefs.controlMode==='card'||chatOpen||rosterOpen)&&<section ref={chatPanel} className={'seneternal-radial-social seneternal-movable-chat'+(!chatOpen&&!rosterOpen?' is-minimized':'')} style={{...(chatPosition?{left:chatPosition.x,top:chatPosition.y,right:'auto',bottom:'auto'}:{}),'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} aria-label="Table communication">
+        <header onPointerDown={startChatMove}><strong>Table Chat</strong><button title="Add / Remove Players" aria-label="Add or remove players" onClick={()=>{setRosterOpen(v=>!v);setChatOpen(false);}}>±</button><button title="Text Chat" aria-label="Toggle text chat" onClick={()=>{setChatOpen(v=>!v);setRosterOpen(false);}}>▤</button><button title={radialMuted?'Unmute':'Mute'} aria-label={radialMuted?'Unmute audio and notifications':'Mute audio and notifications'} onClick={()=>setRadialMuted(v=>!v)}>{radialMuted?'◖×':'◖))'}</button></header>
+        {chatOpen&&(!isConnected?<p>Join an online table to chat with players.</p>:<><div className="seneternal-chat-scroll">{chatMessages.map(m=><p key={m.id}><b>{m.name}</b> {m.text}</p>)}{!chatMessages.length&&<p>No messages yet.</p>}</div><form onSubmit={e=>{e.preventDefault();const value=chatDraft.trim();if(!value)return;void connection.current?.sendChat(value).then(()=>setChatDraft('')).catch(e=>inform(String(e)));}}><input aria-label="Chat message" maxLength={500} value={chatDraft} onChange={e=>setChatDraft(e.target.value)} placeholder="Message the table…"/><button type="submit">Send</button></form></>)}
+        {rosterOpen&&<><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{(isConnected?participants:game.players.map(p=>({...p,removed:false}))).map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.removed?' · Removed':p.online?' · Online':' · Offline'}</span>{roomOwner&&p.id!==actor&&<button onClick={()=>{if(!p.removed&&!window.confirm('Remove '+p.name+' from this table? Their cards will be kept.'))return;void connection.current?.managePlayer(p.id,!!p.removed).catch(e=>inform(String(e)));}}>{p.removed?'Restore':'Remove'}</button>}</div>)}</>}
+        <RoomVoice key={room} actor={actor} connected={isConnected} extras={roomExtras} muted={radialMuted} send={async(path,body)=>{const c=connection.current;if(!c)throw Error('Join an online table first');await c.roomAction(path,body);}}/>
+      </section>}
       {!radialMuted&&!chatOpen&&chatMessages.some(m=>m.actor!==actor&&m.at>chatRead)&&<button className="seneternal-chat-notice" onClick={()=>setChatOpen(true)} aria-label="Open table chat">New Chat</button>}
     </div>
     {actionLogOpen&&createPortal(<div className="seneternal-receipt-backdrop"

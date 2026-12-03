@@ -125,8 +125,9 @@ Deno.serve(async req=>{
    if(action==='leave'){if(Object.hasOwn(entry.presence,actor)){delete entry.presence[actor];dirty=true}if(entry.voice?.[actor]){delete entry.voice[actor];dirty=true;}if(entry.pause?.actor===actor){entry.pause=null;dirty=true;}}
    else if(!Object.hasOwn(entry.presence,actor)||now-entry.presence[actor]>4000){entry.presence={...entry.presence,[actor]:now};dirty=true}
    for(const p of entry.state.players){const online=Object.hasOwn(entry.presence,p.id)&&now-entry.presence[p.id]<20000;if(online!==p.online){p.online=online;dirty=true}}
+   if(entry.pause&&!entry.state.players.some(p=>p.id===entry.pause?.actor&&p.online)){entry.pause=null;dirty=true;}
    if(action==='command'){
-    if(entry.pause)fail(entry.pause.name+' paused the game');
+    if(entry.pause&&!entry.seen.includes(String((body.command as Command|undefined)?.id??'')))fail(entry.pause.name+' paused the game');
     if(!player)fail('Not seated in this room');
     if(!body.command||typeof body.command!=='object'||Array.isArray(body.command))fail('Bad command');
     const incoming=body.command as Command;

@@ -17,6 +17,7 @@ export interface TableObject {
 export interface Player { id: string; seat: number; name: string; online: boolean; bot?: boolean }
 export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;overrides:Record<string,string>};coin?:{finish:string;shine:number;bevel:number;size:number};coinText?:string;coinValue?:number;labelScale?:number;bookDesign?:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookDock?:'left'|'right'|'free'|'hidden';bookOffset?:{x:number;y:number};bookFreeScale?:1|1.5|2|2.5|3}
 export interface GameState {
+  lastShuffleIds?:string[];
   version: 1; roomId: string; kind: GameKind; mode: PlayMode;
   seq: number; turnSeat: number; round: number; objects: TableObject[];
   players: Player[]; message: string; centerMerges?: number[]; appearances?:Record<string,SharedAppearance>;
@@ -1437,6 +1438,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
   if(error) throw new Error(error);
   const p=command.payload;
   let objects=state.objects.map(o=>({...o}));
+  let lastShuffleIds:string[]|undefined;
   let message=`${command.actor.slice(0,12)} · ${command.type.toLowerCase().replaceAll('_',' ')}`;
   let turnSeat=state.turnSeat,round=state.round,mode=state.mode;
   let centerMerges=state.centerMerges??[];
@@ -1690,6 +1692,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
         for(const card of picked)card.locked=lock;
       }
       if(action==='shuffle'){
+        lastShuffleIds=picked.map(card=>card.id);
         // Reassign the chosen cards' deck order as one atomic,
         // seeded Fisher–Yates permutation. Outside cards stay put.
         const ordered=[...picked].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
@@ -1916,7 +1919,8 @@ export function applyCommand(state: GameState, command: Command): GameState {
         :o.zone==='DECK'&&(!p.prefix||o.id.startsWith(String(p.prefix)))&&
           (p.matSeat===undefined||(o.matSeat===p.matSeat&&(!o.owner||o.owner===command.actor))))
         .sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
-      const card=available[0];if(!card) throw new Error('No cards in that deck');
+      const pile=typeof p.anchorId==='string'?new Set(cardStackMembers(state,p.anchorId).map(o=>o.id)):null;
+      const card=available.find(o=>!pile||pile.has(o.id));if(!card) throw new Error('No cards in that deck');
       card.zone='HAND';card.owner=command.actor;card.faceUp=true;
       const handCount=objects.filter(o=>o.zone==='HAND'&&o.owner===command.actor&&(p.matSeat===undefined||o.matSeat===p.matSeat)).length;
       const seat=typeof p.matSeat==='number'?p.matSeat:state.players.find(player=>player.id===command.actor)?.seat??0;
@@ -1937,7 +1941,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
       list.splice(0,list.length,...before);
       for(let i=list.length-1;i>0;i--){const j=Math.floor(rand()*(i+1));[list[i],list[j]]=[list[j],list[i]];}
       if(list.length>1&&list.every((o,i)=>o.id===before[i].id))list.push(list.shift()!);
-      list.forEach((o,i)=>o.order=i);message=`Shuffled ${list.length} cards${p.matSeat!==undefined?' · Seat '+(Number(p.matSeat)+1):''}`;break;
+      list.forEach((o,i)=>o.order=i);lastShuffleIds=list.map(o=>o.id);message=`Shuffled ${list.length} cards${p.matSeat!==undefined?' · Seat '+(Number(p.matSeat)+1):''}`;break;
     }
     case 'NEXT_TURN':{
       const seats=state.players.map(p=>p.seat).sort((a,b)=>a-b);
@@ -2050,7 +2054,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
   for(const piece of objects)
     if(piece.carrierId&&!objects.some(parent=>parent.id===piece.carrierId))
       delete piece.carrierId;
-  return {...state,objects,turnSeat,round,mode,centerMerges,seq:state.seq+1,message};
+  return {...state,objects,turnSeat,round,mode,centerMerges,seq:state.seq+1,message,...(lastShuffleIds?{lastShuffleIds}:{lastShuffleIds:undefined})};
 }
 /** Legacy saves did not timestamp thrown dice: recover their creation
  * and most recent reroll from the persisted action log if available.
