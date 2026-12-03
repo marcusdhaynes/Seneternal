@@ -1,3 +1,6 @@
+import {accountStorage as localStorage} from './lib/accountStorage';
+import {AccountCloud,readCloudRecords,recordKey,roomKey,setCloudResume,cloudResume,resumeKey,meaningfulGame,type CloudRecords,type CloudStatus} from './lib/accountCloud';
+import type {Account} from './lib/seneternalAccount.mjs';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
@@ -106,12 +109,12 @@ const KINDS:{id:GameKind;label:string;description:string;symbol:string}[]=[
 const ACTOR_KEY='seneternal.actor.v1';
 const TOKEN_KEY='seneternal.player-token.v1';
 const ONLINE_ROOMS_KEY='seneternal.online-rooms.v1';
-type OnlineRoom={room:string;endpoint:string;updated:number;seat:number|null};
+type OnlineRoom={room:string;endpoint:string;updated:number;seat:number|null;actor?:string;token?:string};
 function onlineRooms():OnlineRoom[]{
   try{
     const list=JSON.parse(localStorage.getItem(ONLINE_ROOMS_KEY)||'[]');
     return Array.isArray(list)?list.filter((item):item is OnlineRoom=>
-      typeof item?.room==='string'&&typeof item?.endpoint==='string').slice(0,10):[];
+      typeof item?.room==='string'&&typeof item?.endpoint==='string'):[];
   }catch{return [];}
 }
 function playerToken():string{
@@ -203,7 +206,7 @@ function recentGames():SavedSession[]{
     const value=JSON.parse(localStorage.getItem(RECENT_KEY)||'[]');
     return Array.isArray(value)?value.filter((s):s is SavedSession=>
       !!s&&s.game?.version===1&&Array.isArray(s.game.objects)&&Array.isArray(s.history))
-      .slice(0,8).map(pruneSession):[];
+      .map(pruneSession):[];
   }catch{return [];}
 }
 function lastSession():SavedSession|null{
@@ -219,6 +222,14 @@ const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:strin
 
 export default function App(){
   const [accountOpen,setAccountOpen]=useState(false),[accountSignedIn,setAccountSignedIn]=useState(false);
+  const [showAccountGames,setShowAccountGames]=useState(false);
+  const [cloudSession,setCloudSession]=useState<{account:Account;id:string}|null>(null);
+  const [authReady,setAuthReady]=useState(false),[cloudReady,setCloudReady]=useState(false);
+  const [cloudStatus,setCloudStatus]=useState<CloudStatus>('Connecting'),[cloudDetail,setCloudDetail]=useState('');
+  const cloud=useRef<AccountCloud|null>(null);
+  const cloudCapture=useRef<()=>CloudRecords>(()=>readCloudRecords());
+  const cloudUpdate=useRef<(updates:CloudRecords,initial:boolean,foreground:boolean,forks:Map<string,string>)=>void>(()=>{});
+  const localActionAt=useRef(0);
   const [pauseInfo,setPauseInfo]=useState<RoomPause>(null),[incomingReveal,setIncomingReveal]=useState<RoomReveal|null>(null),[roomExtras,setRoomExtras]=useState<RoomExtras>({pause:null,reveals:[],voicePeers:[],signals:[]});
   const seenReveals=useRef(new Set<string>());
   const [viewRequest,setViewRequest]=useState<{kind:'me'|'single'|'multiple';serial:number}>();
@@ -412,7 +423,7 @@ export default function App(){
   const [mergeHoverMs,setMergeHoverMs]=useState(storedMergeHoverMs);
   // Resolve identity before reading appearance. One player's saved playmat
   // can never be loaded as the default for another player identity.
-  const actor=useMemo(localActor,[]);
+  const [actor,setActor]=useState(localActor);
   const [playmat,setPlaymat]=useState<PlaymatAppearance>(()=>storedPlaymatAppearance(actor));
   const [labelScale,setLabelScale]=useState<number>(()=>storedPreference('seneternal.mat.label-scale.v1',1.25,.75,2));
   const [coinAppearance,setCoinAppearance]=useState<CoinAppearance>(()=>{try{
@@ -526,11 +537,12 @@ export default function App(){
     sessionId.current=id;current.current=cleanGame;setInitial(cleanOrigin);
     setGame(cleanGame);setHistory(past);setRedoStack(redo);
     setReceipt(mergeReceipt(audit,cleanOrigin,past));
+    if(cleanGame.kind!=='sandbox'||cleanGame.objects.length||past.length)setCloudResume({kind:'game',id:encodeURIComponent(id)});else setCloudResume(null);
     setSelected(null);setReplayAt(null);setBook(null);setActionLogOpen(false);
   }
   function startGame(kind:GameKind){resetWith(createGame(kind,'local',false));}
   function loadPack(pack:GamePack){resetWith(gameFromPack(pack));}
-  function loadRecent(s:SavedSession){resetWith(s.game,s.id,s.history,s.initial,s.receipt,s.redoStack);}
+  function loadRecent(s:SavedSession){resetWith(s.game,s.id,s.history,s.initial,s.receipt,s.redoStack);if(s.seat!==undefined)setSeat(s.seat);}
   function returnToEmpty(){resetWith(emptyTable());}
   function takeAction(type:Command['type'],payload:Record<string,unknown>={}){
     if(radialPaused){inform((pauseInfo?.name||playerName)+' paused the game. Select Play to resume.');return;}
@@ -544,7 +556,7 @@ export default function App(){
     }
     try{
       const before=current.current;
-      const next=applyCommand(before,command);current.current=next;setGame(next);
+      const next=applyCommand(before,command);current.current=next;setGame(next);localActionAt.current=Date.now();setCloudResume({kind:'game',id:encodeURIComponent(sessionId.current)});
       const event:EventRecord={...command,seq:next.seq,at:Date.now()};
       setRedoStack([]);
       setHistory(h=>[...h,event]);
@@ -553,6 +565,7 @@ export default function App(){
   }
   function disconnect(){
     connection.current?.close();connection.current=null;snapshotRoom.current='';setChatMessages([]);setParticipants([]);setRoomOwner(false);setChatOpen(false);setRosterOpen(false);setRadialPaused(false);setPauseInfo(null);setIncomingReveal(null);setRoomExtras({pause:null,reveals:[],voicePeers:[],signals:[]});seenReveals.current.clear();setChatRead(0);
+    setActor(localActor());setCloudResume(null);
     setConnected(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
     const link=new URL(window.location.href);
     link.searchParams.delete('room');link.searchParams.delete('relay');
@@ -582,14 +595,19 @@ export default function App(){
       setEndpoint(address);setRoom(roomId);setJoinInput(roomId);setOnlineStatus('Connecting…');
       try{localStorage.setItem('seneternal.ws',address);localStorage.setItem('seneternal.name',playerName);}catch{}
       window.history.replaceState({},'',inviteUrl(roomId,address));
-      connection.current=new RoomConnection(address,roomId,game.kind==='sandbox'&&!options?.room?'tcg':game.kind,actor,seat,playerName,playerToken(),{
+      const saved=onlineRooms().find(r=>r.room===roomId&&r.endpoint===address)??onlineRoomsList.find(r=>r.room===roomId&&r.endpoint===address);
+      const returning=!!saved?.actor&&!!saved?.token&&isManagedRelay(address);
+      const joiningActor=returning?saved!.actor!:localActor(),joiningToken=returning?saved!.token!:playerToken();
+      setActor(joiningActor);
+      connection.current=new RoomConnection(address,roomId,game.kind==='sandbox'&&!options?.room?'tcg':game.kind,joiningActor,saved?.seat??seat,playerName,joiningToken,{
         onJoined:(assigned,joinedRoom)=>{
           if(assigned!==null)setSeat(assigned);
           options?.onConfirmed?.();
           connection.current?.publishAppearance(appearanceRef.current());
-          const known:OnlineRoom={room:joinedRoom,endpoint:address,updated:Date.now(),seat:assigned};
+          const known:OnlineRoom={room:joinedRoom,endpoint:address,updated:Date.now(),seat:assigned,...(isManagedRelay(address)?{actor:joiningActor,token:joiningToken}:{})};
+          setCloudResume({kind:'room',id:roomKey(known).slice(5)});
           setOnlineRoomsList(previous=>{
-            const next=[known,...previous.filter(entry=>entry.room!==joinedRoom||entry.endpoint!==address)].slice(0,10);
+            const next=[known,...previous.filter(entry=>entry.room!==joinedRoom||entry.endpoint!==address)];
             try{localStorage.setItem(ONLINE_ROOMS_KEY,JSON.stringify(next));}catch{}
             return next;
           });
@@ -676,7 +694,7 @@ export default function App(){
   }
   const autoJoinTried=useRef(false);
   useEffect(()=>{
-    if(autoJoinTried.current)return;
+    if(!authReady||cloudSession&&!cloudReady||autoJoinTried.current)return;
     autoJoinTried.current=true;
     const params=new URLSearchParams(window.location.search);
     const invitation=params.get('room');
@@ -684,7 +702,7 @@ export default function App(){
     const address=params.get('relay')||endpoint;
     if(address)joinRoom({room:invitation,endpoint:address});
     else{setBook('settings');setSettingsPage('hosting');setOnlineStatus('Invite received · configure your relay to join');}
-  },[]);
+  },[authReady,cloudReady,cloudSession]);
   useEffect(()=>()=>connection.current?.close(),[]);
   useEffect(()=>{
     const deadlines=thrownDieDeadlines(game,history);
@@ -716,24 +734,77 @@ export default function App(){
     catch{inform('Not enough browser storage to save this playmat image. Try a smaller image.');}
   },[actor,playmat]);
   useEffect(()=>{
-    if(isConnected||galleryPreview)return;
+    if(isConnected||connection.current||galleryPreview||onlineRoomsList.some(r=>r.room===game.roomId))return;
     const snapshot:SavedSession={
       id:sessionId.current,title:nameFor(game.kind),updated:Date.now(),
       initial,game,history,redoStack,receipt,seat
     };
+    if(localStorage.getItem(resumeKey)===null&&meaningfulGame(snapshot))setCloudResume({kind:'game',id:encodeURIComponent(snapshot.id)});
     try{localStorage.setItem(LAST_SESSION_KEY,JSON.stringify(snapshot));}
     catch{/* Storage quota or private session: current play remains usable. */}
   },[game,history,initial,isConnected,seat,redoStack,receipt]);
   useEffect(()=>{
-    if(isConnected||galleryPreview||(game.objects.length===0&&history.length===0))return;
+    if(isConnected||connection.current||galleryPreview||onlineRoomsList.some(r=>r.room===game.roomId)||game.kind==='sandbox'&&game.objects.length===0&&history.length===0)return;
     setRecent(old=>{
       const saved:SavedSession={id:sessionId.current,title:nameFor(game.kind),
         updated:Date.now(),initial,game,history,redoStack,receipt,seat};
-      const updated=[saved,...old.filter(item=>item.id!==saved.id)].slice(0,8);
+      const updated=[saved,...old.filter(item=>item.id!==saved.id)];
       try{localStorage.setItem(RECENT_KEY,JSON.stringify(updated));}catch{/* Storage may be full. */}
       return updated;
     });
   },[game,history,initial,isConnected,redoStack,receipt,seat]);
+  // Live multiplayer rooms are resumed through their verified original seat.
+  // A projected multiplayer snapshot is never uploaded as a solo game.
+  cloudCapture.current=()=>{
+    const records=readCloudRecords();
+    if(!isConnected&&!connection.current&&!galleryPreview&&!onlineRoomsList.some(r=>r.room===game.roomId)){
+      const snapshot:SavedSession={id:sessionId.current,title:nameFor(game.kind),updated:Date.now(),initial,game:current.current,history,redoStack,receipt,seat};
+      if(meaningfulGame(snapshot))records.set(recordKey('game',snapshot.id),snapshot);
+    }
+    for(const room of onlineRoomsList){
+      const saved=isManagedRelay(room.endpoint)&&!room.token?{...room,actor:localActor(),token:playerToken()}:room;
+      records.set(roomKey(saved),saved);
+    }
+    return records;
+  };
+  const resumeCloudGame=(saved:SavedSession)=>{
+    loadRecent(saved);
+    try{localStorage.setItem(LAST_SESSION_KEY,JSON.stringify(saved));}catch{}
+  };
+  cloudUpdate.current=(updates,first,foreground,forks)=>{
+    const saved=recentGames(),rooms=onlineRooms();
+    setRecent(saved);setOnlineRoomsList(rooms);setPacks(getPacks());
+    const prefChange=[...updates.keys()].some(k=>k.startsWith('pref/'));
+    const pointer=cloudResume();
+    const activeKey=recordKey('game',sessionId.current);
+    const activeFork=forks.get(activeKey);
+    const forkSave=activeFork?saved.find(s=>recordKey('game',s.id)===activeFork):undefined;
+    if(forkSave&&!connection.current){resumeCloudGame(forkSave);inform('Concurrent edits preserved as a recovered game copy.');}
+    else if(!connection.current&&!new URLSearchParams(location.search).has('room')){
+      const target=pointer?.kind==='game'?saved.find(s=>recordKey('game',s.id)==='game/'+pointer.id):undefined;
+      const allowSwitch=(first||foreground)&&Date.now()-localActionAt.current>5000;
+      if(target&&(allowSwitch||target.id===sessionId.current&&updates.has(activeKey))&&
+        (target.id!==sessionId.current||updates.has(recordKey('game',target.id)))){
+        resumeCloudGame(target);
+      }
+      if(pointer?.kind==='room'&&allowSwitch){
+        const target=rooms.find(r=>roomKey(r)==='room/'+pointer.id);
+        if(target){
+          if(prefChange&&first){location.reload();return;}
+          joinRoom({room:target.room,endpoint:target.endpoint});
+        }
+      }
+    }
+    if(prefChange&&first&&!connection.current&&!galleryPreview&&Date.now()-localActionAt.current>5000){location.reload();return;}
+    setCloudReady(true);
+  };
+  useEffect(()=>{
+    if(!cloudSession||galleryPreview)return;
+    setCloudReady(false);
+    const engine=new AccountCloud(cloudSession.account,{capture:()=>cloudCapture.current(),onUpdate:(...args)=>cloudUpdate.current(...args),status:(value,detail)=>{setCloudStatus(value);setCloudDetail(detail??'');if(value==='Sync Needs Attention'||value==='Offline — Saved On This Device')setCloudReady(true);}});
+    cloud.current=engine;engine.start();
+    return()=>{engine.stop();if(cloud.current===engine)cloud.current=null;};
+  },[cloudSession?.id,cloudSession?.account,galleryPreview]);
   useEffect(()=>{
     const handleKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){if(folioZoom){setFolioZoom(null);return;}setBook(null);setReplayAt(null);}};
     window.addEventListener('keydown',handleKey);return()=>window.removeEventListener('keydown',handleKey);
@@ -926,7 +997,7 @@ export default function App(){
         <UserRound size={19}/>{accountSignedIn&&<span style={{color:'#85e3a1'}}>●</span>}
       </button>
     </div>}
-    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
+    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onAccountSession={value=>{setCloudSession(old=>old?.id===value?.id&&old?.account===value?.account?old:value);setAuthReady(true);}} onBeforeSignOut={async()=>{await cloud.current?.flush();cloud.current?.stop();}} games={recent} rooms={onlineRoomsList} showGames={showAccountGames} cloudStatus={cloudStatus} cloudDetail={cloudDetail} onContinueGame={id=>{const saved=recent.find(s=>s.id===id);if(saved){localActionAt.current=Date.now();loadRecent(saved);}}} onContinueRoom={(room,relay)=>joinRoom({room,endpoint:relay})} onSync={()=>void cloud.current?.flush()} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
     <div className="table-world">
       <TableCanvas tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
           writeReceipt('Move','Book · '+Math.round(bookOffset.x)+','+Math.round(bookOffset.y)+
@@ -1069,6 +1140,7 @@ export default function App(){
           </div>
           {tableControlPrefs.controlMode==='card'&&userMenu&&<div className="seneternal-card-user-menu">
             <button type="button" onClick={()=>{setUserMenu(false);setRosterOpen(false);setAccountOpen(true);}}><UserRound size={15}/> Account &amp; Friends</button>
+            <button type="button" onClick={()=>{setUserMenu(false);setRosterOpen(false);setShowAccountGames(true);setAccountOpen(true);}}><Layers size={15}/> Active Games {accountSignedIn&&<small style={{marginLeft:'auto'}}>{cloudStatus}</small>}</button>
             <button type="button" aria-expanded={rosterOpen} onClick={()=>setRosterOpen(v=>!v)}><UserRoundPlus size={15}/> Add / Remove Players</button>
             <button type="button" onClick={()=>setGamePaused(!radialPaused)}>{radialPaused?<Play size={15}/>:<Pause size={15}/>} {radialPaused?'Play':'Pause'}</button>
             <button type="button" onClick={()=>{setUserMenu(false);setRosterOpen(false);setSettingsPage('general');setBook('settings');}}><Settings2 size={15}/> Settings</button>
