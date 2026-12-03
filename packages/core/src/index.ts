@@ -1558,15 +1558,29 @@ export function applyCommand(state: GameState, command: Command): GameState {
       // Only cards/decks/tiles use the playmat slot-magnet system.
       const snapEligible=state.kind==='tcg'&&
         (obj.kind==='card'||obj.kind==='deck'||obj.kind==='tile');
-      const snapped=snapEligible?tcgPlacementPoint(x,y,state.centerMerges,p.snapMerged===true,
+      const ownerSeat=state.players.find(player=>player.id===command.actor)?.seat??Number(p.snapMergedSeat??obj.matSeat??0);
+      const fromHand=obj.kind==='card'&&obj.zone==='HAND';
+      const intendedPocket=snapEligible?tcgDropZone(x,y,ownerSeat):null;
+      let snapped=snapEligible?tcgPlacementPoint(x,y,state.centerMerges,p.snapMerged===true,
         Number.isInteger(p.snapMergedSeat)&&Number(p.snapMergedSeat)>=0&&Number(p.snapMergedSeat)<SEATS
           ?Number(p.snapMergedSeat):undefined,obj.scale??1,p.freePlacement===true,obj.rotation):null;
+      // A hand release must never be magnetically pulled back into the hand
+      // from a different visible play region or an ordinary tabletop point.
+      if(fromHand&&snapped&&tcgDropZone(snapped.x,snapped.y,snapped.seat)?.zone==='HAND'&&intendedPocket?.zone!=='HAND')snapped=null;
       const landing=snapEligible&&tcgDropZone(x,y,state.players.find(p=>p.seat===obj.matSeat)?.seat??Number(p.snapMergedSeat??obj.matSeat??0))?.zone==='TABLE'
         ?stackLanding(obj,x,y,new Set([obj.id])):null;
       obj.x=landing?.x??snapped?.x??x;
       obj.y=landing?.y??snapped?.y??y;
-      if(landing){
+      if(obj.kind==='card'&&intendedPocket?.zone==='HAND'){
+        // The actual private hand pocket wins over overlapping snap regions.
+        const hand=tcgMatCells(ownerSeat).find(c=>c.row===3&&c.column===1)!;
+        obj.x=snapped?.seat===ownerSeat&&tcgDropZone(snapped.x,snapped.y,ownerSeat)?.zone==='HAND'?snapped.x:x;
+        obj.y=snapped?.seat===ownerSeat&&tcgDropZone(snapped.x,snapped.y,ownerSeat)?.zone==='HAND'?snapped.y:y;
+        obj.zone='HAND';obj.matSeat=hand.seat;obj.owner=command.actor;obj.faceUp=true;
+        message='Returned '+obj.name+' to hand';
+      }else if(landing){
         obj.zone='TABLE';obj.matSeat=landing.seat??obj.matSeat;
+        if(fromHand)obj.faceUp=true;
         obj.carrierId=landing.carrierId;
         obj.order=1+Math.max(-1,...objects.filter(card=>card.id!==obj.id&&
           card.zone==='TABLE'&&card.matSeat===obj.matSeat&&
@@ -1583,7 +1597,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
         message=`Moved ${obj.name}`;
       }
       // A normal short drag lifts only this card from a deck stack.
-      if(obj.kind==='card'&&(obj.zone==='DECK'||obj.zone==='HAND')&&!snapped){obj.zone='TABLE';obj.faceUp=true;}
+      if(obj.kind==='card'&&(obj.zone==='DECK'||obj.zone==='HAND')&&!snapped&&intendedPocket?.zone!=='HAND'){obj.zone='TABLE';obj.faceUp=true;}
     }break;
     case 'MOVE_STACK': if(obj){
       // One atomic command moves the entire source stack, preserving each
