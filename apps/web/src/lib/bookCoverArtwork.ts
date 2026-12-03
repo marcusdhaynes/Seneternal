@@ -1,3 +1,4 @@
+import {accountStorage as localStorage} from './accountStorage.ts';
 /** Approved artwork is bundled locally and decoded once per cover revision.
  * The optional device-local override accepts the original high-resolution
  * front-panel crop, without uploading personal images to a server. */
