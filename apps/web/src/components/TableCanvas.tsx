@@ -5560,7 +5560,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             className={'seneternal-held-card'+(selectedSet.current.has(card.id)?' is-selected':'')+
               (isDragging?' is-dragging':'')}
             style={{left:`calc(50% + ${offset}px)`,
-              transform:`translateX(-50%) rotate(${angle}deg)`,
+              '--held-angle':`${angle}deg`,
               zIndex:10+index} as React.CSSProperties}
             data-game-card-id={card.id} title={card.name} aria-label={'Hand card '+card.name}
             onPointerDown={e=>beginHeldHandDrag(e,card.id)}

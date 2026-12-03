@@ -4918,9 +4918,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-held-card.is-dragging{opacity:.12;pointer-events:none}
 
 /* Held cards magnify upward without shifting their fan anchor. */
-.seneternal-held-card{transform-origin:50% 100%;scale:1;transition:scale .17s cubic-bezier(.2,.8,.2,1),bottom .17s ease,filter .14s ease,box-shadow .14s ease}
-.seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){scale:2;bottom:0;z-index:200!important}
-.seneternal-held-card.is-dragging{scale:1;transition:none}
+.seneternal-held-card{transform-origin:50% 100%;--held-magnification:1;transform:translateX(-50%) rotate(var(--held-angle,0deg)) scale(var(--held-magnification));transition:transform .17s cubic-bezier(.2,.8,.2,1),filter .14s ease,box-shadow .14s ease}
+.seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){--held-magnification:2;z-index:200!important}
+.seneternal-held-card.is-dragging{--held-magnification:1;transition:none}
 .seneternal-hand-drop-rail{height:40px;background:linear-gradient(0deg,#1f2d2355,#2b2c2210)}
 @media(max-width:600px){.seneternal-hand-drop-rail{height:36px}}
 .seneternal-card-tab{border:.6px solid #a8a4a0;background:linear-gradient(135deg,#e7e5dd45 0%,transparent 22%,#090c1899 68%,#c4bdab22),url('./assets/metal/gunmetal.png');background-size:100% 100%,96px 96px;box-shadow:inset 0 .6px .4px #fff7,inset 0 -.9px .6px #050608,0 1px 1.5px #000b;color:#eee7d5}

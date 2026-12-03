@@ -142,11 +142,25 @@ try{
   throw e;
  }
  const host=handPage.locator('.pixi-host');
- let source=await handCard.boundingBox();assert.ok(source);
- await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
- await handPage.waitForTimeout(220);
- source=await handCard.boundingBox();assert.ok(source);
- await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
+ // Find a real, unobstructed point on the current card, including the
+ // partially clipped fan. Do not reuse a stale pre-camera/hover rectangle.
+ const aimHeldCard=async()=>{
+  const point=await handCard.evaluate(el=>{
+   const b=el.getBoundingClientRect();
+   const h=el.closest('.pixi-host').getBoundingClientRect();
+   const left=Math.max(0,b.left,h.left),right=Math.min(innerWidth,b.right,h.right);
+   const top=Math.max(0,b.top,h.top),bottom=Math.min(innerHeight,b.bottom,h.bottom);
+   for(const fy of [.75,.5,.25,.9,.1])for(const fx of [.5,.35,.65,.2,.8]){
+    const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
+    if(right>left&&bottom>top&&document.elementFromPoint(x,y)?.closest('.seneternal-held-card')===el)return {x,y};
+   }
+   throw Error('No exposed pointer target on held card: '+JSON.stringify({card:b.toJSON(),host:h.toJSON(),hit:document.elementFromPoint((left+right)/2,(top+bottom)/2)?.outerHTML.slice(0,300)}));
+  });
+  await handPage.mouse.move(point.x,point.y);
+  await handPage.waitForFunction(({x,y})=>document.elementFromPoint(x,y)?.closest('.seneternal-held-card')?.dataset.gameCardId==='hand-smoke-card',point,{timeout:5000,polling:100});
+  return point;
+ };
+ await aimHeldCard();
  // Wait for actual camera rendering to settle, rather than sleeping an
  // assumed amount of wall time on a software-rendered CI runner.
  const settled=await handPage.waitForFunction(()=>{
@@ -165,6 +179,7 @@ try{
  // sentinel's occupied stack. This independently tests card transfer.
  const target={x:before.x+before.width*2.1,y:before.y+before.height/2};
  assert.ok(target.y>0&&target.y<870);
+ await aimHeldCard();
  await handPage.mouse.down();
  await handPage.mouse.move(target.x,target.y,{steps:18});
  await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
@@ -203,11 +218,7 @@ try{
   }
   assert.equal(await host.getAttribute('data-camera-transform'),fixed,'Camera moved during return to hand');
   await handPage.mouse.up();try{await readZone('HAND');}catch(error){console.error('Return to hand failed',await handPage.evaluate(()=>({objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.map(o=>({id:o.id,zone:o.zone,x:o.x,y:o.y,owner:o.owner})),text:document.body.innerText.slice(-1800)})));throw error;}await handCard.waitFor({state:'visible'});
-  let hb2=await handCard.boundingBox();assert.ok(hb2);
-  await handPage.mouse.move(hb2.x+hb2.width/2,Math.min(850,hb2.y+hb2.height/2));
-  await handPage.waitForTimeout(180);
-  hb2=await handCard.boundingBox();assert.ok(hb2);
-  await handPage.mouse.move(hb2.x+hb2.width/2,Math.min(850,hb2.y+hb2.height/2));
+  await aimHeldCard();
   const beforeOut=await host.getAttribute('data-camera-transform');
   await handPage.mouse.down();await handPage.mouse.move(target.x,target.y,{steps:8});
   await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
