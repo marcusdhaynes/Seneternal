@@ -4783,3 +4783,84 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-held-hand::before{content:'';position:absolute;inset:8px 12% 0;border:1px solid transparent;border-radius:16px 16px 0 0;pointer-events:none;transition:background .2s,border-color .2s}
 .is-hand-drop-target .seneternal-held-hand::before{border-color:#bfa67485;background:linear-gradient(0deg,#bfa67422,transparent);box-shadow:inset 0 0 18px #bfa67418}
 .seneternal-card-tab{transition:opacity .35s ease,background .14s ease,color .14s ease,border-color .14s ease}
+
+/* The compact dock is a single three-segment brass switch. Focus adds
+   exactly two equal-width segments to its right and then retracts. */
+.seneternal-unified-dock.seneternal-movable-chat{
+ --dock-segment:34px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;
+ padding:3px;gap:0;width:max-content;max-width:calc(100% - 18px)
+}
+.seneternal-unified-dock .seneternal-card-mode-hud{
+ display:flex;flex-flow:row nowrap;align-items:center;justify-content:flex-start;
+ gap:0;min-width:0;max-width:100%;width:max-content;flex:none;
+}
+.seneternal-unified-dock .seneternal-card-mode-hud button{
+ width:var(--dock-segment);height:var(--dock-segment);flex:0 0 var(--dock-segment);
+ min-width:var(--dock-segment);min-height:var(--dock-segment);margin:0;padding:0;
+ border:0;border-radius:3px;box-shadow:inset 0 0 0 1px #a88b5b60;
+ background:linear-gradient(180deg,#58412b,#302318);color:#f0dcb4;
+}
+.seneternal-unified-dock .seneternal-card-mode-hud button[aria-expanded=true],
+.seneternal-unified-dock .seneternal-card-mode-hud button.focus-current{
+ box-shadow:inset 0 0 0 1px #d0ad70,inset 0 1px 4px #0005;
+ background:linear-gradient(180deg,#785938,#46301e);color:#fff0c7;
+}
+.seneternal-unified-dock .seneternal-card-mode-hud button:hover,
+.seneternal-unified-dock .seneternal-card-mode-hud button:focus-visible{
+ background:linear-gradient(180deg,#96734a,#573d26);color:#fff8de;
+}
+.seneternal-unified-dock .seneternal-chat-grip{
+ flex:0 0 18px;width:18px;padding:0;justify-content:center;
+}
+.seneternal-unified-dock .seneternal-view-choice{
+ flex:0 0 auto;width:var(--dock-segment);display:flex;flex-wrap:nowrap;
+ padding:0;margin:0;gap:0;overflow:hidden;
+ transition:width .24s cubic-bezier(.22,.8,.25,1);
+}
+.seneternal-unified-dock .seneternal-view-choice.is-expanded{
+ width:calc(3 * var(--dock-segment));
+}
+.seneternal-unified-dock .seneternal-view-choice button{
+ flex-shrink:0;opacity:1;
+}
+.seneternal-unified-dock .seneternal-chat-toolstrip{flex:none;margin:0;padding:0;gap:0}
+.seneternal-dock-content[hidden],.seneternal-dock-voice[hidden]{display:none!important}
+.seneternal-unified-dock .seneternal-dock-content{
+ flex:none;min-width:0;width:min(250px,calc(100vw - 32px));max-width:100%;
+ padding:5px 1px 2px;margin-top:4px;
+}
+.seneternal-unified-dock .seneternal-card-user-menu{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:2px;
+}
+.seneternal-unified-dock .seneternal-card-user-menu button{
+ display:flex;align-items:center;justify-content:flex-start;gap:7px;width:100%;
+ min-height:28px;padding:4px 7px;white-space:normal;text-align:left;
+ border-radius:3px;
+}
+.seneternal-unified-dock .seneternal-card-user-menu button[aria-expanded=true]{
+ border-color:#dfbc78;background:linear-gradient(145deg,#936c40,#4a3220);
+}
+.seneternal-dock-section-title{
+ color:#cdb17d;font:600 11px Georgia,serif;letter-spacing:.04em;
+ margin:5px 1px 4px;
+}
+.seneternal-unified-dock .seneternal-voice-controls{
+ display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:0;margin:0;
+}
+.seneternal-unified-dock .seneternal-voice-controls button{
+ width:auto;flex:0 0 auto;min-width:28px;height:27px;min-height:27px;
+ padding:3px 5px;gap:4px;border:1px solid #94764c;border-radius:4px;
+}
+.seneternal-unified-dock .seneternal-voice-controls button:first-child{font-size:11px}
+.seneternal-voice-roster{display:grid;gap:2px;margin-top:4px}
+.seneternal-voice-player{
+ display:flex;align-items:center;justify-content:space-between;gap:5px;
+ padding:2px 3px 2px 7px;border:1px solid #9b7d4d55;border-radius:4px;
+ background:linear-gradient(145deg,#28251d,#1b201a);color:#f0dfbb;font-size:11px;
+}
+.seneternal-voice-player span{min-width:0;overflow-wrap:anywhere}
+.seneternal-unified-dock .seneternal-voice-player button{width:26px;height:26px;min-width:26px;min-height:26px;padding:0}
+.seneternal-unified-dock .seneternal-voice-player button[aria-pressed=true]{color:#f2a898;border-color:#af7a65}
+.seneternal-unified-dock .seneternal-dock-voice:not([hidden]){padding-bottom:4px;border-bottom:1px solid #b497624d}
+@media(max-width:340px){.seneternal-unified-dock.seneternal-movable-chat{--dock-segment:30px}}
+@media(prefers-reduced-motion:reduce){.seneternal-unified-dock .seneternal-view-choice{transition:none}}
