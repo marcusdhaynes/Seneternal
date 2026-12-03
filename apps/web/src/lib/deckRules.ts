@@ -42,8 +42,14 @@ export function runDeckLua(script:string,context:ReturnType<typeof deckLuaContex
   const finish=(result:LuaDeckResult)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);worker.terminate();resolve(result);};
   const fail=(error:string)=>finish({status:'error',notices:[],error});
   const cancel=()=>fail('Validation cancelled');
-  const timer=setTimeout(()=>fail('Lua validation timed out'),2500);
-  worker.onmessage=(e:MessageEvent<LuaDeckResult>)=>finish(e.data);
+  // Separate initialization (WASM download/compile) from the execution
+  // budget. Cold workers must not lose their first rule on slower devices.
+  let timer=setTimeout(()=>fail('Lua runtime initialization timed out'),15000);
+  worker.onmessage=(e:MessageEvent<LuaDeckResult|{status:'ready'}>)=>{
+   if(e.data.status==='ready'){
+    clearTimeout(timer);timer=setTimeout(()=>fail('Lua validation timed out'),2500);
+   }else finish(e.data);
+  };
   worker.onerror=e=>fail(e.message||'Lua worker failed');
   if(signal?.aborted){cancel();return;}
   signal?.addEventListener('abort',cancel,{once:true});

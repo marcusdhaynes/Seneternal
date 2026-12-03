@@ -99,6 +99,9 @@ try{
  // Run the actual deckbuilder with real pointer capture and production
  // styles, checking that the release never changes the live geometry.
  const splitPage=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'no-preference'});
+ splitPage.on('pageerror',e=>console.error('Deckbuilder browser error:',e));
+ splitPage.on('console',m=>{if(m.type()==='error')console.error('Deckbuilder console:',m.text());});
+ splitPage.on('requestfailed',req=>{if(req.url().includes('wasm')||req.url().includes('wasmoon')||req.url().includes('deckRules'))console.error('Lua resource failed:',req.url(),req.failure());});
  await splitPage.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:5173/')?route.continue():route.abort());
  await splitPage.goto('http://127.0.0.1:5173/test-fixtures/deck-resize.html');
  const splitter=splitPage.getByRole('button',{name:'Resize Deck Panel'});
@@ -129,21 +132,25 @@ try{
  await splitPage.setViewportSize({width:1280,height:800});
  await splitPage.getByRole('button',{name:'Rules',exact:true}).click();
  const editor=splitPage.getByRole('textbox',{name:'Deck rule Lua'});
+ const waitLuaStatus=async(status)=>{
+  try{await splitPage.getByRole('dialog',{name:'Deck Rules',exact:true}).getByText('Validation: '+status,{exact:true}).waitFor({timeout:25000});}
+  catch(error){console.error('Lua validation diagnostics',await splitPage.evaluate(()=>({dialog:document.querySelector('.tcgb-rules-pane')?.innerText,ruleStatus:[...document.querySelectorAll('.tcgb-deckhead span')].map(x=>x.textContent),script:document.querySelector('textarea[aria-label="Deck rule Lua"]')?.value,location:location.href})));throw error;}
+ };
  const invalid='report("error","Imported rule is active")';
  await splitPage.getByLabel('Import Lua file').setInputFiles({name:'test.lua',mimeType:'text/plain',buffer:Buffer.from(invalid)});
  await splitPage.waitForFunction(source=>document.querySelector('textarea[aria-label="Deck rule Lua"]')?.value===source,invalid);
- await splitPage.getByText('Validation: invalid',{exact:true}).waitFor({timeout:20000});
- await splitPage.getByText('Imported rule is active',{exact:true}).waitFor();
+ await waitLuaStatus('invalid');
+ await splitPage.getByRole('dialog',{name:'Deck Rules',exact:true}).getByText('Imported rule is active',{exact:true}).waitFor();
  const valid='report("notice","Edited rule is active")';
  await editor.fill(valid);
- await splitPage.getByText('Validation: valid',{exact:true}).waitFor({timeout:20000});
- await splitPage.getByText('Edited rule is active',{exact:true}).waitFor();
+ await waitLuaStatus('valid');
+ await splitPage.getByRole('dialog',{name:'Deck Rules',exact:true}).getByText('Edited rule is active',{exact:true}).waitFor();
  const persisted=await splitPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.deck-workspace.v1')||'[]').some(d=>d.rulesLua==='report("notice","Edited rule is active")'));
  assert.ok(persisted,'Lua changes must persist immediately without closing the editor');
  await splitPage.reload();await splitter.waitFor({state:'visible'});await splitter.click();
  await splitPage.getByRole('button',{name:'Rules',exact:true}).click();
  assert.equal(await editor.inputValue(),valid);
- await splitPage.getByText('Validation: valid',{exact:true}).waitFor({timeout:20000});
+ await waitLuaStatus('valid');
  console.log('PASS: actual Lua import, immediate validation, autosave and reload');
  await splitPage.close();
  // Exercise the real application, not the isolated controls fixture.

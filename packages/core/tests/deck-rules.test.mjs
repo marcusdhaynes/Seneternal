@@ -12,3 +12,8 @@ test('Lua imports preserve source and reject non-Lua, malformed UTF-8, compiled 
  assert.equal(await readDeckLuaFile(new File(['\ufeff'+source],'rules.lua')),source);
  for(const file of [new File([source],'rules.json'),new File([new Uint8Array([255,254])],'rules.lua'),new File([new Uint8Array([27,76,117,97])],'compiled.lua'),new File(['x'.repeat(30001)],'large.lua')])await assert.rejects(()=>readDeckLuaFile(file));
 });
+
+test('Lua reports work with restricted Wasmoon engine and deck data',async()=>{
+ const vm=await new LuaFactory().createEngine({injectObjects:false,enableProxy:false});const reports=[];
+ try{vm.global.set('report',(severity,message)=>reports.push([severity,message]));await vm.doString('deck={entries={{quantity=4}}}; os=nil; io=nil; package=nil; debug=nil; require=nil; if deck.entries[1].quantity>3 then report("error","too many copies") end');assert.deepEqual(reports,[['error','too many copies']]);}finally{vm.global.close();}
+});

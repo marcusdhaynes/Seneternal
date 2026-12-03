@@ -18,6 +18,7 @@ self.onmessage=async(event:MessageEvent<{script:string;context:unknown}>)=>{
     notices.push({severity:severity==='notice'?'notice':'warning',message:message.slice(0,2000)});
    });
    await engine.doString('deck='+luaLiteral(event.data.context));
+   self.postMessage({status:'ready'});
    await engine.doString(event.data.script);
    if(omitted)notices.push({severity:'notice',message:omitted+' additional messages omitted.'});
    const result:LuaDeckResult={status:invalid?'invalid':unknown?'unverified':'valid',notices};
