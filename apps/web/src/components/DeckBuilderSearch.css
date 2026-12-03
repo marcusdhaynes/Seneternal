@@ -161,3 +161,19 @@
  .tcgb-row-meta{overflow-wrap:anywhere}
 }
 .tcg-builder[data-game].tcg-builder .tcgb-deck .tcgb-deckhead :is(input,select,summary),.tcg-builder[data-game].tcg-builder .tcgb-deck .tcgb-actions button{min-width:0!important;max-width:100%;box-sizing:border-box}
+
+/* Deck actions share the saved-deck selector's width; wrap only when needed. */
+.tcg-builder[data-game].tcg-builder .tcgb-saved-selector{flex-wrap:wrap;align-items:center}
+.tcg-builder[data-game].tcg-builder .tcgb-saved-selector select{flex:1 1 80px;min-width:0!important}
+.tcg-builder[data-game].tcg-builder .tcgb-saved-selector button{min-width:0!important;max-width:100%;white-space:normal}
+.tcgb-save-status{color:#b6d8a1}
+.tcgb-rules-pane{width:min(100%,560px);max-width:100%;left:auto}
+.tcgb-rules-content{overflow:auto;min-width:0}
+.tcgb-rules-content section{display:grid;gap:6px;min-width:0}
+.tcgb-rules-content textarea{width:100%;min-width:0;box-sizing:border-box;min-height:220px;resize:vertical;font:11px/1.4 monospace;tab-size:2}
+.tcgb-rules-add{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.tcgb-rules-add select{flex:1 1 130px;min-width:0}
+.tcgb-rule-line{display:flex;gap:6px;align-items:center;border-top:1px solid var(--studio-outline,#b49a63);padding:4px 0;min-width:0}
+.tcgb-rule-line>span{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
+.tcgb-rule-line small[data-passed=true]{color:#b6d8a1}.tcgb-rule-line small[data-passed=false]{color:#ffb5a5}
+.tcgb-rule-line button{flex:none}

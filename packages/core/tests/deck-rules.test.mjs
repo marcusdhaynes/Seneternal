@@ -1,0 +1,12 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {validateDeckRules,evaluateDeckRules,defaultDeckRules,storedDeckRules} from '../../../apps/web/src/lib/deckRules.ts';
+import {newDeck,duplicateDeck,deckChecks} from '../../../apps/web/src/lib/deckWorkspace.ts';
+const entry=(name,quantity,section='Main',colors=['Amber'])=>({card:{id:name,game:'lorcana',name,colors,types:[],legalities:{},attributes:{}},quantity,section,owned:0,notes:'',tags:[]});
+const sample=()=>({...newDeck('lorcana'),entries:[entry('A',4),entry('a',2,'Sideboard'),entry('B',10,'Maybeboard',['Ruby'])]});
+test('rules evaluate combined sections, normalized copies and excluded Maybeboard',()=>{
+ const rules=validateDeckRules({version:1,useDefaultChecks:false,rules:[{kind:'count',sections:['Main','Sideboard'],min:6,max:6},{kind:'copies',max:4,except:[]},{kind:'colors',max:1},{kind:'banned',names:['B']},{kind:'required',names:['A']},{kind:'allowed-colors',colors:['amber']}]});
+ const deck={...sample(),rules};assert.deepEqual(evaluateDeckRules(deck,rules).map(r=>r.passed),[true,false,true,true,true,true]);assert.equal(deckChecks(deck).length,1);
+});
+test('copy exceptions and disabled defaults work',()=>{const deck=sample();deck.rules={version:1,useDefaultChecks:false,rules:[{kind:'copies',max:4,except:['a']}]};assert.equal(deckChecks(deck).length,0);});
+test('reject unsupported versions, executable fields, malformed values and inverted bounds',()=>{for(const value of [{version:2,useDefaultChecks:true,rules:[]},{...defaultDeckRules(),eval:'alert(1)'},{...defaultDeckRules(),rules:[{kind:'script',code:'x'}]},{...defaultDeckRules(),rules:[{kind:'count',sections:['Main'],min:5,max:4}]},{...defaultDeckRules(),rules:[{kind:'copies',max:-1,except:[]}]}])assert.throws(()=>validateDeckRules(value));assert.deepEqual(storedDeckRules(null),defaultDeckRules());});
+test('duplicate has independent identity, entries, metadata and rule set',()=>{const original=sample();original.rules={version:1,useDefaultChecks:false,rules:[{kind:'copies',max:4,except:[]}]};const copy=duplicateDeck(original);assert.notEqual(copy.id,original.id);assert.match(copy.name,/Copy/);assert.deepEqual(copy.entries,original.entries);assert.deepEqual(copy.rules,original.rules);copy.entries[0].quantity=1;copy.rules.rules[0].max=1;assert.equal(original.entries[0].quantity,4);assert.equal(original.rules.rules[0].max,4);});

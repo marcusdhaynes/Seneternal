@@ -1,12 +1,14 @@
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {createPortal} from 'react-dom';
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
-import {BarChart3,Check,Download,FileInput,Layers,Plus,RefreshCw,ChevronDown,Settings2,Trash2,Upload,X} from 'lucide-react';
+import {BarChart3,Check,Copy,Download,FileInput,Layers,Plus,RefreshCw,ChevronDown,Settings2,Trash2,Upload,X} from 'lucide-react';
 import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,type CatalogUpdate,type TcgId} from '../lib/tcgCatalog';
-import {changeDeckEntry,deckChecks,deckQuantity,deckStats,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
+import {changeDeckEntry,deckChecks,deckQuantity,deckStats,duplicateDeck,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
 import {DeckTagSearch} from './DeckTagSearch';
+import {DeckRulesEditor} from './DeckRulesEditor';
+import {storedDeckRules} from '../lib/deckRules';
 import {rememberDeckboxGame} from '../lib/deckboxContext';
 import './DeckBuilderSearch.css';
 import './LorcanaDeckStudio.css';
@@ -29,7 +31,11 @@ function download(name:string,content:string,type='text/plain'){
 export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0].id,initialDeckId,
  snapMerged,onSnapMerged,mergeHoverMs,onMergeHoverMs}:Props){
  const [decks,setDecks]=useState<SavedDeck[]>(readDecks);
- useEffect(()=>{const refresh=()=>setDecks(readDecks());window.addEventListener('seneternal:cloud-decks',refresh);return()=>window.removeEventListener('seneternal:cloud-decks',refresh);},[]);
+ const decksRef=useRef(decks);
+ const [saved,setSaved]=useState(true);
+ const [rulesOpen,setRulesOpen]=useState(false);
+ const updateDecks=(fn:(old:SavedDeck[])=>SavedDeck[])=>{const next=fn(decksRef.current);if(next.length>100){setSaved(false);return false;}decksRef.current=next;setSaved(saveDecks(next));setDecks(next);return true;};
+ useEffect(()=>{const refresh=()=>{const next=readDecks();decksRef.current=next;setDecks(next);};window.addEventListener('seneternal:cloud-decks',refresh);return()=>window.removeEventListener('seneternal:cloud-decks',refresh);},[]);
  const [activeId,setActiveId]=useState(()=>{
   if(initialDeckId)return initialDeckId;
   try{return localStorage.getItem('seneternal.deck-active.v1')||'';}catch{return '';}
@@ -66,10 +72,10 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [studioTheme,setStudioTheme]=useState<StudioTheme>(()=>{try{return normalizeStudioTheme(localStorage.getItem(STUDIO_THEME_KEY));}catch{return 'spectrum';}});
  useEffect(()=>{try{localStorage.setItem(STUDIO_THEME_KEY,studioTheme);}catch{/* ephemeral */}},[studioTheme]);
  useEffect(()=>{
-  if((!settingsOpen&&!chosen)||cardZoom||showFilters)return;
-  const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();if(settingsOpen)setSettingsOpen(false);else setChosen(null);}};
+  if((!settingsOpen&&!chosen&&!rulesOpen)||cardZoom||showFilters)return;
+  const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();if(rulesOpen)setRulesOpen(false);else if(settingsOpen)setSettingsOpen(false);else setChosen(null);}};
   document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key);
- },[settingsOpen,chosen,cardZoom,showFilters]);
+ },[settingsOpen,chosen,cardZoom,showFilters,rulesOpen]);
  const [showImages,setShowImages]=useState(()=>{
   try{return localStorage.getItem('seneternal.tcg.images.v1')!=='off';}catch{return true;}
  });
@@ -94,11 +100,11 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const config=configFor(game);
  const active=decks.find(d=>d.id===activeId&&d.game===game);
  const message=(msg:string)=>{setNotice(msg);window.setTimeout(()=>setNotice(s=>s===msg?'':s),4000);};
- const edit=(fn:(deck:SavedDeck)=>SavedDeck)=>setDecks(old=>old.map(d=>d.id===activeId?fn(d):d));
+ const edit=(fn:(deck:SavedDeck)=>SavedDeck)=>updateDecks(old=>old.map(d=>d.id===activeId?fn(d):d));
  const create=(id:TcgId)=>{
-  const entry=newDeck(id);setDecks(old=>[entry,...old]);setActiveId(entry.id);setSection('Main');
+  const entry=newDeck(id);if(!updateDecks(old=>[entry,...old])){message('100 deck limit reached. Delete a deck before creating another.');return;}setActiveId(entry.id);setSection('Main');
  };
- useEffect(()=>{saveDecks(decks);},[decks]);
+ const duplicate=()=>{if(!active)return;const copy=duplicateDeck(active);if(!updateDecks(old=>[copy,...old])){message('100 deck limit reached.');return;}setActiveId(copy.id);message('Deck duplicated');};
  useEffect(()=>{try{localStorage.setItem('seneternal.tcg.riftbound.endpoint.v1',riotEndpoint);}catch{/* ephemeral */}},[riotEndpoint]);
  useEffect(()=>{try{localStorage.setItem('seneternal.tcg.images.v1',showImages?'on':'off');}catch{/* ephemeral */}},[showImages]);
  useEffect(()=>{try{localStorage.setItem('seneternal.tcg.compact.v1',compact?'on':'off');}catch{/* ephemeral */}},[compact]);
@@ -186,9 +192,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       // with full fidelity even if the provider API is temporarily offline.
       const copy:SavedDeck={...newDeck(raw.game),name:String(raw.name||'Imported deck').slice(0,90),
        format:String(raw.format||configFor(raw.game).formats[0]),
-       description:String(raw.description||'').slice(0,1000),
+       description:String(raw.description||'').slice(0,1000),rules:storedDeckRules(raw.rules),
        entries:raw.entries.slice(0,1000).map(e=>({...e,quantity:Math.min(99,e.quantity)}))};
-      setDecks(d=>[copy,...d]);pickGame(copy.game);setActiveId(copy.id);
+      if(!updateDecks(d=>[copy,...d]))throw Error('100 deck limit reached');pickGame(copy.game);setActiveId(copy.id);
       setImportStatus('Native Seneternal deck restored · '+copy.entries.length+' entries');
       message('Restored '+configFor(copy.game).name+' deck with all card details');
       return;
@@ -241,7 +247,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
    fresh.format=parsed.format;
   const finished=importResolved.matched.reduce((deck,{row,card,section})=>
    changeDeckEntry(deck,card,section,row.quantity),fresh);
-  setDecks(prev=>[finished,...prev]);pickGame(target);setActiveId(finished.id);
+  if(!updateDecks(prev=>[finished,...prev])){message('100 deck limit reached');return;}pickGame(target);setActiveId(finished.id);
   setImportStatus('Saved new '+configFor(target).name+' deck · '+
    importResolved.matched.length+' card lines');
   setDeckShare(1);
@@ -307,7 +313,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
    </section>
    <DeckSplitHandle share={deckShare} onChange={setDeckShare} container={splitRef}/>
    <aside className="tcgb-deck" aria-hidden={deckShare===0?true:undefined}>
-    <div className="tcgb-deckhead"><div className="tcgb-saved-selector"><select aria-label="Select saved deck" value={activeId} onChange={e=>setActiveId(e.target.value)}>{decks.filter(d=>d.game===game).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={14}/></button></div><div className="tcgb-deckmeta tcgb-compact-meta">
+    <div className="tcgb-deckhead"><div className="tcgb-saved-selector"><select aria-label="Select saved deck" value={activeId} onChange={e=>setActiveId(e.target.value)}>{decks.filter(d=>d.game===game).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={14}/></button><button type="button" title="Duplicate deck" aria-label="Duplicate deck" disabled={!active} onClick={duplicate}><Copy size={14}/></button><button type="button" disabled={!active} onClick={()=>setRulesOpen(true)}>Rules</button></div><div className="tcgb-deckmeta tcgb-compact-meta">
      <details className="tcgb-deck-view tcgb-view-anchor"><summary>View <ChevronDown size={11}/></summary><div className="tcgb-view-menu"><b>Layout</b><div><button aria-pressed={deckLayout==='grid'} onClick={()=>setDeckLayout('grid')}>Grid</button><button aria-pressed={deckLayout==='list'} onClick={()=>setDeckLayout('list')}>Detail</button></div><b>Cards Per Row</b><div><button aria-label="Fewer deck cards per row" onClick={()=>setDeckRows(v=>Math.max(1,v-1))}>−</button><span>{deckRows}</span><button aria-label="More deck cards per row" onClick={()=>setDeckRows(v=>Math.min(8,v+1))}>+</button></div><b>Sort By</b><select aria-label="Sort deck cards" value={deckSort} onChange={e=>setDeckSort(e.target.value)}>{['color','name','cost','set','rarity','type','price',...(game==='lorcana'?['Strength','Willpower','Lore','Movement']:[])].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select><button onClick={()=>setDeckDescending(v=>!v)}>{deckDescending?'Descending ↓':'Ascending ↑'}</button><button onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Done</button></div></details>
      <label className="tcgb-deck-name">Deck Name<input maxLength={90} value={active?.name||''} onChange={e=>edit(d=>({...d,name:e.target.value,updated:Date.now()}))}/></label>
      <label className="tcgb-deck-section">Section<select aria-label="Deck Section" value={section} onChange={e=>setSection(e.target.value)}>{config.sections.map(s=><option value={s} key={s}>{s==='Sideboard'?'Side':s==='Maybeboard'?'Maybe':s} · {active?deckQuantity(active,s):0}</option>)}</select></label>
@@ -315,7 +321,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       {config.formats.map(f=><option key={f}>{f}</option>)}</select></label>
     </div>
     <div className="tcgb-numbers tcgb-compact-numbers">
-     <span>{active?deckQuantity(active):0} Cards</span><span>{stats?.unique||0} Uniques</span><span>{stats?.unknownPrices?'Price From $':'Price $'}{(stats?.price||0).toFixed(2)}</span>
+     <span className="tcgb-save-status" role="status">{saved?'Saved':'Not saved to device'}</span><span>{active?deckQuantity(active):0} Cards</span><span>{stats?.unique||0} Uniques</span><span>{stats?.unknownPrices?'Price From $':'Price $'}{(stats?.price||0).toFixed(2)}</span>
      <span className={warnings.some(w=>w.severity==='warning')?'tcgb-alert':''}>{warnings.length} Notices</span>
     </div></div>
     <div className="tcgb-deckbody">
@@ -389,12 +395,13 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
        <button type="button" title={'Export '+extension.toUpperCase()} aria-label={'Export '+extension.toUpperCase()} disabled={!active} onClick={()=>exportDeck(extension)}><Download size={15}/></button>
       </div>)}</div>
      <button type="button" className="tcgb-delete" title="Delete Deck" aria-label="Delete Deck" onClick={()=>{
-      if(active&&window.confirm('Delete deck '+active.name+'?')){setDecks(ds=>ds.filter(d=>d.id!==active.id));setActiveId('');}
+      if(active&&window.confirm('Delete deck '+active.name+'?')){updateDecks(ds=>ds.filter(d=>d.id!==active.id));setActiveId('');}
      }}><Trash2 size={14}/></button></footer>
    </aside>
   </div>
   <footer className="tcgb-footnote"><span><a href={config.url} target="_blank" rel="noreferrer">{config.provider}</a> · {game==='riftbound'?'Riot authorization required':'Locally cached · 24h'} · Unofficial catalogue viewer</span>
    {notice&&<span role="status"><Check size={13}/>{notice}</span>}</footer>
+  {rulesOpen&&active&&<DeckRulesEditor key={active.id} deck={active} onChange={rules=>edit(d=>({...d,rules,updated:Date.now()}))} onClose={()=>setRulesOpen(false)}/>}
   {settingsOpen&&<div className="tcgb-settings-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setSettingsOpen(false);}}><div className="tcgb-settings-pane" role="dialog" aria-modal="true" aria-label="TCG settings">
    <div className="tcgb-settings-heading"><div><strong>TCG & Deck Builder Settings</strong>
     <small>Table interactions · card browser · catalogue</small></div>

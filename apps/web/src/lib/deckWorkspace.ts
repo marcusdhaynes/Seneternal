@@ -1,14 +1,19 @@
 import {accountStorage as localStorage} from './accountStorage.ts';
 import {rememberDeckDeletions} from './accountCloud.ts';
 import {configFor,type CatalogCard,type TcgId} from './tcgCatalog.ts';
+import {defaultDeckRules,storedDeckRules,evaluateDeckRules,type DeckRuleSet} from './deckRules.ts';
 export interface DeckEntry{card:CatalogCard;section:string;quantity:number;owned:number;notes:string;tags:string[]}
-export interface SavedDeck{id:string;game:TcgId;name:string;format:string;description:string;updated:number;entries:DeckEntry[]}
+export interface SavedDeck{id:string;game:TcgId;name:string;format:string;description:string;updated:number;entries:DeckEntry[];rules?:DeckRuleSet}
 const STORAGE='seneternal.deck-workspace.v1';
 export const newDeck=(game:TcgId):SavedDeck=>({
  id:'deck-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),
  game,name:'Untitled deck',format:configFor(game).formats[0],
- description:'',updated:Date.now(),entries:[]
+ description:'',updated:Date.now(),entries:[],rules:defaultDeckRules()
 });
+export function duplicateDeck(deck:SavedDeck):SavedDeck{
+ const copy=structuredClone(deck);
+ return {...copy,id:newDeck(deck.game).id,name:(deck.name.slice(0,83)+' (Copy)').slice(0,90),updated:Date.now(),rules:storedDeckRules(copy.rules)};
+}
 export function deckQuantity(deck:SavedDeck,section?:string){
  return deck.entries.filter(x=>!section||x.section===section).reduce((total,e)=>total+e.quantity,0);
 }
@@ -28,7 +33,9 @@ export function patchDeckEntry(deck:SavedDeck,section:string,id:string,update:Pa
 }
 export type DeckCheck={severity:'notice'|'warning';message:string};
 export function deckChecks(deck:SavedDeck):DeckCheck[]{
- const a:DeckCheck[]=[];
+ const rules=storedDeckRules(deck.rules);
+ const a:DeckCheck[]=evaluateDeckRules(deck,rules).filter(r=>!r.passed).map(r=>({severity:'warning',message:'Rule '+(r.rule+1)+': '+r.message}));
+ if(!rules.useDefaultChecks)return a;
  const qty=(section:string)=>deckQuantity(deck,section);
  const main=qty('Main');const name=deck.game;
  const advisory=(pass:boolean,message:string)=>{if(!pass)a.push({severity:'warning',message});};
@@ -79,7 +86,7 @@ export function deckChecks(deck:SavedDeck):DeckCheck[]{
      ' — verify currently applicable tournament rules.'});
   }
  }
- return a.slice(0,24);
+ return a;
 }
 export function readDecks():SavedDeck[]{
  try{
@@ -87,13 +94,13 @@ export function readDecks():SavedDeck[]{
   if(!Array.isArray(raw))return [];
   return raw.filter(d=>d&&typeof d.id==='string'&&Array.isArray(d.entries)&&
    configFor(d.game as TcgId)).slice(0,100).map(d=>({
-    ...d,entries:d.entries.filter((e:DeckEntry)=>e?.card?.id&&e.quantity>0).slice(0,1000)
+    ...d,rules:storedDeckRules(d.rules),entries:d.entries.filter((e:DeckEntry)=>e?.card?.id&&e.quantity>0).slice(0,1000)
    }));
  }catch{return [];}
 }
 export function saveDecks(decks:SavedDeck[]){
- try{rememberDeckDeletions(readDecks(),decks);localStorage.setItem(STORAGE,JSON.stringify(decks.slice(0,100)));}
- catch{/* If local storage is full, browser session remains usable. */}
+ try{rememberDeckDeletions(readDecks(),decks);localStorage.setItem(STORAGE,JSON.stringify(decks.slice(0,100)));return true;}
+ catch{return false;/* Account storage retains the latest session copy. */}
 }
 export function parseTextDeck(text:string,lookup:CatalogCard[],section='Main'){
  const normalized=new Map<string,CatalogCard>();
