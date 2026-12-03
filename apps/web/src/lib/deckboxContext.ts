@@ -1,3 +1,4 @@
+import {accountStorage as localStorage} from './accountStorage.ts';
 import {TCGS,tcgCardBack,type TcgId} from './tcgCatalog.ts';
 import type {SavedDeck} from './deckWorkspace.ts';
 const KEY='seneternal.deckbox.tcg.v1';
