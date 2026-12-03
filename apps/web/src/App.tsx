@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,normalizeTableControlPrefs,type TableControlPrefs,type RadialCorner} from './lib/tableControlPrefs';
-import type {RoomChatMessage,RoomParticipant} from './lib/roomSocial';
+import type {RoomChatMessage,RoomParticipant,RoomPause,RoomReveal,RoomExtras} from './lib/roomSocial';
 import {UserRound} from 'lucide-react';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
@@ -218,6 +218,10 @@ const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:strin
 
 export default function App(){
   const [accountOpen,setAccountOpen]=useState(false),[accountSignedIn,setAccountSignedIn]=useState(false);
+  const [pauseInfo,setPauseInfo]=useState<RoomPause>(null),[incomingReveal,setIncomingReveal]=useState<RoomReveal|null>(null),[roomExtras,setRoomExtras]=useState<RoomExtras>({pause:null,reveals:[],voicePeers:[],signals:[]});
+  const seenReveals=useRef(new Set<string>());
+  const [viewRequest,setViewRequest]=useState<{kind:'me'|'single'|'multiple';serial:number}>();
+  const [userMenu,setUserMenu]=useState(false);
   const [radialPaused,setRadialPaused]=useState(false),[radialMuted,setRadialMuted]=useState(false),[chatOpen,setChatOpen]=useState(false),[rosterOpen,setRosterOpen]=useState(false);
   const [chatMessages,setChatMessages]=useState<RoomChatMessage[]>([]),[chatDraft,setChatDraft]=useState(''),[participants,setParticipants]=useState<RoomParticipant[]>([]),[roomOwner,setRoomOwner]=useState(false);
   const [chatRead,setChatRead]=useState(0);
@@ -520,7 +524,7 @@ export default function App(){
   function loadRecent(s:SavedSession){resetWith(s.game,s.id,s.history,s.initial,s.receipt,s.redoStack);}
   function returnToEmpty(){resetWith(emptyTable());}
   function takeAction(type:Command['type'],payload:Record<string,unknown>={}){
-    if(radialPaused){inform('Your table is paused. Select Play to resume.');return;}
+    if(radialPaused){inform((pauseInfo?.name||playerName)+' paused the game. Select Play to resume.');return;}
     if(replayAt!==null){inform('Exit replay mode before making a move.');return;}
     const command:Command={id:createId(),actor:isConnected?actor:'local',type,
       payload:type==='THROW_TRAY'||type==='REROLL_DIE'
@@ -539,7 +543,7 @@ export default function App(){
     }catch(e){inform(e instanceof Error?e.message:String(e));}
   }
   function disconnect(){
-    connection.current?.close();connection.current=null;snapshotRoom.current='';setChatMessages([]);setParticipants([]);setRoomOwner(false);setChatOpen(false);setRosterOpen(false);setRadialPaused(false);setChatRead(0);
+    connection.current?.close();connection.current=null;snapshotRoom.current='';setChatMessages([]);setParticipants([]);setRoomOwner(false);setChatOpen(false);setRosterOpen(false);setRadialPaused(false);setPauseInfo(null);setIncomingReveal(null);setRoomExtras({pause:null,reveals:[],voicePeers:[],signals:[]});seenReveals.current.clear();setChatRead(0);
     setConnected(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
     const link=new URL(window.location.href);
     link.searchParams.delete('room');link.searchParams.delete('relay');
@@ -601,14 +605,15 @@ export default function App(){
           setReceipt(rows=>[...rows,receiptForCommand(event as EventRecord,before,next)]);
         }catch{connection.current?.requestSnapshot();}},
         onPlayers:players=>{if(JSON.stringify(current.current.players)===JSON.stringify(players))return;const next={...current.current,players};current.current=next;setGame(next);},
-        onSocial:(messages,roster,owner)=>{setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
+        onSocial:(messages,roster,owner,extras)=>{if(extras){setPauseInfo(extras.pause);setRadialPaused(!!extras.pause);setRoomExtras(extras);for(const reveal of extras.reveals){if(seenReveals.current.has(reveal.id))continue;seenReveals.current.add(reveal.id);setIncomingReveal(reveal);}}setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
         onStatus:setOnlineStatus,onError:message=>{if(message.includes('removed from this table'))disconnect();inform(message);}
       },creating);
     }catch(e){inform(e instanceof Error?e.message:String(e));}
   }
+  function setGamePaused(paused:boolean){if(isConnected){void connection.current?.roomAction('pause',{paused}).catch(e=>inform(String(e)));}else{setPauseInfo(paused?{actor,name:playerName,at:Date.now()}:null);setRadialPaused(paused);}}
   function radialTableAction(action:TableRadialAction){
-    if(action==='game-play')setRadialPaused(false);
-    else if(action==='game-pause')setRadialPaused(true);
+    if(action==='game-play')setGamePaused(false);
+    else if(action==='game-pause')setGamePaused(true);
     else if(action==='game-exit'){if(window.confirm('Leave this game? Your saved table is retained.')){setRadialPaused(false);if(isConnected)disconnect();returnToEmpty();}}
     else if(action==='users-mute')setRadialMuted(v=>!v);
     else if(action==='users-manage'){setRosterOpen(v=>!v);setChatOpen(false);}
@@ -908,9 +913,13 @@ export default function App(){
   }
   return <div className="seneternal-home"><UpdateBanner/>
     <div className="seneternal-multiplayer-dock" role="group" aria-label="Account Quick Access">
-      <button type="button" className="seneternal-multiplayer-open" onClick={()=>setAccountOpen(v=>!v)} title={accountSignedIn?'Account & Friends':'Somniel Login'} aria-label={accountSignedIn?'Account & Friends':'Sign In'} aria-expanded={accountOpen}>
+      <button type="button" className="seneternal-multiplayer-open" onClick={()=>tableControlPrefs.controlMode==='card'?setUserMenu(v=>!v):setAccountOpen(v=>!v)} title={accountSignedIn?'Account & Friends':'Somniel Login'} aria-label={accountSignedIn?'Account & Friends':'Sign In'} aria-expanded={accountOpen}>
         <UserRound size={19}/>{accountSignedIn&&<span style={{color:'#85e3a1'}}>●</span>}
       </button>
+      {tableControlPrefs.controlMode==='card'&&<div className="seneternal-card-mode-hud" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties}>
+        {userMenu&&<div className="seneternal-card-user-menu"><button onClick={()=>{setUserMenu(false);setAccountOpen(true);}}>Account</button><button onClick={()=>setGamePaused(!radialPaused)}>{radialPaused?'▶ Play':'Ⅱ Pause'}</button><button onClick={()=>radialTableAction('game-exit')}>⇥ Exit</button></div>}
+        <div className="seneternal-view-choice" role="radiogroup" aria-label="Player view">{(['me','single','multiple'] as const).map((kind,i)=><button key={kind} role="radio" aria-checked={(viewRequest?.kind??'me')===kind} title={['Me','Single opponent','Multiple opponents'][i]} aria-label={['Me','Single opponent','Multiple opponents'][i]} onClick={()=>setViewRequest({kind,serial:Date.now()})}>{i===0?<UserRound size={17}/>:<Users size={17}/>}<span>{['Me','Single','Multiple'][i]}</span></button>)}</div>
+      </div>}
     </div>
     <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
     <div className="table-world">
@@ -919,7 +928,7 @@ export default function App(){
             ' → '+Math.round(point.x)+','+Math.round(point.y),'Reposition');
           setBookOffset(point);setBookDock(dock);
         }} onBookOpen={()=>{writeReceipt('Open','Book','Seneternal');setBook('seneternal');}} state={viewedGame} labelScale={labelScale} seat={seat} playerName={playerName} actorId={actor} selected={selected}
-        onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
+        onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} viewRequest={viewRequest} remoteReveal={incomingReveal} onDismissReveal={()=>setIncomingReveal(null)} onRevealCards={(ids,target)=>{if(!isConnected){inform('Join an online table to reveal cards to an opponent.');return;}void connection.current?.roomAction('reveal',{ids,target}).catch(e=>inform(String(e)));}} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
         handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
@@ -1037,7 +1046,7 @@ export default function App(){
             freePlacement:playmat.freePlacement});
           }
         }} readonly={replayAt!==null}/>
-      {radialPaused&&<div className="seneternal-radial-paused" role="status">Paused on this device <button onClick={()=>setRadialPaused(false)}>Play</button></div>}
+      {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
       {chatOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table chat"><header><strong>Table Chat</strong><button onClick={()=>setChatOpen(false)} aria-label="Close chat">×</button></header>{!isConnected?<p>Join an online table to chat with players.</p>:<><div className="seneternal-chat-scroll">{chatMessages.map(m=><p key={m.id}><b>{m.name}</b> {m.text}</p>)}{!chatMessages.length&&<p>No messages yet.</p>}</div><form onSubmit={e=>{e.preventDefault();const value=chatDraft.trim();if(!value)return;void connection.current?.sendChat(value).then(()=>setChatDraft('')).catch(e=>inform(String(e)));}}><input aria-label="Chat message" maxLength={500} value={chatDraft} onChange={e=>setChatDraft(e.target.value)} placeholder="Message the table…"/><button type="submit">Send</button></form></>}</section>}
       {rosterOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table players"><header><strong>Players</strong><button onClick={()=>setRosterOpen(false)} aria-label="Close players">×</button></header><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{(isConnected?participants:game.players.map(p=>({...p,removed:false}))).map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.removed?' · Removed':p.online?' · Online':' · Offline'}</span>{roomOwner&&p.id!==actor&&<button onClick={()=>{if(!p.removed&&!window.confirm('Remove '+p.name+' from this table? Their cards will be kept.'))return;void connection.current?.managePlayer(p.id,!!p.removed).catch(e=>inform(String(e)));}}>{p.removed?'Restore':'Remove'}</button>}</div>)}</section>}
       {!radialMuted&&!chatOpen&&chatMessages.some(m=>m.actor!==actor&&m.at>chatRead)&&<button className="seneternal-chat-notice" onClick={()=>setChatOpen(true)} aria-label="Open table chat">New Chat</button>}
@@ -1482,6 +1491,7 @@ export default function App(){
                 <h3>Playmat Centering</h3>
                 <label>Centering Assist — <strong>{tableControlPrefs.centering}%</strong><input aria-label="Centering assist" type="range" min={0} max={100} step={1} value={tableControlPrefs.centering} onChange={e=>setTableControlPrefs(p=>({...p,centering:Number(e.target.value)}))}/></label>
                 <label><input type="checkbox" checked={tableControlPrefs.hoverZoom} onChange={e=>setTableControlPrefs(p=>({...p,hoverZoom:e.target.checked}))}/> Hover Zoom On Objects</label>
+                <h3>Table Controls</h3><label>Control Style<select value={tableControlPrefs.controlMode} onChange={e=>setTableControlPrefs(p=>({...p,controlMode:e.target.value==='card'?'card':'radial'}))}><option value="radial">Radial Controls</option><option value="card">Card Controls</option></select></label><label>Control Transparency — {tableControlPrefs.controlTransparency}%<input type="range" min={0} max={95} value={tableControlPrefs.controlTransparency} onChange={e=>setTableControlPrefs(p=>({...p,controlTransparency:Number(e.target.value)}))}/></label>
                 <h3>Action Radial</h3>
                 <label>Lock To Screen Corner<select value={tableControlPrefs.corner} onChange={e=>setTableControlPrefs(p=>({...p,corner:e.target.value as RadialCorner}))}><option value="none">Unlocked</option><option value="top-left">Top Left</option><option value="top-right">Top Right</option><option value="bottom-left">Bottom Left</option><option value="bottom-right">Bottom Right</option></select></label>
                 <label>Radial Size — <strong>{tableControlPrefs.size}%</strong><input aria-label="Radial size" type="range" min={60} max={160} step={5} value={tableControlPrefs.size} onChange={e=>setTableControlPrefs(p=>({...p,size:Number(e.target.value)}))}/></label>

@@ -7,6 +7,7 @@ import {makePlaymatRadial} from './PlaymatActionRadial';
 import {fadeControl,bindControlFade,waterButton} from './TableControlMotion';
 import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableControlPrefs} from '../lib/tableControlPrefs';
+import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {RADIAL_ACTIONS} from '../lib/radialWheel';
@@ -150,7 +151,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.transform='none';
 }
 interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
-onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;readonly?:boolean}
+onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
  * no Castle opponent playmat can paint over a card, die, drawer or control.
@@ -1786,7 +1787,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
@@ -1965,6 +1966,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const [gestureMenu,setGestureMenu]=useState<{id:string;x:number;y:number;inspect:boolean}|null>(null);
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
   const [cardPeek,setCardPeek]=useState<string|null>(null);
+  const [peekIds,setPeekIds]=useState<string[]>([]);
+  const revealTarget=useRef<string[]>([]);
+  const revealCallback=useRef(onRevealCards);revealCallback.current=onRevealCards;
+  const cardControlsNode=useRef<HTMLDivElement|null>(null);
+  const openPeek=(id:string)=>{const group=selectedSet.current.has(id)?[...selectedSet.current]:[id];setPeekIds(group);cardPeekRef.current=id;setCardPeek(id);};
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
   const handPointerCleanup=useRef<()=>void>(()=>{});
   useEffect(()=>()=>handPointerCleanup.current(),[]);
@@ -2864,7 +2870,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera
     // projection or per-frame translated HTML coordinates.
-    if(state.kind==='tcg'&&!readonly&&wheelMode==='docked'){
+    if(state.kind==='tcg'&&!readonly&&wheelMode==='docked'&&tableControlPrefs.controlMode==='radial'){
       const key='seneternal.radial.v2:'+state.roomId+':'+seat;
       if(radialPlacement.current?.key!==key){let saved:unknown;try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{}radialPlacement.current={key,value:validRadialPlacement(saved,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,playmatRadialDockLine(TCG_MAT_HEIGHT))};}
       const prefs=tableControlPrefs;
@@ -2922,6 +2928,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         paintLayers.buttons.attach(radial);
       }
     }
+    if(tableControlPrefs.controlMode==='card'){for(const node of [eyeHitTarget.current,castleHitTarget.current])if(node)waterButton(node,false,false);}
     // The docked radial is rendered as a pointer-interactive HTML overlay.
     // Its geometry is synchronized to the actual mat every animation frame,
     // avoiding clipping and paint-layer invisibility of the Pixi fallback.
@@ -3375,6 +3382,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const sy=rect.height/session.current.app.screen.height;
       const cameraKey=[session.current.scene.x,session.current.scene.y,session.current.scene.scale.x,session.current.scene.scale.y,board.rotation,rect.width,rect.height].join('|');
       const cameraChanged=previousCamera!==cameraKey;previousCamera=cameraKey;
+      const overlay=cardControlsNode.current;
+      const activeId=selectedRef.current;const activePiece=activeId?visuals.current.get(activeId):undefined;
+      if(overlay){if(!activePiece||activePiece.destroyed){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix)overlay.style.transform=matrix;overlay.style.visibility='visible';}}
       const eye=eyeHitTarget.current;
       const diameter=eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
       for(const {piece,el} of shuffleFx){
@@ -3747,11 +3757,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           active.timer=window.setTimeout(()=>{
             if(drag.current!==active||active.moved)return;
             active.timer=null;active.held=true;
-            if(!selectionOptions.current.holdSelectStacks&&
+            if((tablePrefsRef.current.controlMode==='card'||!selectionOptions.current.holdSelectStacks)&&
                 (obj.kind==='card'||obj.kind==='deck')){
               active.wheel=true;
-              cardPeekRef.current=obj.id;
-              setCardPeek(obj.id);
+              openPeek(obj.id);
             }else if(wasSelected&&wheelMode==='hold'){
               active.wheel=true;
               showRadialWheel.current(obj.id,active.startClientX,
@@ -3791,8 +3800,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const center=tcgMatLocal(cell.x,cell.y,seat);
         // Mirror the corner position: DECK upper-right; RESERVE upper-left.
         const point=tcgMatWorld(
-          center.x+(column===2?1:-1)*TCG_MAT.cardWidth/2,
-          center.y-TCG_MAT.cardHeight/2,seat);
+          center.x,center.y,seat);
         const draw=new Container();
         draw.position.set(point.x,point.y);
         draw.rotation=cell.angle;
@@ -3803,7 +3811,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         draw.cursor='pointer';
         draw.hitArea=new Circle(0,0,VIEW_BUTTON_HIT_RADIUS);
         addEngravedControl(draw,'draw',VIEW_BUTTON_RADIUS);
-        bindControlFade(draw,mergeOpacity);
+        bindControlFade(draw,tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity);
         draw.on('pointerdown',e=>{e.stopPropagation();controlPointer.current=e.pointerId;});
         draw.on('pointertap',e=>{
           e.stopPropagation();
@@ -3928,7 +3936,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {button} of stackBadges)button.remove();
       for(const {el} of shuffleFx)el.remove();
     };
-  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs.hoverZoom,tableControlPrefs.corner,tableControlPrefs.size,tableControlPrefs.lockSize]);
+  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs.hoverZoom,tableControlPrefs.corner,tableControlPrefs.size,tableControlPrefs.lockSize,tableControlPrefs.controlMode,tableControlPrefs.controlTransparency]);
   useLayoutEffect(()=>{
     if(builtSceneKey.current!==sceneKey||!session.current)return;
     const active=drag.current;
@@ -4329,7 +4337,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const d=drag.current;
       if(!d)return;
       if(d.timer!==null)window.clearTimeout(d.timer);
-      if(cardPeekRef.current){setCardPeek(null);cardPeekRef.current=null;}
+      if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       if(restore){
         for(const member of d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}]){
           const visual=visuals.current.get(member.id);
@@ -4482,7 +4490,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const object=currentState.current.objects.find(o=>o.id===d.id);
       if(object?.tokenCoin&&!d.wheel&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>3)move(event);
       if(d.timer!==null)window.clearTimeout(d.timer);
-      if(cardPeekRef.current){setCardPeek(null);cardPeekRef.current=null;}
+      if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       // Capture armed state before clearing all drag feedback.
       const armedTarget=returnGlow&&!returnGlow.destroyed&&deckboxReturnReady(returnEntered,performance.now(),!!returnTarget)?returnTarget:null;
       drag.current=null;clearReturn();clearHighlight();if(d.moved)endMotion();
@@ -4491,6 +4499,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // A simple tap joins selection mode. No further holds required.
       if(!d.moved){
         if(d.wheel||d.held)return;
+        if(tablePrefsRef.current.controlMode==='card'&&d.card&&!d.coinCenter){
+          const timestamp=Date.now();const o=currentState.current.objects.find(o=>o.id===d.id);
+          if(o&&(o.kind==='card'||o.kind==='deck')){
+            if(isDoubleCardTap(lastTap.current,d.id,timestamp,event.clientX,event.clientY)){
+              const ids=selectedSet.current.has(d.id)?[...selectedSet.current]:[d.id];callbacks.current.onRadialAction(ids,'tap-toggle');lastTap.current=null;
+            }else{lastTap.current={id:d.id,at:timestamp,x:event.clientX,y:event.clientY};if(!selectedSet.current.has(d.id))updateSelection([...selectedSet.current,...d.stackIds]);}
+            return;
+          }
+        }
         if(selectedSet.current.size>0){
           const ids=radialTapMembership(selectedSet.current,d.id,d.stackIds);
           updateSelection(ids);
@@ -4942,6 +4959,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // cannot steal a click intended to select the opponent's mat.
       event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
       cancelActiveDrag.current();panPointer.current=null;
+      if(revealTarget.current.length){const ids=revealTarget.current;revealTarget.current=[];const opponent=currentState.current.players.find(p=>p.seat===target);selectView({kind:'overview',opponent:null});if(opponent)revealCallback.current?.(ids,opponent.id);return;}
       selectView({kind:'versus',opponent:target});
       requestAnimationFrame(()=>focusOpponent.current());
     };
@@ -5263,7 +5281,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let moved=false,inspecting=false,done=false;
     const timer=window.setTimeout(()=>{
       if(done||moved)return;
-      inspecting=true;setCardPeek(id);
+      inspecting=true;openPeek(id);
     },cardViewHoldMs);
     const clear=()=>{
       if(done)return;
@@ -5274,7 +5292,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       window.removeEventListener('blur',blur,true);
       handPointerCleanup.current=()=>{};
       setHeldHandDrag(null);
-      if(inspecting)setCardPeek(null);
+      if(inspecting&&tablePrefsRef.current.controlMode!=='card')setCardPeek(null);
     };
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId||done)return;
@@ -5322,6 +5340,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     window.addEventListener('blur',blur,true);
     handPointerCleanup.current=clear;
   };
+  useEffect(()=>{if(!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest]);
   const localHeldCards=handHoldView&&state.kind==='tcg'
     ?state.objects.filter(o=>o.kind==='card'&&o.zone==='HAND'&&
       (o.matSeat===seat||o.owner===actorId)&&
@@ -5333,14 +5352,23 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     (Math.max(180,viewport.width)-110)/Math.max(1,localHeldCards.length-1)));
   return <div ref={mount} className="pixi-host" role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
     {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
-    {cardPeek&&(()=>{
-      const item=state.objects.find(o=>o.id===cardPeek);
-      if(!item)return null;
-      const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');
-      return <div className="seneternal-full-card-peek" role="dialog"
-        aria-label={'Viewing '+item.name} onPointerDown={e=>e.stopPropagation()}
-        onClick={()=>setCardPeek(null)}>
-        {url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}
+    {(cardPeek||remoteReveal)&&(()=>{
+      const items:SharedCardPreview[]=remoteReveal?remoteReveal.cards:(peekIds.length?peekIds:[cardPeek!]).map(id=>state.objects.find(o=>o.id===id)).filter((o):o is TableObject=>!!o&&['card','deck'].includes(o.kind));
+      if(!items.length)return null;
+      const close=()=>{if(remoteReveal)onDismissReveal?.();else{setCardPeek(null);cardPeekRef.current=null;}};
+      return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
+        <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
+          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}</div>;})}
+          {!remoteReveal&&onRevealCards&&<button className="seneternal-card-tab peek-reveal" aria-label="Reveal selected cards to an opponent" title="Reveal to opponent" onClick={e=>{e.stopPropagation();revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>}
+        </div>
+      </div>;
+    })()}
+    {tableControlPrefs.controlMode==='card'&&!readonly&&selected&&(()=>{
+      const item=state.objects.find(o=>o.id===selected);if(!item||!['card','deck'].includes(item.kind)||item.owner&&item.owner!==actorId&&item.owner!=='local')return null;
+      const stack=cardStackMembers(state,item.id);
+      const fire=(action:RadialAction)=>{const ids=action==='shuffle'?(stack.length?stack.map(o=>o.id):[item.id]):selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
+      return <div ref={cardControlsNode} className="seneternal-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':31*(item.scale??1)+'px','--card-half-height':44*(item.scale??1)+'px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
+        {([['right','rotate-cw','↻','Rotate clockwise'],['left','rotate-ccw','↺','Rotate counterclockwise'],['top','scale-bigger','+','Increase size'],['bottom','scale-smaller','−','Decrease size'],['bottom-left','flip','⇄','Flip'],['top-right','reveal','◉','Reveal'],...(stack.length>1?[['top-left','shuffle','⤨','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,glyph,title])=><button key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}>{glyph}</button>)}
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&
@@ -5577,8 +5605,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     {/* Our own name/seat tag lives in the unified book shelf outside
         the canvas in ALL views. Do not create a duplicate bottom tag. */}
     {eyeView.kind==='targeting'&&<div className="opponent-target-prompt" role="status">
-      <span>Choose an opponent's mat or seat</span>
-      <button type="button" onClick={()=>{selectView({kind:'overview',opponent:null});resetCamera.current();}}>Cancel</button>
+      <span>{revealTarget.current.length?'Choose the opponent who should see these cards':"Choose an opponent's mat or seat"}</span>
+      <button type="button" onClick={()=>{revealTarget.current=[];selectView({kind:'overview',opponent:null});resetCamera.current();}}>Cancel</button>
     </div>}
   </div>;
 }
