@@ -57,12 +57,28 @@ try{
    console.log('PASS: upper radial '+upper[i]);
  }
  await dragRadial(320,185,450,105);
- await page.waitForFunction(()=>window.controlTest.read().placement.docked&&!window.controlTest.read().top);
+ await page.waitForFunction(()=>window.controlTest.read().placement.docked&&!window.controlTest.read().top&&window.controlTest.read().x===450);
  assert.equal((await page.evaluate(()=>window.controlTest.read())).x,450);
  await dragRadial(450,105,330,105);
  await page.waitForFunction(()=>window.controlTest.read().x===320);
  assert.deepEqual((await page.evaluate(()=>window.controlTest.read())).dockChanges,[false,true]);
  console.log('PASS: hub click, double click, ghost hold, full fan, nine upper actions, bottom slide and strong center docking');
+ // Edge clearance is tested with real pointer presses, then animation enabled.
+ await page.evaluate(()=>window.controlTest.enableEdgeFit());
+ await dragRadial(320,105,320,185);
+ await page.waitForFunction(()=>window.controlTest.read().top===true);
+ const free=await page.evaluate(()=>window.controlTest.read());
+ await page.mouse.click(free.x,free.y);
+ await page.waitForFunction(()=>window.controlTest.read().placement.collapsed);
+ await dragRadial(free.x,free.y,24,24);
+ await page.waitForFunction(()=>{const r=window.controlTest.read();return r.placement.collapsed&&Math.abs(r.x-56)<.01&&Math.abs(r.y-56)<.01;});
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.mouse.click(56,56);
+ await page.waitForFunction(()=>{const r=window.controlTest.read();return r.x>56&&r.x<158&&r.placement.collapsed;});
+ await page.waitForFunction(()=>{const r=window.controlTest.read();return !r.placement.collapsed&&Math.abs(r.x-158)<.01&&Math.abs(r.y-158)<.01;});
+ await page.mouse.click(158,158);
+ await page.waitForFunction(()=>{const r=window.controlTest.read();return r.placement.collapsed&&Math.abs(r.x-56)<.01&&Math.abs(r.y-56)<.01;});
+ console.log('PASS: corner opening pushes the hub inward before revealing the full radial, collapse restores the anchor');
  const card=page.getByRole('button',{name:/Reveal Gesture Test/});await card.waitFor({state:'visible'});
  for(let i=0;i<10;i++){
   const bounds=await card.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();

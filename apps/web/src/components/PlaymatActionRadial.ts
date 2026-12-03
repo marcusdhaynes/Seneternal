@@ -126,9 +126,11 @@ export function makePlaymatRadial(
  const fitEdge=(nextCollapsed:boolean,done?:()=>void)=>{
   stopEdge();
   const target=movement?.fit?.(home,radius,docked,nextCollapsed)??{...home,scale:1};
+  if(!movement?.fit){wheel.position.set(target.x,target.y);wheel.scale.set(target.scale);done?.();return;}
   const start={x:wheel.x,y:wheel.y,scale:wheel.scale.x};
   if(Math.hypot(target.x-start.x,target.y-start.y)<.001&&Math.abs(target.scale-start.scale)<.001){done?.();return;}
   const time=performance.now(),duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:240;
+  if(!duration){wheel.position.set(target.x,target.y);wheel.scale.set(target.scale);done?.();return;}
   edgeCompletion=done;
   const step=(now:number)=>{
    if(wheel.destroyed)return;
@@ -241,7 +243,7 @@ export function makePlaymatRadial(
      if(previous&&!docked)collapsed=false;
      home={...result.position};persist();
      if(previous!==docked){
-       if(docked&&topPanel&&!collapsed)animateTop(false,()=>{draw();movement.onDockChange?.(true);fitEdge(collapsed);});
+       if(docked&&topPanel&&!collapsed){fitEdge(false);animateTop(false,()=>{draw();movement.onDockChange?.(true);});}
        else if(!docked){
          movement.onDockChange?.(false);
          draw();if(topPanel){topPanel.scale.y=.015;topPanel.alpha=0;topPanel.eventMode='none';}
@@ -259,7 +261,7 @@ export function makePlaymatRadial(
  draw();
  // Attachment happens immediately after construction. Refit on first paint
  // without introducing a per-frame world-position correction loop.
- if(movement?.fit)requestAnimationFrame(()=>{if(!wheel.destroyed&&wheel.parent&&!press)fitEdge(collapsed);});
+ if(movement?.fit)wheel.once('added',()=>{const target=movement.fit!(home,radius,docked,collapsed);wheel.position.set(target.x,target.y);wheel.scale.set(target.scale);});
  wheel.on('destroyed',()=>{if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeCompletion=undefined;if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);});
  return wheel;
 }
