@@ -1980,12 +1980,18 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const heldHandTarget=(x:number,y:number)=>{
     if(!handHoldViewRef.current)return false;
     const hand=mount.current?.querySelector('.seneternal-held-hand');
-    const r=hand?.getBoundingClientRect(),hit=document.elementFromPoint(x,y);
-    if(!r||!hit||hit.closest('.seneternal-unified-dock,.seneternal-radial-social'))return false;
-    // Only the visible fan or its bottom receiving rail is a hand drop.
-    // The transparent tall fan container must not swallow tabletop drops.
-    if(hit.closest('.seneternal-held-card:not(.is-dragging)'))return true;
-    return x>=r.left+r.width*.12&&x<=r.right-r.width*.12&&y>=r.bottom-28&&y<=r.bottom;
+    if(!hand)return false;
+    const hit=document.elementFromPoint(x,y);
+    if(hit?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop'))return false;
+    // Geometry, not DOM event target: pointer capture and Pixi's canvas
+    // may own the event while the card is physically above the hand.
+    const rail=hand.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
+    if(rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom)return true;
+    for(const card of hand.querySelectorAll('.seneternal-held-card:not(.is-dragging)')){
+      const r=card.getBoundingClientRect();
+      if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return true;
+    }
+    return false;
   };
   const heldPointer=useRef<number|null>(null);
   const heldCamera=useRef<{zoom:number;panX:number;panY:number}|null>(null);
@@ -4448,7 +4454,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       if(dragMotion.current.id){const members=d.selection||d.whole?d.members:[{id:d.id,x:d.startX,y:d.startY}];motionCallback.current?.({id:dragMotion.current.id,seq:++dragMotion.current.seq,kind:'drag',items:members.slice(0,100).map(m=>({id:m.id,x:Math.max(0,Math.min(BOARD_W,m.x+dx)),y:Math.max(0,Math.min(BOARD_W,m.y+dy))}))});}
       const returnPosition=coord(event.clientX,event.clientY);
-      const overHand=d.card&&!d.locked&&currentKind.current==='tcg'&&heldHandTarget(event.clientX,event.clientY);
+      const overHand=movedObject?.kind==='card'&&!d.locked&&currentKind.current==='tcg'&&heldHandTarget(event.clientX,event.clientY);
       mount.current?.classList.toggle('is-hand-drop-target',!!overHand);
       if(overHand){clearReturn();clearHighlight();return;}
       const boxTarget=d.card&&!d.locked&&currentKind.current==='tcg'?deckboxDropAt(current.board,returnPosition):null;
@@ -4586,10 +4592,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       lastTap.current=null;
       const current=session.current;
-      if(current&&currentKind.current==='tcg'&&d.card&&heldHandTarget(event.clientX,event.clientY)){
+      if(current&&currentKind.current==='tcg'&&object?.kind==='card'&&heldHandTarget(event.clientX,event.clientY)){
         const hand=tcgMatCells(seatRef.current).find(c=>c.row===3&&c.column===1);
         const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
-        const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&o.kind==='card'&&(!o.owner||o.owner===actorId||o.owner==='local')));
+        const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&o.kind==='card'&&!o.locked));
         if(hand&&ids.length){for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}callbacks.current.onMoveToHand(ids);updateSelection([]);callbacks.current.onSelect(null);return;}
       }
       // Return to the physical storage box, NOT the live draw pile.
@@ -5339,8 +5345,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(activeFocusAnimation.current!==null){cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;}
     try{target.setPointerCapture(pointerId);}catch{/* Window capture remains active. */}
     const startX=event.clientX,startY=event.clientY;
-    const source=target.getBoundingClientRect();
-    const offsetX=startX-(source.left+source.width/2),offsetY=startY-(source.top+source.height/2);
     let moved=false,inspecting=false,done=false;
     const timer=window.setTimeout(()=>{
       if(done||moved)return;
@@ -5364,7 +5368,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(e.pointerId!==pointerId||done)return;
       e.preventDefault();
       const host=mount.current?.getBoundingClientRect();if(!host)return;
-      heldGhostPoint.current={x:e.clientX-host.left-offsetX,y:e.clientY-host.top-offsetY};
+      heldGhostPoint.current={x:e.clientX-host.left,y:e.clientY-host.top};
       if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>2){
         moved=true;window.clearTimeout(timer);
         if(inspecting){inspecting=false;setCardPeek(null);}
@@ -5386,8 +5390,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         if(rect.width<=0||rect.height<=0||heldHandTarget(e.clientX,e.clientY)||
           e.clientY<rect.top||e.clientY>rect.bottom||e.clientX<rect.left||e.clientX>rect.right){clear();return;}
         const stage=new Point(
-          (e.clientX-rect.left-offsetX)*current.app.renderer.width/rect.width,
-          (e.clientY-rect.top-offsetY)*current.app.renderer.height/rect.height);
+          (e.clientX-rect.left)*current.app.renderer.width/rect.width,
+          (e.clientY-rect.top)*current.app.renderer.height/rect.height);
         if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage)){clear();return;}
         const parent=duelLayers.current?.get(seatRef.current)??current.board;
         const world=parent.toLocal(stage,current.app.stage);
@@ -5453,6 +5457,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     {handHoldView&&state.kind==='tcg'&&!readonly&&
       <div className="seneternal-held-hand" role="region"
         aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
+        <div className="seneternal-hand-drop-rail" aria-label="Drop cards into hand"><span>{localHeldCards.length?'Hand · '+localHeldCards.length:'Hand · Drop Cards Here'}</span></div>
         {localHeldCards.map((card,index)=>{
           const mid=(localHeldCards.length-1)/2;
           const offset=(index-mid)*fanSpacing;
@@ -5472,8 +5477,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
               <span className="seneternal-held-card-placeholder">{card.name}</span>}
           </button>;
         })}
-        {localHeldCards.length>0&&<div className="seneternal-held-hand-count"
-          aria-hidden="true">{localHeldCards.length} in hand</div>}
       </div>}
     {heldHandDrag&&(()=>{
       const card=state.objects.find(o=>o.id===heldHandDrag.id);
