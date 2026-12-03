@@ -24,7 +24,7 @@ function server(){
  }}};
 }
 const saveKey='seneternal.last-play-session.v1';
-const saved=(id,game,history=[])=>({id,title:'Lorcana',updated:Date.now(),game,initial:createGame('tcg','local',false),history,redoStack:[],receipt:[],seat:0});
+const saved=(id,game,history=[])=>JSON.parse(JSON.stringify({id,title:'Lorcana',updated:Date.now(),game,initial:createGame('tcg','local',false),history,redoStack:[],receipt:[],seat:0}));
 function engine(account,updates=[]){return new AccountCloud(account,{capture:readCloudRecords,onUpdate:(value,first,foreground,forks)=>updates.push({value,forks}),status:()=>{}});}
 test('full game and resume pointer cross devices; concurrent game edits are never overwritten',async()=>{
  const a=storage(),b=storage(),service=server();
