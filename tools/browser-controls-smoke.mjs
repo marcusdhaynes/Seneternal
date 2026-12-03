@@ -97,7 +97,7 @@ try{
  await page.mouse.click(320,105);await page.waitForFunction(()=>!window.controlTest.read().placement.collapsed);
  console.log('PASS: playmat-sized radial hub, exact centered text, click collapse and expand');
  // Exercise the real application, not the isolated controls fixture.
- const handPage=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ const handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:2,reducedMotion:'reduce'});
  handPage.on('pageerror',e=>console.error('Held-hand browser error:',e));
  const handGame=createGame('tcg','local',false);
  const cells=tcgMatCells(0),handCell=cells.find(c=>c.row===3&&c.column===1),playCell=cells.find(c=>c.row===1&&c.column===1);
@@ -119,7 +119,9 @@ try{
  await handCard.waitFor({state:'visible',timeout:30000});
  const sentinel=handPage.locator('img[alt="Placement Target"]');
  const focus=handPage.getByRole('button',{name:'Change focus: Me',exact:true});
- await focus.click();await focus.click();
+ // The focus button is not a navigation control. Use real pointer clicks
+ // without Playwright's unrelated scheduled-navigation wait.
+ for(let i=0;i<2;i++){const b=await focus.boundingBox();assert.ok(b);await handPage.mouse.click(b.x+b.width/2,b.y+b.height/2);await handPage.waitForTimeout(100);}
  await sentinel.waitFor({state:'visible',timeout:30000});
  const host=handPage.locator('.pixi-host');
  let source=await handCard.boundingBox();assert.ok(source);
@@ -141,7 +143,9 @@ try{
  },null,{timeout:20000});await settled.dispose();
  const before=await sentinel.boundingBox();assert.ok(before&&before.width>10);
  const cameraBefore=await host.getAttribute('data-camera-transform');assert.ok(cameraBefore);
- const target={x:before.x+before.width/2,y:before.y+before.height/2};
+ // Aim at a genuinely vacant spot in the SAME play row, not the
+ // sentinel's occupied stack. This independently tests card transfer.
+ const target={x:before.x+before.width*2.1,y:before.y+before.height/2};
  assert.ok(target.y>0&&target.y<870);
  await handPage.mouse.down();
  await handPage.mouse.move(target.x,target.y,{steps:18});
@@ -156,20 +160,23 @@ try{
  await handCard.waitFor({state:'detached'});
  const placed=await handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card'));
  assert.equal(placed.id,'hand-smoke-card');assert.equal(placed.zone,'TABLE');
- assert.ok(Math.hypot(placed.x-playCell.x,placed.y-playCell.y)<100,'Hand card must land on intended playmat region');
+ assert.ok(Math.hypot(placed.x-playCell.x,placed.y-playCell.y)<150,'Hand card must land on intended playmat region');
  console.log('PASS: real held-card drag places the original game object on the playmat without moving camera');
  const readZone=zone=>handPage.waitForFunction(zone=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(c=>c.id==='hand-smoke-card'&&c.zone===zone),zone,{timeout:12000});
  const rail=handPage.locator('.seneternal-hand-drop-rail');
- const tableCard=handPage.locator('img[alt="Held Placement Test"]');
+ const tableCard=handPage.locator('img[data-game-card-id="hand-smoke-card"]');
  for(let round=0;round<10;round++){
   await tableCard.waitFor({state:'visible',timeout:12000});
   const tb=await tableCard.boundingBox(),hb=await rail.boundingBox();assert.ok(tb&&hb);
   const start={x:tb.x+tb.width/2,y:tb.y+tb.height/2};
   const end={x:hb.x+hb.width/2,y:hb.y+hb.height/2};
   const fixed=await host.getAttribute('data-camera-transform');
-  await handPage.mouse.move(start.x,start.y);await handPage.mouse.down();await handPage.mouse.move(end.x,end.y,{steps:8});
+  await handPage.mouse.move(start.x,start.y);await handPage.mouse.down();
+  assert.equal(await host.getAttribute('data-dragging-card-id'),'hand-smoke-card','The actual played card must own the pointer');
+  await handPage.mouse.move(end.x,end.y,{steps:8});
+  assert.equal(await host.evaluate(el=>el.classList.contains('is-hand-drop-target')),true,'The receiving rail must recognize the drag');
   assert.equal(await host.getAttribute('data-camera-transform'),fixed,'Camera moved during return to hand');
-  await handPage.mouse.up();await readZone('HAND');await handCard.waitFor({state:'visible'});
+  await handPage.mouse.up();try{await readZone('HAND');}catch(error){console.error('Return to hand failed',await handPage.evaluate(()=>({objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.map(o=>({id:o.id,zone:o.zone,x:o.x,y:o.y,owner:o.owner})),text:document.body.innerText.slice(-1800)})));throw error;}await handCard.waitFor({state:'visible'});
   let hb2=await handCard.boundingBox();assert.ok(hb2);
   await handPage.mouse.move(hb2.x+hb2.width/2,Math.min(850,hb2.y+hb2.height/2));
   await handPage.waitForTimeout(180);
