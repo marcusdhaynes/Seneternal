@@ -2664,6 +2664,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           battleDividerRef.current.style.transform=`translateY(calc(-50% + ${c.panY}px))`;
         scene.scale.set(scale);
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
+        const cameraTransform=[scene.x,scene.y,scene.scale.x,scene.scale.y].join(',');
+        if(mount.current.dataset.cameraTransform!==cameraTransform)mount.current.dataset.cameraTransform=cameraTransform;
         // Enforce fixed button diameter during every camera update as
         // well as in the renderer ticker and after every game-state redraw.
         if(radialNode.current&&!radialNode.current.destroyed)radialNode.current.emit('radial-camera-update');
