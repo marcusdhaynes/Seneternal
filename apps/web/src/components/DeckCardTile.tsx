@@ -96,7 +96,7 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
 }
 
 /** True compact list presentation: no animated full-card overlay or gallery tile. */
-export function DeckCardListRow({card,showImages,quantity,onQuantity,onDetails,onZoom}:TileProps){
+export function DeckCardListRow({card,showImages,quantity,onQuantity,onDetails,onZoom}:Omit<TileProps,'inspectMode'>){
  const root=useRef<HTMLElement>(null),art=useRef<HTMLImageElement>(null);
  const [expanded,setExpanded]=useState<'ability'|'flavor'|null>(null);
  const name=splitCardName(card.name),info=cardInfo(card);

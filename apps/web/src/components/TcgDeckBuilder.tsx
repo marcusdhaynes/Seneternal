@@ -289,7 +289,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       Retry incomplete categories</button>
     </div>}
     <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')+(layout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-     {matches.slice((page-1)*PAGE,page*PAGE).map(c=>layout==='list'?<DeckCardListRow key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
+     {matches.slice((page-1)*PAGE,page*PAGE).map(c=>layout==='list'?<DeckCardListRow key={c.id} card={c} showImages={showImages}
       quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
       onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>:<DeckCardTile key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
       quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
@@ -320,7 +320,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     </div></div>
     <div className="tcgb-deckbody">
      {view==='cards'&&<div className={'tcgb-card-gallery tcgb-owned-gallery'+(deckLayout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':deckRows} as React.CSSProperties}>
-      {entries.map(e=>deckLayout==='list'?<DeckCardListRow key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
+      {entries.map(e=>deckLayout==='list'?<DeckCardListRow key={e.card.id+e.section} card={e.card} showImages={showImages}
        quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>:<DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
        quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)} 
       {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
