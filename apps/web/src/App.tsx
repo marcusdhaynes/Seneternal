@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
+import type {TableRadialAction} from './lib/radialPlacement';
 import {UserRound} from 'lucide-react';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
@@ -215,6 +216,7 @@ const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:strin
 
 export default function App(){
   const [accountOpen,setAccountOpen]=useState(false),[accountSignedIn,setAccountSignedIn]=useState(false);
+  const [radialPaused,setRadialPaused]=useState(false),[radialMuted,setRadialMuted]=useState(false),[chatOpen,setChatOpen]=useState(false),[rosterOpen,setRosterOpen]=useState(false);
   const [showOpponentDrawers,setShowOpponentDrawers]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawers.v1')==='true';}catch{return false;}});
   const [showOpponentDrawerContents,setShowOpponentDrawerContents]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawer-content.v1')==='true';}catch{return false;}});
   useEffect(()=>{try{localStorage.setItem('seneternal.show-opponent-drawers.v1',String(showOpponentDrawers));localStorage.setItem('seneternal.show-opponent-drawer-content.v1',String(showOpponentDrawerContents));}catch{}},[showOpponentDrawers,showOpponentDrawerContents]);
@@ -510,6 +512,7 @@ export default function App(){
   function loadRecent(s:SavedSession){resetWith(s.game,s.id,s.history,s.initial,s.receipt,s.redoStack);}
   function returnToEmpty(){resetWith(emptyTable());}
   function takeAction(type:Command['type'],payload:Record<string,unknown>={}){
+    if(radialPaused){inform('Your table is paused. Select Play to resume.');return;}
     if(replayAt!==null){inform('Exit replay mode before making a move.');return;}
     const command:Command={id:createId(),actor:isConnected?actor:'local',type,
       payload:type==='THROW_TRAY'||type==='REROLL_DIE'
@@ -593,6 +596,14 @@ export default function App(){
         onStatus:setOnlineStatus,onError:inform
       },creating);
     }catch(e){inform(e instanceof Error?e.message:String(e));}
+  }
+  function radialTableAction(action:TableRadialAction){
+    if(action==='game-play')setRadialPaused(false);
+    else if(action==='game-pause')setRadialPaused(true);
+    else if(action==='game-exit'){if(window.confirm('Leave this game? Your saved table is retained.')){setRadialPaused(false);if(isConnected)disconnect();returnToEmpty();}}
+    else if(action==='users-mute')setRadialMuted(v=>!v);
+    else if(action==='users-manage'){setRosterOpen(v=>!v);setChatOpen(false);}
+    else if(action==='users-chat'){setChatOpen(v=>!v);setRosterOpen(false);}
   }
   function createOnlineTable(){
     if(!endpoint.trim())setCreateAfterSetup(true);
@@ -900,6 +911,7 @@ export default function App(){
           setBookOffset(point);setBookDock(dock);
         }} onBookOpen={()=>{writeReceipt('Open','Book','Seneternal');setBook('seneternal');}} state={viewedGame} labelScale={labelScale} seat={seat} playerName={playerName} actorId={actor} selected={selected}
         onSelect={setSelected} wheelMode="docked" showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
+        onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
         handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
@@ -1016,6 +1028,9 @@ export default function App(){
             freePlacement:playmat.freePlacement});
           }
         }} readonly={replayAt!==null}/>
+      {radialPaused&&<div className="seneternal-radial-paused" role="status">Paused on this device <button onClick={()=>setRadialPaused(false)}>Play</button></div>}
+      {chatOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table chat"><header><strong>Table Chat</strong><button onClick={()=>setChatOpen(false)} aria-label="Close chat">×</button></header><p>Chat is not connected to the multiplayer relay yet.</p></section>}
+      {rosterOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table players"><header><strong>Players</strong><button onClick={()=>setRosterOpen(false)} aria-label="Close players">×</button></header><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{game.players.map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.online?' · Online':' · Offline'}</span></div>)}</section>}
     </div>
     {actionLogOpen&&createPortal(<div className="seneternal-receipt-backdrop"
       onPointerDown={event=>{if(event.target===event.currentTarget)setActionLogOpen(false);}}>

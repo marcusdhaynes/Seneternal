@@ -2,17 +2,20 @@ import {Container,Graphics,Sprite,Text,Polygon} from 'pixi.js';
 import {physicalControlTexture} from './PhysicalPlaymatControl';
 import {drawerPalette} from './RealisticSideDrawer';
 import {RADIAL_ACTIONS,RADIAL_CATEGORIES,type RadialAction} from '../lib/radialWheel';
+import type {RadialPlacement,TableRadialAction} from '../lib/radialPlacement';
 
 /** Native Pixi radial: a real child of the player's playmat container.
  * It inherits the exact same transform, pan, redraw and rotation as cards/dice.
  * No HTML position projection or DOM camera-follow animation is involved. */
+export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};onChange:(placement:RadialPlacement)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean};
 export function makePlaymatRadial(
  x:number,y:number,matWidth:number,
  choose:(action:RadialAction)=>void,
  onExpansion:(expanded:boolean)=>void,
  getSelectionLabel:()=>string,
  finish='walnut',
- onControlDown:(pointerId:number)=>void=()=>{}
+ onControlDown:(pointerId:number)=>void=()=>{},
+ movement?:RadialMovement
 ):Container{
  const wheel=new Container();
  wheel.position.set(x,y);
@@ -20,7 +23,14 @@ export function makePlaymatRadial(
  wheel.eventMode='static';
  wheel.sortableChildren=true;
  const radius=matWidth*.15;
- let collapsed=false;
+ let collapsed=movement?.placement.collapsed??false;
+ let docked=movement?.placement.docked??true;
+ let placement=movement?.placement;
+ let clickTimer:number|undefined;
+ let frame=0;
+ let topPanel:Container|undefined;
+ const topLabels:Text[]=[];
+ let press:{id:number;x:number;y:number;dx:number;dy:number;held:boolean;initialX:number;initialY:number}|null=null;
  let activeCategory=1;
  let holdTimer:number|undefined;
  const children:Container[]=[];
@@ -74,10 +84,42 @@ export function makePlaymatRadial(
    return t;
  };
  const polar=(r:number,deg:number)=>({x:Math.sin(deg*Math.PI/180)*r,y:-Math.cos(deg*Math.PI/180)*r});
+ const topActions:readonly {category:string;actions:readonly {id:TableRadialAction;name:string;glyph:string}[]}[]=[
+  {category:'View',actions:[{id:'view-me',name:'Me',glyph:'one'},{id:'view-single',name:'Single opponent',glyph:'two'},{id:'view-multiple',name:'Multiple opponents',glyph:'three'}]},
+  {category:'Games',actions:[{id:'game-play',name:'Play',glyph:'play'},{id:'game-pause',name:'Pause',glyph:'pause'},{id:'game-exit',name:'Exit game',glyph:'exit'}]},
+  {category:'Users',actions:[{id:'users-mute',name:'Mute / Unmute',glyph:'mute'},{id:'users-manage',name:'Add / Remove player',glyph:'users'},{id:'users-chat',name:'Open / Close chat',glyph:'chat'}]}
+ ];
+ const icon=(kind:string,x:number,y:number)=>{
+  const g=new Graphics();g.position.set(x,y);g.scale.set(radius*.16/24);g.eventMode='none';const ink=0xffeac5;
+  const person=(cx:number,cy:number,r:number)=>{g.circle(cx,cy-r*1.05,r*.62).fill(ink);g.roundRect(cx-r,cy-r*.1,r*2,r*1.35,r*.5).fill(ink);};
+  if(kind==='one')person(0,0,8);
+  else if(kind==='two'){person(-6,1,6);person(6,1,6);}
+  else if(kind==='three'){person(-9,2,5);person(9,2,5);person(0,-2,6);}
+  else if(kind==='play')g.poly([-8,-11,11,0,-8,11]).fill(ink);
+  else if(kind==='pause')g.roundRect(-9,-11,6,22,1).roundRect(3,-11,6,22,1).fill(ink);
+  else if(kind==='exit')g.roundRect(-11,-11,14,22,2).stroke({color:ink,width:2.5}).moveTo(-3,0).lineTo(12,0).moveTo(7,-5).lineTo(12,0).lineTo(7,5).stroke({color:ink,width:2.5});
+  else if(kind==='mute'){g.poly([-11,-4,-5,-4,3,-10,3,10,-5,4,-11,4]).fill(ink);if(movement?.isMuted?.())g.moveTo(6,-5).lineTo(13,5).moveTo(13,-5).lineTo(6,5).stroke({color:ink,width:2.5});else g.arc(1,0,10,-.75,.75).stroke({color:ink,width:2});}
+  else if(kind==='users'){person(-4,0,7);g.moveTo(7,-7).lineTo(14,-7).moveTo(10.5,-10.5).lineTo(10.5,-3.5).moveTo(7,7).lineTo(14,7).stroke({color:ink,width:2});}
+  else g.roundRect(-11,-8,22,15,4).stroke({color:ink,width:2}).moveTo(-6,7).lineTo(-8,12).lineTo(0,7).stroke({color:ink,width:2}).circle(-5,0,1.3).circle(0,0,1.3).circle(5,0,1.3).fill(ink);
+  return g;
+ };
+ const animateTop=(opening:boolean,done?:()=>void)=>{
+  if(frame)cancelAnimationFrame(frame);
+  const panel=topPanel;if(!panel){done?.();return;}
+  panel.visible=true;panel.eventMode='none';
+  const from=opening?0:1,to=opening?1:0,start=performance.now(),duration=340;
+  const step=(now:number)=>{if(wheel.destroyed||panel.destroyed)return;const t=Math.min(1,(now-start)/duration),p=from+(to-from)*(1-Math.pow(1-t,3));
+   panel.scale.y=Math.max(.015,p);panel.rotation=(1-p)*-.18;panel.alpha=Math.min(1,p*2);
+   for(const label of topLabels)label.alpha=opening?Math.max(0,Math.min(1,(t-.35)/.65)):Math.max(0,1-t*4);
+   if(t<1)frame=requestAnimationFrame(step);else{frame=0;panel.eventMode=opening?'auto':'none';panel.visible=opening;done?.();}
+  };frame=requestAnimationFrame(step);
+ };
+ const persist=()=>{if(placement){placement={...placement,docked,collapsed};movement?.onChange(placement);}};
+ const toggle=()=>{collapsed=!collapsed;persist();draw();onExpansion(!collapsed);};
  const draw=()=>{
    hide();
    for(const child of children){wheel.removeChild(child);child.destroy({children:true});}
-   children.length=0;
+   children.length=0;topLabels.length=0;topPanel=undefined;
    const add=(child:Container)=>{wheel.addChild(child);children.push(child);};
    if(!collapsed){
      // The lower half of the same 30%-mat-width action semicircle.
@@ -110,25 +152,71 @@ export function makePlaymatRadial(
        }
      }
    }
+   if(!collapsed&&!docked&&movement){
+     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='auto';topPanel=panel;add(panel);
+     const base=new Graphics().arc(0,0,radius*.985,Math.PI,2*Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';panel.addChild(base);
+     for(let i=0;i<3;i++){
+      const group=topActions[i],start=270+i*60;
+      const inner=key(radius*.335,radius*.61,start,start+60,false);inner.eventMode='static';inner.cursor='pointer';
+      const at=polar(radius*.47,start+30);bind(inner,group.category,at.x,at.y-radius*.22);inner.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);show(group.category,at.x,at.y-radius*.22);});panel.addChild(inner);
+      const name=txt(group.category,at.x,at.y,Math.max(8,radius*.13));topLabels.push(name);panel.addChild(name);
+      for(let j=0;j<3;j++){
+       const action=group.actions[j],begin=start+j*20,end=begin+20,active=action.id==='users-mute'&&movement.isMuted?.()||action.id==='game-pause'&&movement.isPaused?.()||action.id==='users-chat'&&movement.isChatOpen?.();
+       const outer=key(radius*.635,radius*.96,begin,end,!!active);outer.eventMode='static';outer.cursor='pointer';
+       const tip=polar(radius*1.1,(begin+end)/2);bind(outer,action.name,tip.x,tip.y);
+       outer.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);show(action.name,tip.x,tip.y);});
+       outer.on('pointertap',ev=>{ev.stopPropagation();movement.onTableAction(action.id);});
+       const pos=polar(radius*.8,(begin+end)/2);panel.addChild(outer,icon(action.glyph,pos.x,pos.y));
+      }
+     }
+   }
    const center=new Graphics().circle(0,0,radius*.32).fill(0x100e0b);
    const centerFace=new Sprite({texture:physicalControlTexture(finish,collapsed)});
    centerFace.anchor.set(.5);centerFace.width=radius*.64;centerFace.height=radius*.64;
    centerFace.eventMode='none';center.addChild(centerFace);
    center.eventMode='static';center.cursor='pointer';
    center.on('pointerdown',event=>{
-     event.stopPropagation();onControlDown(event.pointerId);show(collapsed?'Hold to expand':'Hold to collapse',0,-radius*.45);
+     if(event.button!==0)return;
+     event.stopPropagation();onControlDown(event.pointerId);hide();
      if(holdTimer!==undefined)clearTimeout(holdTimer);
+     const at=movement?.screenToParent(event.clientX,event.clientY)??{x:wheel.x,y:wheel.y};
+     press={id:event.pointerId,x:event.clientX,y:event.clientY,dx:wheel.x-at.x,dy:wheel.y-at.y,held:false,initialX:wheel.x,initialY:wheel.y};
+     const current=press;
      holdTimer=window.setTimeout(()=>{
-       holdTimer=undefined;collapsed=!collapsed;draw();onExpansion(!collapsed);
-     },450);
+       holdTimer=undefined;if(press!==current||!movement)return;
+       if(clickTimer!==undefined){clearTimeout(clickTimer);clickTimer=undefined;}
+       current.held=true;wheel.alpha=.54;wheel.tint=0x76cfff;center.cursor='grabbing';hide();
+     },350);
    });
-   const stop=()=>{if(holdTimer!==undefined){clearTimeout(holdTimer);holdTimer=undefined;}};
-   bind(center,collapsed?'Hold to expand':'Hold to collapse',0,-radius*.45);
-   center.on('pointerup',stop);center.on('pointerupoutside',stop);center.on('pointercancel',stop);
+   bind(center,'Click: open / close · Hold: move · Double-click: settings',0,-radius*.48);
    add(center);
    add(txt(getSelectionLabel(),0,radius*.09,Math.max(8,radius*.13)));
  };
+ const move=(event:PointerEvent)=>{
+   if(!press||press.id!==event.pointerId)return;
+   if(!press.held){if(Math.hypot(event.clientX-press.x,event.clientY-press.y)>10){if(holdTimer!==undefined)clearTimeout(holdTimer);holdTimer=undefined;press=null;}return;}
+   if(!movement)return;const at=movement.screenToParent(event.clientX,event.clientY);wheel.position.set(at.x+press.dx,at.y+press.dy);
+ };
+ const finishPress=(event:PointerEvent)=>{
+   if(!press||press.id!==event.pointerId)return;const p=press;press=null;
+   if(holdTimer!==undefined){clearTimeout(holdTimer);holdTimer=undefined;}
+   if(p.held&&movement){
+     wheel.alpha=1;wheel.tint=0xffffff;
+     if(event.type!=='pointerup'){wheel.position.set(p.initialX,p.initialY);draw();return;}
+     const result=movement.drop(wheel.x,wheel.y,collapsed);const previous=docked;
+     placement=result.placement;docked=placement.docked;
+     wheel.position.set(result.position.x,result.position.y);persist();
+     if(!collapsed&&previous!==docked){
+       if(docked&&topPanel)animateTop(false,draw);else{draw();animateTop(true);}
+     }else draw();
+     return;
+   }
+   if(event.type!=='pointerup'||Math.hypot(event.clientX-p.x,event.clientY-p.y)>10)return;
+   if(clickTimer!==undefined){clearTimeout(clickTimer);clickTimer=undefined;movement?.onSettings();return;}
+   clickTimer=window.setTimeout(()=>{clickTimer=undefined;toggle();},220);
+ };
+ window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finishPress,true);window.addEventListener('pointercancel',finishPress,true);
  draw();
- wheel.on('destroyed',()=>{if(holdTimer!==undefined)clearTimeout(holdTimer);});
+ wheel.on('destroyed',()=>{if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);});
  return wheel;
 }
