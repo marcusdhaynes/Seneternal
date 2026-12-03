@@ -1,12 +1,13 @@
 /// <reference lib="webworker" />
 import {LuaFactory} from 'wasmoon';
+import luaWasmUrl from 'wasmoon/dist/glue.wasm?url';
 import {luaLiteral,MAX_DECK_LUA,type LuaDeckResult,type DeckRuleNotice} from './deckRules';
 self.onmessage=async(event:MessageEvent<{script:string;context:unknown}>)=>{
  const notices:DeckRuleNotice[]=[];
  let unknown=false,invalid=false,omitted=0;
  try{
   if(typeof event.data.script!=='string'||event.data.script.length>MAX_DECK_LUA)throw Error('Invalid Lua source');
-  const engine=await new LuaFactory().createEngine({injectObjects:false,enableProxy:false});
+  const engine=await new LuaFactory(new URL(luaWasmUrl,self.location.href).href).createEngine({injectObjects:false,enableProxy:false});
   try{
    await engine.doString('os=nil;io=nil;package=nil;debug=nil;require=nil;loadfile=nil;dofile=nil;load=nil;collectgarbage=nil;coroutine=nil;print=nil;math.random=nil;math.randomseed=nil');
    // No table actions, JavaScript object proxies, network, or app state are exposed.

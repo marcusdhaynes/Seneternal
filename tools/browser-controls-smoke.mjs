@@ -124,7 +124,28 @@ try{
    assert.deepEqual(released.overflow,[],'Deck controls overflow panel at '+width+'px share '+share);
   }
  }
- await splitPage.close();console.log('PASS: 10 real divider drags, exact release geometry and bounded deck controls on desktop/mobile');
+ console.log('PASS: 10 real divider drags, exact release geometry and bounded deck controls on desktop/mobile');
+ // Verify the real Lua worker, import, immediate save, validation and reload.
+ await splitPage.setViewportSize({width:1280,height:800});
+ await splitPage.getByRole('button',{name:'Rules',exact:true}).click();
+ const editor=splitPage.getByRole('textbox',{name:'Deck rule Lua'});
+ const invalid='report("error","Imported rule is active")';
+ await splitPage.getByLabel('Import Lua file').setInputFiles({name:'test.lua',mimeType:'text/plain',buffer:Buffer.from(invalid)});
+ await splitPage.waitForFunction(source=>document.querySelector('textarea[aria-label="Deck rule Lua"]')?.value===source,invalid);
+ await splitPage.getByText('Validation: invalid',{exact:true}).waitFor({timeout:20000});
+ await splitPage.getByText('Imported rule is active',{exact:true}).waitFor();
+ const valid='report("notice","Edited rule is active")';
+ await editor.fill(valid);
+ await splitPage.getByText('Validation: valid',{exact:true}).waitFor({timeout:20000});
+ await splitPage.getByText('Edited rule is active',{exact:true}).waitFor();
+ const persisted=await splitPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.deck-workspace.v1')||'[]').some(d=>d.rulesLua==='report("notice","Edited rule is active")'));
+ assert.ok(persisted,'Lua changes must persist immediately without closing the editor');
+ await splitPage.reload();await splitter.waitFor({state:'visible'});await splitter.click();
+ await splitPage.getByRole('button',{name:'Rules',exact:true}).click();
+ assert.equal(await editor.inputValue(),valid);
+ await splitPage.getByText('Validation: valid',{exact:true}).waitFor({timeout:20000});
+ console.log('PASS: actual Lua import, immediate validation, autosave and reload');
+ await splitPage.close();
  // Exercise the real application, not the isolated controls fixture.
  // Tear down the previous software-rendered WebGL context before opening
  // the full table. Concurrent renderers starve pointer delivery in CI.

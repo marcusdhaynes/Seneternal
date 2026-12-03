@@ -5,6 +5,17 @@ export type DeckRuleNotice={severity:'warning'|'notice';message:string};
 export type LuaDeckResult={status:'empty'|'checking'|'valid'|'invalid'|'unverified'|'error';notices:DeckRuleNotice[];error?:string};
 export const emptyLuaResult:LuaDeckResult={status:'empty',notices:[]};
 export const cleanDeckLua=(value:unknown):string=>typeof value==='string'?value.slice(0,MAX_DECK_LUA):'';
+/** Import text source only, never bytecode; reject rather than truncate. */
+export async function readDeckLuaFile(file:Pick<File,'name'|'size'|'arrayBuffer'>):Promise<string>{
+ if(!/\.lua$/i.test(file.name))throw Error('Choose a .lua source file.');
+ if(file.size>MAX_DECK_LUA*4+3)throw Error('Lua file exceeds the 30,000 character limit.');
+ const bytes=await file.arrayBuffer();
+ let source:string;
+ try{source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw Error('Lua files must contain UTF-8 text.');}
+ if(source.includes('\u0000')||source.charCodeAt(0)===27)throw Error('Compiled Lua bytecode is not supported. Import Lua text source.');
+ if(source.length>MAX_DECK_LUA)throw Error('Lua file exceeds the 30,000 character limit.');
+ return source;
+}
 export const canonicalCardName=(name:string)=>name.normalize('NFKC').toLowerCase().replace(/[–—−]/g,'-').replace(/\s*-\s*/g,' - ').trim();
 const cardData=(c:CatalogCard)=>({id:c.id,name:c.name,full_name:canonicalCardName(c.name),game:c.game,set:c.set,set_code:c.attributes?.['Set Code']||'',release_date:c.attributes?.['Release Date']||'',number:c.number,type:c.type,types:c.types||[],colors:c.colors||[],classifications:(c.attributes?.Classifications||'').split('|').filter(Boolean),text:c.text||'',legalities:c.legalities||{},attributes:c.attributes||{}});
 export function deckLuaContext(deck:SavedDeck,catalog:CatalogCard[],catalogComplete:boolean){

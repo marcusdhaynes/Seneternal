@@ -177,3 +177,7 @@
 .tcgb-rule-line>span{flex:1;min-width:0;display:grid;gap:2px;overflow-wrap:anywhere}
 .tcgb-rule-line small[data-passed=true]{color:#b6d8a1}.tcgb-rule-line small[data-passed=false]{color:#ffb5a5}
 .tcgb-rule-line button{flex:none}
+
+.tcgb-lua-import{display:grid;gap:3px;min-width:0;padding:4px 0;border-bottom:1px solid var(--studio-outline,#b49a63)}
+.tcg-builder[data-game].tcg-builder .tcgb-lua-import>button{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;box-sizing:border-box}
+.tcgb-lua-import>small{overflow-wrap:anywhere;min-width:0}

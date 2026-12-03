@@ -155,8 +155,12 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  useEffect(()=>{
   if(!active?.rulesLua?.trim()){setRuleResult(emptyLuaResult);return;}
   const abort=new AbortController();setRuleResult({status:'checking',notices:[]});
-  const timer=window.setTimeout(()=>{void runDeckLua(active.rulesLua!,deckLuaContext(active,cards,!loading&&!error&&cards.length>0),abort.signal).then(result=>{if(!abort.signal.aborted)setRuleResult(result);});},180);
-  return()=>{window.clearTimeout(timer);abort.abort();};
+  // Start immediately after every source or deck mutation. Cancel the old
+  // worker so a stale validation can never overwrite the newest result.
+  void runDeckLua(active.rulesLua!,deckLuaContext(active,cards,!loading&&!error&&cards.length>0),abort.signal)
+   .then(result=>{if(!abort.signal.aborted)setRuleResult(result);})
+   .catch(error=>{if(!abort.signal.aborted)setRuleResult({status:'error',notices:[],error:String(error)});});
+  return()=>abort.abort();
  },[active,cards,loading,error]);
  const warnings=ruleResult.notices;
  const PAGE=80,pages=Math.max(1,Math.ceil(matches.length/PAGE));
