@@ -36,7 +36,7 @@ export function readCloudRecords():CloudRecords{
  if(meaningfulGame(last)&&isSavedGame(last))records.set(recordKey('game',last.id),last);
  for(const key of accountPreferenceKeys()){const value=store.getItem(key);if(value!==null)records.set(recordKey('pref',key),value);}
  for(const key of readJSON<string[]>(DELETIONS,[]))if(typeof key==='string'&&!records.has(key))records.set(key,null);
- const resume=readJSON<CloudResume|null>(resumeKey,null);if(resume)records.set('resume',resume);
+ const resume=readJSON<CloudResume|null>(resumeKey,null);if(store.getItem(resumeKey)!==null)records.set('resume',resume);
  return records;
 }
 export function rememberDeckDeletions(before:{id:string}[],after:{id:string}[]){
@@ -82,6 +82,8 @@ export function mergeCloudCache(updates:CloudRecords){
   if(kind==='game'||kind==='room')values.sort((a,b)=>Number((b as {updated?:number})?.updated??0)-Number((a as {updated?:number})?.updated??0));
   writeJSON(storageKey,values);
  }
+ const last=readJSON<unknown>('seneternal.last-play-session.v1',null);
+ if(isSavedGame(last)&&updates.has(recordKey('game',last.id))){const value=updates.get(recordKey('game',last.id));if(isSavedGame(value))writeJSON('seneternal.last-play-session.v1',value);}
  for(const [key,value] of updates){
   if(key==='resume'){writeJSON(resumeKey,value);continue;}
   if(key.startsWith('pref/')){const name=decodeURIComponent(key.slice(5));try{if(value===null)store.removeItem(name);else if(typeof value==='string')store.setItem(name,value);}catch{}}
@@ -104,8 +106,9 @@ export class AccountCloud {
  private schedule=()=>{if(this.stopped)return;if(this.busy){this.queued=true;return;}window.clearTimeout(this.timer);this.timer=window.setTimeout(()=>void this.flush(),160);};
  private focus=()=>{this.foreground=true;this.schedule();};
  private visible=()=>{if(document.visibilityState==='visible')this.focus();else void this.flush();};
- start(){window.addEventListener('seneternal:save-changed',this.schedule);window.addEventListener('focus',this.focus);window.addEventListener('online',this.focus);window.addEventListener('pagehide',this.focus);document.addEventListener('visibilitychange',this.visible);this.interval=window.setInterval(()=>void this.flush(),8000);void this.flush();}
- stop(){this.stopped=true;window.clearTimeout(this.timer);window.clearInterval(this.interval);window.removeEventListener('seneternal:save-changed',this.schedule);window.removeEventListener('focus',this.focus);window.removeEventListener('online',this.focus);window.removeEventListener('pagehide',this.focus);document.removeEventListener('visibilitychange',this.visible);}
+ private hide=()=>{void this.flush();};
+ start(){window.addEventListener('seneternal:save-changed',this.schedule);window.addEventListener('focus',this.focus);window.addEventListener('online',this.focus);window.addEventListener('pagehide',this.hide);document.addEventListener('visibilitychange',this.visible);this.interval=window.setInterval(()=>void this.flush(),8000);void this.flush();}
+ stop(){this.stopped=true;window.clearTimeout(this.timer);window.clearInterval(this.interval);window.removeEventListener('seneternal:save-changed',this.schedule);window.removeEventListener('focus',this.focus);window.removeEventListener('online',this.focus);window.removeEventListener('pagehide',this.hide);document.removeEventListener('visibilitychange',this.visible);}
  async flush(){
   if(this.stopped)return;
   if(this.busy){this.queued=true;return this.busy;}
@@ -123,8 +126,9 @@ export class AccountCloud {
   const remote=new Map(response.records.map(r=>[r.key,r]));
   const keys=[...new Set([...remote.keys(),...local.keys()])].sort((a,b)=>a==='resume'?1:b==='resume'?-1:a.localeCompare(b));
   const updates:CloudRecords=new Map(),forks=new Map<string,string>();
+  const pendingMeta=new Map<string,Meta>(),expected=new Map<string,string|undefined>();
   let failure='';
-  for(const key of keys){
+  const process=async(key:string)=>{
    if(this.stopped)return;
    try{
     const has=local.has(key),value=local.get(key);
@@ -132,24 +136,24 @@ export class AccountCloud {
     const row=remote.get(key);
     const base=this.meta[key];
     let decision=reconcileRecord(localHash,row?.revision,base);
-    if(decision==='skip')continue;
+    if(decision==='skip')return;
     if(decision==='push'){
-     if(value===undefined||(!row&&value===null))continue;
+     if(value===undefined||(!row&&value===null))return;
      const out=await this.request<{ok?:boolean;conflict?:boolean;revision:string}>({action:'write',key,value,revision:row?.revision??'0'});
-     if(out.conflict){this.queued=true;continue;}
+     if(out.conflict){this.queued=true;return;}
      if(!out.ok)throw Error('Save was not acknowledged');
-     this.mark(key,out.revision,localHash!);continue;
+     this.mark(key,out.revision,localHash!);return;
     }
-    if(!row)continue;
+    if(!row)return;
     const pulled=(await this.request<{record:RecordResponse|null}>({action:'read',key})).record;
-    if(!pulled){this.queued=true;continue;}
+    if(!pulled){this.queued=true;return;}
     if(this.stopped)return;
     const remoteHash=await cloudFingerprint(key,pulled.value);
     // Never replace an edit made while this request was in flight.
     const fresh=this.options.capture();
     const freshHash=fresh.has(key)?await cloudFingerprint(key,fresh.get(key)):undefined;
-    if(freshHash!==localHash){this.queued=true;continue;}
-    if(localHash===remoteHash){this.mark(key,pulled.revision,remoteHash);continue;}
+    if(freshHash!==localHash){this.queued=true;return;}
+    if(localHash===remoteHash){this.mark(key,pulled.revision,remoteHash);return;}
     if(decision==='compare'&&has&&value!==null&&forkable(key)&&(!base||localHash!==base.hash)){
      const fork=forkCloudRecord(key,value);
      if(fork){
@@ -158,18 +162,25 @@ export class AccountCloud {
       this.mark(fork.key,out.revision,await cloudFingerprint(fork.key,fork.value));updates.set(fork.key,fork.value);forks.set(key,fork.key);
      }
     }
-    updates.set(key,pulled.value);this.mark(key,pulled.revision,remoteHash);
+    updates.set(key,pulled.value);pendingMeta.set(key,{revision:pulled.revision,hash:remoteHash});expected.set(key,localHash);
    }catch(e){failure=e instanceof Error?e.message:String(e);}
-  }
+  };
+  const work=keys.filter(k=>k!=='resume');
+  for(let i=0;i<work.length;i+=4){await Promise.all(work.slice(i,i+4).map(process));if(this.stopped)return;}
+  if(keys.includes('resume')&&!failure)await process('resume');
   if(this.stopped)return;
   if(updates.size){
+   // Recheck immediately before applying, not just after fetching.
+   const fresh=this.options.capture();
+   for(const [key,wanted] of expected){const actual=fresh.has(key)?await cloudFingerprint(key,fresh.get(key)):undefined;if(actual!==wanted){updates.delete(key);pendingMeta.delete(key);forks.delete(key);this.queued=true;}}
    // If an active save was forked, continue the local branch, not the
    // other device's divergent game.
    const resume=(updates.has('resume')?updates.get('resume'):local.get('resume')) as CloudResume|null|undefined;
    if(resume){const fork=forks.get(resume.kind+'/'+resume.id);if(fork)updates.set('resume',{kind:resume.kind,id:fork.slice(fork.indexOf('/')+1)});}
    mergeCloudCache(updates);
-   this.options.onUpdate(updates,initial,foreground,forks);
+   for(const [key,meta] of pendingMeta)this.mark(key,meta.revision,meta.hash);
   }
+  if(updates.size||initial||foreground)this.options.onUpdate(updates,initial,foreground,forks);
   this.initial=false;
   this.options.status(failure?'Sync Needs Attention':'Saved To Account',failure||undefined);
   if(failure)throw Error(failure);
