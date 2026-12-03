@@ -215,6 +215,9 @@ const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:strin
 
 export default function App(){
   const [accountOpen,setAccountOpen]=useState(false),[accountSignedIn,setAccountSignedIn]=useState(false);
+  const [showOpponentDrawers,setShowOpponentDrawers]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawers.v1')==='true';}catch{return false;}});
+  const [showOpponentDrawerContents,setShowOpponentDrawerContents]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawer-content.v1')==='true';}catch{return false;}});
+  useEffect(()=>{try{localStorage.setItem('seneternal.show-opponent-drawers.v1',String(showOpponentDrawers));localStorage.setItem('seneternal.show-opponent-drawer-content.v1',String(showOpponentDrawerContents));}catch{}},[showOpponentDrawers,showOpponentDrawerContents]);
   const [galleryPreview]=useState(()=>new URLSearchParams(window.location.search).get('somnielPreview')==='tcg');
   const [previewGame]=useState(()=>galleryPreview?createGame('tcg'):null);
   const [restored]=useState(()=>galleryPreview?null:lastSession());
@@ -896,7 +899,7 @@ export default function App(){
             ' → '+Math.round(point.x)+','+Math.round(point.y),'Reposition');
           setBookOffset(point);setBookDock(dock);
         }} onBookOpen={()=>{writeReceipt('Open','Book','Seneternal');setBook('seneternal');}} state={viewedGame} labelScale={labelScale} seat={seat} playerName={playerName} actorId={actor} selected={selected}
-        onSelect={setSelected} wheelMode="docked"
+        onSelect={setSelected} wheelMode="docked" showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
         handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
@@ -1451,6 +1454,10 @@ export default function App(){
             {settingsPage==='interface'&&<>
   <details className="seneternal-settings-fold" open><summary>Button Appearance <span className="seneternal-settings-summary-hint">Opacity and hover</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block">
+                <h3>Opponent Drawers</h3>
+                <label><input type="checkbox" checked={showOpponentDrawers} onChange={e=>setShowOpponentDrawers(e.target.checked)}/> Show opponent drawers</label>
+                <label><input type="checkbox" disabled={!showOpponentDrawers} checked={showOpponentDrawers&&showOpponentDrawerContents} onChange={e=>setShowOpponentDrawerContents(e.target.checked)}/> Show opponent drawer contents</label>
+                <p>Both are hidden by default. These preferences affect your own view only.</p>
                 <h3>TCG center-section controls</h3>
                 <p>On your playmat, hover over a small circular + button between the four middle sections. After the hover delay, click to combine neighboring sections into a larger, freely usable area. Use Playmat → Card placement to switch between precise snap slots and boundary-contained free placement. Hover and click − to separate the sections again.</p>
                 <label htmlFor="merge-control-opacity">Button transparency — <strong>{Math.round((1-mergeOpacity)*100)}% transparent</strong>

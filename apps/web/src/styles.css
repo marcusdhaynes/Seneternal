@@ -4597,3 +4597,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
    fits are deferred to the settled event. No animated width transitions. */
 .tcg-builder[data-game] .tcgb-split.tcgb-resizing :is(.tcgb-card-trace,.tcgb-card-smoke,.tcgb-card-quantity,.tcgb-notes-only){transition:none!important}
 .tcg-builder[data-game] .tcgb-split.tcgb-resizing .tcgb-card-gallery{overflow-anchor:none}
+
+.pixi-host>.seneternal-stack-count{transition:opacity .17s ease!important}
+.pixi-host>.seneternal-coin-above-card{transition:none!important}
+.pixi-host>.seneternal-player-tag-anchor{transition:none!important}

@@ -435,6 +435,8 @@ export function createStaticDice3D(
       const p=visual.piece.toGlobal({x:0,y:0});
       const edge=visual.piece.toGlobal({x:1,y:0});
       const scale=Math.hypot(edge.x-p.x,edge.y-p.y)*Math.max(xScale,yScale);
+      const ownerAngle=Math.atan2((edge.y-p.y)*yScale,(edge.x-p.x)*xScale);
+      if(entry.source)visual.group.quaternion.set(...rotateFlightQuaternion(entry.quaternion??[0,0,0,1],-ownerAngle));
       let x=p.x*xScale,y=p.y*yScale;
       let altitude=entry.altitude??radiusFor(entry.sides),replaying=false;
       if(entry.livePose&&visual.piece.parent){
@@ -489,6 +491,7 @@ export function createStaticDice3D(
         visual.caption.position.set(captionAt.x*xScale,h-captionAt.y*yScale,1.2);
         // No hover zoom: the caption stays on its original drawer baseline.
         visual.caption.scale.set(42*scale,DICE_RACK_LABEL_HEIGHT*scale,1);
+        (visual.caption.material as THREE.SpriteMaterial).rotation=-ownerAngle;
         visual.caption.visible=true;
       }
       const opacity=entry.source||replaying||entry.live?1:
