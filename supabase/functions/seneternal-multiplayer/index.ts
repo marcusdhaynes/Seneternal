@@ -63,7 +63,7 @@ Deno.serve(async req=>{
    await db`select room_id from app_seneternal.multiplayer_rooms limit 1`;
    return reply({ok:true,version:'supabase-1',transport:'https'});
   }
-  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion','chat','participant'].includes(action||''))return reply({error:'Unknown room action'},404);
+  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion','chat','participant','identity'].includes(action||''))return reply({error:'Unknown room action'},404);
   if(Number(req.headers.get('content-length')||0)>1048576)return reply({error:'Request too large'},413);
   const reader=req.body?.getReader();if(!reader)return reply({error:'Request body required'},400);
   let size=0;const decoder=new TextDecoder();let raw='';
@@ -138,6 +138,7 @@ Deno.serve(async req=>{
      if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE')&&typeof command.payload.motionId==='string')await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${actor} and packet->>'id'=${command.payload.motionId}`;
     }
    }else if(action==='appearance'){setAppearance(entry,actor,body.appearance);dirty=true}
+   else if(action==='identity'||action==='join'){if(player&&typeof body.name==='string'){const name=body.name.trim().slice(0,32)||'Player';if(player.name!==name){player.name=name;dirty=true;}}}
    else if(action==='chat'){
     if(!player)fail('Only seated players can chat');
     const text=typeof body.text==='string'?body.text.trim().slice(0,500):'',id=String(body.id??'').slice(0,80);

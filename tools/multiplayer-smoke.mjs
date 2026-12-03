@@ -118,3 +118,5 @@ try{
  assert.ok(restored.state.players.some(p=>p.id===b.actor));
  console.log('PASS: shared authenticated chat and host participant removal/restoration');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+room='table-'+randomBytes(8).toString('hex');await call('join',a,{create:true,kind:'tcg'});try{await call('join',b,{kind:'tcg'});await call('identity',a,{name:'Signed-in test player'});const state=await call('sync',b);assert.equal(state.state.players.find(p=>p.id===a.actor).name,'Signed-in test player');console.log('PASS: signed-in display names propagate to opponents');}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}

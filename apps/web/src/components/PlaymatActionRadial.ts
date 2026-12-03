@@ -7,7 +7,7 @@ import type {RadialPlacement,TableRadialAction} from '../lib/radialPlacement';
 /** Native Pixi radial: a real child of the player's playmat container.
  * It inherits the exact same transform, pan, redraw and rotation as cards/dice.
  * No HTML position projection or DOM camera-follow animation is involved. */
-export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};fit?:(home:{x:number;y:number},radius:number,docked:boolean,collapsed:boolean)=>{x:number;y:number;scale:number};onChange:(placement:RadialPlacement)=>void;onDockChange?:(docked:boolean)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean};
+export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};fit?:(home:{x:number;y:number},radius:number,docked:boolean,collapsed:boolean)=>{x:number;y:number;scale:number};onChange:(placement:RadialPlacement)=>void;onDockChange?:(docked:boolean)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean;hubRadius?:number;followViewport?:boolean;positionLocked?:boolean};
 export function makePlaymatRadial(
  x:number,y:number,matWidth:number,
  choose:(action:RadialAction)=>void,
@@ -23,6 +23,9 @@ export function makePlaymatRadial(
  wheel.eventMode='static';
  wheel.sortableChildren=true;
  const radius=matWidth*.15;
+ const hubRadius=Math.min(radius*.32,movement?.hubRadius??radius*.32);
+ const innerStart=hubRadius+radius*.015;
+ const innerLabelRadius=(innerStart+radius*.61)/2;
  let collapsed=movement?.placement.collapsed??false;
  let docked=movement?.placement.docked??true;
  let placement=movement?.placement;
@@ -92,8 +95,8 @@ export function makePlaymatRadial(
  const polar=(r:number,deg:number)=>({x:Math.sin(deg*Math.PI/180)*r,y:-Math.cos(deg*Math.PI/180)*r});
  const topActions:readonly {category:string;actions:readonly {id:TableRadialAction;name:string;glyph:string}[]}[]=[
   {category:'View',actions:[{id:'view-me',name:'Me',glyph:'one'},{id:'view-single',name:'Single opponent',glyph:'two'},{id:'view-multiple',name:'Multiple opponents',glyph:'three'}]},
-  {category:'Games',actions:[{id:'game-play',name:'Play',glyph:'play'},{id:'game-pause',name:'Pause',glyph:'pause'},{id:'game-exit',name:'Exit game',glyph:'exit'}]},
-  {category:'Users',actions:[{id:'users-mute',name:'Mute / Unmute',glyph:'mute'},{id:'users-manage',name:'Add / Remove player',glyph:'users'},{id:'users-chat',name:'Open / Close chat',glyph:'chat'}]}
+  {category:'Game',actions:[{id:'game-play',name:'Play',glyph:'play'},{id:'game-pause',name:'Pause',glyph:'pause'},{id:'game-exit',name:'Exit game',glyph:'exit'}]},
+  {category:'User',actions:[{id:'users-mute',name:'Mute / Unmute',glyph:'mute'},{id:'users-manage',name:'Add / Remove player',glyph:'users'},{id:'users-chat',name:'Open / Close chat',glyph:'chat'}]}
  ];
  const icon=(kind:string,x:number,y:number)=>{
   const g=new Graphics();g.position.set(x,y);g.scale.set(radius*.16/24);g.eventMode='none';const ink=0xffeac5;
@@ -166,13 +169,13 @@ export function makePlaymatRadial(
      const base=new Graphics().arc(0,0,radius*.985,0,Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';add(base);
      for(let i=0;i<3;i++){
        const start=90+i*60;
-       const inner=key(radius*.335,radius*.61,start,start+60,i===activeCategory);
+       const inner=key(innerStart,radius*.61,start,start+60,i===activeCategory);
        inner.eventMode='static';inner.cursor='pointer';
-       const innerAt=polar(radius*.47,start+30);bind(inner,RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);
+       const innerAt=polar(innerLabelRadius,start+30);bind(inner,RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);
        inner.on('pointerdown',e=>{e.stopPropagation();onControlDown(e.pointerId);show(RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);});
        inner.on('pointertap',e=>{e.stopPropagation();activeCategory=i;draw();show(RADIAL_CATEGORIES[i],innerAt.x,innerAt.y-radius*.2);});
        add(inner);
-       const label=polar(radius*.47,start+30);
+       const label=polar(innerLabelRadius,start+30);
        add(txt(RADIAL_CATEGORIES[i],label.x,label.y,Math.max(8,radius*.13)));
        for(let j=0;j<3;j++){
          const action=RADIAL_ACTIONS[i][j];
@@ -196,8 +199,8 @@ export function makePlaymatRadial(
      const base=new Graphics().arc(0,0,radius*.985,Math.PI,2*Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';panel.addChild(base);
      for(let i=0;i<3;i++){
       const group=topActions[i],start=270+i*60;
-      const inner=key(radius*.335,radius*.61,start,start+60,false);inner.eventMode='static';inner.cursor='pointer';
-      const at=polar(radius*.47,start+30);bind(inner,group.category,at.x,at.y-radius*.22);inner.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);show(group.category,at.x,at.y-radius*.22);});panel.addChild(inner);
+      const inner=key(innerStart,radius*.61,start,start+60,false);inner.eventMode='static';inner.cursor='pointer';
+      const at=polar(innerLabelRadius,start+30);bind(inner,group.category,at.x,at.y-radius*.22);inner.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);show(group.category,at.x,at.y-radius*.22);});panel.addChild(inner);
       const name=txt(group.category,at.x,at.y,Math.max(8,radius*.13));topLabels.push(name);panel.addChild(name);
       for(let j=0;j<3;j++){
        const action=group.actions[j],begin=start+j*20,end=begin+20,active=action.id==='users-mute'&&movement.isMuted?.()||action.id==='game-pause'&&movement.isPaused?.()||action.id==='users-chat'&&movement.isChatOpen?.();
@@ -209,9 +212,9 @@ export function makePlaymatRadial(
       }
      }
    }
-   const center=new Graphics().circle(0,0,radius*.32).fill(0x100e0b);
+   const center=new Graphics().circle(0,0,hubRadius).fill(0x100e0b);
    const centerFace=new Sprite({texture:physicalControlTexture(finish,collapsed)});
-   centerFace.anchor.set(.5);centerFace.width=radius*.64;centerFace.height=radius*.64;
+   centerFace.anchor.set(.5);centerFace.width=hubRadius*2;centerFace.height=hubRadius*2;
    centerFace.eventMode='none';center.addChild(centerFace);
    center.eventMode='static';center.cursor='pointer';
    center.on('pointerdown',event=>{
@@ -221,7 +224,9 @@ export function makePlaymatRadial(
    });
    bind(center,'Click: open / close · Hold: move · Double-click: settings',0,-radius*.48);
    add(center);
-   add(txt(getSelectionLabel(),0,radius*.09,Math.max(8,radius*.13)));
+   const centerLabel=txt(getSelectionLabel(),0,0,Math.min(hubRadius*.63,Math.max(5,hubRadius*2/Math.max(3,getSelectionLabel().length)*1.5)));
+   if(centerLabel.width>hubRadius*1.75)centerLabel.scale.set(hubRadius*1.75/centerLabel.width);
+   add(centerLabel);
  };
  // Upper fan is a presentation layer. Resolve its actions from exact
  // wheel-local polar coordinates instead of relying on animated nested
@@ -233,7 +238,7 @@ export function makePlaymatRadial(
    const dx=p.x-wheel.x,dy=p.y-wheel.y,c=Math.cos(wheel.rotation),sn=Math.sin(wheel.rotation);
    const x=(dx*c+dy*sn)/wheel.scale.x,y=(-dx*sn+dy*c)/wheel.scale.y;
    const r=Math.hypot(x,y)/radius;
-   if(y>=0||r<.335||r>.96)return null;
+   if(y>=0||r<innerStart/radius||r>.96)return null;
    let deg=Math.atan2(x,-y)*180/Math.PI;if(deg<0)deg+=360;if(deg<90)deg+=360;
    const index=Math.floor((deg-270)/20);
    if(index<0||index>=9)return null;
@@ -271,7 +276,7 @@ export function makePlaymatRadial(
    press={id:event.pointerId,x:event.clientX,y:event.clientY,dx:wheel.x-at.x,dy:wheel.y-at.y,held:false,initialX:wheel.x,initialY:wheel.y};
    const current=press;
    holdTimer=window.setTimeout(()=>{
-     holdTimer=undefined;if(press!==current||!movement)return;
+     holdTimer=undefined;if(press!==current||!movement||movement.positionLocked)return;
      if(clickTimer!==undefined){clearTimeout(clickTimer);clickTimer=undefined;}
      current.held=true;wheel.alpha=.64;wheel.tint=0x89dfff;ghost.visible=true;hide();
    },350);
@@ -281,9 +286,16 @@ export function makePlaymatRadial(
    const p=movement.screenToParent(event.clientX,event.clientY);
    const dx=p.x-wheel.x,dy=p.y-wheel.y,c=Math.cos(wheel.rotation),sn=Math.sin(wheel.rotation);
    const x=(dx*c+dy*sn)/wheel.scale.x,y=(-dx*sn+dy*c)/wheel.scale.y;
-   if(Math.hypot(x,y)>radius*.32)return;
+   if(Math.hypot(x,y)>hubRadius)return;
    beginHubPress(event);event.stopPropagation();event.preventDefault();
  };
+ const follow=()=>{
+   if(!movement?.followViewport||!movement.fit||wheel.destroyed||!wheel.parent||press||edgeFrame||frame)return;
+   const target=movement.fit(home,radius,docked,collapsed);
+   if(Math.hypot(target.x-wheel.x,target.y-wheel.y)>.001)wheel.position.set(target.x,target.y);
+   if(Math.abs(target.scale-wheel.scale.x)>.0001)wheel.scale.set(target.scale);
+ };
+ wheel.on('radial-camera-update',follow);
  const move=(event:PointerEvent)=>{
    if(!press||press.id!==event.pointerId)return;
    if(!press.held){if(Math.hypot(event.clientX-press.x,event.clientY-press.y)>10){if(holdTimer!==undefined)clearTimeout(holdTimer);holdTimer=undefined;press=null;}return;}

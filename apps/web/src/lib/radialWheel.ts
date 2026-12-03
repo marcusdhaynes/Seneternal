@@ -1,7 +1,7 @@
 /** Shared deterministic radial-wheel model. Geometric hit testing uses
  * an upright polar angle: 0° is 12 o'clock, clockwise positive.
  */
-export const RADIAL_CATEGORIES=['Position','State','Scale'] as const;
+export const RADIAL_CATEGORIES=['Shift','State','Scale'] as const;
 export type RadialCategory=(typeof RADIAL_CATEGORIES)[number];
 export const RADIAL_ACTIONS=[
  [{id:'rotate-cw',label:'+45°'}, {id:'tap-toggle',label:'Tap'}, {id:'rotate-ccw',label:'−45°'}],

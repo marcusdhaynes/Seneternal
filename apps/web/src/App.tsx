@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type 
 import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
+import {DEFAULT_TABLE_CONTROL_PREFS,normalizeTableControlPrefs,type TableControlPrefs,type RadialCorner} from './lib/tableControlPrefs';
 import type {RoomChatMessage,RoomParticipant} from './lib/roomSocial';
 import {UserRound} from 'lucide-react';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
@@ -221,6 +222,8 @@ export default function App(){
   const [chatMessages,setChatMessages]=useState<RoomChatMessage[]>([]),[chatDraft,setChatDraft]=useState(''),[participants,setParticipants]=useState<RoomParticipant[]>([]),[roomOwner,setRoomOwner]=useState(false);
   const [chatRead,setChatRead]=useState(0);
   useEffect(()=>{if(chatOpen)setChatRead(chatMessages.at(-1)?.at??0);},[chatOpen,chatMessages]);
+  const [tableControlPrefs,setTableControlPrefs]=useState<TableControlPrefs>(()=>{try{return normalizeTableControlPrefs(JSON.parse(localStorage.getItem('seneternal.table-control-prefs.v1')||'null'));}catch{return {...DEFAULT_TABLE_CONTROL_PREFS};}});
+  useEffect(()=>{try{localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify(tableControlPrefs));}catch{}},[tableControlPrefs]);
   const [showOpponentDrawers,setShowOpponentDrawers]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawers.v1')==='true';}catch{return false;}});
   const [showOpponentDrawerContents,setShowOpponentDrawerContents]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawer-content.v1')==='true';}catch{return false;}});
   useEffect(()=>{try{localStorage.setItem('seneternal.show-opponent-drawers.v1',String(showOpponentDrawers));localStorage.setItem('seneternal.show-opponent-drawer-content.v1',String(showOpponentDrawerContents));}catch{}},[showOpponentDrawers,showOpponentDrawerContents]);
@@ -484,6 +487,7 @@ export default function App(){
   };
   const connection=useRef<RoomConnection|null>(null);
   const snapshotRoom=useRef('');
+  useEffect(()=>{connection.current?.setPlayerName(playerName);},[playerName,isConnected]);
   const appearanceRef=useRef<()=>SharedAppearance>(()=>({}));
   appearanceRef.current=()=>({playmat,dice:diceAppearance,coin:coinAppearance,
     coinText:customCoinText,coinValue:customCoinValue,labelScale,bookDesign,bookDock,bookOffset,bookFreeScale});
@@ -915,7 +919,7 @@ export default function App(){
             ' → '+Math.round(point.x)+','+Math.round(point.y),'Reposition');
           setBookOffset(point);setBookDock(dock);
         }} onBookOpen={()=>{writeReceipt('Open','Book','Seneternal');setBook('seneternal');}} state={viewedGame} labelScale={labelScale} seat={seat} playerName={playerName} actorId={actor} selected={selected}
-        onSelect={setSelected} wheelMode="docked" showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
+        onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
         handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
@@ -1475,6 +1479,14 @@ export default function App(){
             {settingsPage==='interface'&&<>
   <details className="seneternal-settings-fold" open><summary>Button Appearance <span className="seneternal-settings-summary-hint">Opacity and hover</span></summary>
     <div className="seneternal-settings-fold-body"><div className="reader-block">
+                <h3>Playmat Centering</h3>
+                <label>Centering Assist — <strong>{tableControlPrefs.centering}%</strong><input aria-label="Centering assist" type="range" min={0} max={100} step={1} value={tableControlPrefs.centering} onChange={e=>setTableControlPrefs(p=>({...p,centering:Number(e.target.value)}))}/></label>
+                <label><input type="checkbox" checked={tableControlPrefs.hoverZoom} onChange={e=>setTableControlPrefs(p=>({...p,hoverZoom:e.target.checked}))}/> Hover Zoom On Objects</label>
+                <h3>Action Radial</h3>
+                <label>Lock To Screen Corner<select value={tableControlPrefs.corner} onChange={e=>setTableControlPrefs(p=>({...p,corner:e.target.value as RadialCorner}))}><option value="none">Unlocked</option><option value="top-left">Top Left</option><option value="top-right">Top Right</option><option value="bottom-left">Bottom Left</option><option value="bottom-right">Bottom Right</option></select></label>
+                <label>Radial Size — <strong>{tableControlPrefs.size}%</strong><input aria-label="Radial size" type="range" min={60} max={160} step={5} value={tableControlPrefs.size} onChange={e=>setTableControlPrefs(p=>({...p,size:Number(e.target.value)}))}/></label>
+                <label><input type="checkbox" checked={tableControlPrefs.lockSize} onChange={e=>setTableControlPrefs(p=>({...p,lockSize:e.target.checked}))}/> Lock Size Regardless Of Zoom</label>
+                <button className="reader-secondary" onClick={()=>setTableControlPrefs({...DEFAULT_TABLE_CONTROL_PREFS})}>Restore Control Defaults</button>
                 <h3>Opponent Drawers</h3>
                 <label><input type="checkbox" checked={showOpponentDrawers} onChange={e=>setShowOpponentDrawers(e.target.checked)}/> Show opponent drawers</label>
                 <label><input type="checkbox" disabled={!showOpponentDrawers} checked={showOpponentDrawers&&showOpponentDrawerContents} onChange={e=>setShowOpponentDrawerContents(e.target.checked)}/> Show opponent drawer contents</label>

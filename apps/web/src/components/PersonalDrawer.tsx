@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {playerSeatName} from '../lib/tableControlPrefs';
 
 export type CommandBook='seneternal'|'games'|'settings';
 
@@ -25,7 +26,7 @@ export default function PersonalDrawer({openBook,activeBook,seat,name,onLog,onRe
     document.addEventListener('pointerdown',close,true);
     return()=>document.removeEventListener('pointerdown',close,true);
   },[open]);
-  const label='Player '+String(seat+1).padStart(2,'0');
+  const label=playerSeatName(seat,name);
   const displayName=name.trim().replace(/^player(?:\s+|$)/i,'').trim();
   const shelfId='personal-player-books';
 

@@ -152,6 +152,7 @@ export class RoomConnection {
     if(msg.state)this.receiveSnapshot(msg.state,msg.revision,msg.accepted);
     else if(msg.accepted?.length){for(const id of msg.accepted)this.pending.delete(id);this.renderPrediction();}
   }
+  setPlayerName(name:string){const clean=name.trim().slice(0,32)||'Player';if(this.payload.name===clean)return;this.payload.name=clean;if(this.joined&&this.managed)void this.post('identity',{name:clean}).then(msg=>{if(!this.stopped)this.receiveResponse(msg);}).catch(()=>{});}
   async sendChat(message:string){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table to chat.');const text=message.trim().slice(0,500);if(!text)return;const msg=await this.post('chat',{text,id:crypto.randomUUID()});if(!this.stopped)this.receiveResponse(msg);}
   async managePlayer(target:string,restore=false){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table first.');const msg=await this.post('participant',{target,restore});if(!this.stopped)this.receiveResponse(msg);}
   publishMotion(motion:LiveMotion){

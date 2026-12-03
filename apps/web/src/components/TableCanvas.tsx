@@ -6,6 +6,7 @@ import CardRadialWheel,{RadialActionGlyph} from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
 import {fadeControl,bindControlFade,waterButton} from './TableControlMotion';
 import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
+import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableControlPrefs} from '../lib/tableControlPrefs';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {RADIAL_ACTIONS} from '../lib/radialWheel';
@@ -149,7 +150,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.transform='none';
 }
 interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:()=>void;onDrawReserve:()=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
-onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;readonly?:boolean}
+onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
  * no Castle opponent playmat can paint over a card, die, drawer or control.
@@ -1468,9 +1469,12 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     chair.position.set(x,y);
     chair.rotation=playerSeatRotation(i);
     chair.addChild(new Graphics().roundRect(-78,-25,156,50,10)
-      .fill(0xc9a66a).stroke({color:0xf0d6a5,width:1.5}));
-    const seatText=label('Player '+String(i+1).padStart(2,'0'),
-      22,0x263a32,'bold');
+      .fill(0x38271d).stroke({color:0x9f8051,width:2})
+      .roundRect(-74,-21,148,42,7).fill(0x211c16).stroke({color:0x6b5131,width:1})
+      .circle(-69,0,2.5).circle(69,0,2.5).fill(0xb89a61));
+    const display=playerSeatName(i,i===seat?playerName:state.players.find(p=>p.seat===i)?.name);
+    const seatText=label(display,22,0xf4deb0,'bold');
+    if(seatText.width>138)seatText.scale.set(138/seatText.width);
     seatText.position.set(0,-1);
     chair.addChild(seatText);
     board.addChild(chair);
@@ -1700,7 +1704,7 @@ function createPiece(o:TableObject,isSelected:boolean,coinStyle:CoinAppearance,i
  * A 250ms dwell opens them; after leaving, wait one second before closing.
  * Re-entering cancels the pending retraction.
  */
-function RetractableSeatLabel({side,seat,idleOpacity}:{side:'top'|'bottom';seat:number;idleOpacity:number}){
+function RetractableSeatLabel({side,seat,idleOpacity,name}:{side:'top'|'bottom';seat:number;idleOpacity:number;name?:string}){
   const [shown,setShown]=useState(false);
   const [pinned,setPinned]=useState(false);
   const hovered=useRef(false);
@@ -1741,7 +1745,7 @@ function RetractableSeatLabel({side,seat,idleOpacity}:{side:'top'|'bottom';seat:
       setPinned(true);setShown(true);
     }
   };
-  const displayName='Player '+String(seat+1).padStart(2,'0');
+  const displayName=playerSeatName(seat,name);
   return <div
     className={'opponent-seat-tab '+side+(shown?' expanded':'')}
     style={{opacity:shown?1:idleOpacity}}
@@ -1782,7 +1786,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
@@ -1863,6 +1867,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   // Only visibility changes need to trigger a React render.
   const [actionScreenVisible,setActionScreenVisible]=useState(false);
   const playerTagNode=useRef<HTMLDivElement|null>(null);
+  const tablePrefsRef=useRef(tableControlPrefs);tablePrefsRef.current=tableControlPrefs;
+  const radialNode=useRef<Container|null>(null);
+  const radialReference=useRef<number|null>(null);
   const radialPlacement=useRef<{key:string;value:RadialPlacement}|null>(null);
   const radialActionRef=useRef(onTableRadialAction);radialActionRef.current=onTableRadialAction;
   const radialFlags=useRef({muted:radialMuted,paused:radialPaused,chat:radialChatOpen});radialFlags.current={muted:radialMuted,paused:radialPaused,chat:radialChatOpen};
@@ -2636,6 +2643,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // Enforce fixed button diameter during every camera update as
         // well as in the renderer ticker and after every game-state redraw.
         normalizeFixedControls();
+        if(radialNode.current&&!radialNode.current.destroyed)radialNode.current.emit('radial-camera-update');
         const hand=tcgMatCells(seatRef.current).find(cell=>cell.row===3&&cell.column===1);
         if(hand){
           const parent=duelLayers.current?.get(seatRef.current)??board;
@@ -2859,7 +2867,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(state.kind==='tcg'&&!readonly&&wheelMode==='docked'){
       const key='seneternal.radial.v2:'+state.roomId+':'+seat;
       if(radialPlacement.current?.key!==key){let saved:unknown;try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{}radialPlacement.current={key,value:validRadialPlacement(saved,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,playmatRadialDockLine(TCG_MAT_HEIGHT))};}
-      const saved=radialPlacement.current.value;
+      const prefs=tableControlPrefs;
+      const saved={...radialPlacement.current.value,docked: prefs.corner==='none'&&radialPlacement.current.value.docked};
       const hand=tcgMatCells(seat).find(cell=>cell.row===3&&cell.column===1);
       if(hand){
         const defaultAnchor=tcgMatWorld(saved.x,saved.y,seat);
@@ -2876,7 +2885,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           expanded=>interfaceAction.current(expanded?'Expand':'Collapse',
             'Action radial',expanded?'Show actions':'Hide actions'),
           ()=>selectedSet.current.size?String(selectedSet.current.size):selectedRef.current?'1':'Actions',playmat.sideBoxStyle??'walnut',id=>{controlPointer.current=id;restartSelectionIdle.current();},{
-          placement:saved,
+          placement:saved,hubRadius:VIEW_BUTTON_RADIUS,followViewport:prefs.lockSize||prefs.corner!=='none',positionLocked:prefs.corner!=='none',
           screenToParent:(x,y)=>{const rect=app.canvas.getBoundingClientRect();return parent.toLocal(new Point((x-rect.left)*app.screen.width/rect.width,(y-rect.top)*app.screen.height/rect.height));},
           drop:(x,y,collapsed)=>{const local=tcgMatLocal(x,y,seat);const p=snapRadial(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,collapsed,playmatRadialDockLine(TCG_MAT_HEIGHT));return {position:tcgMatWorld(p.x,p.y,seat),placement:p};},
           fit:(home,radius,docked,collapsed)=>{
@@ -2884,11 +2893,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             const center=parent.toGlobal(new Point(home.x,home.y));
             const right=parent.toGlobal(new Point(home.x+Math.cos(hand.angle),home.y+Math.sin(hand.angle)));
             const down=parent.toGlobal(new Point(home.x-Math.sin(hand.angle),home.y+Math.cos(hand.angle)));
-            const fitted=fitRadialViewport(center,{x:right.x-center.x,y:right.y-center.y},{x:down.x-center.x,y:down.y-center.y},radius,app.screen.width,app.screen.height,docked,collapsed);
+            const bx={x:right.x-center.x,y:right.y-center.y},by={x:down.x-center.x,y:down.y-center.y};
+            const cameraScale=Math.max(.0001,Math.hypot(bx.x,bx.y));
+            if(radialReference.current===null)radialReference.current=Math.min(app.screen.width,app.screen.height)*.28/(radius*2);
+            const desired=prefs.size/100*(prefs.lockSize?radialReference.current/cameraScale:1);
+            const anchor=prefs.corner==='none'?center:cornerAnchor(prefs.corner,app.screen.width,app.screen.height);
+            const fitted=fitRadialViewport(anchor,{x:bx.x*desired,y:bx.y*desired},{x:by.x*desired,y:by.y*desired},radius,app.screen.width,app.screen.height,docked,collapsed,8,VIEW_BUTTON_RADIUS/radius);
             const local=parent.toLocal(new Point(fitted.x,fitted.y));
-            return {x:local.x,y:local.y,scale:fitted.scale};
+            return {x:local.x,y:local.y,scale:fitted.scale*desired};
           },
-          onChange:p=>{radialPlacement.current={key,value:p};try{localStorage.setItem(key,JSON.stringify(p));}catch{}},
+          onChange:p=>{const value=prefs.corner==='none'?p:{...radialPlacement.current!.value,collapsed:p.collapsed};radialPlacement.current={key,value};try{localStorage.setItem(key,JSON.stringify(value));}catch{}},
           onDockChange:docked=>showViewControls(docked),
           onSettings:()=>callbacks.current.onOpenTcgSettings(),
           onTableAction:action=>{
@@ -2903,6 +2917,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // does not carry the owning seat's rotation. Rotate around its center.
         radial.rotation=hand.angle;
         parent.addChild(radial);
+        radialNode.current=radial;
         paintLayers.buttons.attach(radial);
       }
     }
@@ -3070,6 +3085,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       hoveredCoin.preview.remove();hoveredCoin=null;
     };
     const setCoinHover=(piece:Container,el:HTMLDivElement)=>{
+      if(!tablePrefsRef.current.hoverZoom)return;
       // A real coin may be placed ON a stack-count marker. When the
       // marker takes pointer focus Pixi can retain coin-hover state,
       // leaving a giant 3x coin over the tiny count control. Never let
@@ -3149,7 +3165,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // of its adjacent column's click target.
         source.hitArea=new Circle(0,0,13*DICE_SOURCE_RACK_SCALE+2);
         source.on('pointerover',()=>{
-          source.cursor='grab';staticDice3D.current?.setEmphasis('source-'+sides,true);
+          source.cursor='grab';if(tablePrefsRef.current.hoverZoom)staticDice3D.current?.setEmphasis('source-'+sides,true);
         });
         source.on('pointerout',()=>{
           source.cursor='grab';staticDice3D.current?.setEmphasis('source-'+sides,false);
@@ -3660,7 +3676,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       if(!readonly){
         if(obj.kind==='die'||obj.throwDice){
-          piece.on('pointerover',()=>staticDice3D.current?.setEmphasis(obj.id,true));
+          piece.on('pointerover',()=>{if(tablePrefsRef.current.hoverZoom)staticDice3D.current?.setEmphasis(obj.id,true);});
           piece.on('pointerout',()=>staticDice3D.current?.setEmphasis(obj.id,false));
           piece.on('pointerupoutside',()=>staticDice3D.current?.setEmphasis(obj.id,false));
           piece.on('pointercancel',()=>staticDice3D.current?.setEmphasis(obj.id,false));
@@ -3911,7 +3927,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {button} of stackBadges)button.remove();
       for(const {el} of shuffleFx)el.remove();
     };
-  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode]);
+  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs]);
   useLayoutEffect(()=>{
     if(builtSceneKey.current!==sceneKey||!session.current)return;
     const active=drag.current;
@@ -4939,11 +4955,13 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const origin=tcgMatOrigin(seatRef.current);
       const projected=current.board.toGlobal(new Point(origin.x,origin.y));
       const c=camera.current,w=host.clientWidth,h=host.clientHeight;
+      const strength=tablePrefsRef.current.centering/100;if(strength===0)return;
       if(w<=0||h<=0)return;
       // At detail magnifications, never pull the user's chosen region away.
       if(matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,current.scene.scale.x)>1.02)return;
       const target=centeredMatPan(w,h,projected.x,projected.y,c.panX,c.panY);
-      const bounded=clampTablePan(target.panX,target.panY,c.zoom,w,h);
+      const settleGain=Math.min(1,strength/.75);
+      const bounded=clampTablePan(c.panX+(target.panX-c.panX)*settleGain,c.panY+(target.panY-c.panY)*settleGain,c.zoom,w,h);
       if(Math.hypot(bounded.panX-c.panX,bounded.panY-c.panY)<.05)return;
       // Do not change the user's chosen magnification. At low zoom the
       // viewport boundary can limit centering; subsequent inward zooms
@@ -4954,7 +4972,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(ownMatSettleTimer!==null)window.clearTimeout(ownMatSettleTimer);
       ownMatSettleTimer=window.setTimeout(()=>{
         ownMatSettleTimer=null;settleOwnMat();
-      },180);
+      },Math.round(240-tablePrefsRef.current.centering*1.6));
     };
     const zoomAt=(x:number,y:number,ratio:number)=>{
       const current=session.current;if(!current||!Number.isFinite(ratio)||ratio<=0)return;
@@ -5013,7 +5031,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const nearCenter=ownMatNearCenter(w,h,projected.x,projected.y)
           &&Math.abs(x-w/2)<=w*.25&&Math.abs(y-h/2)<=h*.25;
         const policy=matZoomPolicy({beforeCoverage,afterCoverage,onOwn,nearOwn,nearCenter,
-          explicitOther:onOpponent||externalObject,continuing:ownMatZoomPending&&stablePointer});
+          explicitOther:onOpponent||externalObject,continuing:ownMatZoomPending&&stablePointer,strength:tablePrefsRef.current.centering});
         if(policy.assist){
           // Split a large wheel step at full-mat fit. Center the approach
           // portion; leave any remaining magnification cursor-anchored.

@@ -1,0 +1,14 @@
+export type RadialCorner='none'|'top-left'|'top-right'|'bottom-left'|'bottom-right';
+export type TableControlPrefs={centering:number;hoverZoom:boolean;corner:RadialCorner;size:number;lockSize:boolean};
+export const DEFAULT_TABLE_CONTROL_PREFS:TableControlPrefs={centering:75,hoverZoom:false,corner:'none',size:100,lockSize:false};
+export function normalizeTableControlPrefs(value:unknown):TableControlPrefs{
+ const p=value&&typeof value==='object'?value as Partial<TableControlPrefs>:{};
+ const number=(v:unknown,fallback:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.round(Math.max(min,Math.min(max,v))):fallback;
+ return {centering:number(p.centering,75,0,100),hoverZoom:p.hoverZoom===true,corner:['top-left','top-right','bottom-left','bottom-right'].includes(p.corner??'')?p.corner!:'none',size:number(p.size,100,60,160),lockSize:p.lockSize===true};
+}
+export function cornerAnchor(corner:RadialCorner,width:number,height:number){
+ return {x:corner.endsWith('right')?width:0,y:corner.startsWith('bottom')?height:0};
+}
+export function playerSeatName(seat:number,name?:string){
+ const clean=name?.trim();return clean&&clean.toLowerCase()!=='player'?clean:'Player '+String(seat+1).padStart(2,'0');
+}

@@ -62,7 +62,7 @@ export function SomnielAccount(p:Props){
  const nameFeedback={empty:'Choose A Unique Nickname',invalid:'3–32 Characters: Letters, Numbers, Spaces, _ Or -',checking:'Checking Availability…',available:'Valid & Available',taken:'Nickname Already Taken',error:'Could Not Verify Availability'}[nameStatus];
  const restoration=useRef<Promise<IdentityUser|null>|null>(null);
  const [pendingInvite,setPendingInvite]=useState<{user:string;expires:number}|null>(null);
- const applyIdentity=(u:IdentityUser|null)=>{setUser(u);latest.current.onSignedIn(!!u);};
+ const applyIdentity=(u:IdentityUser|null)=>{setUser(u);latest.current.onSignedIn(!!u);const name=u?String(u.user_metadata?.display_name??u.user_metadata?.full_name??u.user_metadata?.name??'Player'):'Player';latest.current.onIdentity(name);};
  const sync=async()=>{
   const epoch=sessionEpoch.current;
   const [f,i]=await Promise.all([account.rpc('seneternal_friends_list'),account.rpc('seneternal_invite_list')]);
@@ -73,7 +73,7 @@ export function SomnielAccount(p:Props){
   const data=row<Profile>(await account.rpc('seneternal_profile'))[0]??null;
   if(epoch!==sessionEpoch.current)return;
   setProfile(data);setNickname(data?.nickname??'');setDisplayName(data?.display_name??String(u.user_metadata?.display_name??u.user_metadata?.full_name??'Player').slice(0,60));setDiscoverable(data?.discoverable??true);
-  if(data){latest.current.onIdentity(data.display_name);await sync();}else setTab('profile');
+  if(data){latest.current.onIdentity(data.display_name||data.nickname||data.username||'Player');await sync();}else setTab('profile');
  };
  const signedIn=async()=>{const u=await account.getUser();applyIdentity(u);latest.current.onClose();setNotice('');try{await loadProfile(u);}catch(e){setNotice(err(e));}};
  const run=async(fn:()=>Promise<void>)=>{if(busyRef.current)return;busyRef.current=true;setBusy(true);setNotice('');try{await fn();}catch(e){setNotice(err(e));}finally{busyRef.current=false;setBusy(false);}};

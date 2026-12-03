@@ -38,12 +38,14 @@ export function matViewportCoverage(width:number,height:number,matWidth:number,m
  return Math.max(matWidth*scale/width,matHeight*scale/height);
 }
 type MatZoomInput={beforeCoverage:number;afterCoverage:number;onOwn:boolean;nearOwn:boolean;
- nearCenter:boolean;explicitOther:boolean;continuing:boolean};
+ nearCenter:boolean;explicitOther:boolean;continuing:boolean;strength?:number};
 /** Approach-only centering. Full-fit is the handoff to ordinary detail zoom.
  * Explicit foreign targets override every heuristic and previous intent. */
 export function matZoomPolicy(input:MatZoomInput){
  const {beforeCoverage:b,afterCoverage:a,onOwn,nearOwn,nearCenter,explicitOther,continuing}=input;
  const none={assist:false,settle:false,gain:0,approachFraction:1};
+ const strength=Math.max(0,Math.min(100,input.strength??60))/100;
+ if(strength===0)return none;
  if(explicitOther||b<=0||a<=b||b>=1)return none;
  if(!(onOwn||(nearOwn&&(nearCenter||continuing))||(nearCenter&&continuing)))return none;
  const approach=Math.min(a,1);
@@ -52,7 +54,8 @@ export function matZoomPolicy(input:MatZoomInput){
  // The assist becomes increasingly magnetic as the whole mat fills
  // the viewport, then releases at the fit threshold.
  const closeness=Math.max(0,Math.min(1,(approach-.55)/.45));
- const rate=1.65+closeness*2.6;
- const gain=approach>=1?1:Math.min(.65,1-Math.exp(-Math.log(ratio)*rate));
+ const factor=strength/.6;
+ const rate=(1.65+closeness*2.6)*factor;
+ const gain=approach>=1?Math.min(1,factor):Math.min(.9,1-Math.exp(-Math.log(ratio)*rate));
  return {assist:true,settle:a<=1.02,gain,approachFraction};
 }

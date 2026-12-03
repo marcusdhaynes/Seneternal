@@ -22,13 +22,13 @@ export type RadialViewportFit={x:number;y:number;scale:number};
  * The saved tabletop anchor stays untouched by this temporary correction. */
 export function fitRadialViewport(
  center:{x:number;y:number},basisX:{x:number;y:number},basisY:{x:number;y:number},
- radius:number,width:number,height:number,docked:boolean,collapsed:boolean,margin=8
+ radius:number,width:number,height:number,docked:boolean,collapsed:boolean,margin=8,hubFraction=.32
 ):RadialViewportFit{
  const support=(a:number,b:number)=>{
   const r=Math.hypot(a,b)*radius;
-  if(collapsed)return r*.32;
+  if(collapsed)return r*hubFraction;
   if(!docked||b>=0)return r;
-  return Math.max(Math.abs(a)*radius,r*.32);
+  return Math.max(Math.abs(a)*radius,r*hubFraction);
  };
  const left=support(-basisX.x,-basisY.x),right=support(basisX.x,basisY.x);
  const top=support(-basisX.y,-basisY.y),bottom=support(basisX.y,basisY.y);
