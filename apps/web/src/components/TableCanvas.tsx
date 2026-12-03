@@ -1970,6 +1970,18 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const cardControlsNode=useRef<HTMLDivElement|null>(null);
   const openPeek=(id:string)=>{const group=selectedSet.current.has(id)?[...selectedSet.current]:[id];setPeekIds(group);cardPeekRef.current=id;setCardPeek(id);};
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
+  const heldGhostNode=useRef<HTMLDivElement|null>(null);
+  const heldGhostPoint=useRef({x:0,y:0});
+  const positionHeldGhost=(node:HTMLDivElement|null)=>{
+    heldGhostNode.current=node;
+    if(node){const p=heldGhostPoint.current;node.style.transform='translate3d('+p.x+'px,'+p.y+'px,0) translate(-50%,-50%)';}
+  };
+  const heldHandTarget=(x:number,y:number)=>{
+    if(!handHoldViewRef.current)return false;
+    const r=mount.current?.querySelector('.seneternal-held-hand')?.getBoundingClientRect();
+    if(!r||document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social'))return false;
+    return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+  };
   const handPointerCleanup=useRef<()=>void>(()=>{});
   useEffect(()=>()=>handPointerCleanup.current(),[]);
   const selectIdleTimer=useRef<number|null>(null);
@@ -2096,14 +2108,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     selectIdleTimer.current=null;
     if(!selectionOptions.current.autoDeselect||!selectedSet.current.size)return;
     const expire=()=>{
-      if(drag.current||radialOpen.current||cardPeekRef.current){
+      if(drag.current||radialOpen.current||cardPeekRef.current||heldGhostNode.current||cardControlsNode.current?.matches(':hover,:focus-within')){
         selectIdleTimer.current=window.setTimeout(expire,250);
         return;
       }
       updateSelection([]);
       callbacks.current.onSelect(null);
     };
-    selectIdleTimer.current=window.setTimeout(expire,selectionOptions.current.deselectMs);
+    selectIdleTimer.current=window.setTimeout(expire,tablePrefsRef.current.controlMode==='card'?Math.max(8000,selectionOptions.current.deselectMs):selectionOptions.current.deselectMs);
   };
   useEffect(()=>{
     restartSelectionIdle.current();
@@ -2119,7 +2131,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       window.removeEventListener('keydown',activity,true);
       window.removeEventListener('wheel',activity,true);
     };
-  },[autoDeselect,deselectMs]);
+  },[autoDeselect,deselectMs,tableControlPrefs.controlMode]);
   const cardPeekRef=useRef(cardPeek);cardPeekRef.current=cardPeek;
   const lastTap=useRef<{id:string;at:number;x:number;y:number}|null>(null);
   const openGestureMenu=useRef<(id:string,x:number,y:number)=>void>(()=>{});
@@ -4355,7 +4367,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(visual&&!visual.destroyed)visual.position.set(member.x,member.y);
         }
       }
-      drag.current=null;endMotion();
+      drag.current=null;endMotion();mount.current?.classList.remove('is-hand-drop-target');
       clearReturn();clearHighlight();
     };
     cancelActiveDrag.current=()=>discard();
@@ -4367,11 +4379,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         event.clientY-d.startClientY);
       if(!d.moved){
         const moving=currentState.current.objects.find(o=>o.id===d.id);
-        const threshold=moving&&['die','token','marker','miniature','deck-box','board'].includes(moving.kind)?3:GESTURE_MOVE_THRESHOLD;
+        const threshold=moving&&['card','deck'].includes(moving.kind)?2:moving&&['die','token','marker','miniature','deck-box','board'].includes(moving.kind)?3:GESTURE_MOVE_THRESHOLD;
         if(distance<threshold)return;
         // Once a stationary first hold has selected the stack, sliding
         // the finger invokes the wheel; it never jerks the cards away.
-        if(d.held&&wheelMode==='hold'){
+        if(d.held&&wheelMode==='hold'&&tablePrefsRef.current.controlMode==='radial'){
           d.wheel=true;
           showRadialWheel.current(d.id,d.startClientX,d.startClientY,d.pointerId);
           return;
@@ -4425,6 +4437,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       if(dragMotion.current.id){const members=d.selection||d.whole?d.members:[{id:d.id,x:d.startX,y:d.startY}];motionCallback.current?.({id:dragMotion.current.id,seq:++dragMotion.current.seq,kind:'drag',items:members.slice(0,100).map(m=>({id:m.id,x:Math.max(0,Math.min(BOARD_W,m.x+dx)),y:Math.max(0,Math.min(BOARD_W,m.y+dy))}))});}
       const returnPosition=coord(event.clientX,event.clientY);
+      const overHand=d.card&&!d.locked&&currentKind.current==='tcg'&&heldHandTarget(event.clientX,event.clientY);
+      mount.current?.classList.toggle('is-hand-drop-target',!!overHand);
+      if(overHand){clearReturn();clearHighlight();return;}
       const boxTarget=d.card&&!d.locked&&currentKind.current==='tcg'?deckboxDropAt(current.board,returnPosition):null;
       updateReturn(boxTarget,returnPosition,current.board);
       if(boxTarget){clearHighlight();return;}
@@ -4504,7 +4519,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       // Capture armed state before clearing all drag feedback.
       const armedTarget=returnGlow&&!returnGlow.destroyed&&deckboxReturnReady(returnEntered,performance.now(),!!returnTarget)?returnTarget:null;
-      drag.current=null;clearReturn();clearHighlight();if(d.moved)endMotion();
+      drag.current=null;mount.current?.classList.remove('is-hand-drop-target');clearReturn();clearHighlight();if(d.moved)endMotion();
       // A locked card can be unlocked from its wheel, never moved.
       if(d.locked&&d.moved)return;
       // A simple tap joins selection mode. No further holds required.
@@ -4560,6 +4575,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       lastTap.current=null;
       const current=session.current;
+      if(current&&currentKind.current==='tcg'&&d.card&&heldHandTarget(event.clientX,event.clientY)){
+        const hand=tcgMatCells(seatRef.current).find(c=>c.row===3&&c.column===1);
+        const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
+        const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&o.kind==='card'&&(!o.owner||o.owner===actorId||o.owner==='local')));
+        if(hand&&ids.length){for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}if(ids.length===1)callbacks.current.onMove(ids[0],hand.x,hand.y);else callbacks.current.onMoveSelection(ids,ids[0],hand.x,hand.y);updateSelection([]);callbacks.current.onSelect(null);return;}
+      }
       // Return to the physical storage box, NOT the live draw pile.
       if(current&&currentKind.current==='tcg'&&d.card){
         const rect=current.app.canvas.getBoundingClientRect();
@@ -4593,16 +4614,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         for(const m of d.members)oldLocations.current.set(m.id,{x:m.x+dx,y:m.y+dy});
         restartSelectionIdle.current();
         callbacks.current.onMoveSelection(d.members.map(m=>m.id),d.id,
-          Math.round(d.x),Math.round(d.y));
+          d.x,d.y);
       }else if(d.whole){
         for(const m of d.members)oldLocations.current.set(m.id,{x:m.x+dx,y:m.y+dy});
-        callbacks.current.onMoveStack(d.id,Math.round(d.x),Math.round(d.y));
+        callbacks.current.onMoveStack(d.id,d.x,d.y);
       }else{
         oldLocations.current.set(d.id,{x:d.x,y:d.y});
         // Accessories land exactly beneath their center, with no rounding
         // to a slot or nearby anchor.
         const object=currentState.current.objects.find(o=>o.id===d.id);
-        const exact=object&&['token','marker','die','miniature'].includes(object.kind);
+        const exact=object&&['card','deck','token','marker','die','miniature'].includes(object.kind);
         callbacks.current.onMove(d.id,
           exact?d.x:Math.round(d.x),exact?d.y:Math.round(d.y));
       }
@@ -5289,6 +5310,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     handPointerCleanup.current();
     const pointerId=event.pointerId;
     const startX=event.clientX,startY=event.clientY;
+    const source=event.currentTarget.getBoundingClientRect();
+    const offsetX=startX-(source.left+source.width/2),offsetY=startY-(source.top+source.height/2);
     let moved=false,inspecting=false,done=false;
     const timer=window.setTimeout(()=>{
       if(done||moved)return;
@@ -5299,7 +5322,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       done=true;window.clearTimeout(timer);
       window.removeEventListener('pointermove',move,true);
       window.removeEventListener('pointerup',finish,true);
-      window.removeEventListener('pointercancel',finish,true);
+      window.removeEventListener('pointercancel',cancel,true);
       window.removeEventListener('blur',blur,true);
       handPointerCleanup.current=()=>{};
       setHeldHandDrag(null);
@@ -5307,14 +5330,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId||done)return;
-      if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>9){
+      const host=mount.current?.getBoundingClientRect();if(!host)return;
+      heldGhostPoint.current={x:e.clientX-host.left-offsetX,y:e.clientY-host.top-offsetY};
+      if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>2){
         moved=true;window.clearTimeout(timer);
         if(inspecting){inspecting=false;setCardPeek(null);}
+        setHeldHandDrag({id,x:e.clientX,y:e.clientY});restartSelectionIdle.current();
       }
-      if(moved){
-        setHeldHandDrag({id,x:e.clientX,y:e.clientY});
-        restartSelectionIdle.current();
-      }
+      if(moved&&heldGhostNode.current){const p=heldGhostPoint.current;heldGhostNode.current.style.transform='translate3d('+p.x+'px,'+p.y+'px,0) translate(-50%,-50%)';}
     };
     const finish=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId||done)return;
@@ -5324,16 +5347,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const current=session.current,host=mount.current;
         if(!current||!host)return;
         const rect=current.app.canvas.getBoundingClientRect();
-        const handArea=Math.min(190,Math.max(118,rect.height*.22));
-        // Releasing back on the held fan simply cancels the play.
-        if(e.clientY>rect.bottom-handArea||
+        if(heldHandTarget(e.clientX,e.clientY)||
           e.clientY<rect.top||e.clientX<rect.left||e.clientX>rect.right)return;
         const stage=new Point(
-          (e.clientX-rect.left)*current.app.renderer.width/rect.width,
-          (e.clientY-rect.top)*current.app.renderer.height/rect.height);
+          (e.clientX-rect.left-offsetX)*current.app.renderer.width/rect.width,
+          (e.clientY-rect.top-offsetY)*current.app.renderer.height/rect.height);
         if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage))return;
-        const world=current.board.toLocal(stage,current.app.stage);
-        callbacks.current.onMove(id,Math.round(world.x),Math.round(world.y));
+        const world=(duelLayers.current?.get(seatRef.current)??current.board).toLocal(stage,current.app.stage);
+        callbacks.current.onMove(id,world.x,world.y);
         updateSelection([]);
         return;
       }
@@ -5344,10 +5365,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         callbacks.current.onSelect(id);
       }
     };
+    const cancel=(e:PointerEvent)=>{if(e.pointerId===pointerId)clear();};
     const blur=()=>clear();
     window.addEventListener('pointermove',move,true);
     window.addEventListener('pointerup',finish,true);
-    window.addEventListener('pointercancel',finish,true);
+    window.addEventListener('pointercancel',cancel,true);
     window.addEventListener('blur',blur,true);
     handPointerCleanup.current=clear;
   };
@@ -5413,10 +5435,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const card=state.objects.find(o=>o.id===heldHandDrag.id);
       if(!card)return null;
       const art=bestCardImage(card.faceUrl||card.backUrl||'');
-      const rect=mount.current?.getBoundingClientRect();
-      return <div className="seneternal-held-drag-ghost" aria-hidden="true"
-        style={{left:heldHandDrag.x-(rect?.left??0),
-          top:heldHandDrag.y-(rect?.top??0)}}>
+      return <div ref={positionHeldGhost} className="seneternal-held-drag-ghost" aria-hidden="true">
         {art?<img src={art} alt=""/>:<span>{card.name}</span>}
       </div>;
     })()}
