@@ -1,3 +1,4 @@
+import {accountStorage as localStorage} from '../lib/accountStorage';
 import {createPortal} from 'react-dom';
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {BarChart3,Check,Download,FileInput,Layers,Plus,RefreshCw,ChevronDown,Settings2,Trash2,Upload,X} from 'lucide-react';
@@ -28,6 +29,7 @@ function download(name:string,content:string,type='text/plain'){
 export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0].id,initialDeckId,
  snapMerged,onSnapMerged,mergeHoverMs,onMergeHoverMs}:Props){
  const [decks,setDecks]=useState<SavedDeck[]>(readDecks);
+ useEffect(()=>{const refresh=()=>setDecks(readDecks());window.addEventListener('seneternal:cloud-decks',refresh);return()=>window.removeEventListener('seneternal:cloud-decks',refresh);},[]);
  const [activeId,setActiveId]=useState(()=>{
   if(initialDeckId)return initialDeckId;
   try{return localStorage.getItem('seneternal.deck-active.v1')||'';}catch{return '';}
