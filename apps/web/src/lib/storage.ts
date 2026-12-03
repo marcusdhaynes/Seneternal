@@ -1,3 +1,4 @@
+import {accountStorage as localStorage} from './accountStorage.ts';
 import {parseGamePack,type GamePack} from '@seneternal/core';
 const KEY='seneternal.packs.v1';
 export function getPacks():GamePack[]{try{return JSON.parse(localStorage.getItem(KEY)||'[]');}catch{return [];}}
