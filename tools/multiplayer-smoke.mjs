@@ -107,7 +107,10 @@ try{
  const received=await call('sync',b,{since:joined.revision});
  assert.equal(received.chat.at(-1).actor,a.actor);
  assert.equal(received.owner,false);
+ await call('participant',b,{target:a.actor},400);
  await call('participant',a,{target:b.actor});
+ await call('sync',b,{},400);
+ await call('join',b,{kind:'tcg'},400);
  const removed=await call('sync',a);
  assert.ok(removed.participants.some(p=>p.id===b.actor&&p.removed));
  await call('participant',a,{target:b.actor,restore:true});

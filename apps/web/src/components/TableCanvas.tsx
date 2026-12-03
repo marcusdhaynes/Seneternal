@@ -1318,9 +1318,8 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
       tableMaterialTexture(id,textureQuality);
     // Every finish is a real world-space repeating material, never a
     // single enlarged raster stretched over the entire octagonal table.
-    const span=surface==='floor'?BOARD_W*2:BOARD_W;
-    const sprite=new TilingSprite({texture,width:span,height:span});
-    if(surface==='floor')sprite.position.set(-BOARD_CENTER,-BOARD_CENTER);
+    const sprite=new TilingSprite({texture,width:BOARD_W,height:BOARD_W});
+    if(surface==='floor'){sprite.width=BOARD_W*2;sprite.height=BOARD_W*2;sprite.position.set(-BOARD_CENTER,-BOARD_CENTER);}
     sprite.eventMode='none';
     const targetTileWidth=custom?Math.min(800,texture.width*.36):
       id==='gray-felt-tile'?240:
@@ -2878,7 +2877,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           placement:saved,
           screenToParent:(x,y)=>{const rect=app.canvas.getBoundingClientRect();return parent.toLocal(new Point((x-rect.left)*app.screen.width/rect.width,(y-rect.top)*app.screen.height/rect.height));},
           drop:(x,y,collapsed)=>{const local=tcgMatLocal(x,y,seat);const p=snapRadial(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,collapsed);return {position:tcgMatWorld(p.x,p.y,seat),placement:p};},
-          onChange:p=>{const old=radialPlacement.current?.value;radialPlacement.current={key,value:p};try{localStorage.setItem(key,JSON.stringify(p));}catch{}if(old?.docked!==p.docked)showViewControls(p.docked);},
+          onChange:p=>{radialPlacement.current={key,value:p};try{localStorage.setItem(key,JSON.stringify(p));}catch{}},
+          onDockChange:docked=>showViewControls(docked),
           onSettings:()=>callbacks.current.onOpenTcgSettings(),
           onTableAction:action=>{
             if(action==='view-me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}

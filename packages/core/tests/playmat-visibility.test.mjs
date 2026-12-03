@@ -9,9 +9,9 @@ test('all engraved controls triple emitted light using cached clipped textures',
  assert.match(s,/globalCompositeOperation='screen'/);
  assert.match(s,/arc\(FACE_X,FACE_Y,N\*\.365,0,Math.PI\*2\)/);
 });
-test('playmat label ink uses a separate bright palette with high contrast outlines',()=>{
+test('playmat label ink restores saturated zone colors with high contrast outlines',()=>{
  const s=source('components/TableCanvas.tsx');
- assert.match(s,/PLAYMAT_LABEL_INK=\[0xe9faff,0xedffd8,0xffedb5,0xffdfdb\]/);
+ assert.match(s,/PLAYMAT_LABEL_INK=\[0x00f5ff,0x00ff87,0xffd700,0xff006e\]/);
  assert.match(s,/text.resolution=4/);
  assert.match(s,/text.style.stroke=\{color:0x0a100e,width:2.1/);
 });

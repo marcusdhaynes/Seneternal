@@ -33,6 +33,35 @@ try{
   }
   console.log('PASS: '+action+' actual pointer presses 10/10');
  }
+ // Test actual pointer gestures and all nine additional controls.
+ await page.mouse.click(320,105);
+ await page.waitForFunction(()=>window.controlTest.read().placement.collapsed===true);
+ await page.mouse.click(320,105);
+ await page.waitForFunction(()=>window.controlTest.read().placement.collapsed===false);
+ await page.mouse.dblclick(320,105);
+ await page.waitForFunction(()=>window.controlTest.read().settings===1);
+ assert.equal((await page.evaluate(()=>window.controlTest.read())).placement.collapsed,false);
+ const dragRadial=async(x,y,tx,ty)=>{
+   await page.mouse.move(x,y);await page.mouse.down();
+   await page.waitForFunction(()=>window.controlTest.read().alpha<.8);
+   await page.mouse.move(tx,ty,{steps:8});await page.mouse.up();
+ };
+ await dragRadial(320,105,320,185);
+ await page.waitForFunction(()=>window.controlTest.read().top===true);
+ assert.equal((await page.evaluate(()=>window.controlTest.read())).placement.docked,false);
+ const upper=['view-me','view-single','view-multiple','game-play','game-pause','game-exit','users-mute','users-manage','users-chat'];
+ for(let i=0;i<upper.length;i++){
+   const angle=(280+i*20)*Math.PI/180;
+   await page.mouse.click(320+Math.sin(angle)*120,185-Math.cos(angle)*120);
+   await page.waitForFunction(a=>window.controlTest.read().tableAction===a,upper[i],{timeout:3000});
+ }
+ await dragRadial(320,185,450,105);
+ await page.waitForFunction(()=>window.controlTest.read().placement.docked&&!window.controlTest.read().top);
+ assert.equal((await page.evaluate(()=>window.controlTest.read())).x,450);
+ await dragRadial(450,105,330,105);
+ await page.waitForFunction(()=>window.controlTest.read().x===320);
+ assert.deepEqual((await page.evaluate(()=>window.controlTest.read())).dockChanges,[false,true]);
+ console.log('PASS: hub click, double click, ghost hold, full fan, nine upper actions, bottom slide and strong center docking');
  const card=page.getByRole('button',{name:/Reveal Gesture Test/});await card.waitFor({state:'visible'});
  for(let i=0;i<10;i++){
   const bounds=await card.boundingBox();await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();

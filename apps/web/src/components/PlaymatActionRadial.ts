@@ -7,7 +7,7 @@ import type {RadialPlacement,TableRadialAction} from '../lib/radialPlacement';
 /** Native Pixi radial: a real child of the player's playmat container.
  * It inherits the exact same transform, pan, redraw and rotation as cards/dice.
  * No HTML position projection or DOM camera-follow animation is involved. */
-export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};onChange:(placement:RadialPlacement)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean};
+export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};onChange:(placement:RadialPlacement)=>void;onDockChange?:(docked:boolean)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean};
 export function makePlaymatRadial(
  x:number,y:number,matWidth:number,
  choose:(action:RadialAction)=>void,
@@ -30,6 +30,7 @@ export function makePlaymatRadial(
  let frame=0;
  let topPanel:Container|undefined;
  const topLabels:Text[]=[];
+ const ghost=new Graphics().circle(0,0,radius*.99).stroke({color:0x81eaff,width:radius*.025,alpha:.6}).circle(0,0,radius*1.04).stroke({color:0x89d9ff,width:radius*.04,alpha:.13});ghost.eventMode='none';ghost.visible=false;ghost.zIndex=999;wheel.addChild(ghost);
  let press:{id:number;x:number;y:number;dx:number;dy:number;held:boolean;initialX:number;initialY:number}|null=null;
  let activeCategory=1;
  let holdTimer:number|undefined;
@@ -165,7 +166,7 @@ export function makePlaymatRadial(
        const outer=key(radius*.635,radius*.96,begin,end,!!active);outer.eventMode='static';outer.cursor='pointer';
        const tip=polar(radius*1.1,(begin+end)/2);bind(outer,action.name,tip.x,tip.y);
        outer.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);show(action.name,tip.x,tip.y);});
-       outer.on('pointertap',ev=>{ev.stopPropagation();movement.onTableAction(action.id);});
+       outer.on('pointertap',ev=>{ev.stopPropagation();movement.onTableAction(action.id);requestAnimationFrame(()=>{if(!wheel.destroyed)draw();});});
        const pos=polar(radius*.8,(begin+end)/2);panel.addChild(outer,icon(action.glyph,pos.x,pos.y));
       }
      }
@@ -185,7 +186,7 @@ export function makePlaymatRadial(
      holdTimer=window.setTimeout(()=>{
        holdTimer=undefined;if(press!==current||!movement)return;
        if(clickTimer!==undefined){clearTimeout(clickTimer);clickTimer=undefined;}
-       current.held=true;wheel.alpha=.54;wheel.tint=0x76cfff;center.cursor='grabbing';hide();
+       current.held=true;wheel.alpha=.64;wheel.tint=0x89dfff;ghost.visible=true;center.cursor='grabbing';hide();
      },350);
    });
    bind(center,'Click: open / close · Hold: move · Double-click: settings',0,-radius*.48);
@@ -201,13 +202,16 @@ export function makePlaymatRadial(
    if(!press||press.id!==event.pointerId)return;const p=press;press=null;
    if(holdTimer!==undefined){clearTimeout(holdTimer);holdTimer=undefined;}
    if(p.held&&movement){
-     wheel.alpha=1;wheel.tint=0xffffff;
+     wheel.alpha=1;wheel.tint=0xffffff;ghost.visible=false;
      if(event.type!=='pointerup'){wheel.position.set(p.initialX,p.initialY);draw();return;}
      const result=movement.drop(wheel.x,wheel.y,collapsed);const previous=docked;
      placement=result.placement;docked=placement.docked;
+     if(previous&&!docked)collapsed=false;
      wheel.position.set(result.position.x,result.position.y);persist();
-     if(!collapsed&&previous!==docked){
-       if(docked&&topPanel)animateTop(false,draw);else{draw();animateTop(true);}
+     if(previous!==docked){
+       if(docked&&topPanel&&!collapsed)animateTop(false,()=>{draw();movement.onDockChange?.(true);});
+       else if(!docked){movement.onDockChange?.(false);draw();if(topPanel){topPanel.scale.y=.015;topPanel.alpha=0;topPanel.eventMode='none';}animateTop(true);}
+       else{draw();movement.onDockChange?.(true);}
      }else draw();
      return;
    }
