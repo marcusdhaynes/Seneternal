@@ -1,3 +1,4 @@
+import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import CoinColorPicker from './CoinColorPicker';
