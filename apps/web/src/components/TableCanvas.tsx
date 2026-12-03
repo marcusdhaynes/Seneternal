@@ -4397,10 +4397,17 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     cancelActiveDrag.current=()=>discard();
     const move=(event:PointerEvent)=>{
       const d=drag.current,current=session.current;
-      if(!d||d.pointerId!==event.pointerId||!current||!mount.current||d.wheel)return;
-      recordPointerSamples(d.history,event);
+      if(!d||d.pointerId!==event.pointerId||!current||!mount.current)return;
       const distance=Math.hypot(event.clientX-d.startClientX,
         event.clientY-d.startClientY);
+      if(d.wheel){
+        // A stationary card inspection is reversible while the same
+        // pointer is held. Moving the card must never become a dead gesture.
+        if(!d.held||!d.card||cardPeekRef.current!==d.id||distance<2)return;
+        d.wheel=false;d.held=false;
+        cardPeekRef.current=null;setCardPeek(null);setPeekIds([]);
+      }
+      recordPointerSamples(d.history,event);
       if(!d.moved){
         const moving=currentState.current.objects.find(o=>o.id===d.id);
         const threshold=moving&&['card','deck'].includes(moving.kind)?2:moving&&['die','token','marker','miniature','deck-box','board'].includes(moving.kind)?3:GESTURE_MOVE_THRESHOLD;
@@ -4538,7 +4545,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const d=drag.current;if(!d||d.pointerId!==event.pointerId)return;
       const gesture=measureDieRelease(d.history,{x:event.clientX,y:event.clientY},pointerSampleTime(event));
       const object=currentState.current.objects.find(o=>o.id===d.id);
-      if((object?.tokenCoin||d.card&&d.moved)&&!d.wheel&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>2)move(event);
+      if((object?.tokenCoin||d.card)&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>2)move(event);
       if(d.timer!==null)window.clearTimeout(d.timer);
       if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       // Capture armed state before clearing all drag feedback.
@@ -4655,15 +4662,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const cancel=(event:PointerEvent)=>{
       if(drag.current?.pointerId===event.pointerId)discard();
     };
-    window.addEventListener('pointermove',move);
-    window.addEventListener('pointerup',end);
-    window.addEventListener('pointercancel',cancel);
+    window.addEventListener('pointermove',move,true);
+    window.addEventListener('pointerup',end,true);
+    window.addEventListener('pointercancel',cancel,true);
     return()=>{
       cancelActiveDrag.current=()=>{};
       discard();clearReturn();
-      window.removeEventListener('pointermove',move);
-      window.removeEventListener('pointerup',end);
-      window.removeEventListener('pointercancel',cancel);
+      window.removeEventListener('pointermove',move,true);
+      window.removeEventListener('pointerup',end,true);
+      window.removeEventListener('pointercancel',cancel,true);
     };
   },[]);
 

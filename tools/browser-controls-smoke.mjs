@@ -190,9 +190,17 @@ try{
   const end={x:hb.x+hb.width/2,y:hb.y+hb.height/2};
   const fixed=await host.getAttribute('data-camera-transform');
   await handPage.mouse.move(start.x,start.y);await handPage.mouse.down();
-  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.draggingCardId==='hand-smoke-card',null,{polling:100,timeout:10000});
+  // Exercise a deliberate slow press once, too: inspection must not
+  // permanently consume a subsequent card movement.
+  if(round===0)await handPage.waitForTimeout(1300);
   await handPage.mouse.move(end.x,end.y,{steps:8});
-  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.classList.contains('is-hand-drop-target'),null,{polling:100,timeout:10000});
+  try{
+   await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.draggingCardId==='hand-smoke-card',null,{polling:100,timeout:15000});
+   await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.classList.contains('is-hand-drop-target'),null,{polling:100,timeout:15000});
+  }catch(error){
+   console.error('Hand return gesture diagnostics',await handPage.evaluate(({x,y})=>({pointerTarget:document.elementFromPoint(x,y)?.outerHTML.slice(0,400),dragging:document.querySelector('.pixi-host')?.dataset.draggingCardId,hostClass:document.querySelector('.pixi-host')?.className,peek:!!document.querySelector('.seneternal-full-card-peek'),rail:document.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect().toJSON(),end:{x,y}}),end));
+   throw error;
+  }
   assert.equal(await host.getAttribute('data-camera-transform'),fixed,'Camera moved during return to hand');
   await handPage.mouse.up();try{await readZone('HAND');}catch(error){console.error('Return to hand failed',await handPage.evaluate(()=>({objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.map(o=>({id:o.id,zone:o.zone,x:o.x,y:o.y,owner:o.owner})),text:document.body.innerText.slice(-1800)})));throw error;}await handCard.waitFor({state:'visible'});
   let hb2=await handCard.boundingBox();assert.ok(hb2);
