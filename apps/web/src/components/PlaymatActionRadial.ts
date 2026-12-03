@@ -212,7 +212,7 @@ export function makePlaymatRadial(
       }
      }
    }
-   const center=new Graphics().circle(0,0,hubRadius).fill(0x100e0b);
+   const center=new Graphics().circle(0,0,hubRadius).fill(0x100e0b);center.label='radial-center';
    const centerFace=new Sprite({texture:physicalControlTexture(finish,collapsed)});
    centerFace.anchor.set(.5);centerFace.width=hubRadius*2;centerFace.height=hubRadius*2;
    centerFace.eventMode='none';center.addChild(centerFace);
@@ -226,7 +226,7 @@ export function makePlaymatRadial(
    add(center);
    const centerLabel=txt(getSelectionLabel(),0,0,Math.min(hubRadius*.63,Math.max(5,hubRadius*2/Math.max(3,getSelectionLabel().length)*1.5)));
    if(centerLabel.width>hubRadius*1.75)centerLabel.scale.set(hubRadius*1.75/centerLabel.width);
-   add(centerLabel);
+   centerLabel.label='radial-center-label';add(centerLabel);
  };
  // Upper fan is a presentation layer. Resolve its actions from exact
  // wheel-local polar coordinates instead of relying on animated nested

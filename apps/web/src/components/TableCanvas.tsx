@@ -2885,7 +2885,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           expanded=>interfaceAction.current(expanded?'Expand':'Collapse',
             'Action radial',expanded?'Show actions':'Hide actions'),
           ()=>selectedSet.current.size?String(selectedSet.current.size):selectedRef.current?'1':'Actions',playmat.sideBoxStyle??'walnut',id=>{controlPointer.current=id;restartSelectionIdle.current();},{
-          placement:saved,hubRadius:VIEW_BUTTON_RADIUS,followViewport:prefs.lockSize||prefs.corner!=='none',positionLocked:prefs.corner!=='none',
+          placement:saved,hubRadius:VIEW_BUTTON_RADIUS/(prefs.size/100),followViewport:prefs.lockSize||prefs.corner!=='none',positionLocked:prefs.corner!=='none',
           screenToParent:(x,y)=>{const rect=app.canvas.getBoundingClientRect();return parent.toLocal(new Point((x-rect.left)*app.screen.width/rect.width,(y-rect.top)*app.screen.height/rect.height));},
           drop:(x,y,collapsed)=>{const local=tcgMatLocal(x,y,seat);const p=snapRadial(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,collapsed,playmatRadialDockLine(TCG_MAT_HEIGHT));return {position:tcgMatWorld(p.x,p.y,seat),placement:p};},
           fit:(home,radius,docked,collapsed)=>{
@@ -2895,10 +2895,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             const down=parent.toGlobal(new Point(home.x-Math.sin(hand.angle),home.y+Math.cos(hand.angle)));
             const bx={x:right.x-center.x,y:right.y-center.y},by={x:down.x-center.x,y:down.y-center.y};
             const cameraScale=Math.max(.0001,Math.hypot(bx.x,bx.y));
-            if(radialReference.current===null)radialReference.current=Math.min(app.screen.width,app.screen.height)*.28/(radius*2);
-            const desired=prefs.size/100*(prefs.lockSize?radialReference.current/cameraScale:1);
+            if(!prefs.lockSize)radialReference.current=null;
+            else if(radialReference.current===null)radialReference.current=cameraScale;
+            const desired=prefs.size/100*(prefs.lockSize?(radialReference.current??cameraScale)/cameraScale:1);
             const anchor=prefs.corner==='none'?center:cornerAnchor(prefs.corner,app.screen.width,app.screen.height);
-            const fitted=fitRadialViewport(anchor,{x:bx.x*desired,y:bx.y*desired},{x:by.x*desired,y:by.y*desired},radius,app.screen.width,app.screen.height,docked,collapsed,8,VIEW_BUTTON_RADIUS/radius);
+            const fitted=fitRadialViewport(anchor,{x:bx.x*desired,y:bx.y*desired},{x:by.x*desired,y:by.y*desired},radius,app.screen.width,app.screen.height,docked,collapsed,8,VIEW_BUTTON_RADIUS/(radius*prefs.size/100));
             const local=parent.toLocal(new Point(fitted.x,fitted.y));
             return {x:local.x,y:local.y,scale:fitted.scale*desired};
           },
@@ -3927,7 +3928,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {button} of stackBadges)button.remove();
       for(const {el} of shuffleFx)el.remove();
     };
-  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs]);
+  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs.hoverZoom,tableControlPrefs.corner,tableControlPrefs.size,tableControlPrefs.lockSize]);
   useLayoutEffect(()=>{
     if(builtSceneKey.current!==sceneKey||!session.current)return;
     const active=drag.current;

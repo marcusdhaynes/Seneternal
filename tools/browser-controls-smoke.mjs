@@ -89,4 +89,10 @@ try{
   await page.keyboard.press('Escape');await page.getByRole('dialog',{name:/Enlarged Gesture Test/}).waitFor({state:'detached',timeout:3000});
  }
  console.log('PASS: deckbuilder stationary hold to fullscreen and dismiss 10/10');
+ await page.goto('http://127.0.0.1:5173/test-fixtures/controls.html?compact=1');
+ await page.waitForFunction(()=>!!window.controlTest);
+ const compact=await page.evaluate(()=>window.controlTest.read());assert.ok(Math.abs(compact.hub-34)<.1);assert.equal(compact.centerText,0);
+ await page.mouse.click(320,105);await page.waitForFunction(()=>window.controlTest.read().placement.collapsed);
+ await page.mouse.click(320,105);await page.waitForFunction(()=>!window.controlTest.read().placement.collapsed);
+ console.log('PASS: playmat-sized radial hub, exact centered text, click collapse and expand');
 }finally{await browser?.close();vite.kill();}

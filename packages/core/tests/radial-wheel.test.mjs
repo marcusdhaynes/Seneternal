@@ -20,7 +20,7 @@ const stateWithCards=()=>{
  return {local,ids:sample.map(o=>o.id)};
 };
 test('Reference wheel defines exactly 3 inner sections and 9 unique outer actions',()=>{
- assert.deepEqual(RADIAL_CATEGORIES,['Position','State','Scale']);
+ assert.deepEqual(RADIAL_CATEGORIES,['Shift','State','Scale']);
  assert.equal(RADIAL_ACTIONS.length,3);
  assert.deepEqual(RADIAL_ACTIONS.map(group=>group.map(o=>o.label)),[
   ['+45°','Tap','−45°'],
