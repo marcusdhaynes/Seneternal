@@ -1,3 +1,4 @@
+import {accountStorage as localStorage} from './accountStorage.ts';
 /** Provider adapters for the seven catalogues. Never put provider secrets in the browser.
  * First paint can use a cached normalized catalogue; a refresh replaces it
  * atomically. Bulk endpoints are preferred over high-frequency API paging.
