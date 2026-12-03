@@ -28,6 +28,8 @@ export function DeckSplitHandle({share,onChange,container}:Props){
  const paint=(value:number,moving:boolean)=>{
   const next=clampDeckShare(value);current.current=next;
   const el=container.current;if(!el)return;
+  const rail=el.querySelector<HTMLElement>(':scope > .tcgb-deck-rail');
+  if(rail){const bias=next*2-1;rail.style.setProperty('--tab-left',(12+Math.max(0,-bias)*20-Math.max(0,bias)*3)+'px');rail.style.setProperty('--tab-right',(12+Math.max(0,bias)*20-Math.max(0,-bias)*3)+'px');rail.style.setProperty('--tab-bias',String(bias));}
   if(moving){
    beginMotion();const l=layers.current;if(!l)return;
    const left=(l.width-DECK_RAIL_WIDTH)*(1-next);
@@ -61,7 +63,7 @@ export function DeckSplitHandle({share,onChange,container}:Props){
   const rect=container.current?.getBoundingClientRect();if(!rect||rect.width<=18)return;
   stop();
   const bounds=event.currentTarget.getBoundingClientRect();
-  gesture.current={id:event.pointerId,x:event.clientX,y:event.clientY,initial:current.current,moved:false,offset:event.clientX-(bounds.left+bounds.width/2),left:rect.left,width:rect.width};
+  gesture.current={id:event.pointerId,x:event.clientX,y:event.clientY,initial:current.current,moved:false,offset:event.clientX-((event.currentTarget.parentElement?.getBoundingClientRect().left??bounds.left)+DECK_RAIL_WIDTH/2),left:rect.left,width:rect.width};
   pending.current=current.current;
   event.currentTarget.setPointerCapture(event.pointerId);
  };
@@ -95,12 +97,7 @@ export function DeckSplitHandle({share,onChange,container}:Props){
     if(e.key==='Home')value=0;if(e.key==='End')value=1;
     if(value!==undefined){e.preventDefault();settle(snapDeckShare(value));}
    }}>
-   <svg viewBox="0 0 18 84" aria-hidden="true" className="tcgb-handle-art">
-    <path d="M9 1 17 11V73L9 83 1 73V11Z" fill="#22183f" stroke="#e0c48b"/>
-    <path d="M9 4 14 13V71L9 80 4 71V13Z" fill="none" stroke="#997245" strokeWidth=".7"/>
-    <path d="M9 13 12 18 9 23 6 18Z M9 61 12 66 9 71 6 66Z" fill="#d8b77b"/>
-    <path d={share===0?'M11 34 6 42 11 50':share===1?'M7 34 12 42 7 50':'M10 31 6 37 10 43 M8 41 12 47 8 53'} stroke="#ffe2a4" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-   </svg>
+   <span className="tcgb-metal-pull" aria-hidden="true"><span className="tcgb-metal-grip"><svg viewBox="0 0 24 40"><path d="M10 10 4 20 10 30M14 10 20 20 14 30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></span></span>
   </button>
  </div>;
 }

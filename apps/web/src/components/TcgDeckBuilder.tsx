@@ -12,7 +12,7 @@ import './DeckBuilderSearch.css';
 import './LorcanaDeckStudio.css';
 import {LORCANA_INKS,STUDIO_THEMES,STUDIO_THEME_KEY,normalizeStudioTheme,studioThemeStyle,type StudioTheme} from '../lib/lorcanaStudioTheme';
 import {DeckSplitHandle} from './DeckSplitHandle';
-import {DeckCardTile,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
+import {DeckCardTile,DeckCardListRow,CardArtworkZoom,type CardZoomRequest} from './DeckCardTile';
 import type {CardInspectMode} from '../lib/cardInspectMode';
 import {deckSplitColumns} from '../lib/deckSplit';
 import {InkIcon,RarityIcon} from './LorcanaIcons';
@@ -46,6 +46,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [filters,setFilters]=useState<CardFilters>({});
  const [sort,setSort]=useState('color'),[descending,setDescending]=useState(false);
  const [layout,setLayout]=useState<'grid'|'list'>('grid');
+ const [deckLayout,setDeckLayout]=useState<'grid'|'list'>('grid');
+ const [deckRows,setDeckRows]=useState(3),[deckSort,setDeckSort]=useState('name'),[deckDescending,setDeckDescending]=useState(false);
+ const [browseFormat,setBrowseFormat]=useState<string>(configFor(initialGame).formats[0]);
  const [ownedOnly,setOwnedOnly]=useState(false);
  const [section,setSection]=useState('Main'),[page,setPage]=useState(1);
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
@@ -140,8 +143,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  },[cards,search,filters,ownedOnly,ownedIds,sort,descending]);
  useEffect(()=>setPage(1),[search,filters,ownedOnly,sort,descending,game]);
  const missingMetadata=game==='lorcana'&&cards.length>0&&!cards.some(c=>c.attributes.Franchise);
- const entries=useMemo(()=>active?.entries.filter(e=>e.section===section)
-  .sort((a,b)=>a.card.name.localeCompare(b.card.name))||[],[active,section]);
+ const entries=useMemo(()=>{const entries=active?.entries.filter(e=>e.section===section)||[];const sorted=sortCards(entries.map(e=>e.card),deckSort,deckDescending);const order=new Map(sorted.map((c,i)=>[c.id,i]));return entries.slice().sort((a,b)=>(order.get(a.card.id)??0)-(order.get(b.card.id)??0));},[active,section,deckSort,deckDescending]);
  const stats=useMemo(()=>active?deckStats(active):null,[active]);
  const warnings=useMemo(()=>active?deckChecks(active):[],[active]);
  const PAGE=80,pages=Math.max(1,Math.ceil(matches.length/PAGE));
@@ -159,7 +161,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  };
  const pickGame=(id:TcgId)=>{
   forceReload.current=false;
-  setGame(id);setActiveId(decks.find(d=>d.game===id)?.id||'');
+  setGame(id);setBrowseFormat(configFor(id).formats[0]);setActiveId(decks.find(d=>d.game===id)?.id||'');
   setSection('Main');setQuery('');setFilters({});setOwnedOnly(false);setSort(id==='lorcana'?'color':'name');setPage(1);
  };
  const exportDeck=(extension:'txt'|'json')=>{
@@ -267,9 +269,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
    <div className="tcgb-pickers">
     <label className="tcgb-game-picker">TCG<span className="tcgb-game-select"><select aria-label="Select trading card game" value={game} onChange={e=>pickGame(e.target.value as TcgId)}>
      {TCGS.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select><span className="tcgb-game-count" title={matches.length.toLocaleString()+' matching cards'} aria-live="polite">{matches.length.toLocaleString()} Cards{loading?' · …':''}</span><ChevronDown size={12} className="tcgb-game-chevron" aria-hidden="true"/></span></label>
-    <label>Deck<select aria-label="Select saved deck" value={activeId} onChange={e=>setActiveId(e.target.value)}>
-     {decks.filter(d=>d.game===game).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-    <button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={18}/></button>
+    <label>Format<select aria-label="Browse format" value={config.formats.some(f=>f===browseFormat)?browseFormat:config.formats[0]} onChange={e=>setBrowseFormat(e.target.value)}>
+     {config.formats.map(f=><option key={f}>{f}</option>)}</select></label>
    </div>
    <button className={settingsOpen?'is-active':''} title="TCG and deck builder settings"
     onClick={()=>{setShowFilters(false);setChosen(null);setSettingsOpen(v=>!v);}} aria-expanded={settingsOpen} aria-label="Open TCG settings"><Settings2 size={16}/><span>Settings</span></button>
@@ -288,9 +289,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       Retry incomplete categories</button>
     </div>}
     <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')+(layout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-     {matches.slice((page-1)*PAGE,page*PAGE).map(c=><DeckCardTile key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
+     {matches.slice((page-1)*PAGE,page*PAGE).map(c=>{const Tile=layout==='list'?DeckCardListRow:DeckCardTile;return <Tile key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
       quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
-      onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>)}
+      onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>;})}
      {!matches.length&&<div className="tcgb-empty">
       {loading?'Loading card catalogue…':game==='riftbound'&&error?
        <p>Official Riftbound cards require a Riot-approved application. <a href={config.url} target="_blank" rel="noreferrer">Request Riot approval</a>, then configure the authorized catalog in TCG Settings. No public key or unofficial mirror is used.</p>
@@ -304,7 +305,8 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
    </section>
    <DeckSplitHandle share={deckShare} onChange={setDeckShare} container={splitRef}/>
    <aside className="tcgb-deck" aria-hidden={deckShare===0?true:undefined}>
-    <div className="tcgb-deckhead"><div className="tcgb-deckmeta tcgb-compact-meta">
+    <div className="tcgb-deckhead"><div className="tcgb-saved-selector"><select aria-label="Select saved deck" value={activeId} onChange={e=>setActiveId(e.target.value)}>{decks.filter(d=>d.game===game).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={14}/></button></div><div className="tcgb-deckmeta tcgb-compact-meta">
+     <details className="tcgb-deck-view tcgb-view-anchor"><summary>View <ChevronDown size={11}/></summary><div className="tcgb-view-menu"><b>Layout</b><div><button aria-pressed={deckLayout==='grid'} onClick={()=>setDeckLayout('grid')}>Grid</button><button aria-pressed={deckLayout==='list'} onClick={()=>setDeckLayout('list')}>Detail</button></div><b>Cards Per Row</b><div><button aria-label="Fewer deck cards per row" onClick={()=>setDeckRows(v=>Math.max(1,v-1))}>−</button><span>{deckRows}</span><button aria-label="More deck cards per row" onClick={()=>setDeckRows(v=>Math.min(8,v+1))}>+</button></div><b>Sort By</b><select aria-label="Sort deck cards" value={deckSort} onChange={e=>setDeckSort(e.target.value)}>{['color','name','cost','set','rarity','type','price',...(game==='lorcana'?['Strength','Willpower','Lore','Movement']:[])].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select><button onClick={()=>setDeckDescending(v=>!v)}>{deckDescending?'Descending ↓':'Ascending ↑'}</button><button onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Done</button></div></details>
      <label className="tcgb-deck-name">Deck Name<input maxLength={90} value={active?.name||''} onChange={e=>edit(d=>({...d,name:e.target.value,updated:Date.now()}))}/></label>
      <label className="tcgb-deck-section">Section<select aria-label="Deck Section" value={section} onChange={e=>setSection(e.target.value)}>{config.sections.map(s=><option value={s} key={s}>{s==='Sideboard'?'Side':s==='Maybeboard'?'Maybe':s} · {active?deckQuantity(active,s):0}</option>)}</select></label>
      <label className="tcgb-deck-format">Format<select value={active?.format||config.formats[0]} onChange={e=>edit(d=>({...d,format:e.target.value,updated:Date.now()}))}>
@@ -315,9 +317,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
      <span className={warnings.some(w=>w.severity==='warning')?'tcgb-alert':''}>{warnings.length} Notices</span>
     </div></div>
     <div className="tcgb-deckbody">
-     {view==='cards'&&<div className="tcgb-card-gallery tcgb-owned-gallery" style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-      {entries.map(e=><DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
-       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)}
+     {view==='cards'&&<div className={'tcgb-card-gallery tcgb-owned-gallery'+(deckLayout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':deckRows} as React.CSSProperties}>
+      {entries.map(e=>{const Tile=deckLayout==='list'?DeckCardListRow:DeckCardTile;return <Tile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
+       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>;})}
       {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
      </div>}
      {view==='stats'&&stats&&<div className="tcgb-statistics">

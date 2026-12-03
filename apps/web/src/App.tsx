@@ -17,7 +17,7 @@ import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './li
 import {BOOK_FREE_SCALES,normalizeBookFreeScale,type BookFreeScale} from './lib/bookDrawerPlacement';
 import {UpdateBanner,UpdatesSection} from './updates';
 import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHorizontal,Globe2,Layers,Link2,Minus,Package,Play,Plus,RotateCw,Save,Search,Settings2,ShieldCheck,Shuffle,SkipForward,Trash2,Upload,Users,Wifi,WifiOff,X,Zap} from 'lucide-react';
-import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
+import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
 import {runLua,SAMPLE_LUA} from '@seneternal/lua';
 import TableCanvas from './components/TableCanvas';
 import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,materialFamily,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
@@ -1007,7 +1007,7 @@ export default function App(){
         onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} viewRequest={viewRequest} remoteReveal={incomingReveal} onDismissReveal={()=>setIncomingReveal(null)} onRevealCards={(ids,target)=>{if(!isConnected){inform('Join an online table to reveal cards to an opponent.');return;}void connection.current?.roomAction('reveal',{ids,target}).catch(e=>inform(String(e)));}} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
-        handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
+        handHoldView={handHoldView||handPlayMode} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
         onInterfaceAction={(type,location,description)=>writeReceipt(type,location,description)}
         latestAction={latestAction} canUndo={!isConnected&&replayAt===null&&history.length>0}
@@ -1078,7 +1078,7 @@ export default function App(){
         onMoveSelection={(ids,anchorId,x,y)=>{
           takeAction('BATCH_CARD_ACTION',{action:'move',ids,anchorId,x,y,
             snapMerged:playmat.snapMerged,snapMergedSeat:seat,
-            freePlacement:playmat.freePlacement});
+            freePlacement:playmat.freePlacement,play00:handPlayMode});
         }}
         mergeOpacity={mergeOpacity} mergeHoverMs={mergeHoverMs} playmat={playmat}
         diceAppearance={diceAppearance} diceHoldMs={diceHoldMs} diceFadeMs={diceFadeMs}
@@ -1100,7 +1100,7 @@ export default function App(){
           const old=game.objects.find(o=>o.id===id);
           if(old&&Math.hypot(old.x-x,old.y-y)>=2)
             takeAction('MOVE_STACK',{id,x,y,snapMerged:playmat.snapMerged,snapMergedSeat:seat,
-            freePlacement:playmat.freePlacement});
+            freePlacement:playmat.freePlacement,play00:handPlayMode});
         }}
         onMove={(id,x,y)=>{
           const old=current.current.objects.find(o=>o.id===id);
@@ -1120,7 +1120,7 @@ export default function App(){
               }
             }
             takeAction('MOVE',{id,x,y,snapMerged:playmat.snapMerged,snapMergedSeat:seat,
-            freePlacement:playmat.freePlacement});
+            freePlacement:playmat.freePlacement,play00:handPlayMode});
           }
         }} readonly={replayAt!==null}/>
       {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
@@ -1468,7 +1468,7 @@ export default function App(){
                     disabled={!autoDeselect} value={tableControlPrefs.controlMode==='card'?Math.max(8000,deselectMs):deselectMs}
                     onChange={e=>setDeselectMs(Number(e.target.value))}/></label>
                 <label><input type="checkbox" checked={handPlayMode}
-                  onChange={e=>setHandPlayMode(e.target.checked)}/> Use Play 00 hand layout</label>
+                  onChange={e=>{const enabled=e.target.checked;if(!enabled){if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.zone==='TABLE'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND').map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',{action:'close-play00',matSeat:seat,ids});}setHandPlayMode(enabled);}}/> Use Play 00 as an additional play area</label>
               </div>
               <div className="reader-block"><h3>Play mode</h3><div className="tool-buttons">{(['sandbox','turn-based','asynchronous'] as PlayMode[]).map(m=><button className={game.mode===m?'highlight':''} key={m} onClick={()=>takeAction('SET_MODE',{mode:m})}>{m==='sandbox'?'Live Sandbox':m==='turn-based'?'Turn Based':'Asynchronous'}</button>)}</div></div>
             </>}

@@ -1,7 +1,9 @@
 import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type PointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import './DeckCardTile.css';
-import {StarlightCard} from './StarlightCard';
+import {StarlightCard,Emblem} from './StarlightCard';
+import {InkIcon,RarityIcon} from './LorcanaIcons';
+import {cardInfo,splitCardName} from '../lib/cardPresentation';
 import {CardFluid} from './CardFluid';
 import {costWaterPocket,starlightTemplate} from '../lib/starlightTemplates';
 import {cardInspectState,type CardInspectMode} from '../lib/cardInspectMode';
@@ -90,6 +92,27 @@ export function DeckCardTile({card,showImages,quantity,onQuantity,onDetails,onZo
     <button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span aria-label="Quantity">{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button>
    </div>
   </div>
+ </article>;
+}
+
+/** True compact list presentation: no animated full-card overlay or gallery tile. */
+export function DeckCardListRow({card,showImages,quantity,onQuantity,onDetails,onZoom}:TileProps){
+ const root=useRef<HTMLElement>(null),art=useRef<HTMLImageElement>(null);
+ const [expanded,setExpanded]=useState<'ability'|'flavor'|null>(null);
+ const name=splitCardName(card.name),info=cardInfo(card);
+ const ability=[info.rules,...info.keywords].filter(Boolean).join('\n');
+ const flavor=card.attributes.Flavor||'';
+ const known=['cost','strength','willpower','lore','movement'] as const;
+ const factKeys=new Set(['Cost','Strength','Willpower','Lore','Movement','Flavor']);
+ const openArt=()=>{if(root.current&&art.current)onZoom({card,origin:root.current,art:art.current});else onDetails();};
+ return <article ref={root} className="tcgb-result tcgb-detail-row" aria-label={card.name}>
+  <button type="button" className="tcgb-thumb tcgb-card-hit" aria-label={'Enlarge '+card.name} onClick={openArt}>{showImages&&card.image?<img ref={art} src={bestCardImage(card.image)} alt={card.name} loading="lazy" decoding="async" draggable={false} onError={e=>{if(e.currentTarget.getAttribute('src')!==card.image)e.currentTarget.src=card.image;}}/>:<span>✦</span>}</button>
+  <button type="button" className="tcgb-row-name" title={card.name} onClick={onDetails}><strong>{name.name}</strong>{name.subtitle&&<small>{name.subtitle}</small>}</button>
+  <div className="tcgb-row-data"><div className="tcgb-row-symbols">{card.game==='lorcana'?<>{known.map(kind=>{const value=kind==='cost'?card.cost:card.attributes[kind[0].toUpperCase()+kind.slice(1)]||'';return value!==''?<span key={kind} className={'tcgb-row-emblem emblem-'+kind} title={kind+' '+value}><Emblem kind={kind} value={value} inkable={info.inkable===true}/></span>:null;})}{card.colors.map(ink=><InkIcon key={ink} ink={ink} size={19}/>)}{card.rarity&&<RarityIcon rarity={card.rarity} size={18}/>}</>:<>{info.stats.filter(f=>f.label!=='Flavor').map(f=><span className="tcgb-row-fact" key={f.label} title={f.label}><b>{f.value}</b><small>{f.label}</small></span>)}{card.rarity&&<small>{info.rarity}</small>}</>}</div>
+  <div className="tcgb-row-meta"><span>{[...info.types,...info.classifications].join(' · ')}</span><span>{info.printing}</span>{info.price&&<span>{info.price}</span>}{info.franchise.length>0&&<span>{info.franchise.join(' / ')}</span>}{card.attributes.Artist&&<span>{card.attributes.Artist}</span>}{card.attributes.Language&&<span>{card.attributes.Language}</span>}{card.game==='lorcana'&&info.stats.filter(f=>!factKeys.has(f.label)).map(f=><span key={f.label}>{f.label}: {f.value}</span>)}</div>
+  <div className="tcgb-row-text-buttons"><button type="button" disabled={!ability} aria-expanded={expanded==='ability'} onClick={()=>setExpanded(v=>v==='ability'?null:'ability')}>Ability: {ability?ability.split(/\n/)[0].slice(0,42):'—'}</button><button type="button" disabled={!flavor} aria-expanded={expanded==='flavor'} onClick={()=>setExpanded(v=>v==='flavor'?null:'flavor')}>Flavor Text: {flavor?flavor.slice(0,38):'—'}</button></div></div>
+  <div className="tcgb-row-quantity"><button type="button" aria-label={'Remove one '+card.name} onClick={()=>onQuantity(-1)}>−</button><span>{quantity}</span><button type="button" aria-label={'Add one '+card.name} onClick={()=>onQuantity(1)}>+</button></div>
+  {expanded&&<div className="tcgb-row-expansion" role="region" aria-label={expanded==='ability'?'Ability':'Flavor Text'}>{expanded==='ability'?ability:flavor}</div>}
  </article>;
 }
 function imageRect(img:HTMLImageElement):CardRect{

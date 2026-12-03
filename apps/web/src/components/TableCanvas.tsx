@@ -1876,6 +1876,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const dieShownAt=useRef(new Map<string,{fingerprint:string;at:number}>());
   const observedFlights=useRef({room:'',marks:new Map<string,string>(),starts:new Map<string,number>()});
   const artworkCache=useRef(new Map<string,{img:HTMLImageElement;url:string}>());
+  const syncCameraArtwork=useRef<()=>void>(()=>{});
   const play00Conceal=useRef(new Map<string,boolean>());
   const previousHandState=useRef<GameState|null>(null);
   const lastShuffleAnimated=useRef<string>('');
@@ -2042,8 +2043,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(!Number.isFinite(world.x)||!Number.isFinite(world.y))return null;
     const rail=host.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
     const overRail=handHoldViewRef.current&&!!rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom;
-    const pocket=tcgDropZone(world.x,world.y,seatRef.current);
-    if(overRail||heldHandTarget(x,y)&&(source==='table'||!pocket||pocket.zone==='HAND'))return {kind:'hand' as const};
+    const pocket=tcgDropZone(world.x,world.y,seatRef.current,handPlayModeRef.current);
+    if(overRail||heldHandTarget(x,y)&&(source==='table'&&!handPlayModeRef.current||!pocket||pocket.zone==='HAND'))return {kind:'hand' as const};
     if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage))return null;
     return {kind:'table' as const,world};
   };
@@ -2244,6 +2245,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   };
   const cancelActiveDrag=useRef<()=>void>(()=>{});
   const snapHighlight=useRef<Graphics|null>(null);
+  const showPlacementGuide=useRef<(id:string,x:number,y:number,parent:Container)=>void>(()=>{});
+  const clearPlacementGuide=useRef<()=>void>(()=>{});
   const currentKind=useRef(state.kind);currentKind.current=state.kind;
   const currentState=useRef(state);currentState.current=state;
   const sceneKey=useMemo(()=>tableSceneKey(state),[state]);
@@ -2728,7 +2731,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         scene.scale.set(scale);
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
         const cameraTransform=[scene.x,scene.y,scene.scale.x,scene.scale.y].join(',');
-        if(mount.current.dataset.cameraTransform!==cameraTransform)mount.current.dataset.cameraTransform=cameraTransform;
+        if(mount.current.dataset.cameraTransform!==cameraTransform){syncCameraArtwork.current();mount.current.dataset.cameraTransform=cameraTransform;}
         // Enforce fixed button diameter during every camera update as
         // well as in the renderer ticker and after every game-state redraw.
         if(radialNode.current&&!radialNode.current.destroyed)radialNode.current.emit('radial-camera-update');
@@ -3423,6 +3426,37 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         upgrade.src=preferred;
       }
     };
+    const syncArtGeometry=(sx:number,sy:number)=>{
+      for(const {piece,img} of artLayers){
+        if(piece.destroyed||!img.isConnected)continue;
+        const p=piece.toGlobal(new Point(0,0));
+        const right=piece.toGlobal(new Point(1,0));
+        const down=piece.toGlobal(new Point(0,1));
+        const aa=(right.x-p.x)*sx,bb=(right.y-p.y)*sy;
+        const cc=(down.x-p.x)*sx,dd=(down.y-p.y)*sy;
+        // Artwork is precisely the card body's width/height and follows
+        // every Pixi camera/mat/seat/selection transform.
+        const tx=p.x*sx-31*aa-44*cc;
+        const ty=p.y*sy-31*bb-44*dd;
+        // Render at the actual zoom's pixel density, instead of asking the
+        // compositor to magnify a 62x88 layer. Limit the high-detail
+        // framebuffer to on-screen cards and cap it to 8x (never the old
+        // unconditional 12x on every object, which exhausted GPU memory).
+        // Keep a stable backing size; only the compositor matrix changes.
+        const sharp=4;
+        if(img.dataset.rasterScale!==String(sharp)){
+          img.dataset.rasterScale=String(sharp);
+          img.style.width=62*sharp+'px';
+          img.style.height=88*sharp+'px';
+          img.style.borderRadius=6*sharp+'px';
+        }
+        // Apply inverse scale to keep identical card geometry and placement
+        // regardless of how many pixels the full-resolution image samples.
+        const transform=`matrix(${aa/sharp},${bb/sharp},${cc/sharp},${dd/sharp},${tx},${ty})`;
+        if(img.style.transform!==transform)img.style.transform=transform;
+      }
+    };
+    syncCameraArtwork.current=()=>{const rect=app.canvas.getBoundingClientRect();syncArtGeometry(rect.width/app.screen.width,rect.height/app.screen.height);};
     let previousCamera='';
     const syncCardArtwork=()=>{
       const root=mount.current;
@@ -3454,34 +3488,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         button.style.setProperty('width',diameter+'px','important');button.style.setProperty('height',diameter+'px','important');
         button.style.display=size>0?'grid':'none';
       }
-      for(const {piece,img} of artLayers){
-        if(piece.destroyed||!img.isConnected)continue;
-        const p=piece.toGlobal(new Point(0,0));
-        const right=piece.toGlobal(new Point(1,0));
-        const down=piece.toGlobal(new Point(0,1));
-        const aa=(right.x-p.x)*sx,bb=(right.y-p.y)*sy;
-        const cc=(down.x-p.x)*sx,dd=(down.y-p.y)*sy;
-        // Artwork is precisely the card body's width/height and follows
-        // every Pixi camera/mat/seat/selection transform.
-        const tx=p.x*sx-31*aa-44*cc;
-        const ty=p.y*sy-31*bb-44*dd;
-        // Render at the actual zoom's pixel density, instead of asking the
-        // compositor to magnify a 62x88 layer. Limit the high-detail
-        // framebuffer to on-screen cards and cap it to 8x (never the old
-        // unconditional 12x on every object, which exhausted GPU memory).
-        // Keep a stable backing size; only the compositor matrix changes.
-        const sharp=4;
-        if(img.dataset.rasterScale!==String(sharp)){
-          img.dataset.rasterScale=String(sharp);
-          img.style.width=62*sharp+'px';
-          img.style.height=88*sharp+'px';
-          img.style.borderRadius=6*sharp+'px';
-        }
-        // Apply inverse scale to keep identical card geometry and placement
-        // regardless of how many pixels the full-resolution image samples.
-        const transform=`matrix(${aa/sharp},${bb/sharp},${cc/sharp},${dd/sharp},${tx},${ty})`;
-        if(img.style.transform!==transform)img.style.transform=transform;
-      }
+      syncArtGeometry(sx,sy);
       // A separate DOM layer at z-index 6 keeps every coin above every
       // imported card image (z-index 5), even during camera or card motion.
       for(const {piece,el,displayScale,source} of coinLayers){
@@ -3575,8 +3582,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const count=stacks.get(stackKey(obj))?.length??1;
       const stackSelected=count>1&&(stacks.get(stackKey(obj))??[])
         .every(card=>selectedSet.current.has(card.id));
-      const faceDownInPlay00=handPlayMode&&obj.zone==='HAND'&&obj.matSeat===seat&&
-        (play00Conceal.current.get(obj.id)??true);
+      const faceDownInPlay00=false; // Play 00 contains ordinary TABLE cards, never private hand cards.
       const piece=createPiece(faceDownInPlay00
         ?{...obj,faceUp:false}:obj,
         obj.id===selected||selectedSet.current.has(obj.id),objectCoin,stackSelected);
@@ -4003,6 +4009,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     staticDice3D.current?.sync(true);
     syncCardArtwork();
     return ()=>{
+      syncCameraArtwork.current=()=>{};
       session.current?.app.ticker.remove(syncCardArtwork);
       app.ticker.remove(motionTick);window.removeEventListener(MOTION_EVENT,receiveMotion);
       // Do NOT reset the 3D scene during a normal Pixi rebuild.
@@ -4385,7 +4392,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   },[actorId]);
 
   useEffect(()=>{
-    let lastSnapPreview='';
+    let lastSnapPreview='';let lastSnapNode:Graphics|null=null;
     let returnTarget:Container|null=null,returnEntered=0,returnTimer:number|undefined,returnGlow:Graphics|null=null,returnPoint:Point|null=null;
     const clearReturn=()=>{
       if(returnTimer!==undefined)window.clearTimeout(returnTimer);returnTimer=undefined;
@@ -4412,6 +4419,76 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       lastSnapPreview='';
       const hint=snapHighlight.current;
       if(hint&&!hint.destroyed){hint.clear();hint.removeChildren().forEach(child=>child.destroy());}
+    };
+    clearPlacementGuide.current=clearHighlight;
+    showPlacementGuide.current=(id,x,y,parent)=>{
+      const hint=snapHighlight.current;
+      if(hint&&!hint.destroyed){
+        if(lastSnapNode!==hint){lastSnapNode=hint;lastSnapPreview='';}
+        if(hint.parent!==parent)parent.addChild(hint);
+        const cardScale=currentState.current.objects.find(o=>o.id===id)?.scale??1;
+        const dragged=currentState.current.objects.find(o=>o.id===id);
+        const magnetic=dragged&&['card','deck','tile'].includes(dragged.kind);
+        const cell=magnetic&&currentKind.current==='tcg'?tcgPlacementPoint(
+          x,y,currentState.current.centerMerges,
+          playmatRef.current.snapMerged,seatRef.current,cardScale,
+          playmatRef.current.freePlacement,dragged?.rotation??0):null;
+        // Pointer position changes every event, but snap artwork only changes
+        // when the hovered cell or top/bottom drop target changes.
+        const pocket=cell?tcgDropZone(x,y,cell.seat,handPlayModeRef.current&&cell.seat===seatRef.current):null;
+        const signature=cell
+          ?[id,cell.seat,cell.row,cell.column,cell.slot,cell.freePlacement?'free':cell.x,cell.freePlacement?'free':cell.y,
+             pocket?.zone,pocket?.deckBottom,isTcgRemoveDrop(x,y,seatRef.current),cardScale].join('|')
+          :'';
+        if(signature!==lastSnapPreview){
+          lastSnapPreview=signature;
+          hint.clear();hint.removeChildren().forEach(child=>child.destroy());
+        if(cell){
+          const zone=tcgMatRegions(cell.seat,currentState.current.centerMerges).find(c=>c.row===cell.row&&c.column===cell.column)!;
+          const remove=isTcgRemoveDrop(x,y,seatRef.current);
+          const deckPocket=tcgDropZone(x,y,cell.seat,handPlayModeRef.current&&cell.seat===seatRef.current);
+          const deckDrop=deckPocket?.zone==='DECK';
+          hint.position.set(zone.x,zone.y);hint.rotation=zone.angle;
+          if(deckDrop){
+            // Show the target on the ACTUAL DECK CARD only while a card
+            // is being dragged over it. No always-on top/bottom labels.
+            const deckCell=tcgMatCells(cell.seat).find(c=>c.row===1&&c.column===2)!;
+            hint.position.set(deckCell.x,deckCell.y);hint.rotation=deckCell.angle;
+            const bottom=!!deckPocket?.deckBottom;
+            const tint=bottom?0xffc16e:0x82ffcf;
+            const width=TCG_MAT.cardWidth,height=TCG_MAT.cardHeight;
+            hint.roundRect(-width/2,-height/2,width,height,5)
+              .stroke({color:tint,width:1.5,alpha:.7});
+            hint.roundRect(-width/2+1,bottom?0:-height/2+1,
+              width-2,height/2-1,3)
+              .fill({color:tint,alpha:.38})
+              .stroke({color:tint,width:2.5,alpha:1});
+            const marker=label(bottom?'BOTTOM':'TOP',9,tint,'bold');
+            marker.position.set(0,bottom?height/4:-height/4);
+            marker.eventMode='none';hint.addChild(marker);
+          }else{
+            hint.roundRect(-zone.width/2+3,-zone.height/2+3,zone.width-6,zone.height-6,5)
+              .fill({color:remove?0xff3b30:0xc7d8ac,alpha:.13})
+              .stroke({color:remove?0xff3b30:0xf6daa2,width:1.5,alpha:.75});
+          }
+          if(remove){
+            const text=label('RELEASE TO REMOVE',7,0xff6b61,'bold');
+            text.rotation=-Math.PI/2;hint.addChild(text);
+          }else if(deckPocket?.zone!=='DECK'&&!cell.freePlacement){
+            // Show the precise snapped CARD SLOT in addition to the zone,
+            // so each unmerged row previews exactly where the card will land.
+            const dx=cell.x-zone.x,dy=cell.y-zone.y;
+            const cos=Math.cos(zone.angle),sin=Math.sin(zone.angle);
+            const sx=dx*cos+dy*sin,sy=-dx*sin+dy*cos;
+            hint.roundRect(sx-TCG_MAT.cardWidth*cardScale/2,
+              sy-TCG_MAT.cardHeight*cardScale/2,
+              TCG_MAT.cardWidth*cardScale,TCG_MAT.cardHeight*cardScale,4)
+              .fill({color:0x83dfe7,alpha:.19})
+              .stroke({color:0xbafaff,width:2,alpha:.96});
+          }
+        }
+        }
+      }
     };
     const discard=(restore=true)=>{
       const d=drag.current;
@@ -4510,72 +4587,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const boxTarget=d.card&&!d.locked&&currentKind.current==='tcg'?deckboxDropAt(current.board,returnPosition):null;
       updateReturn(boxTarget,returnPosition,current.board);
       if(boxTarget){clearHighlight();return;}
-      const hint=snapHighlight.current;
-      if(hint&&!hint.destroyed){
-        if(hint.parent!==parent)parent.addChild(hint);
-        const cardScale=currentState.current.objects.find(o=>o.id===d.id)?.scale??1;
-        const dragged=currentState.current.objects.find(o=>o.id===d.id);
-        const magnetic=dragged&&['card','deck','tile'].includes(dragged.kind);
-        const cell=magnetic&&currentKind.current==='tcg'?tcgPlacementPoint(
-          d.x,d.y,currentState.current.centerMerges,
-          playmatRef.current.snapMerged,seatRef.current,cardScale,
-          playmatRef.current.freePlacement,dragged?.rotation??0):null;
-        // Pointer position changes every event, but snap artwork only changes
-        // when the hovered cell or top/bottom drop target changes.
-        const pocket=cell&&d.card?tcgDropZone(d.x,d.y,cell.seat):null;
-        const signature=cell
-          ?[d.id,cell.seat,cell.row,cell.column,cell.slot,cell.freePlacement?'free':cell.x,cell.freePlacement?'free':cell.y,
-             pocket?.zone,pocket?.deckBottom,isTcgRemoveDrop(d.x,d.y,seatRef.current),cardScale].join('|')
-          :'';
-        if(signature!==lastSnapPreview){
-          lastSnapPreview=signature;
-          hint.clear();hint.removeChildren().forEach(child=>child.destroy());
-        if(cell){
-          const zone=tcgMatRegions(cell.seat,currentState.current.centerMerges).find(c=>c.row===cell.row&&c.column===cell.column)!;
-          const remove=isTcgRemoveDrop(d.x,d.y,seatRef.current);
-          const deckPocket=d.card?tcgDropZone(d.x,d.y,cell.seat):null;
-          const deckDrop=deckPocket?.zone==='DECK';
-          hint.position.set(zone.x,zone.y);hint.rotation=zone.angle;
-          if(deckDrop){
-            // Show the target on the ACTUAL DECK CARD only while a card
-            // is being dragged over it. No always-on top/bottom labels.
-            const deckCell=tcgMatCells(cell.seat).find(c=>c.row===1&&c.column===2)!;
-            hint.position.set(deckCell.x,deckCell.y);hint.rotation=deckCell.angle;
-            const bottom=!!deckPocket?.deckBottom;
-            const tint=bottom?0xffc16e:0x82ffcf;
-            const width=TCG_MAT.cardWidth,height=TCG_MAT.cardHeight;
-            hint.roundRect(-width/2,-height/2,width,height,5)
-              .stroke({color:tint,width:1.5,alpha:.7});
-            hint.roundRect(-width/2+1,bottom?0:-height/2+1,
-              width-2,height/2-1,3)
-              .fill({color:tint,alpha:.38})
-              .stroke({color:tint,width:2.5,alpha:1});
-            const marker=label(bottom?'BOTTOM':'TOP',9,tint,'bold');
-            marker.position.set(0,bottom?height/4:-height/4);
-            marker.eventMode='none';hint.addChild(marker);
-          }else{
-            hint.roundRect(-zone.width/2+3,-zone.height/2+3,zone.width-6,zone.height-6,5)
-              .fill({color:remove?0xff3b30:0xc7d8ac,alpha:.13})
-              .stroke({color:remove?0xff3b30:0xf6daa2,width:1.5,alpha:.75});
-          }
-          if(remove){
-            const text=label('RELEASE TO REMOVE',7,0xff6b61,'bold');
-            text.rotation=-Math.PI/2;hint.addChild(text);
-          }else if(deckPocket?.zone!=='DECK'&&!cell.freePlacement){
-            // Show the precise snapped CARD SLOT in addition to the zone,
-            // so each unmerged row previews exactly where the card will land.
-            const dx=cell.x-zone.x,dy=cell.y-zone.y;
-            const cos=Math.cos(zone.angle),sin=Math.sin(zone.angle);
-            const sx=dx*cos+dy*sin,sy=-dx*sin+dy*cos;
-            hint.roundRect(sx-TCG_MAT.cardWidth*cardScale/2,
-              sy-TCG_MAT.cardHeight*cardScale/2,
-              TCG_MAT.cardWidth*cardScale,TCG_MAT.cardHeight*cardScale,4)
-              .fill({color:0x83dfe7,alpha:.19})
-              .stroke({color:0xbafaff,width:2,alpha:.96});
-          }
-        }
-        }
-      }
+      showPlacementGuide.current(d.id,d.x,d.y,parent);
     };
     const end=(event:PointerEvent)=>{
       if(handGesture.current?.pointerId===event.pointerId){handGesture.current.finish(event);return;}
@@ -5453,7 +5465,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       releaseCardPointer(pointerId);
       handPointerCleanup.current=()=>{};
       mount.current?.classList.remove('is-hand-drop-target');
-      setHeldHandDrag(null);
+      setHeldHandDrag(null);clearPlacementGuide.current();
       if(inspecting&&tablePrefsRef.current.controlMode!=='card'){cardPeekRef.current=null;setCardPeek(null);setPeekIds([]);}
     };
     const move=(e:PointerEvent)=>{
@@ -5467,7 +5479,13 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         setHeldHandDrag({id,x:e.clientX,y:e.clientY});restartSelectionIdle.current();
       }
       if(moved&&heldGhostNode.current){const p=heldGhostPoint.current;heldGhostNode.current.style.transform='translate3d('+p.x+'px,'+p.y+'px,0) translate(-50%,-50%)';}
-      if(moved)mount.current?.classList.toggle('is-hand-drop-target',cardDropDestination(e.clientX,e.clientY,'hand')?.kind==='hand');
+      if(moved){
+        const destination=cardDropDestination(e.clientX,e.clientY,'hand');
+        mount.current?.classList.toggle('is-hand-drop-target',destination?.kind==='hand');
+        const current=session.current;
+        if(destination?.kind==='table'&&current)showPlacementGuide.current(id,destination.world.x,destination.world.y,duelLayers.current?.get(seatRef.current)??current.board);
+        else clearPlacementGuide.current();
+      }
     };
     const finish=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId||done)return;
