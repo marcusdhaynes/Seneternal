@@ -96,6 +96,35 @@ try{
  await page.mouse.click(320,105);await page.waitForFunction(()=>window.controlTest.read().placement.collapsed);
  await page.mouse.click(320,105);await page.waitForFunction(()=>!window.controlTest.read().placement.collapsed);
  console.log('PASS: playmat-sized radial hub, exact centered text, click collapse and expand');
+ // Run the actual deckbuilder with real pointer capture and production
+ // styles, checking that the release never changes the live geometry.
+ const splitPage=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:'no-preference'});
+ await splitPage.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:5173/')?route.continue():route.abort());
+ await splitPage.goto('http://127.0.0.1:5173/test-fixtures/deck-resize.html');
+ const splitter=splitPage.getByRole('button',{name:'Resize Deck Panel'});
+ await splitter.waitFor({state:'visible'});
+ const measure=()=>splitPage.evaluate(()=>{
+  const split=document.querySelector('.tcgb-split'),deck=split.querySelector('.tcgb-deck'),rail=split.querySelector('.tcgb-deck-rail');
+  const d=deck.getBoundingClientRect(),r=rail.getBoundingClientRect(),view=deck.querySelector('.tcgb-deck-view summary'),name=deck.querySelector('.tcgb-deck-name input');
+  const controls=[...deck.querySelectorAll('.tcgb-deckhead input,.tcgb-deckhead select,.tcgb-deckhead summary,.tcgb-deckhead button,.tcgb-actions button')].filter(e=>e.getClientRects().length);
+  return {left:r.left,width:d.width,viewHeight:view.getBoundingClientRect().height,nameHeight:name.getBoundingClientRect().height,overflow:controls.filter(e=>{const b=e.getBoundingClientRect();return b.left<d.left-1||b.right>d.right+1;}).map(e=>e.outerHTML.slice(0,120))};
+ });
+ for(const width of [1280,390]){
+  await splitPage.setViewportSize({width,height:800});
+  for(const share of [.48,.72,.36,.94,.5]){
+   const bounds=await splitter.boundingBox(),workspace=await splitPage.locator('.tcgb-split').boundingBox();assert.ok(bounds&&workspace);
+   const railX=bounds.x+bounds.width/2,railY=bounds.y+bounds.height/2;
+   const x=workspace.x+9+(workspace.width-18)*(1-share);
+   await splitPage.mouse.move(railX,railY);await splitPage.mouse.down();await splitPage.mouse.move(x,railY,{steps:8});
+   await splitPage.waitForFunction(x=>Math.abs(document.querySelector('.tcgb-deck-rail').getBoundingClientRect().left+9-x)<1.5,x,{timeout:5000});
+   const live=await measure();await splitPage.mouse.up();const released=await measure();
+   assert.ok(Math.abs(live.width-released.width)<1,'Deck width changed on pointer release');
+   assert.ok(Math.abs(live.left-released.left)<1,'Divider snapped after pointer release');
+   assert.ok(Math.abs(released.viewHeight-released.nameHeight)<1,'Deck View and Deck Name heights differ');
+   assert.deepEqual(released.overflow,[],'Deck controls overflow panel at '+width+'px share '+share);
+  }
+ }
+ await splitPage.close();console.log('PASS: 10 real divider drags, exact release geometry and bounded deck controls on desktop/mobile');
  // Exercise the real application, not the isolated controls fixture.
  // Tear down the previous software-rendered WebGL context before opening
  // the full table. Concurrent renderers starve pointer delivery in CI.

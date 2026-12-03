@@ -24,9 +24,13 @@ test('settings has direct focused categories, responsive navigation and working 
 });
 test('core settings callbacks and actions remain accessible',()=>{
  const app=src('App.tsx');
- for(const name of ['setTableMaterials','setTextureQuality','setBookDesign','setBookOffset','setLabelScale','setPlaymat','setDiceAppearance','setCoinAppearance','setMergeOpacity','setMergeHoverMs','setPlayerName','setSeat','setHandHoldView','setHoldSelectStacks','setCardViewHoldMs','setAutoDeselect','setDeselectMs','setHandPlayMode','setDiceHoldMs','createOnlineTable','joinEnteredTable','testRelay','executeLua','UpdatesSection','returnToEmpty']){
+ for(const name of ['setTableMaterials','setTextureQuality','setBookDesign','setBookOffset','setLabelScale','setPlaymat','setDiceAppearance','setCoinAppearance','setMergeOpacity','setMergeHoverMs','setPlayerName','setSeat','setHandHoldView','setHoldSelectStacks','setCardViewHoldMs','setAutoDeselect','setDeselectMs','setDiceHoldMs','createOnlineTable','joinEnteredTable','testRelay','executeLua','UpdatesSection','returnToEmpty']){
   assert.ok(app.includes(name),name);
  }
+ assert.match(app,/const handPlayMode=handHoldView/);
+ assert.match(app,/setHandHoldView\(enabled\)/);
+ assert.match(app,/action:'close-play00'/);
+ assert.doesNotMatch(app,/setHandPlayMode/);
 });
 
 test('every book volume uses one proportional desktop folio shell',()=>{
