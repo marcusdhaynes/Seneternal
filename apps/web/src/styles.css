@@ -4864,3 +4864,40 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-unified-dock .seneternal-dock-voice:not([hidden]){padding-bottom:4px;border-bottom:1px solid #b497624d}
 @media(max-width:340px){.seneternal-unified-dock.seneternal-movable-chat{--dock-segment:30px}}
 @media(prefers-reduced-motion:reduce){.seneternal-unified-dock .seneternal-view-choice{transition:none}}
+
+/* Fixed focus order. Collapse the unused slots in place rather than
+   reordering the selected icon to the beginning of the expanded strip. */
+.seneternal-unified-dock .seneternal-focus-slot{
+ flex:0 0 auto;width:0;min-width:0;overflow:hidden;
+ transition:width .24s cubic-bezier(.22,.8,.25,1);
+}
+.seneternal-unified-dock .seneternal-focus-slot.is-current,
+.seneternal-unified-dock .seneternal-view-choice.is-expanded .seneternal-focus-slot{
+ width:var(--dock-segment);
+}
+.seneternal-unified-dock .seneternal-focus-slot>button{flex:none}
+.seneternal-voice-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:3px 1px 5px}
+.seneternal-voice-heading .seneternal-dock-section-title{margin:0}
+.seneternal-voice-heading .seneternal-voice-count{font-size:11px;white-space:nowrap;color:#a8c9a1;padding:0}
+.seneternal-unified-dock .seneternal-voice-controls{display:flex;align-items:center;flex-wrap:nowrap;gap:4px}
+.seneternal-voice-controls .seneternal-mic-toggle.mic-on,
+.seneternal-unified-dock .seneternal-voice-controls .seneternal-mic-toggle.mic-on{
+ color:#90e2a5;border-color:#80aa7c;background:linear-gradient(145deg,#365445,#202f24)
+}
+.seneternal-voice-controls .seneternal-mic-toggle.mic-off,
+.seneternal-unified-dock .seneternal-voice-controls .seneternal-mic-toggle.mic-off{
+ color:#f09c8d;border-color:#a76b5a;background:linear-gradient(145deg,#59392c,#33201c)
+}
+.seneternal-voice-controls .seneternal-voice-leave{color:#e7c6a0}
+.seneternal-voice-controls .seneternal-self-monitor,
+.seneternal-unified-dock .seneternal-voice-controls .seneternal-self-monitor{
+ margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+ padding:3px 5px;min-width:0;flex:0 0 auto
+}
+.seneternal-monitor-switch{display:inline-block;position:relative;flex:none;width:25px;height:13px;
+ border:1px solid #a88b5d;border-radius:8px;background:#211b16;box-shadow:inset 0 1px 3px #0009}
+.seneternal-monitor-switch::after{content:'';position:absolute;top:2px;left:2px;width:7px;height:7px;
+ border-radius:50%;background:#a99574;transition:transform .16s ease,background .16s ease}
+.seneternal-self-monitor[aria-checked=true] .seneternal-monitor-switch{background:#385a40;border-color:#93bc82}
+.seneternal-self-monitor[aria-checked=true] .seneternal-monitor-switch::after{transform:translateX(12px);background:#b4edb9}
+@media(prefers-reduced-motion:reduce){.seneternal-unified-dock .seneternal-focus-slot,.seneternal-monitor-switch::after{transition:none}}
