@@ -1,8 +1,10 @@
 import postgres from 'npm:postgres@3.4.7';
 import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatAppearance,type SharedAppearance,type Command,type GameKind,type GameState,type Player,BOARD_W,validDiceFlight} from './core.ts';
 type Chat={id:string;actor:string;name:string;text:string;at:number};
-type Room={state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number;wakeTopic?:string;chat?:Chat[];removed?:Player[]};
-const social=(entry:Room,actor:string)=>({chat:entry.chat??[],participants:[...entry.state.players,...(entry.owner===actor?(entry.removed??[]).map(p=>({...p,online:false,removed:true})):[])].map(p=>({id:p.id,name:p.name,seat:p.seat,online:p.online,...('removed' in p?{removed:true}:{})})),owner:entry.owner===actor});
+type Reveal={id:string;from:string;to:string;name:string;cards:{id:string;name:string;faceUrl?:string;backUrl?:string;faceUp:boolean}[];at:number};
+type Signal={id:string;from:string;to:string;description:{type:'offer'|'answer';sdp:string};at:number};
+type Room={pause?:{actor:string;name:string;at:number}|null;reveals?:Reveal[];voice?:Record<string,number>;signals?:Signal[];state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number;wakeTopic?:string;chat?:Chat[];removed?:Player[]};
+const social=(entry:Room,actor:string)=>({chat:entry.chat??[],participants:[...entry.state.players,...(entry.owner===actor?(entry.removed??[]).map(p=>({...p,online:false,removed:true})):[])].map(p=>({id:p.id,name:p.name,seat:p.seat,online:p.online,...('removed' in p?{removed:true}:{})})),owner:entry.owner===actor,extras:{pause:entry.pause??null,reveals:(entry.reveals??[]).filter(r=>r.to===actor&&Date.now()-r.at<120000).map(({to,...r})=>r),voicePeers:Object.keys(entry.voice??{}).filter(id=>Date.now()-(entry.voice?.[id]??0)<30000&&entry.state.players.some(p=>p.id===id&&p.online)),signals:(entry.signals??[]).filter(s=>s.to===actor&&Date.now()-s.at<60000)}});
 const db=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:4,idle_timeout:10,connect_timeout:10});
 const kinds:GameKind[]=['sandbox','boardgame','tcg','rpg','wargame','dice','party','custom'];
 const origins=new Set(['https://seneternal.com','https://www.seneternal.com','https://marcusdhaynes.github.io','http://localhost:5173','http://127.0.0.1:5173','tauri://localhost','http://tauri.localhost','https://tauri.localhost']);
@@ -63,7 +65,7 @@ Deno.serve(async req=>{
    await db`select room_id from app_seneternal.multiplayer_rooms limit 1`;
    return reply({ok:true,version:'supabase-1',transport:'https'});
   }
-  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion','chat','participant','identity'].includes(action||''))return reply({error:'Unknown room action'},404);
+  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion','chat','participant','identity','pause','reveal','voice','signal'].includes(action||''))return reply({error:'Unknown room action'},404);
   if(Number(req.headers.get('content-length')||0)>1048576)return reply({error:'Request too large'},413);
   const reader=req.body?.getReader();if(!reader)return reply({error:'Request body required'},400);
   let size=0;const decoder=new TextDecoder();let raw='';
@@ -120,10 +122,11 @@ Deno.serve(async req=>{
     if(seat!==undefined){player={id:actor,seat,name:String(body.name||'Player').slice(0,32),online:true};entry.state.players.push(player)}
     entry.identities={...entry.identities,[actor]:signature};dirty=true;
    }
-   if(action==='leave'){if(Object.hasOwn(entry.presence,actor)){delete entry.presence[actor];dirty=true}}
+   if(action==='leave'){if(Object.hasOwn(entry.presence,actor)){delete entry.presence[actor];dirty=true}if(entry.voice?.[actor]){delete entry.voice[actor];dirty=true;}if(entry.pause?.actor===actor){entry.pause=null;dirty=true;}}
    else if(!Object.hasOwn(entry.presence,actor)||now-entry.presence[actor]>4000){entry.presence={...entry.presence,[actor]:now};dirty=true}
    for(const p of entry.state.players){const online=Object.hasOwn(entry.presence,p.id)&&now-entry.presence[p.id]<20000;if(online!==p.online){p.online=online;dirty=true}}
    if(action==='command'){
+    if(entry.pause)fail(entry.pause.name+' paused the game');
     if(!player)fail('Not seated in this room');
     if(!body.command||typeof body.command!=='object'||Array.isArray(body.command))fail('Bad command');
     const incoming=body.command as Command;
@@ -139,7 +142,35 @@ Deno.serve(async req=>{
     }
    }else if(action==='appearance'){setAppearance(entry,actor,body.appearance);dirty=true}
    else if(action==='identity'||action==='join'){if(player&&typeof body.name==='string'){const name=body.name.trim().slice(0,32)||'Player';if(player.name!==name){player.name=name;dirty=true;}}}
-   else if(action==='chat'){
+   else if(action==='pause'){
+    if(!player)fail('Only seated players can pause');
+    if(body.paused===true&&!entry.pause){entry.pause={actor,name:player.name,at:now};dirty=true;}
+    if(body.paused===false&&entry.pause){entry.pause=null;dirty=true;}
+   }else if(action==='reveal'){
+    if(!player)fail('Not seated');const target=String(body.target??'');
+    if(target===actor||!entry.state.players.some(p=>p.id===target&&p.online))fail('Choose a connected opponent');
+    const ids=Array.isArray(body.ids)?[...new Set(body.ids)].slice(0,40):[];
+    const cards=ids.map(id=>entry.state.objects.find(o=>o.id===id));
+    if(!cards.length||cards.some(o=>!o||!['card','deck'].includes(o.kind)||!(o.owner===actor||(!o.owner&&o.matSeat===player.seat))))fail('Only your own cards may be revealed');
+    const list=cards.map(o=>({id:o!.id,name:o!.name,faceUrl:o!.faceUrl,backUrl:o!.backUrl,faceUp:true}));
+    if(JSON.stringify(list).length>500000)fail('Card preview is too large');
+    const prev=(entry.reveals??[]).filter(r=>now-r.at<120000);
+    if(prev.filter(r=>r.from===actor&&now-r.at<2000).length>=3)fail('Please slow down');
+    entry.reveals=[...prev,{id:crypto.randomUUID(),from:actor,to:target,name:player.name,cards:list,at:now}].slice(-12);dirty=true;
+   }else if(action==='voice'){
+    if(!player)fail('Not seated');
+    entry.voice={...(entry.voice??{})};
+    if(body.enabled===true)entry.voice[actor]=now;else delete entry.voice[actor];
+    dirty=true;
+   }else if(action==='signal'){
+    if(!player||!entry.voice?.[actor])fail('Join voice first');
+    const target=String(body.target??''),description=body.description as {type:'offer'|'answer';sdp:string};
+    if(target===actor||!entry.voice?.[target]||!entry.state.players.some(p=>p.id===target&&p.online))fail('Voice peer unavailable');
+    if(!description||!['offer','answer'].includes(description.type)||typeof description.sdp!=='string'||description.sdp.length>32000)fail('Invalid voice signal');
+    const signals=(entry.signals??[]).filter(s=>now-s.at<60000);
+    if(signals.filter(s=>s.from===actor&&now-s.at<1000).length>=12)fail('Voice signaling rate limited');
+    entry.signals=[...signals,{id:crypto.randomUUID(),from:actor,to:target,description:{type:description.type,sdp:description.sdp},at:now}].slice(-64);dirty=true;
+   }else if(action==='chat'){
     if(!player)fail('Only seated players can chat');
     const text=typeof body.text==='string'?body.text.trim().slice(0,500):'',id=String(body.id??'').slice(0,80);
     if(!text||!/^[-a-f0-9]{36}$/i.test(id))fail('Invalid chat message');
@@ -162,7 +193,7 @@ Deno.serve(async req=>{
       if(!removed)fail('Player not found');
       entry.removed=[...(entry.removed??[]),{...removed,online:false}];
       entry.state.players=entry.state.players.filter(p=>p.id!==target);
-      delete entry.presence[target];await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${target}`;dirty=true;
+      delete entry.presence[target];if(entry.voice)delete entry.voice[target];if(entry.pause?.actor===target)entry.pause=null;await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${target}`;dirty=true;
     }
    }
    if(dirty){

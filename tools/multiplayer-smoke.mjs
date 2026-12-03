@@ -120,3 +120,5 @@ try{
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
 
 room='table-'+randomBytes(8).toString('hex');await call('join',a,{create:true,kind:'tcg'});try{await call('join',b,{kind:'tcg'});await call('identity',a,{name:'Signed-in test player'});const state=await call('sync',b);assert.equal(state.state.players.find(p=>p.id===a.actor).name,'Signed-in test player');console.log('PASS: signed-in display names propagate to opponents');}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+room='table-'+randomBytes(8).toString('hex');await call('join',a,{create:true,kind:'tcg'});try{await call('join',b,{kind:'tcg'});const pause=await call('pause',a,{paused:true});assert.equal(pause.extras.pause.actor,a.actor);assert.equal((await call('sync',b)).extras.pause.actor,a.actor);await call('command',b,{command:{id:randomUUID(),actor:b.actor,type:'NEXT_TURN',payload:{}}},400);await call('pause',b,{paused:false});assert.equal((await call('sync',a)).extras.pause,null);console.log('PASS: shared pause, command rejection, and resume');}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}

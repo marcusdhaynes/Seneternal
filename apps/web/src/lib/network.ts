@@ -1,6 +1,6 @@
 import {applyCommand,type Command,type EventRecord,type GameKind,type GameState,type Player,type SharedAppearance} from '@seneternal/core';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from './liveMotion.ts';
-import type {RoomChatMessage,RoomParticipant} from './roomSocial.ts';
+import type {RoomChatMessage,RoomParticipant,RoomExtras} from './roomSocial.ts';
 
 export interface RoomCallbacks {
   onState:(state:GameState)=>void;
@@ -9,7 +9,7 @@ export interface RoomCallbacks {
   onStatus:(status:string)=>void;
   onError:(message:string)=>void;
   onJoined?:(seat:number|null,room:string)=>void;
-  onSocial?:(chat:RoomChatMessage[],participants:RoomParticipant[],owner:boolean)=>void;
+  onSocial?:(chat:RoomChatMessage[],participants:RoomParticipant[],owner:boolean,extras?:RoomExtras)=>void;
 }
 export const DEFAULT_RELAY='wss://tbrqqjrzknhdnwcpkqro.supabase.co/functions/v1/seneternal-multiplayer';
 export const LEGACY_RELAY='wss://seneternal-multiplayer.onrender.com';
@@ -22,7 +22,7 @@ type JoinMessage={
 };
 type RoomMessage={
   type:string;message?:string;error?:string;seat?:number|null;room?:string;
-  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];wakeTopic?:string;wakeKey?:string;chat?:RoomChatMessage[];participants?:RoomParticipant[];owner?:boolean;
+  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];wakeTopic?:string;wakeKey?:string;chat?:RoomChatMessage[];participants?:RoomParticipant[];owner?:boolean;extras?:RoomExtras;
 };
 const LOOP=125;
 const IDLE_LOOP=750;
@@ -147,12 +147,13 @@ export class RoomConnection {
     this.renderPrediction();
   }
   private receiveResponse(msg:RoomMessage){
-    if(msg.chat&&msg.participants&&(msg.revision??0)>=this.lastRevision)this.handlers.onSocial?.(msg.chat,msg.participants,msg.owner===true);
+    if(msg.chat&&msg.participants&&(msg.revision??0)>=this.lastRevision)this.handlers.onSocial?.(msg.chat,msg.participants,msg.owner===true,msg.extras);
     if(msg.motions&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room:this.payload.room,motions:msg.motions}}));
     if(msg.state)this.receiveSnapshot(msg.state,msg.revision,msg.accepted);
     else if(msg.accepted?.length){for(const id of msg.accepted)this.pending.delete(id);this.renderPrediction();}
   }
   setPlayerName(name:string){const clean=name.trim().slice(0,32)||'Player';if(this.payload.name===clean)return;this.payload.name=clean;if(this.joined&&this.managed)void this.post('identity',{name:clean}).then(msg=>{if(!this.stopped)this.receiveResponse(msg);}).catch(()=>{});}
+  async roomAction(path:'pause'|'reveal'|'voice'|'signal',body:Record<string,unknown>){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table first.');const msg=await this.post(path,body);if(!this.stopped)this.receiveResponse(msg);}
   async sendChat(message:string){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table to chat.');const text=message.trim().slice(0,500);if(!text)return;const msg=await this.post('chat',{text,id:crypto.randomUUID()});if(!this.stopped)this.receiveResponse(msg);}
   async managePlayer(target:string,restore=false){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table first.');const msg=await this.post('participant',{target,restore});if(!this.stopped)this.receiveResponse(msg);}
   publishMotion(motion:LiveMotion){
