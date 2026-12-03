@@ -36,6 +36,8 @@ export function makePlaymatRadial(
  const ghost=new Graphics().circle(0,0,radius*.99).stroke({color:0x81eaff,width:radius*.025,alpha:.6}).circle(0,0,radius*1.04).stroke({color:0x89d9ff,width:radius*.04,alpha:.13});ghost.eventMode='none';ghost.visible=false;ghost.zIndex=999;wheel.addChild(ghost);
  let press:{id:number;x:number;y:number;dx:number;dy:number;held:boolean;initialX:number;initialY:number}|null=null;
  let activeCategory=1;
+ let upperHover='';
+ let upperPress:{id:number;key:string;x:number;y:number}|null=null;
  let holdTimer:number|undefined;
  const children:Container[]=[];
  const descriptions:Record<RadialAction,string>={'rotate-cw':'Rotate clockwise 45°','tap-toggle':'Tap / Untap','rotate-ccw':'Rotate counterclockwise 45°',shuffle:'Shuffle stack',flip:'Flip card',reveal:'Reveal card','scale-smaller':'Decrease size','scale-original':'Restore original size','scale-bigger':'Increase size'};
@@ -189,7 +191,7 @@ export function makePlaymatRadial(
      }
    }
    if(!collapsed&&!docked&&movement){
-     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='static';panel.interactiveChildren=true;panel.hitArea=new Rectangle(-radius,-radius,radius*2,radius);topPanel=panel;add(panel);
+     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='static';panel.interactiveChildren=false;panel.cursor='pointer';panel.hitArea=new Rectangle(-radius,-radius,radius*2,radius);topPanel=panel;add(panel);
      const base=new Graphics().arc(0,0,radius*.985,Math.PI,2*Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';panel.addChild(base);
      for(let i=0;i<3;i++){
       const group=topActions[i],start=270+i*60;
@@ -229,6 +231,45 @@ export function makePlaymatRadial(
    add(center);
    add(txt(getSelectionLabel(),0,radius*.09,Math.max(8,radius*.13)));
  };
+ // Upper fan is a presentation layer. Resolve its actions from exact
+ // wheel-local polar coordinates instead of relying on animated nested
+ // Pixi hit-test caches. This also works when the wheel has been fitted,
+ // rotated, or scaled by the current table camera.
+ const upperHit=(event:PointerEvent)=>{
+   if(!movement||docked||collapsed||press||edgeFrame||frame||!topPanel?.visible||!wheel.parent||wheel.destroyed||!(event.target instanceof HTMLCanvasElement))return null;
+   const p=movement.screenToParent(event.clientX,event.clientY);
+   const dx=p.x-wheel.x,dy=p.y-wheel.y,c=Math.cos(wheel.rotation),sn=Math.sin(wheel.rotation);
+   const x=(dx*c+dy*sn)/wheel.scale.x,y=(-dx*sn+dy*c)/wheel.scale.y;
+   const r=Math.hypot(x,y)/radius;
+   if(y>=0||r<.335||r>.96)return null;
+   let deg=Math.atan2(x,-y)*180/Math.PI;if(deg<0)deg+=360;if(deg<90)deg+=360;
+   const index=Math.floor((deg-270)/20);
+   if(index<0||index>=9)return null;
+   const group=topActions[Math.floor(index/3)];
+   const action=r>=.635?group.actions[index%3]:null;
+   if(!action&&r>.61)return null;
+   const at=polar(action?radius*1.1:radius*.47,action?280+20*index:300+60*Math.floor(index/3));
+   return {key:action?.id??group.category,name:action?.name??group.category,action:action?.id,at};
+ };
+ const upperMove=(event:PointerEvent)=>{
+   const hit=upperHit(event);
+   if(hit){if(upperHover!==hit.key){upperHover=hit.key;show(hit.name,hit.at.x,hit.at.y);}}
+   else if(upperHover){upperHover='';hide();}
+ };
+ const upperDown=(event:PointerEvent)=>{
+   if(event.button!==0)return;const hit=upperHit(event);if(!hit)return;
+   upperPress={id:event.pointerId,key:hit.key,x:event.clientX,y:event.clientY};
+   onControlDown(event.pointerId);show(hit.name,hit.at.x,hit.at.y);
+   event.stopPropagation();event.preventDefault();
+ };
+ const upperUp=(event:PointerEvent)=>{
+   const prior=upperPress;if(!prior||event.pointerId!==prior.id)return;upperPress=null;
+   if(event.type!=='pointerup'||Math.hypot(event.clientX-prior.x,event.clientY-prior.y)>12)return;
+   const hit=upperHit(event);if(!hit||hit.key!==prior.key||!hit.action||!movement)return;
+   const before=[movement.isMuted?.(),movement.isPaused?.(),movement.isChatOpen?.()].join('|');
+   movement.onTableAction(hit.action);
+   requestAnimationFrame(()=>{const after=[movement.isMuted?.(),movement.isPaused?.(),movement.isChatOpen?.()].join('|');if(!wheel.destroyed&&before!==after)draw();});
+ };
  const move=(event:PointerEvent)=>{
    if(!press||press.id!==event.pointerId)return;
    if(!press.held){if(Math.hypot(event.clientX-press.x,event.clientY-press.y)>10){if(holdTimer!==undefined)clearTimeout(holdTimer);holdTimer=undefined;press=null;}return;}
@@ -260,10 +301,11 @@ export function makePlaymatRadial(
    clickTimer=window.setTimeout(()=>{clickTimer=undefined;toggle();},220);
  };
  window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finishPress,true);window.addEventListener('pointercancel',finishPress,true);
+ window.addEventListener('pointermove',upperMove,true);window.addEventListener('pointerdown',upperDown,true);window.addEventListener('pointerup',upperUp,true);window.addEventListener('pointercancel',upperUp,true);
  draw();
  // Attachment happens immediately after construction. Refit on first paint
  // without introducing a per-frame world-position correction loop.
  if(movement?.fit)wheel.once('added',()=>{const target=movement.fit!(home,radius,docked,collapsed);wheel.position.set(target.x,target.y);wheel.scale.set(target.scale);});
- wheel.on('destroyed',()=>{if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeCompletion=undefined;if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);});
+ wheel.on('destroyed',()=>{if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeCompletion=undefined;if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);window.removeEventListener('pointermove',upperMove,true);window.removeEventListener('pointerdown',upperDown,true);window.removeEventListener('pointerup',upperUp,true);window.removeEventListener('pointercancel',upperUp,true);});
  return wheel;
 }
