@@ -200,18 +200,19 @@ try{
    const transform=node?.dataset.cameraTransform;
    if(!transform||!image)return false;
    const b=image.getBoundingClientRect(),key=[...transform.split(',').map(Number),b.x,b.y,b.width,b.height].map(n=>Math.round(n*100)/100).join('|');
-   if(b.width<10||b.height<10||b.x<0||b.y<0||b.right>innerWidth||b.bottom>innerHeight)return false;
+   // Do not mistake the initial full-table camera for completed self-focus.
+   if(node.dataset.tableView!=='self'||b.width<45||b.height<60||b.x<0||b.y<0||b.right>innerWidth||b.bottom>innerHeight){window.__heldCameraSample=null;return false;}
    const previous=window.__heldCameraSample;
    if(!previous||previous.key!==key){window.__heldCameraSample={key,at:performance.now()};return false;}
    return performance.now()-previous.at>=500;
  },null,{timeout:60000,polling:250});await settled.dispose();
- const before=await sentinel.boundingBox();assert.ok(before&&before.width>10);
+ await aimHeldCard();
+ const before=await sentinel.boundingBox();assert.ok(before&&before.width>45);
  const cameraBefore=await host.getAttribute('data-camera-transform');assert.ok(cameraBefore);
  // Aim at a genuinely vacant spot in the SAME play row, not the
  // sentinel's occupied stack. This independently tests card transfer.
  const target={x:before.x+before.width*2.1,y:before.y+before.height/2};
  assert.ok(target.y>0&&target.y<870);
- await aimHeldCard();
  await handPage.mouse.down();
  await handPage.mouse.move(target.x,target.y,{steps:18});
  await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});

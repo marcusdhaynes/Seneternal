@@ -2023,6 +2023,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     heldPointer.current=id;heldCamera.current={...camera.current};
     panPointer.current=null;pointers.current.clear();mount.current?.classList.remove('is-panning');
     if(activeFocusAnimation.current!==null){cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;}
+    // Flush any pending camera projection before a drag samples world coordinates.
+    updateView.current();
     try{mount.current?.setPointerCapture(id);}catch{/* Capture-phase router remains active. */}
   };
   const releaseCardPointer=(id:number)=>{
