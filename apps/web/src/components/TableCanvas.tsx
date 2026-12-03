@@ -4519,7 +4519,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       // Capture armed state before clearing all drag feedback.
       const armedTarget=returnGlow&&!returnGlow.destroyed&&deckboxReturnReady(returnEntered,performance.now(),!!returnTarget)?returnTarget:null;
-      drag.current=null;mount.current?.classList.remove('is-hand-drop-target');clearReturn();clearHighlight();if(d.moved)endMotion();
+      drag.current=null;clearReturn();clearHighlight();mount.current?.classList.remove('is-hand-drop-target');if(d.moved)endMotion();
       // A locked card can be unlocked from its wheel, never moved.
       if(d.locked&&d.moved)return;
       // A simple tap joins selection mode. No further holds required.
