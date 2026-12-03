@@ -54,7 +54,9 @@ test('dock has exactly three primary controls and focus expands only on demand',
  assert.ok(strip.indexOf('seneternal-dock-account')<strip.indexOf('seneternal-view-choice'));
  assert.ok(strip.indexOf('seneternal-view-choice')<strip.indexOf('seneternal-chat-toolstrip'));
  assert.doesNotMatch(strip,/Add \/ Remove Players|Mute Audio|<RoomVoice/);
- assert.match(strip,/disabled=\{i>0&&!focusExpanded\}/);
+ assert.match(strip,/disabled=\{hidden\}/);
+ assert.match(strip,/\(\['me','single','multiple'\] as const\)\.map\(kind=>/);
+ assert.doesNotMatch(strip,/\.filter\(k=>k!==/);
  assert.match(strip,/setViewRequest\(\{kind,serial:Date.now\(\)\}\);setFocusExpanded\(false\)/);
  assert.match(css,/width:calc\(3 \* var\(--dock-segment\)\)/);
  assert.match(css,/transition:width \.24s/);
@@ -67,4 +69,24 @@ test('voice mute affects only the chosen peer and survives peer recreation',()=>
  assert.match(voice,/audio.muted=latest.current.muted\|\|mutedPeers.current.has\(id\)/);
  assert.match(voice,/onClick=\{\(\)=>togglePeerMute\(id\)\}/);
  assert.match(voice,/className="seneternal-voice-player"/);
+});
+
+test('voice header counts the local participant and the microphone button controls joining and mute',()=>{
+ const voice=src('components/RoomVoice.tsx'),css=src('styles.css');
+ assert.match(voice,/\{enabled\?count\+1:0\} Connected/);
+ assert.match(voice,/className="seneternal-voice-heading"/);
+ assert.match(voice,/if\(active.current\)\{setMicMuted\(v=>!v\);return;\}/);
+ assert.match(voice,/enabled&&!micMuted\?' mic-on':' mic-off'/);
+ assert.doesNotMatch(voice,/aria-label="Enable Audio"/);
+ assert.match(css,/\.seneternal-mic-toggle\.mic-on\{/);
+ assert.match(css,/\.seneternal-mic-toggle\.mic-off\{/);
+});
+test('self monitoring uses local cloned tracks and releases them on disable and disconnect',()=>{
+ const voice=src('components/RoomVoice.tsx');
+ assert.match(voice,/clone=t.clone\(\);clone.enabled=true/);
+ assert.match(voice,/audio.srcObject=local;audio.volume=.65/);
+ assert.match(voice,/current.stream.getTracks\(\).forEach\(t=>t.stop\(\)\)/);
+ assert.match(voice,/stopMonitor\(\);setMonitoring\(false\)/);
+ assert.match(voice,/role="switch" aria-checked=\{monitoring\}/);
+ assert.match(voice,/for\(const t of stream.current!.getAudioTracks\(\)\)pc.addTrack/);
 });
