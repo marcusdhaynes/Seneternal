@@ -63,11 +63,12 @@ export const StarlightCard=memo(function StarlightCard({card,imageAspect}:{card:
     if(fits())continue;
     // Never let a temporarily zero-size or over-constrained field shrink into invisibility.
     const minimum=Math.min(base,Math.max(4,base*.65));
+    const parentSize=parseFloat(getComputedStyle(host).fontSize)||base;
     field.style.fontSize=minimum+'px';
-    if(!fits())continue;
+    if(!fits()){field.style.fontSize=(minimum/parentSize)+'em';continue;}
     let lo=minimum,hi=base;
     for(let i=0;i<12;i++){const mid=(lo+hi)/2;field.style.fontSize=mid+'px';if(fits())lo=mid;else hi=mid;}
-    field.style.fontSize=lo+'px';
+    field.style.fontSize=(lo/parentSize)+'em';
    }
   };
   const builder=el.closest('.tcg-builder');

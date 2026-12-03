@@ -12,7 +12,7 @@ test('tag scrolling never schedules per-tag illumination or mouse-driven scrolli
 test('compact section selector replaces tabs and summary is one line',()=>{
  assert.match(builder,/className="tcgb-deck-section"/);assert.doesNotMatch(builder,/className="tcgb-sections"|className="tcgb-tabs"/);
  assert.match(builder,/\?\x27Side\x27/);assert.match(builder,/\?\x27Maybe\x27/);
- assert.match(css,/\.tcgb-compact-numbers\{[^}]*flex-wrap:nowrap!important/);
+ assert.match(css,/\.tcgb-compact-numbers\{[^}]*flex-wrap:wrap!important/);
 });
 test('compact footer has Stats/Cards, static format labels, four transfer actions and square trash',()=>{
  const footer=builder.slice(builder.indexOf('className="tcgb-actions tcgb-compact-actions"'),builder.indexOf('</footer>',builder.indexOf('className="tcgb-actions tcgb-compact-actions"')));
