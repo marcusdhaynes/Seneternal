@@ -7,7 +7,7 @@ import type {RadialPlacement,TableRadialAction} from '../lib/radialPlacement';
 /** Native Pixi radial: a real child of the player's playmat container.
  * It inherits the exact same transform, pan, redraw and rotation as cards/dice.
  * No HTML position projection or DOM camera-follow animation is involved. */
-export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};onChange:(placement:RadialPlacement)=>void;onDockChange?:(docked:boolean)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean};
+export type RadialMovement={placement:RadialPlacement;screenToParent:(x:number,y:number)=>{x:number;y:number};drop:(x:number,y:number,collapsed:boolean)=>{position:{x:number;y:number};placement:RadialPlacement};fit?:(home:{x:number;y:number},radius:number,docked:boolean,collapsed:boolean)=>{x:number;y:number;scale:number};onChange:(placement:RadialPlacement)=>void;onDockChange?:(docked:boolean)=>void;onTableAction:(action:TableRadialAction)=>void;onSettings:()=>void;isMuted?:()=>boolean;isPaused?:()=>boolean;isChatOpen?:()=>boolean};
 export function makePlaymatRadial(
  x:number,y:number,matWidth:number,
  choose:(action:RadialAction)=>void,
@@ -28,6 +28,9 @@ export function makePlaymatRadial(
  let placement=movement?.placement;
  let clickTimer:number|undefined;
  let frame=0;
+ let edgeFrame=0;
+ let home={x,y};
+ let edgeCompletion:(()=>void)|undefined;
  let topPanel:Container|undefined;
  const topLabels:Text[]=[];
  const ghost=new Graphics().circle(0,0,radius*.99).stroke({color:0x81eaff,width:radius*.025,alpha:.6}).circle(0,0,radius*1.04).stroke({color:0x89d9ff,width:radius*.04,alpha:.13});ghost.eventMode='none';ghost.visible=false;ghost.zIndex=999;wheel.addChild(ghost);
@@ -116,7 +119,35 @@ export function makePlaymatRadial(
   };frame=requestAnimationFrame(step);
  };
  const persist=()=>{if(placement){placement={...placement,docked,collapsed};movement?.onChange(placement);}};
- const toggle=()=>{collapsed=!collapsed;persist();draw();onExpansion(!collapsed);};
+ const stopEdge=()=>{
+  if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeFrame=0;
+  const done=edgeCompletion;edgeCompletion=undefined;done?.();
+ };
+ const fitEdge=(nextCollapsed:boolean,done?:()=>void)=>{
+  stopEdge();
+  const target=movement?.fit?.(home,radius,docked,nextCollapsed)??{...home,scale:1};
+  const start={x:wheel.x,y:wheel.y,scale:wheel.scale.x};
+  if(Math.hypot(target.x-start.x,target.y-start.y)<.001&&Math.abs(target.scale-start.scale)<.001){done?.();return;}
+  const time=performance.now(),duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:240;
+  edgeCompletion=done;
+  const step=(now:number)=>{
+   if(wheel.destroyed)return;
+   const t=duration?Math.min(1,(now-time)/duration):1;
+   const ease=1-Math.pow(1-t,3);
+   wheel.position.set(start.x+(target.x-start.x)*ease,start.y+(target.y-start.y)*ease);
+   wheel.scale.set(start.scale+(target.scale-start.scale)*ease);
+   if(t<1)edgeFrame=requestAnimationFrame(step);else{edgeFrame=0;const finish=edgeCompletion;edgeCompletion=undefined;finish?.();}
+  };
+  edgeFrame=requestAnimationFrame(step);
+ };
+ const toggle=()=>{
+  if(collapsed){
+   // Clear the wall BEFORE revealing the outer wedges.
+   fitEdge(false,()=>{collapsed=false;persist();draw();onExpansion(true);});
+  }else{
+   collapsed=true;persist();draw();onExpansion(false);fitEdge(true);
+  }
+ };
  const draw=()=>{
    hide();
    for(const child of children){wheel.removeChild(child);child.destroy({children:true});}
@@ -179,6 +210,7 @@ export function makePlaymatRadial(
    center.on('pointerdown',event=>{
      if(event.button!==0)return;
      event.stopPropagation();onControlDown(event.pointerId);hide();
+     if(edgeFrame)stopEdge();
      if(holdTimer!==undefined)clearTimeout(holdTimer);
      const at=movement?.screenToParent(event.clientX,event.clientY)??{x:wheel.x,y:wheel.y};
      press={id:event.pointerId,x:event.clientX,y:event.clientY,dx:wheel.x-at.x,dy:wheel.y-at.y,held:false,initialX:wheel.x,initialY:wheel.y};
@@ -207,12 +239,16 @@ export function makePlaymatRadial(
      const result=movement.drop(wheel.x,wheel.y,collapsed);const previous=docked;
      placement=result.placement;docked=placement.docked;
      if(previous&&!docked)collapsed=false;
-     wheel.position.set(result.position.x,result.position.y);persist();
+     home={...result.position};persist();
      if(previous!==docked){
-       if(docked&&topPanel&&!collapsed)animateTop(false,()=>{draw();movement.onDockChange?.(true);});
-       else if(!docked){movement.onDockChange?.(false);draw();if(topPanel){topPanel.scale.y=.015;topPanel.alpha=0;topPanel.eventMode='none';}animateTop(true);}
-       else{draw();movement.onDockChange?.(true);}
-     }else draw();
+       if(docked&&topPanel&&!collapsed)animateTop(false,()=>{draw();movement.onDockChange?.(true);fitEdge(collapsed);});
+       else if(!docked){
+         movement.onDockChange?.(false);
+         draw();if(topPanel){topPanel.scale.y=.015;topPanel.alpha=0;topPanel.eventMode='none';}
+         fitEdge(false,()=>animateTop(true));
+       }else{draw();movement.onDockChange?.(true);fitEdge(collapsed);}
+     }else{draw();fitEdge(collapsed);}
+
      return;
    }
    if(event.type!=='pointerup'||Math.hypot(event.clientX-p.x,event.clientY-p.y)>10)return;
@@ -221,6 +257,9 @@ export function makePlaymatRadial(
  };
  window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finishPress,true);window.addEventListener('pointercancel',finishPress,true);
  draw();
- wheel.on('destroyed',()=>{if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);});
+ // Attachment happens immediately after construction. Refit on first paint
+ // without introducing a per-frame world-position correction loop.
+ if(movement?.fit)requestAnimationFrame(()=>{if(!wheel.destroyed&&wheel.parent&&!press)fitEdge(collapsed);});
+ wheel.on('destroyed',()=>{if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeCompletion=undefined;if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);});
  return wheel;
 }

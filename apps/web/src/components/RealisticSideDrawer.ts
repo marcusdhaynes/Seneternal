@@ -153,3 +153,69 @@ export function createDrawerBody(
   sprite.eventMode='none';
   return sprite;
 }
+
+/** Furniture pull: a sculpted wood tongue with an inset, aged-metal grip.
+ * Its origin is the drawer's actual outer wall, not the center of a badge.
+ * Cached at 3x density with the same material palette and grain as the tray. */
+export const DRAWER_PULL_WIDTH=37;
+export const DRAWER_PULL_HEIGHT=52;
+export const DRAWER_PULL_ROOT=8;
+export function createDrawerPull(finish:string,side:-1|1,closed:boolean):Sprite{
+ const key=['drawer-pull-v2',finish,closed?'out':'in'].join(':');
+ let texture=textureCache.get(key);
+ if(!texture){
+  const p=drawerPalette(finish),random=rng(79241+finish.length*753);
+  const W=DRAWER_PULL_WIDTH,H=DRAWER_PULL_HEIGHT;
+  const canvas=canvasOf(W,H,ctx=>{
+   // Narrow root overlaps the existing outer sidewall. Sculpted shoulders
+   // flare gently into a rounded, graspable tongue beyond the drawer.
+   const shape=(inset=0)=>{
+    ctx.beginPath();ctx.moveTo(1+inset,5+inset);ctx.lineTo(8,5+inset);
+    ctx.bezierCurveTo(14,5+inset,14,9+inset,19,9+inset);
+    ctx.bezierCurveTo(30-inset,9+inset,33-inset,15+inset,33-inset,23);
+    ctx.lineTo(33-inset,29);
+    ctx.bezierCurveTo(33-inset,37-inset,30-inset,43-inset,19,43-inset);
+    ctx.bezierCurveTo(14,43-inset,14,47-inset,8,47-inset);
+    ctx.lineTo(1+inset,47-inset);ctx.closePath();
+   };
+   ctx.save();ctx.shadowColor='#040706d9';ctx.shadowBlur=3;ctx.shadowOffsetX=1.5;ctx.shadowOffsetY=2.3;
+   shape();ctx.fillStyle=p.deep;ctx.fill();ctx.restore();
+   const grain=ctx.createLinearGradient(0,4,30,48);
+   grain.addColorStop(0,p.deep);grain.addColorStop(.15,p.highlight);grain.addColorStop(.35,p.base);grain.addColorStop(.72,p.base);grain.addColorStop(1,p.deep);
+   shape();ctx.fillStyle=grain;ctx.fill();
+   ctx.save();shape(1);ctx.clip();
+   for(let i=0;i<70;i++){
+    const x=random()*W,y=random()*H;
+    ctx.beginPath();ctx.moveTo(x-10,y);ctx.bezierCurveTo(x,y+(random()-.5)*2,x+8,y+(random()-.5)*2,x+18,y);
+    ctx.strokeStyle=i%6===0?'#fff3d42b':p.grain+'46';ctx.lineWidth=.25+random()*.55;ctx.stroke();
+   }
+   ctx.restore();
+   shape(.9);ctx.strokeStyle=p.deep;ctx.lineWidth=1.25;ctx.stroke();
+   shape(2.1);ctx.strokeStyle=p.highlight+'a8';ctx.lineWidth=.72;ctx.stroke();
+   // Recessed patinated-brass finger plate, physically embedded in wood.
+   const metal=ctx.createLinearGradient(13,14,29,39);
+   metal.addColorStop(0,p.hardwareDark);metal.addColorStop(.16,p.hardware);metal.addColorStop(.40,p.hardwareDark);metal.addColorStop(.67,p.hardwareDark);metal.addColorStop(.87,p.hardware);metal.addColorStop(1,p.deep);
+   fillRound(ctx,11,13,18,26,8,p.deep);
+   fillRound(ctx,12,14,16,24,7,metal);
+   path(ctx,13,15,14,22,6);ctx.strokeStyle=p.hardware+'c7';ctx.lineWidth=.65;ctx.stroke();
+   const recess=ctx.createLinearGradient(15,18,25,34);
+   recess.addColorStop(0,'#101515');recess.addColorStop(.46,p.hardwareDark);recess.addColorStop(1,'#14110e');
+   fillRound(ctx,15,18,10,16,5,recess);
+   // Two engraved chevrons are subtle, readable and indicate travel.
+   const direction=closed?1:-1;
+   for(const cx of [18,22]){
+    ctx.beginPath();ctx.moveTo(cx-direction*1.7,23.2);ctx.lineTo(cx+direction*1.3,26);ctx.lineTo(cx-direction*1.7,28.8);
+    ctx.strokeStyle='#0a0d0d';ctx.lineWidth=2;ctx.stroke();
+    ctx.translate(0,-.35);ctx.strokeStyle=p.hardware;ctx.lineWidth=.8;ctx.stroke();ctx.translate(0,.35);
+   }
+   ringFastener(ctx,7,10,p.hardware,p.hardwareDark,1.6);
+   ringFastener(ctx,7,42,p.hardware,p.hardwareDark,1.6);
+  });
+  texture=Texture.from(canvas);texture.source.autoGenerateMipmaps=true;texture.source.maxAnisotropy=8;textureCache.set(key,texture);
+ }
+ const sprite=new Sprite(texture);
+ sprite.anchor.set(DRAWER_PULL_ROOT/DRAWER_PULL_WIDTH,.5);
+ sprite.width=DRAWER_PULL_WIDTH;sprite.height=DRAWER_PULL_HEIGHT;
+ sprite.scale.x=Math.abs(sprite.scale.x)*side;sprite.eventMode='none';
+ return sprite;
+}

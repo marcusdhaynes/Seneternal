@@ -5,13 +5,13 @@ import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer
 import CardRadialWheel,{RadialActionGlyph} from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
 import {fadeControl,bindControlFade,waterButton} from './TableControlMotion';
-import {snapRadial,validRadialPlacement,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
+import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {RADIAL_ACTIONS} from '../lib/radialWheel';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
-import {createDrawerBody,drawerPalette} from './RealisticSideDrawer';
+import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
 import {ownMatZoomIntent,centeredMatPan,ownMatNearCenter,matViewportCoverage,matZoomPolicy} from '../lib/playmatZoomAssist';
@@ -816,7 +816,7 @@ function drawTcgMats(
       :-TCG_MAT_HEIGHT/2-8;
     const backingBottom=isEnemy
       ?TCG_MAT_HEIGHT/2
-      :TCG_MAT_HEIGHT/2+8;
+      :playmatRadialDockLine(TCG_MAT_HEIGHT);
     // A physical stitched mat backing, with a tight contact edge. In
     // versus mode keep the established divider and exact backing bounds.
     const backing=new Graphics()
@@ -863,8 +863,9 @@ function drawTcgMats(
         // A stencil clips everything else behind the playmat, including
         // the dice, coins, and the book. No handles or separate controls.
         const mask=new Graphics();
-        const clipX=side===1?TCG_MAT_WIDTH/2:-TCG_MAT_WIDTH/2-180;
-        mask.rect(clipX,-TCG_MAT_HEIGHT/2-25,180,TCG_MAT_HEIGHT+50)
+        const clipWidth=Math.max(180,trayW+24+DRAWER_PULL_WIDTH+12);
+        const clipX=side===1?TCG_MAT_WIDTH/2:-TCG_MAT_WIDTH/2-clipWidth;
+        mask.rect(clipX,-TCG_MAT_HEIGHT/2-25,clipWidth,TCG_MAT_HEIGHT+50)
           .fill(0xffffff);
         mask.eventMode='none';
         mat.addChild(mask);
@@ -896,16 +897,17 @@ function drawTcgMats(
         }
         drawerGroup.addChild(wall);
         if(seat===viewerSeat){
-          // A visible wooden pull tab follows the physical sliding drawer.
-          const pull=new Container();pull.label='seneternal-drawer-pull';pull.position.set(bodyOuterX+side*7,cy);
-          const palette=drawerPalette(woodFinish),rgbColor=(v:string)=>parseInt(v.slice(1),16);
-          const backing=new Graphics().roundRect(-12,-20,24,40,7).fill(rgbColor(palette.deep)).stroke({color:rgbColor(palette.hardware),width:1.3})
-            .roundRect(-9,-17,18,34,5).fill(rgbColor(palette.base)).stroke({color:rgbColor(palette.highlight),width:.8});
-          const pin=new Graphics().roundRect(-2,-10,4,20,2).fill(rgbColor(palette.hardwareDark)).stroke({color:rgbColor(palette.hardware),width:.6});
-          const arrow=new Graphics();const direction=(side===-1?drawerState.left:drawerState.right)?side:-side;
-          arrow.moveTo(-direction*3,-4).lineTo(direction*3,0).lineTo(-direction*3,4).stroke({color:0xffe4ae,width:1.7});
-          pull.addChild(backing,pin,arrow);for(const child of pull.children)child.eventMode='none';
-          pull.hitArea=new Rectangle(-14,-22,28,44);pull.eventMode='static';pull.cursor='pointer';
+          // The tab overlaps the real wooden edge by its narrow mounting
+          // root; the shaped grip extends out into free tabletop space.
+          const pull=new Container();pull.label='seneternal-drawer-pull';
+          pull.position.set(bodyOuterX-side*5,cy);
+          const closed=side===-1?drawerState.left:drawerState.right;
+          const face=createDrawerPull(woodFinish,side as -1|1,closed);
+          pull.addChild(face);
+          pull.hitArea=new Rectangle(side===1?-DRAWER_PULL_ROOT:-(DRAWER_PULL_WIDTH-DRAWER_PULL_ROOT),-DRAWER_PULL_HEIGHT/2,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT);
+          pull.eventMode='static';pull.cursor='pointer';
+          pull.on('pointerover',()=>{face.tint=0xfff2dd;});
+          pull.on('pointerout',()=>{face.tint=0xffffff;});
           pull.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);});
           pull.on('pointertap',ev=>{ev.stopPropagation();onToggleDrawer(side as -1|1);});
           drawerGroup.addChild(pull);drawerTabs.set(side,pull);
@@ -2856,7 +2858,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     // projection or per-frame translated HTML coordinates.
     if(state.kind==='tcg'&&!readonly&&wheelMode==='docked'){
       const key='seneternal.radial.v2:'+state.roomId+':'+seat;
-      if(radialPlacement.current?.key!==key){let saved:unknown;try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{}radialPlacement.current={key,value:validRadialPlacement(saved,TCG_MAT_WIDTH,TCG_MAT_HEIGHT)};}
+      if(radialPlacement.current?.key!==key){let saved:unknown;try{saved=JSON.parse(localStorage.getItem(key)||'null');}catch{}radialPlacement.current={key,value:validRadialPlacement(saved,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,playmatRadialDockLine(TCG_MAT_HEIGHT))};}
       const saved=radialPlacement.current.value;
       const hand=tcgMatCells(seat).find(cell=>cell.row===3&&cell.column===1);
       if(hand){
@@ -2876,7 +2878,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           ()=>selectedSet.current.size?String(selectedSet.current.size):selectedRef.current?'1':'Actions',playmat.sideBoxStyle??'walnut',id=>{controlPointer.current=id;restartSelectionIdle.current();},{
           placement:saved,
           screenToParent:(x,y)=>{const rect=app.canvas.getBoundingClientRect();return parent.toLocal(new Point((x-rect.left)*app.screen.width/rect.width,(y-rect.top)*app.screen.height/rect.height));},
-          drop:(x,y,collapsed)=>{const local=tcgMatLocal(x,y,seat);const p=snapRadial(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,collapsed);return {position:tcgMatWorld(p.x,p.y,seat),placement:p};},
+          drop:(x,y,collapsed)=>{const local=tcgMatLocal(x,y,seat);const p=snapRadial(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,collapsed,playmatRadialDockLine(TCG_MAT_HEIGHT));return {position:tcgMatWorld(p.x,p.y,seat),placement:p};},
+          fit:(home,radius,docked,collapsed)=>{
+            // Project the exact native local axes, not a guessed CSS zoom.
+            const center=parent.toGlobal(new Point(home.x,home.y));
+            const right=parent.toGlobal(new Point(home.x+Math.cos(hand.angle),home.y+Math.sin(hand.angle)));
+            const down=parent.toGlobal(new Point(home.x-Math.sin(hand.angle),home.y+Math.cos(hand.angle)));
+            const fitted=fitRadialViewport(center,{x:right.x-center.x,y:right.y-center.y},{x:down.x-center.x,y:down.y-center.y},radius,app.screen.width,app.screen.height,docked,collapsed);
+            const local=parent.toLocal(new Point(fitted.x,fitted.y));
+            return {x:local.x,y:local.y,scale:fitted.scale};
+          },
           onChange:p=>{radialPlacement.current={key,value:p};try{localStorage.setItem(key,JSON.stringify(p));}catch{}},
           onDockChange:docked=>showViewControls(docked),
           onSettings:()=>callbacks.current.onOpenTcgSettings(),
