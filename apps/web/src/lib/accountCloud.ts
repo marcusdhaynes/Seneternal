@@ -1,4 +1,4 @@
-import {accountStorage as store,accountPreferenceKeys} from './accountStorage';
+import {accountStorage as store,accountPreferenceKeys} from './accountStorage.ts';
 import type {Account} from './seneternalAccount.mjs';
 export type CloudValue=unknown;
 export type CloudRecords=Map<string,CloudValue>;
@@ -96,7 +96,8 @@ export class AccountCloud {
  private stopped=false;private busy:Promise<void>|null=null;private timer:number|undefined;private interval:number|undefined;
  private initial=true;private foreground=true;private queued=false;
  private meta:Metadata=readJSON(META,{});
- constructor(private account:Account,private options:Options){}
+ private account:Account;private options:Options;
+ constructor(account:Account,options:Options){this.account=account;this.options=options;}
  private async request<T>(body:Record<string,unknown>):Promise<T>{
   const token=await this.account.authenticatedToken();
   return await this.account.request('/functions/v1/seneternal-account-sync',body,token) as T;
@@ -135,7 +136,8 @@ export class AccountCloud {
     const localHash=has?await cloudFingerprint(key,value):undefined;
     const row=remote.get(key);
     const base=this.meta[key];
-    let decision=reconcileRecord(localHash,row?.revision,base);
+    if(!has&&row?.deleted&&base?.revision===row.revision)return;
+    const decision=reconcileRecord(localHash,row?.revision,base);
     if(decision==='skip')return;
     if(decision==='push'){
      if(value===undefined||(!row&&value===null))return;
@@ -167,7 +169,8 @@ export class AccountCloud {
   };
   const work=keys.filter(k=>k!=='resume');
   for(let i=0;i<work.length;i+=4){await Promise.all(work.slice(i,i+4).map(process));if(this.stopped)return;}
-  if(keys.includes('resume')&&!failure)await process('resume');
+  const resume=local.get('resume') as CloudResume|null|undefined;
+  if(keys.includes('resume')&&(remote.has('resume')||!resume||this.meta[resume.kind+'/'+resume.id]))await process('resume');
   if(this.stopped)return;
   if(updates.size){
    // Recheck immediately before applying, not just after fetching.
