@@ -1000,6 +1000,7 @@ export default function App(){
 });
         }}
         onReturnToDeckbox={ids=>takeAction('BATCH_CARD_ACTION',{action:'return-to-box',ids})}
+        onMoveToHand={ids=>takeAction('BATCH_CARD_ACTION',{action:'send-to',destination:'HAND',matSeat:seat,ids})}
         onMoveSelection={(ids,anchorId,x,y)=>{
           takeAction('BATCH_CARD_ACTION',{action:'move',ids,anchorId,x,y,
             snapMerged:playmat.snapMerged,snapMergedSeat:seat,
@@ -1376,9 +1377,9 @@ export default function App(){
                     value={cardViewHoldMs} onChange={e=>setCardViewHoldMs(Number(e.target.value))}/></label>
                 <label><input type="checkbox" checked={autoDeselect}
                   onChange={e=>setAutoDeselect(e.target.checked)}/> Automatically deselect inactive selections</label>
-                <label>Inactive selection delay — {(deselectMs/1000).toFixed(1)} seconds
-                  <input type="range" min="500" max="30000" step="500"
-                    disabled={!autoDeselect} value={deselectMs}
+                <label>Inactive selection delay — {((tableControlPrefs.controlMode==='card'?Math.max(8000,deselectMs):deselectMs)/1000).toFixed(1)} seconds
+                  <input type="range" min={tableControlPrefs.controlMode==='card'?8000:500} max="30000" step="500"
+                    disabled={!autoDeselect} value={tableControlPrefs.controlMode==='card'?Math.max(8000,deselectMs):deselectMs}
                     onChange={e=>setDeselectMs(Number(e.target.value))}/></label>
                 <label><input type="checkbox" checked={handPlayMode}
                   onChange={e=>setHandPlayMode(e.target.checked)}/> Use Play 00 hand layout</label>
