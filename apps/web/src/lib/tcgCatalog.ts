@@ -5,7 +5,7 @@ import {accountStorage as localStorage} from './accountStorage.ts';
  */
 import {extractLorcanaKeywords} from './cardFilters.ts';
 export const TCGS=[
-  {id:'lorcana',name:'Disney Lorcana',provider:'Lorcast',url:'https://lorcast.com/docs/api',sections:['Main','Sideboard','Maybeboard'],formats:['Core','Infinity','Custom'],maxCopies:4},
+  {id:'lorcana',name:'Disney Lorcana',provider:'Lorcast',url:'https://lorcast.com/docs/api',sections:['Main','Sideboard','Maybeboard'],formats:['Core','Infinity','Draft','Sealed','Preconstructed','Pack Rush','Coconut Beta','Custom'],maxCopies:4},
   {id:'gundam',name:'Gundam',provider:'GCG API',url:'https://api.gcgapi.com/docs',sections:['Main','Resource','Sideboard','Maybeboard'],formats:['Constructed','Custom'],maxCopies:4},
   {id:'mtg',name:'Magic: The Gathering',provider:'Scryfall',url:'https://scryfall.com/docs/api',sections:['Main','Sideboard','Commander','Companion','Maybeboard'],formats:['Standard','Pioneer','Modern','Legacy','Vintage','Pauper','Commander','Brawl','Limited','Custom'],maxCopies:4},
   {id:'onepiece',name:'One Piece',provider:'OPTCG API',url:'https://www.optcgapi.com/documentation',sections:['Main','Leader','DON!!','Sideboard','Maybeboard'],formats:['Constructed','Custom'],maxCopies:4},
