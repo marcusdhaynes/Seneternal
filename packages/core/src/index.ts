@@ -1498,7 +1498,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
       }
     }
     if(!pocket){
-      for(const card of cards)if(card.zone==='DECK'){
+      for(const card of cards)if(card.zone==='DECK'||card.zone==='HAND'){
         card.zone='TABLE';card.faceUp=true;
       }
       return;
@@ -1583,7 +1583,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
         message=`Moved ${obj.name}`;
       }
       // A normal short drag lifts only this card from a deck stack.
-      if(obj.kind==='card'&&obj.zone==='DECK'&&!snapped)obj.zone='TABLE';
+      if(obj.kind==='card'&&(obj.zone==='DECK'||obj.zone==='HAND')&&!snapped){obj.zone='TABLE';obj.faceUp=true;}
     }break;
     case 'MOVE_STACK': if(obj){
       // One atomic command moves the entire source stack, preserving each
