@@ -31,7 +31,7 @@ test('card mode uses one shared dock for account, focus, chat and persistent voi
  const dock=app.slice(app.indexOf('&&<section ref={chatPanel}'),app.indexOf("&&<button className=\"seneternal-chat-notice\""));
  for(const name of ['seneternal-unified-dock','seneternal-dock-account','seneternal-view-choice','seneternal-chat-toolstrip','<RoomVoice','seneternal-dock-content'])assert.ok(dock.includes(name),name+' belongs to the unified dock');
  assert.equal((app.match(/<RoomVoice /g)||[]).length,1);
- assert.equal((app.match(/className="seneternal-view-choice"/g)||[]).length,1);
+ assert.equal((app.match(/className=\{\'seneternal-view-choice\'/g)||[]).length,1);
  assert.match(css,/\.seneternal-unified-dock\.seneternal-movable-chat\{\s*display:flex;flex-wrap:wrap/);
  assert.match(css,/\.seneternal-unified-dock \.seneternal-card-mode-hud\{\s*position:static;display:flex/);
  assert.match(app,/observer\.observe\(node\)/);
@@ -46,4 +46,25 @@ test('held hand supports both drag directions without per-move React renders or 
  assert.match(canvas,/heldGhostNode.current.style.transform='translate3d\(/);
  assert.match(canvas,/callbacks.current.onMove\(id,world.x,world.y\)/);
  assert.match(css,/will-change:transform;transition:none/);
+});
+
+test('dock has exactly three primary controls and focus expands only on demand',()=>{
+ const app=src('App.tsx'),css=src('styles.css');
+ const strip=app.slice(app.indexOf('className="seneternal-card-mode-hud"'),app.indexOf("controlMode==='radial'&&<header>"));
+ assert.ok(strip.indexOf('seneternal-dock-account')<strip.indexOf('seneternal-view-choice'));
+ assert.ok(strip.indexOf('seneternal-view-choice')<strip.indexOf('seneternal-chat-toolstrip'));
+ assert.doesNotMatch(strip,/Add \/ Remove Players|Mute Audio|<RoomVoice/);
+ assert.match(strip,/disabled=\{i>0&&!focusExpanded\}/);
+ assert.match(strip,/setViewRequest\(\{kind,serial:Date.now\(\)\}\);setFocusExpanded\(false\)/);
+ assert.match(css,/width:calc\(3 \* var\(--dock-segment\)\)/);
+ assert.match(css,/transition:width \.24s/);
+ assert.match(app,/aria-expanded=\{rosterOpen\} onClick=\{\(\)=>setRosterOpen\(v=>!v\)\}/);
+ assert.match(app,/className="seneternal-dock-voice" hidden=/);
+});
+test('voice mute affects only the chosen peer and survives peer recreation',()=>{
+ const voice=src('components/RoomVoice.tsx');
+ assert.match(voice,/const peer=peers.current.get\(id\);if\(peer\)peer.audio.muted=latest.current.muted\|\|next.has\(id\)/);
+ assert.match(voice,/audio.muted=latest.current.muted\|\|mutedPeers.current.has\(id\)/);
+ assert.match(voice,/onClick=\{\(\)=>togglePeerMute\(id\)\}/);
+ assert.match(voice,/className="seneternal-voice-player"/);
 });
