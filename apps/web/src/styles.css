@@ -4780,7 +4780,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 /* Drag with compositor-only subpixel transforms; no layout-driven cursor lag. */
 .seneternal-held-drag-ghost{left:0;top:0;will-change:transform;transition:none}
 .seneternal-held-card.is-dragging{opacity:.18;transition:none}
-.seneternal-held-hand::before{content:'';position:absolute;inset:8px 12% 0;border:1px solid transparent;border-radius:16px 16px 0 0;pointer-events:none;transition:background .2s,border-color .2s}
+.seneternal-held-hand::before{content:'';position:absolute;inset:auto 12% 0;height:28px;border:1px solid transparent;border-radius:16px 16px 0 0;pointer-events:none;transition:background .2s,border-color .2s}
 .is-hand-drop-target .seneternal-held-hand::before{border-color:#bfa67485;background:linear-gradient(0deg,#bfa67422,transparent);box-shadow:inset 0 0 18px #bfa67418}
 .seneternal-card-tab{transition:opacity .35s ease,background .14s ease,color .14s ease,border-color .14s ease}
 
@@ -4901,3 +4901,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-self-monitor[aria-checked=true] .seneternal-monitor-switch{background:#385a40;border-color:#93bc82}
 .seneternal-self-monitor[aria-checked=true] .seneternal-monitor-switch::after{transform:translateX(12px);background:#b4edb9}
 @media(prefers-reduced-motion:reduce){.seneternal-unified-dock .seneternal-focus-slot,.seneternal-monitor-switch::after{transition:none}}
+
+/* Do not intercept placement hit-testing with the dragged source card. */
+.seneternal-held-card.is-dragging{pointer-events:none}
