@@ -30,7 +30,7 @@
 .sen-account-heading div,.sen-friend div{min-width:0;flex:1;display:grid;gap:3px}
 .sen-account-heading strong{font-size:17px;overflow-wrap:anywhere}.sen-account-heading small,.sen-friend small{font-size:10px;color:#d4c4d7;overflow-wrap:anywhere}
 .sen-account-panel button,.sen-account-panel input{font:inherit;color:inherit;box-sizing:border-box}
-.sen-account-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.sen-account-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
 .sen-account-tabs button,.sen-account-content button{display:flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:5px 7px;border:1px solid #b49a70;border-radius:6px;background:linear-gradient(145deg,#53405d,#282035);cursor:pointer}
 .sen-account-tabs button[aria-pressed=true]{background:#6a4c6c;color:#ffe5b5;box-shadow:inset 0 0 0 1px #d3b98c}
 .sen-account-panel button:disabled{opacity:.45;cursor:default}
@@ -61,3 +61,9 @@
 .sen-shared-name-help{font-size:11px;color:#dbcbe3;font-weight:400}.sen-shared-name-help a{color:#ffe0a5;text-decoration:underline}.sen-shared-name-help button{display:inline-flex;min-height:18px;padding:1px 5px;font-size:10px}
 
 .sen-global-account{min-width:0;width:100%;margin-bottom:8px}.sen-global-account:empty{display:none}.sen-global-account .sl-account-view{min-width:0}.sen-global-account .somniel-account-manager label{display:grid;gap:4px}
+
+.sen-account-tabs button{min-width:0;padding:5px 3px;font-size:11px}
+.sen-account-sync{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 5px;color:#cbd9b7;font-size:11px}
+.sen-account-sync button{font-size:11px;min-height:25px}
+.sen-account-sync-detail{font-size:11px;color:#e6c194;overflow-wrap:anywhere}
+.sen-account-games .sen-friend button{white-space:nowrap}
