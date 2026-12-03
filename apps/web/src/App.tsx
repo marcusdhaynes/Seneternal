@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type 
 import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
+import type {RoomChatMessage,RoomParticipant} from './lib/roomSocial';
 import {UserRound} from 'lucide-react';
 import {bookCoverRevision,hasCustomBookCover,installBookCoverArtwork,resetBookCoverArtwork} from './lib/bookCoverArtwork';
 import {FolioFit,FolioList,FolioPager} from './components/FolioPages';
@@ -217,6 +218,9 @@ const Tabs=({items,active,change}:{items:{id:string;label:string}[];active:strin
 export default function App(){
   const [accountOpen,setAccountOpen]=useState(false),[accountSignedIn,setAccountSignedIn]=useState(false);
   const [radialPaused,setRadialPaused]=useState(false),[radialMuted,setRadialMuted]=useState(false),[chatOpen,setChatOpen]=useState(false),[rosterOpen,setRosterOpen]=useState(false);
+  const [chatMessages,setChatMessages]=useState<RoomChatMessage[]>([]),[chatDraft,setChatDraft]=useState(''),[participants,setParticipants]=useState<RoomParticipant[]>([]),[roomOwner,setRoomOwner]=useState(false);
+  const [chatRead,setChatRead]=useState(0);
+  useEffect(()=>{if(chatOpen)setChatRead(chatMessages.at(-1)?.at??0);},[chatOpen,chatMessages]);
   const [showOpponentDrawers,setShowOpponentDrawers]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawers.v1')==='true';}catch{return false;}});
   const [showOpponentDrawerContents,setShowOpponentDrawerContents]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawer-content.v1')==='true';}catch{return false;}});
   useEffect(()=>{try{localStorage.setItem('seneternal.show-opponent-drawers.v1',String(showOpponentDrawers));localStorage.setItem('seneternal.show-opponent-drawer-content.v1',String(showOpponentDrawerContents));}catch{}},[showOpponentDrawers,showOpponentDrawerContents]);
@@ -531,7 +535,7 @@ export default function App(){
     }catch(e){inform(e instanceof Error?e.message:String(e));}
   }
   function disconnect(){
-    connection.current?.close();connection.current=null;snapshotRoom.current='';
+    connection.current?.close();connection.current=null;snapshotRoom.current='';setChatMessages([]);setParticipants([]);setRoomOwner(false);setChatOpen(false);setRosterOpen(false);setRadialPaused(false);setChatRead(0);
     setConnected(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
     const link=new URL(window.location.href);
     link.searchParams.delete('room');link.searchParams.delete('relay');
@@ -593,7 +597,8 @@ export default function App(){
           setReceipt(rows=>[...rows,receiptForCommand(event as EventRecord,before,next)]);
         }catch{connection.current?.requestSnapshot();}},
         onPlayers:players=>{if(JSON.stringify(current.current.players)===JSON.stringify(players))return;const next={...current.current,players};current.current=next;setGame(next);},
-        onStatus:setOnlineStatus,onError:inform
+        onSocial:(messages,roster,owner)=>{setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
+        onStatus:setOnlineStatus,onError:message=>{if(message.includes('removed from this table'))disconnect();inform(message);}
       },creating);
     }catch(e){inform(e instanceof Error?e.message:String(e));}
   }
@@ -1029,8 +1034,9 @@ export default function App(){
           }
         }} readonly={replayAt!==null}/>
       {radialPaused&&<div className="seneternal-radial-paused" role="status">Paused on this device <button onClick={()=>setRadialPaused(false)}>Play</button></div>}
-      {chatOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table chat"><header><strong>Table Chat</strong><button onClick={()=>setChatOpen(false)} aria-label="Close chat">×</button></header><p>Chat is not connected to the multiplayer relay yet.</p></section>}
-      {rosterOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table players"><header><strong>Players</strong><button onClick={()=>setRosterOpen(false)} aria-label="Close players">×</button></header><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{game.players.map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.online?' · Online':' · Offline'}</span></div>)}</section>}
+      {chatOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table chat"><header><strong>Table Chat</strong><button onClick={()=>setChatOpen(false)} aria-label="Close chat">×</button></header>{!isConnected?<p>Join an online table to chat with players.</p>:<><div className="seneternal-chat-scroll">{chatMessages.map(m=><p key={m.id}><b>{m.name}</b> {m.text}</p>)}{!chatMessages.length&&<p>No messages yet.</p>}</div><form onSubmit={e=>{e.preventDefault();const value=chatDraft.trim();if(!value)return;void connection.current?.sendChat(value).then(()=>setChatDraft('')).catch(e=>inform(String(e)));}}><input aria-label="Chat message" maxLength={500} value={chatDraft} onChange={e=>setChatDraft(e.target.value)} placeholder="Message the table…"/><button type="submit">Send</button></form></>}</section>}
+      {rosterOpen&&<section className="seneternal-radial-social" role="dialog" aria-label="Table players"><header><strong>Players</strong><button onClick={()=>setRosterOpen(false)} aria-label="Close players">×</button></header><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{(isConnected?participants:game.players.map(p=>({...p,removed:false}))).map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.removed?' · Removed':p.online?' · Online':' · Offline'}</span>{roomOwner&&p.id!==actor&&<button onClick={()=>{if(!p.removed&&!window.confirm('Remove '+p.name+' from this table? Their cards will be kept.'))return;void connection.current?.managePlayer(p.id,!!p.removed).catch(e=>inform(String(e)));}}>{p.removed?'Restore':'Remove'}</button>}</div>)}</section>}
+      {!radialMuted&&!chatOpen&&chatMessages.some(m=>m.actor!==actor&&m.at>chatRead)&&<button className="seneternal-chat-notice" onClick={()=>setChatOpen(true)} aria-label="Open table chat">New Chat</button>}
     </div>
     {actionLogOpen&&createPortal(<div className="seneternal-receipt-backdrop"
       onPointerDown={event=>{if(event.target===event.currentTarget)setActionLogOpen(false);}}>

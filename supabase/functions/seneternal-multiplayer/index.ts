@@ -1,6 +1,8 @@
 import postgres from 'npm:postgres@3.4.7';
 import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatAppearance,type SharedAppearance,type Command,type GameKind,type GameState,type Player,BOARD_W,validDiceFlight} from './core.ts';
-type Room={state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number;wakeTopic?:string};
+type Chat={id:string;actor:string;name:string;text:string;at:number};
+type Room={state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number;wakeTopic?:string;chat?:Chat[];removed?:Player[]};
+const social=(entry:Room,actor:string)=>({chat:entry.chat??[],participants:[...entry.state.players,...(entry.owner===actor?(entry.removed??[]).map(p=>({...p,online:false,removed:true})):[])].map(p=>({id:p.id,name:p.name,seat:p.seat,online:p.online,...('removed' in p?{removed:true}:{})})),owner:entry.owner===actor});
 const db=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:4,idle_timeout:10,connect_timeout:10});
 const kinds:GameKind[]=['sandbox','boardgame','tcg','rpg','wargame','dice','party','custom'];
 const origins=new Set(['https://seneternal.com','https://www.seneternal.com','https://marcusdhaynes.github.io','http://localhost:5173','http://127.0.0.1:5173','tauri://localhost','http://tauri.localhost','https://tauri.localhost']);
@@ -61,7 +63,7 @@ Deno.serve(async req=>{
    await db`select room_id from app_seneternal.multiplayer_rooms limit 1`;
    return reply({ok:true,version:'supabase-1',transport:'https'});
   }
-  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion'].includes(action||''))return reply({error:'Unknown room action'},404);
+  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion','chat','participant'].includes(action||''))return reply({error:'Unknown room action'},404);
   if(Number(req.headers.get('content-length')||0)>1048576)return reply({error:'Request too large'},413);
   const reader=req.body?.getReader();if(!reader)return reply({error:'Request body required'},400);
   let size=0;const decoder=new TextDecoder();let raw='';
@@ -77,7 +79,8 @@ Deno.serve(async req=>{
    const rows=await db`select data from app_seneternal.multiplayer_rooms where room_id=${room}`;
    const entry=rows[0]?.data as Room|undefined;
    if(!entry||entry.identities[actor]!==signature)fail('Join first');
-   if(action==='sync')return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor)})});
+   if(entry.removed?.some(p=>p.id===actor))fail('You have been removed from this table');
+   if(action==='sync')return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
    const player=entry.state.players.find(p=>p.id===actor);if(!player)fail('Not seated');
    const m=body.motion as Record<string,unknown>;
    if(!m||typeof m!=='object'||typeof m.id!=='string'||!/^[-a-f0-9]{1,80}$/i.test(m.id)||!Number.isSafeInteger(m.seq)||Number(m.seq)<0)fail('Invalid motion');
@@ -104,13 +107,14 @@ Deno.serve(async req=>{
    const entry:Room=existing??{state:createGame(kinds.includes(body.kind as GameKind)?body.kind as GameKind:'sandbox',room,false),owner:actor,identities:{},presence:{},seen:[],revision:0};
    const known=Object.hasOwn(entry.identities,actor);
    if(known&&entry.identities[actor]!==signature)fail('That saved player belongs to a different browser identity');
+   if(entry.removed?.some(p=>p.id===actor))fail('You have been removed from this table');
    if(!known&&action!=='join')fail('Join first');
    const now=Date.now();let dirty=!existing;
    if(!entry.wakeTopic){entry.wakeTopic='seneternal-'+crypto.randomUUID();dirty=true;}
    let player=entry.state.players.find(p=>p.id===actor);
    if(action==='join'&&!known){
     if(Object.keys(entry.identities).length>=32)fail('This table has reached its player limit');
-    const seats=new Set(entry.state.players.map(p=>p.seat));
+    const seats=new Set([...entry.state.players,...(entry.removed??[])].map(p=>p.seat));
     const preferred=Number.isInteger(body.seat)&&Number(body.seat)>=0&&Number(body.seat)<12?Number(body.seat):-1;
     const seat=preferred>=0&&!seats.has(preferred)?preferred:Array.from({length:12},(_,i)=>i).find(i=>!seats.has(i));
     if(seat!==undefined){player={id:actor,seat,name:String(body.name||'Player').slice(0,32),online:true};entry.state.players.push(player)}
@@ -134,11 +138,37 @@ Deno.serve(async req=>{
      if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE')&&typeof command.payload.motionId==='string')await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${actor} and packet->>'id'=${command.payload.motionId}`;
     }
    }else if(action==='appearance'){setAppearance(entry,actor,body.appearance);dirty=true}
+   else if(action==='chat'){
+    if(!player)fail('Only seated players can chat');
+    const text=typeof body.text==='string'?body.text.trim().slice(0,500):'',id=String(body.id??'').slice(0,80);
+    if(!text||!/^[-a-f0-9]{36}$/i.test(id))fail('Invalid chat message');
+    const messages=entry.chat??[];
+    if(!messages.some(m=>m.id===id)){
+      if(messages.filter(m=>m.actor===actor&&now-m.at<10000).length>=8)fail('Please slow down');
+      entry.chat=[...messages,{id,actor,name:player.name,text,at:now}].slice(-50);dirty=true;
+    }
+   }else if(action==='participant'){
+    if(entry.owner!==actor)fail('Only the room creator can manage players');
+    const target=String(body.target??'');
+    if(target===actor)fail('The room creator cannot remove themselves');
+    if(body.restore===true){
+      const removed=entry.removed?.find(p=>p.id===target);
+      if(!removed)fail('Player not found');
+      if(entry.state.players.some(p=>p.seat===removed.seat))fail('The original seat is occupied');
+      entry.state.players.push({...removed,online:false});entry.removed=entry.removed?.filter(p=>p.id!==target);dirty=true;
+    }else{
+      const removed=entry.state.players.find(p=>p.id===target);
+      if(!removed)fail('Player not found');
+      entry.removed=[...(entry.removed??[]),{...removed,online:false}];
+      entry.state.players=entry.state.players.filter(p=>p.id!==target);
+      delete entry.presence[target];await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${target}`;dirty=true;
+    }
+   }
    if(dirty){
     entry.revision++;
     await tx`insert into app_seneternal.multiplayer_rooms(room_id,data) values(${room},${tx.json(entry)}) on conflict(room_id) do update set data=excluded.data,updated_at=now()`;
    }
-   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),wakeTopic:entry.wakeTopic,...(action==='join'?{wakeKey:Deno.env.get('SUPABASE_ANON_KEY')}:{}),changed:dirty};
+   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),...social(entry,actor),wakeTopic:entry.wakeTopic,...(action==='join'?{wakeKey:Deno.env.get('SUPABASE_ANON_KEY')}:{}),changed:dirty};
   });
   if(action==='sync')return reply({...result,motions:await motions()});
   if(result.changed)await wake(result.wakeTopic);

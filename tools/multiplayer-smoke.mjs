@@ -96,3 +96,22 @@ try{
  assert.equal((await call('sync',b,{since:result.revision})).motions.length,0);
  console.log('PASS: live dice handoff is atomic, late motion cannot resurrect a finished throw');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+room='table-'+randomBytes(8).toString('hex');
+await call('join',a,{create:true,kind:'tcg'});
+try{
+ const joined=await call('join',b,{kind:'tcg'});
+ const id=randomUUID();
+ const posted=await call('chat',a,{id,text:'Smoke test chat'});
+ assert.equal(posted.chat.at(-1).text,'Smoke test chat');
+ const received=await call('sync',b,{since:joined.revision});
+ assert.equal(received.chat.at(-1).actor,a.actor);
+ assert.equal(received.owner,false);
+ await call('participant',a,{target:b.actor});
+ const removed=await call('sync',a);
+ assert.ok(removed.participants.some(p=>p.id===b.actor&&p.removed));
+ await call('participant',a,{target:b.actor,restore:true});
+ const restored=await call('join',b,{kind:'tcg'});
+ assert.ok(restored.state.players.some(p=>p.id===b.actor));
+ console.log('PASS: shared authenticated chat and host participant removal/restoration');
+}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
