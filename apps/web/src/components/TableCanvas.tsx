@@ -547,8 +547,8 @@ function isOutsideTablePoint(board:Container,point:Point){return !insideTable(bo
 function pointerOutsideTable(board:Container,app:Application,event:{clientX:number;clientY:number}){
   const rect=app.canvas.getBoundingClientRect();
   if(!rect.width||!rect.height)return false;
-  return isOutsideTablePoint(board,new Point((event.clientX-rect.left)*app.renderer.width/rect.width,
-    (event.clientY-rect.top)*app.renderer.height/rect.height));
+  return isOutsideTablePoint(board,new Point((event.clientX-rect.left)*app.screen.width/rect.width,
+    (event.clientY-rect.top)*app.screen.height/rect.height));
 }
 type BookSolidContacts=(mat:Container,halfWidth:number,halfHeight:number)=>DragObstacle[];
 const physicalRadii=new WeakMap<Container,number>();
@@ -2042,8 +2042,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const openCoinMenu=(piece:Container,type:'source'|'copy',id?:string,index?:number)=>{
     const current=session.current;if(!current)return;
     const p=piece.toGlobal(new Point(0,0)),rect=current.app.canvas.getBoundingClientRect();
-    setCoinMenu({type,id,index,x:p.x*rect.width/current.app.renderer.width,
-      y:p.y*rect.height/current.app.renderer.height});setCoinColorsOpen(false);
+    setCoinMenu({type,id,index,x:p.x*rect.width/current.app.screen.width,
+      y:p.y*rect.height/current.app.screen.height});setCoinColorsOpen(false);
   };
   const applyCoinAction=(index:number)=>{
     const m=coinMenu;if(!m)return;
@@ -2206,7 +2206,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       !object?.tokenCoin||object.locked||object.carrierId||!gesture.flick)return false;
     const app=current.app,rect=app.canvas.getBoundingClientRect();
     if(rect.width<=0||rect.height<=0)return false;
-    const sx=rect.width/app.renderer.width,sy=rect.height/app.renderer.height;
+    const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
     const center=piece.toGlobal(new Point(0,0));
     const radius=projectedRadius(piece,sx,sy);
     const books=visibleBookColliders(current.board,sx,sy);
@@ -2281,8 +2281,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(piece&&!piece.destroyed&&app){
       const pos=piece.toGlobal(new Point(0,0));
       const rect=app.canvas.getBoundingClientRect();
-      const x=pos.x*rect.width/app.renderer.width;
-      const y=pos.y*rect.height/app.renderer.height;
+      const x=pos.x*rect.width/app.screen.width;
+      const y=pos.y*rect.height/app.screen.height;
       const edge=piece.toGlobal(new Point(1,0));
       const sc=Math.hypot(edge.x-pos.x,edge.y-pos.y);
       node.style.left=x+'px';
@@ -2316,7 +2316,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(!mat||!types.length)return;
     const {app,board}=current;
     const rect=app.canvas.getBoundingClientRect();
-    const sx=rect.width/app.renderer.width,sy=rect.height/app.renderer.height;
+    const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
     if(rect.width<=0||rect.height<=0)return;
     const convert=(point:{x:number;y:number})=>({x:point.x*sx,y:point.y*sy});
     const origin=tcgMatOrigin(seatRef.current);
@@ -2437,7 +2437,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     dice3DStop.current?.();dice3DStop.current=null;
     const {app,board}=current,rect=app.canvas.getBoundingClientRect();
     if(rect.width<=0||rect.height<=0)return;
-    const sx=rect.width/app.renderer.width,sy=rect.height/app.renderer.height;
+    const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
     const pos=visual.toGlobal(new Point(0,0));
     // Screen-space cursor release is authoritative; never use the die's
     // old position or an arbitrary center-of-screen destination.
@@ -3316,8 +3316,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const onCenterTap=region===0?()=>{
             const projected=source.toGlobal(new Point(0,0));
             const rect=app.canvas.getBoundingClientRect();
-            const x=projected.x*rect.width/app.renderer.width;
-            const y=projected.y*rect.height/app.renderer.height;
+            const x=projected.x*rect.width/app.screen.width;
+            const y=projected.y*rect.height/app.screen.height;
             if(index===0){
               setCoinMenu(null);setCoinColorsOpen(false);
               setCoinDraft(customCoinText);
@@ -3516,8 +3516,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         }
         const pos=piece.toGlobal(new Point(0,0));
         const rect=app.canvas.getBoundingClientRect();
-        const x=pos.x*rect.width/app.renderer.width;
-        const y=pos.y*rect.height/app.renderer.height;
+        const x=pos.x*rect.width/app.screen.width;
+        const y=pos.y*rect.height/app.screen.height;
         bubble.node.style.left=x+'px';
         bubble.node.style.top=(y-27*Math.max(.6,Math.min(1.5,Math.hypot(
           piece.toGlobal(new Point(1,0)).x-pos.x,
@@ -3696,6 +3696,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           loadProgressiveCardArt(img,originalUrl,url);
         }
         img.alt=play00Concealed?'Face-down Play 00 card':obj.faceUp?obj.name:obj.name+' card back';
+        img.dataset.gameCardId=obj.id;
+        // Cached DOM artwork must follow the same stack paint order as
+        // Pixi hit-testing, including after a card is played from hand.
+        imagesRoot.appendChild(img);
         artLayers.push({piece,img});
       }else if(url){
         Assets.load(url).then(texture=>{
@@ -3771,6 +3775,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}]
           };
           drag.current=active;
+          if(mount.current)mount.current.dataset.draggingCardId=obj.id;
           setGestureMenu(null);
           // A still press inspects the card outside Hand Hold View.
           // Movement before the timer drags the existing selected group
@@ -4002,8 +4007,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const renderer=createStaticDice3D(
           mount.current,session.current.app.canvas,
           ()=>({
-            width:session.current?.app.renderer.width??0,
-            height:session.current?.app.renderer.height??0
+            width:session.current?.app.screen.width??0,
+            height:session.current?.app.screen.height??0
           })
         );
         staticDice3D.current=renderer;
@@ -4073,7 +4078,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(!canvasRect){clearHeld();return;}
       throwDiceNow.current(d.sides,flick?gesture.dx:0,flick?gesture.dy:0,
         flick?gesture.durationMs:120,
-        actual&&session.current?{x:actual.x*canvasRect.width/session.current.app.renderer.width,y:actual.y*canvasRect.height/session.current.app.renderer.height}:
+        actual&&session.current?{x:actual.x*canvasRect.width/session.current.app.screen.width,y:actual.y*canvasRect.height/session.current.app.screen.height}:
           {x:e.clientX-canvasRect.left,y:e.clientY-canvasRect.top},
         !flick);
       clearHeld();
@@ -4090,9 +4095,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(!d.held||!d.ghost||!session.current)return;
       const app=session.current.app,rect=app.canvas.getBoundingClientRect();
       if(!rect.width||!rect.height)return;
-      const point=new Point((e.clientX-rect.left)*app.renderer.width/rect.width,
-        (e.clientY-rect.top)*app.renderer.height/rect.height);
-      const sx=rect.width/app.renderer.width,sy=rect.height/app.renderer.height;
+      const point=new Point((e.clientX-rect.left)*app.screen.width/rect.width,
+        (e.clientY-rect.top)*app.screen.height/rect.height);
+      const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
       const start=d.ghost.toGlobal(new Point(0,0));
       const obstacles=solidDragObstacles(session.current.board,visuals.current,sx,sy,projectedRadius(d.ghost,sx,sy));
       const safe=slideDrag({x:start.x*sx,y:start.y*sy},{x:point.x*sx,y:point.y*sy},obstacles);
@@ -4127,7 +4132,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(!current||piece.destroyed||!piece.parent)return;
       const rect=current.app.canvas.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0)return;
-      const sx=rect.width/current.app.renderer.width,sy=rect.height/current.app.renderer.height;
+      const sx=rect.width/current.app.screen.width,sy=rect.height/current.app.screen.height;
       const from=piece.toGlobal(new Point(0,0));
       const start={x:from.x*sx,y:from.y*sy};
       const destination={x:e.clientX-rect.left,y:e.clientY-rect.top};
@@ -4167,8 +4172,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       const app=session.current?.app,rect=app?.canvas.getBoundingClientRect();
       const actual=active.piece.toGlobal(new Point(0,0));
-      const releaseX=app&&rect?rect.left+actual.x*rect.width/app.renderer.width:e.clientX;
-      const releaseY=app&&rect?rect.top+actual.y*rect.height/app.renderer.height:e.clientY;
+      const releaseX=app&&rect?rect.left+actual.x*rect.width/app.screen.width:e.clientX;
+      const releaseY=app&&rect?rect.top+actual.y*rect.height/app.screen.height:e.clientY;
       rerollDieNow.current(active.id,releaseX,releaseY,
         gesture.flick?gesture.dx:0,gesture.flick?gesture.dy:0,
         gesture.flick?gesture.durationMs:120);
@@ -4192,8 +4197,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const rect=current.app.canvas.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0)return null;
       return new Point(
-        (event.clientX-rect.left)*current.app.renderer.width/rect.width,
-        (event.clientY-rect.top)*current.app.renderer.height/rect.height);
+        (event.clientX-rect.left)*current.app.screen.width/rect.width,
+        (event.clientY-rect.top)*current.app.screen.height/rect.height);
     };
     const finish=(event:PointerEvent,commit:boolean)=>{
       const d=tokenDrag.current;
@@ -4262,8 +4267,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         dispose();placeAt(at);return;
       }
       const rect=current.app.canvas.getBoundingClientRect();
-      const sx=rect.width/current.app.renderer.width;
-      const sy=rect.height/current.app.renderer.height;
+      const sx=rect.width/current.app.screen.width;
+      const sy=rect.height/current.app.screen.height;
       if(!rect.width||!rect.height){dispose();return;}
       // True 3D rigid-body toss: the metal disk has finite thickness,
       // separate stamped faces, inertia, torque, edge impacts and bounces.
@@ -4320,8 +4325,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const current=session.current;if(!current)return;
       const rect=current.app.canvas.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0)return;
-      const sx=rect.width/current.app.renderer.width,
-        sy=rect.height/current.app.renderer.height;
+      const sx=rect.width/current.app.screen.width,
+        sy=rect.height/current.app.screen.height;
       const center=d.ghost.toGlobal(new Point(0,0));
       const radius=projectedRadius(d.ghost,sx,sy);
       const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,radius,undefined,d.ghost);
@@ -4384,7 +4389,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(visual&&!visual.destroyed)visual.position.set(member.x,member.y);
         }
       }
-      drag.current=null;endMotion();mount.current?.classList.remove('is-hand-drop-target');
+      drag.current=null;endMotion();mount.current?.classList.remove('is-hand-drop-target');if(mount.current)delete mount.current.dataset.draggingCardId;
       clearReturn();clearHighlight();
     };
     cancelActiveDrag.current=()=>discard();
@@ -4420,8 +4425,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // Subtract that deadzone from pointer delta so cards NEVER jump.
       const rect=current.app.canvas.getBoundingClientRect();
       const coord=(clientX:number,clientY:number)=>new Point(
-        (clientX-rect.left)*current.app.renderer.width/rect.width,
-        (clientY-rect.top)*current.app.renderer.height/rect.height);
+        (clientX-rect.left)*current.app.screen.width/rect.width,
+        (clientY-rect.top)*current.app.screen.height/rect.height);
       const parent=d.visual.parent??current.board;
       const origin=parent.toLocal(coord(d.startClientX,d.startClientY),current.app.stage);
       const point=parent.toLocal(coord(event.clientX,event.clientY),current.app.stage);
@@ -4430,8 +4435,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const candidateY=Math.max(0,Math.min(BOARD_W,d.startY+(point.y-origin.y)*factor));
       const movedObject=currentState.current.objects.find(o=>o.id===d.id);
       if(movedObject?.tokenCoin||movedObject&&['die','miniature','marker','token'].includes(movedObject.kind)){
-        const sx=rect.width/current.app.renderer.width,
-          sy=rect.height/current.app.renderer.height;
+        const sx=rect.width/current.app.screen.width,
+          sy=rect.height/current.app.screen.height;
         const moving=d.visual.toGlobal(new Point(0,0));
         const goal=parent.toGlobal(new Point(candidateX,candidateY));
         const ownRadius=projectedRadius(d.visual,sx,sy);
@@ -4536,7 +4541,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       // Capture armed state before clearing all drag feedback.
       const armedTarget=returnGlow&&!returnGlow.destroyed&&deckboxReturnReady(returnEntered,performance.now(),!!returnTarget)?returnTarget:null;
-      drag.current=null;clearReturn();clearHighlight();mount.current?.classList.remove('is-hand-drop-target');if(d.moved)endMotion();
+      drag.current=null;clearReturn();clearHighlight();mount.current?.classList.remove('is-hand-drop-target');if(mount.current)delete mount.current.dataset.draggingCardId;if(d.moved)endMotion();
       // A locked card can be unlocked from its wheel, never moved.
       if(d.locked&&d.moved)return;
       // A simple tap joins selection mode. No further holds required.
@@ -4565,8 +4570,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             ?currentVisual.toGlobal(new Point(0,0)):d.coinAnchor;
           if(coords&&app){
             const rect=app.canvas.getBoundingClientRect();
-            const x=coords.x*rect.width/app.renderer.width;
-            const y=coords.y*rect.height/app.renderer.height;
+            const x=coords.x*rect.width/app.screen.width;
+            const y=coords.y*rect.height/app.screen.height;
             if(object?.coinText!==undefined){
               setCoinDraft(object.coinText);
               setCoinEditing({id:d.id,x,y});
@@ -4601,7 +4606,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // Return to the physical storage box, NOT the live draw pile.
       if(current&&currentKind.current==='tcg'&&d.card){
         const rect=current.app.canvas.getBoundingClientRect();
-        const point=new Point((event.clientX-rect.left)*current.app.renderer.width/rect.width,(event.clientY-rect.top)*current.app.renderer.height/rect.height);
+        const point=new Point((event.clientX-rect.left)*current.app.screen.width/rect.width,(event.clientY-rect.top)*current.app.screen.height/rect.height);
         const target=rect.width>0&&rect.height>0?deckboxDropAt(current.board,point):null;
         if(target){
           const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
@@ -4986,7 +4991,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const active=session.current,eye=eyeHitTarget.current;
       if(active&&eye&&!eye.destroyed&&eye.visible&&eye.eventMode!=='none'&&event.target===active.app.canvas){
         const rect=active.app.canvas.getBoundingClientRect();
-        const point=eye.toLocal(new Point((event.clientX-rect.left)*active.app.renderer.width/rect.width,(event.clientY-rect.top)*active.app.renderer.height/rect.height));
+        const point=eye.toLocal(new Point((event.clientX-rect.left)*active.app.screen.width/rect.width,(event.clientY-rect.top)*active.app.screen.height/rect.height));
         if(eye.hitArea?.contains(point.x,point.y)){
           event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
           cancelEyePress();
@@ -5001,8 +5006,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const rect=current.app.canvas.getBoundingClientRect();
       if(rect.width<=0||rect.height<=0)return;
       const point=new Point(
-        (event.clientX-rect.left)*current.app.renderer.width/rect.width,
-        (event.clientY-rect.top)*current.app.renderer.height/rect.height);
+        (event.clientX-rect.left)*current.app.screen.width/rect.width,
+        (event.clientY-rect.top)*current.app.screen.height/rect.height);
       const local=current.board.toLocal(point,current.app.stage);
       const target=opponentAtTablePoint(local.x,local.y,seatRef.current);
       if(target===null)return;
@@ -5339,11 +5344,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
        (object.owner&&object.owner!==actorId&&object.owner!=='local'))return;
     event.preventDefault();event.stopPropagation();
     handPointerCleanup.current();cancelActiveDrag.current();
-    const pointerId=event.pointerId,target=event.currentTarget;
+    const pointerId=event.pointerId;
     heldPointer.current=pointerId;heldCamera.current={...camera.current};panPointer.current=null;pointers.current.clear();
     mount.current?.classList.remove('is-panning');
     if(activeFocusAnimation.current!==null){cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;}
-    try{target.setPointerCapture(pointerId);}catch{/* Window capture remains active. */}
+    // Capture on the stable table host, not the fan button which may be
+    // restyled, hidden or reconciled during a drag. Window listeners own
+    // the gesture even if the browser transfers implicit touch capture.
+    const capture=mount.current;
+    try{capture?.setPointerCapture(pointerId);}catch{/* Window capture remains active. */}
     const startX=event.clientX,startY=event.clientY;
     let moved=false,inspecting=false,done=false;
     const timer=window.setTimeout(()=>{
@@ -5357,9 +5366,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       window.removeEventListener('pointerup',finish,true);
       window.removeEventListener('pointercancel',cancel,true);
       window.removeEventListener('blur',blur,true);
-      target.removeEventListener('lostpointercapture',lost);
       if(heldPointer.current===pointerId){heldPointer.current=null;heldCamera.current=null;}
-      try{if(target.hasPointerCapture(pointerId))target.releasePointerCapture(pointerId);}catch{/* Capture already released. */}
+      try{if(capture?.hasPointerCapture(pointerId))capture.releasePointerCapture(pointerId);}catch{/* Capture already released. */}
       handPointerCleanup.current=()=>{};
       setHeldHandDrag(null);
       if(inspecting&&tablePrefsRef.current.controlMode!=='card')setCardPeek(null);
@@ -5387,14 +5395,21 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const current=session.current,host=mount.current;
         if(!current||!host){clear();return;}
         const rect=current.app.canvas.getBoundingClientRect();
-        if(rect.width<=0||rect.height<=0||heldHandTarget(e.clientX,e.clientY)||
+        if(rect.width<=0||rect.height<=0||
           e.clientY<rect.top||e.clientY>rect.bottom||e.clientX<rect.left||e.clientX>rect.right){clear();return;}
         const stage=new Point(
-          (e.clientX-rect.left)*current.app.renderer.width/rect.width,
-          (e.clientY-rect.top)*current.app.renderer.height/rect.height);
+          (e.clientX-rect.left)*current.app.screen.width/rect.width,
+          (e.clientY-rect.top)*current.app.screen.height/rect.height);
         if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage)){clear();return;}
         const parent=duelLayers.current?.get(seatRef.current)??current.board;
         const world=parent.toLocal(stage,current.app.stage);
+        // When a held card is released over its actual visible playmat,
+        // that mat wins over the rectangular fan hit bounds. Only the
+        // receiving rail itself, or a fan outside the mat, cancels play.
+        const rail=host.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
+        const overRail=!!rail&&e.clientX>=rail.left&&e.clientX<=rail.right&&e.clientY>=rail.top&&e.clientY<=rail.bottom;
+        const pocket=tcgDropZone(world.x,world.y,seatRef.current);
+        if(overRail||heldHandTarget(e.clientX,e.clientY)&&(!pocket||pocket.zone==='HAND')){clear();return;}
         clear();
         if(!Number.isFinite(world.x)||!Number.isFinite(world.y))return;
         // Same MOVE pathway and world coordinates as every tabletop card.
@@ -5411,9 +5426,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     };
     const cancel=(e:PointerEvent)=>{if(e.pointerId===pointerId)clear();};
-    const lost=(e:PointerEvent)=>{if(e.pointerId===pointerId)clear();};
     const blur=()=>clear();
-    target.addEventListener('lostpointercapture',lost);
     window.addEventListener('pointermove',move,true);
     window.addEventListener('pointerup',finish,true);
     window.addEventListener('pointercancel',cancel,true);
