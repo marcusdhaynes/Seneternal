@@ -155,6 +155,7 @@ export function makePlaymatRadial(
   }
  };
  const draw=()=>{
+   if(frame)cancelAnimationFrame(frame);frame=0;upperHover='';
    hide();
    for(const child of children){wheel.removeChild(child);child.destroy({children:true});}
    children.length=0;topLabels.length=0;topPanel=undefined;
@@ -253,7 +254,7 @@ export function makePlaymatRadial(
  };
  const upperMove=(event:PointerEvent)=>{
    const hit=upperHit(event);
-   if(hit){if(upperHover!==hit.key){upperHover=hit.key;show(hit.name,hit.at.x,hit.at.y);}}
+   if(hit){if(upperHover!==hit.key||!tooltip.visible){upperHover=hit.key;requestAnimationFrame(()=>{if(!wheel.destroyed&&upperHover===hit.key)show(hit.name,hit.at.x,hit.at.y);});}}
    else if(upperHover){upperHover='';hide();}
  };
  const upperDown=(event:PointerEvent)=>{
