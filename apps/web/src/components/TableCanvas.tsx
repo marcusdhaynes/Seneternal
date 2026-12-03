@@ -2563,7 +2563,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let unregisterFixedControls=()=>{};
     const app=new Application();
     (async()=>{
-      await app.init({width:BOARD_W,height:BOARD_W,backgroundColor:0x101e1d,antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),preference:'webgl',autoDensity:true});
+      // Allocate only the visible viewport, not an 8000×8000 high-DPI
+      // world framebuffer. World coordinates remain independent of resolution.
+      await app.init({width:Math.max(100,mount.current?.clientWidth??window.innerWidth),height:Math.max(100,mount.current?.clientHeight??window.innerHeight),backgroundColor:0x101e1d,antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),preference:'webgl',autoDensity:true});
       // Both user's bundled felt patterns are decoded before first paint.
       // A decode failure for one preset must not hide the other.
       const textureLoads=await Promise.allSettled([
@@ -5434,7 +5436,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     handPointerCleanup.current=clear;
   };
   useEffect(()=>{handPointerCleanup.current();cancelActiveDrag.current();setRadialWheel(null);setGestureMenu(null);setCardPeek(null);cardPeekRef.current=null;setPeekIds([]);wheelPointer.current=null;lastTap.current=null;if(revealTarget.current.length){revealTarget.current=[];selectView({kind:'overview',opponent:null});}},[tableControlPrefs.controlMode]);
-  useEffect(()=>{if(tableControlPrefs.controlMode!=='card'||!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest]);
+  useEffect(()=>{if(!ready||tableControlPrefs.controlMode!=='card'||!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest,ready,tableControlPrefs.controlMode]);
   useEffect(()=>{if(!handHoldView||readonly)handPointerCleanup.current();},[handHoldView,readonly]);
   const localHeldCards=handHoldView&&state.kind==='tcg'
     ?state.objects.filter(o=>o.kind==='card'&&o.zone==='HAND'&&

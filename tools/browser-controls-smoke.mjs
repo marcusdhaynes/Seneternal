@@ -119,10 +119,15 @@ try{
  await handCard.waitFor({state:'visible',timeout:30000});
  const sentinel=handPage.locator('img[alt="Placement Target"]');
  const focus=handPage.getByRole('button',{name:'Change focus: Me',exact:true});
+ // The fan can render before the Pixi scene exists. Wait for the actual
+ // canvas and artwork, then issue focus; otherwise startup races the click.
+ await handPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform&&!!document.querySelector('img[data-game-card-id="placement-target"]'),null,{timeout:90000});
  // The focus button is not a navigation control. Use real pointer clicks
  // without Playwright's unrelated scheduled-navigation wait.
- for(let i=0;i<2;i++){const b=await focus.boundingBox();assert.ok(b);await handPage.mouse.click(b.x+b.width/2,b.y+b.height/2);await handPage.waitForTimeout(100);}
- await sentinel.waitFor({state:'visible',timeout:30000});
+ const clickFocus=async()=>{await focus.waitFor({state:'visible'});const b=await focus.boundingBox();assert.ok(b);await handPage.mouse.click(b.x+b.width/2,b.y+b.height/2);};
+ if(await focus.getAttribute('aria-expanded')!=='true'){await clickFocus();await handPage.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='true');}
+ await clickFocus();await handPage.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='false');
+ await sentinel.waitFor({state:'visible',timeout:60000});
  const host=handPage.locator('.pixi-host');
  let source=await handCard.boundingBox();assert.ok(source);
  await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
