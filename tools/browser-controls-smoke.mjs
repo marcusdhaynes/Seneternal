@@ -53,7 +53,8 @@ try{
  for(let i=0;i<upper.length;i++){
    const angle=(280+i*20)*Math.PI/180;
    await page.mouse.click(320+Math.sin(angle)*120,185-Math.cos(angle)*120);
-   await page.waitForFunction(a=>window.controlTest.read().tableAction===a,upper[i],{timeout:3000});
+   try{await page.waitForFunction(a=>window.controlTest.read().tableAction===a,upper[i],{timeout:3000});}catch(error){console.error('Upper action failed:',upper[i],await page.evaluate(()=>window.controlTest.read()));throw error;}
+   console.log('PASS: upper radial '+upper[i]);
  }
  await dragRadial(320,185,450,105);
  await page.waitForFunction(()=>window.controlTest.read().placement.docked&&!window.controlTest.read().top);

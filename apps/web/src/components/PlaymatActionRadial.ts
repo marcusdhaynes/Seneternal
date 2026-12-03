@@ -107,12 +107,12 @@ export function makePlaymatRadial(
  const animateTop=(opening:boolean,done?:()=>void)=>{
   if(frame)cancelAnimationFrame(frame);
   const panel=topPanel;if(!panel){done?.();return;}
-  panel.visible=true;panel.eventMode='none';
+  panel.visible=true;panel.eventMode=opening?'static':'none';
   const from=opening?0:1,to=opening?1:0,start=performance.now(),duration=340;
   const step=(now:number)=>{if(wheel.destroyed||panel.destroyed)return;const t=Math.min(1,(now-start)/duration),p=from+(to-from)*(1-Math.pow(1-t,3));
    panel.scale.y=Math.max(.015,p);panel.rotation=(1-p)*-.18;panel.alpha=Math.min(1,p*2);
    for(const label of topLabels)label.alpha=opening?Math.max(0,Math.min(1,(t-.35)/.65)):Math.max(0,1-t*4);
-   if(t<1)frame=requestAnimationFrame(step);else{frame=0;panel.eventMode=opening?'auto':'none';panel.visible=opening;done?.();}
+   if(t<1)frame=requestAnimationFrame(step);else{frame=0;panel.eventMode=opening?'static':'none';panel.visible=opening;done?.();}
   };frame=requestAnimationFrame(step);
  };
  const persist=()=>{if(placement){placement={...placement,docked,collapsed};movement?.onChange(placement);}};
@@ -154,7 +154,7 @@ export function makePlaymatRadial(
      }
    }
    if(!collapsed&&!docked&&movement){
-     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='auto';topPanel=panel;add(panel);
+     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='static';topPanel=panel;add(panel);
      const base=new Graphics().arc(0,0,radius*.985,Math.PI,2*Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';panel.addChild(base);
      for(let i=0;i<3;i++){
       const group=topActions[i],start=270+i*60;
@@ -166,7 +166,7 @@ export function makePlaymatRadial(
        const outer=key(radius*.635,radius*.96,begin,end,!!active);outer.eventMode='static';outer.cursor='pointer';
        const tip=polar(radius*1.1,(begin+end)/2);bind(outer,action.name,tip.x,tip.y);
        outer.on('pointerdown',ev=>{ev.stopPropagation();onControlDown(ev.pointerId);show(action.name,tip.x,tip.y);});
-       outer.on('pointertap',ev=>{ev.stopPropagation();movement.onTableAction(action.id);requestAnimationFrame(()=>{if(!wheel.destroyed)draw();});});
+       outer.on('pointertap',ev=>{ev.stopPropagation();const before=[movement.isMuted?.(),movement.isPaused?.(),movement.isChatOpen?.()].join('|');movement.onTableAction(action.id);requestAnimationFrame(()=>{const after=[movement.isMuted?.(),movement.isPaused?.(),movement.isChatOpen?.()].join('|');if(!wheel.destroyed&&before!==after)draw();});});
        const pos=polar(radius*.8,(begin+end)/2);panel.addChild(outer,icon(action.glyph,pos.x,pos.y));
       }
      }
