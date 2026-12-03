@@ -8,7 +8,7 @@ test('exclusive card/radial selector belongs only to Controls & Player',()=>{
 test('card tabs, reveal eye and movable HUD cannot render in radial mode; every radial variant is excluded in card mode',()=>{
  const app=src('App.tsx'),canvas=src('components/TableCanvas.tsx');
  assert.match(app,/controlMode==='card'&&<div className="seneternal-card-mode-hud"/);
- assert.match(app,/controlMode==='card'\?' seneternal-movable-chat'/);
+ assert.match(app,/controlMode==='card'\?' seneternal-movable-chat seneternal-unified-dock'/);
  assert.match(canvas,/controlMode==='card'&&!readonly&&selected&&/);
  assert.match(canvas,/controlMode==='card'&&!remoteReveal&&onRevealCards&&<button/);
  assert.match(canvas,/wheelMode==='docked'&&tableControlPrefs.controlMode==='radial'/);
@@ -35,4 +35,15 @@ test('card mode uses one shared dock for account, focus, chat and persistent voi
  assert.match(css,/\.seneternal-unified-dock\.seneternal-movable-chat\{\s*display:flex;flex-wrap:wrap/);
  assert.match(css,/\.seneternal-unified-dock \.seneternal-card-mode-hud\{\s*position:static;display:flex/);
  assert.match(app,/observer\.observe\(node\)/);
+});
+
+test('held hand supports both drag directions without per-move React renders or rounded release positions',()=>{
+ const app=src('App.tsx'),canvas=src('components/TableCanvas.tsx'),css=src('styles.css');
+ assert.match(canvas,/Math.max\(8000,selectionOptions.current.deselectMs\)/);
+ assert.match(canvas,/heldHandTarget\(event.clientX,event.clientY\)/);
+ assert.match(canvas,/callbacks.current.onMoveToHand\(ids\)/);
+ assert.match(app,/action:'send-to',destination:'HAND',matSeat:seat,ids/);
+ assert.match(canvas,/heldGhostNode.current.style.transform='translate3d\(/);
+ assert.match(canvas,/callbacks.current.onMove\(id,world.x,world.y\)/);
+ assert.match(css,/will-change:transform;transition:none/);
 });
