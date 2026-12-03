@@ -1,3 +1,5 @@
+import {accountStorage as localStorage} from './accountStorage.ts';
+import {rememberDeckDeletions} from './accountCloud.ts';
 import {configFor,type CatalogCard,type TcgId} from './tcgCatalog.ts';
 export interface DeckEntry{card:CatalogCard;section:string;quantity:number;owned:number;notes:string;tags:string[]}
 export interface SavedDeck{id:string;game:TcgId;name:string;format:string;description:string;updated:number;entries:DeckEntry[]}
@@ -90,7 +92,7 @@ export function readDecks():SavedDeck[]{
  }catch{return [];}
 }
 export function saveDecks(decks:SavedDeck[]){
- try{localStorage.setItem(STORAGE,JSON.stringify(decks.slice(0,100)));}
+ try{rememberDeckDeletions(readDecks(),decks);localStorage.setItem(STORAGE,JSON.stringify(decks.slice(0,100)));}
  catch{/* If local storage is full, browser session remains usable. */}
 }
 export function parseTextDeck(text:string,lookup:CatalogCard[],section='Main'){
