@@ -2,7 +2,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type React
 import {createPortal} from 'react-dom';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
-import CardRadialWheel,{RadialActionGlyph} from './CardRadialWheel';
+import CardRadialWheel from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
 import {fadeControl,bindControlFade,waterButton} from './TableControlMotion';
 import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
@@ -10,7 +10,6 @@ import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableContro
 import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
-import {RADIAL_ACTIONS} from '../lib/radialWheel';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
@@ -1913,7 +1912,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const selectedRef=useRef(selected);selectedRef.current=selected;
   const mount=useRef<HTMLDivElement>(null);
   const actionLcdRef=useRef<HTMLDivElement|null>(null);
-  const play00ToolbarRef=useRef<HTMLDivElement|null>(null);
   const handPlayModeRef=useRef(handPlayMode);handPlayModeRef.current=handPlayMode;
   const handHoldViewRef=useRef(handHoldView);handHoldViewRef.current=handHoldView;
   const previousHandView=useRef(handHoldView);
@@ -2695,14 +2693,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             width:Math.max(125,Math.min(matScreenWidth*.38,240)),
             heightScale:Math.max(.65,Math.min(1,matScreenWidth/TCG_MAT_WIDTH)),
             visible:true}:normalDisplay;
-          const castle=viewButtonPosition('castle');
-          const world=tcgMatWorld(castle.x+34,castle.y,seatRef.current);
-          const toolbarPoint=parent.toGlobal(new Point(world.x,world.y));
-          const toolbar=play00ToolbarRef.current;
-          if(toolbar){
-            const size=Math.max(.45,Math.min(2.1,matScreenWidth/TCG_MAT_WIDTH));
-            toolbar.style.transform=`translate3d(${toolbarPoint.x}px,${toolbarPoint.y-15*size}px,0) scale(${size})`;
-          }
           actionScreenLatest.current=display;
           if(actionLcdRef.current)layoutActionLcd(actionLcdRef.current,display);
           setActionScreenVisible(previous=>previous===display.visible?previous:display.visible);
@@ -3384,7 +3374,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const cameraChanged=previousCamera!==cameraKey;previousCamera=cameraKey;
       const overlay=cardControlsNode.current;
       const activeId=selectedRef.current;const activePiece=activeId?visuals.current.get(activeId):undefined;
-      if(overlay){if(!activePiece||activePiece.destroyed){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix)overlay.style.transform=matrix;overlay.style.visibility='visible';}}
+      if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.worldVisible){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix)overlay.style.transform=matrix;overlay.style.visibility='visible';}}
       const eye=eyeHitTarget.current;
       const diameter=eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
       for(const {piece,el} of shuffleFx){
@@ -5390,7 +5380,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const stack=cardStackMembers(state,item.id);
       const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';
       const fire=(action:RadialAction)=>{const ids=action==='shuffle'?[item.id,...stack.filter(o=>o.id!==item.id).map(o=>o.id)]:selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
-      return <div ref={cardControlsNode} className="seneternal-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
+      return <div key={item.id} data-card-id={item.id} ref={cardControlsNode} className="seneternal-card-tabs" style={{visibility:'hidden','--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
         {([['right','rotate-cw','↻','Rotate clockwise'],['left','rotate-ccw','↺','Rotate counterclockwise'],['top','scale-bigger','+','Increase size'],['bottom','scale-smaller','−','Decrease size'],['bottom-left','flip','⇄','Flip'],['top-right','reveal','◉','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','⤨','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,glyph,title])=><button key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}>{glyph}</button>)}
       </div>;
     })()}
@@ -5440,21 +5430,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         if(e.key==='Escape')setCoinEditing(null);
       }}/>}
 
-    {state.kind==='tcg'&&handPlayMode&&!readonly&&tableControlPrefs.controlMode==='radial'&&
-      <div className="seneternal-play00-actions" ref={play00ToolbarRef}
-        style={{transformOrigin:'left top'}}
-        role="toolbar" aria-label="Play 00 card actions"
-        onPointerDown={event=>event.stopPropagation()}>
-        {RADIAL_ACTIONS.flat().map(action=><button key={action.id}
-          type="button" title={action.id.replaceAll('-',' ')}
-          aria-label={action.id.replaceAll('-',' ')}
-          disabled={selectedIds.length===0&&!selected}
-          onClick={()=>{
-            const ids=selectedIds.length?selectedIds:selected?[selected]:[];
-            if(ids.length)callbacks.current.onRadialAction(ids,action.id as RadialAction);
-            restartSelectionIdle.current();
-          }}><RadialActionGlyph action={action.id}/></button>)}
-      </div>}
     {state.kind==='tcg'&&actionScreenVisible&&
       <div ref={node=>{
         actionLcdRef.current=node;
@@ -5567,7 +5542,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
               expanded?'Show actions':'Hide actions')}/>
         </div>
       </div>}
-    {tableControlPrefs.controlMode==='radial'&&state.kind==='tcg'&&!readonly&&!handPlayMode&&seat>=0&&seat<12&&wheelMode!=='docked'&&(wheelMode!=='hold'||radialWheel)&&<div className="seneternal-radial-overlay">
+    {tableControlPrefs.controlMode==='radial'&&state.kind==='tcg'&&!readonly&&seat>=0&&seat<12&&wheelMode!=='docked'&&(wheelMode!=='hold'||radialWheel)&&<div className="seneternal-radial-overlay">
       <div className={'seneternal-radial-free-anchor'}
         ref={undefined}>
       <CardRadialWheel
