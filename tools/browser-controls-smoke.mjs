@@ -121,21 +121,36 @@ try{
  await sentinel.waitFor({state:'visible',timeout:30000});
  const focus=handPage.getByRole('button',{name:'Change focus: Me',exact:true});
  await focus.click();await focus.click();
- await handPage.waitForTimeout(1100);
- const before=await sentinel.boundingBox();assert.ok(before&&before.width>10);
- const target={x:before.x+before.width/2,y:before.y+before.height/2};
- assert.ok(target.y>0&&target.y<870);
+ const host=handPage.locator('.pixi-host');
  let source=await handCard.boundingBox();assert.ok(source);
  await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
  await handPage.waitForTimeout(220);
  source=await handCard.boundingBox();assert.ok(source);
  await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
+ // Wait for actual camera rendering to settle, rather than sleeping an
+ // assumed amount of wall time on a software-rendered CI runner.
+ const settled=await handPage.waitForFunction(()=>{
+   const node=document.querySelector('.pixi-host'),image=document.querySelector('img[alt="Placement Target"]');
+   const transform=node?.dataset.cameraTransform;
+   if(!transform||!image)return false;
+   const b=image.getBoundingClientRect(),key=[transform,b.x,b.y,b.width,b.height].join('|');
+   const previous=window.__heldCameraSample;
+   if(!previous||previous.key!==key){window.__heldCameraSample={key,at:performance.now(),frames:0};return false;}
+   previous.frames++;
+   return previous.frames>=4&&performance.now()-previous.at>=300;
+ },null,{timeout:20000});await settled.dispose();
+ const before=await sentinel.boundingBox();assert.ok(before&&before.width>10);
+ const cameraBefore=await host.getAttribute('data-camera-transform');assert.ok(cameraBefore);
+ const target={x:before.x+before.width/2,y:before.y+before.height/2};
+ assert.ok(target.y>0&&target.y<870);
  await handPage.mouse.down();
  await handPage.mouse.move(target.x,target.y,{steps:18});
  await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
  assert.equal(await handPage.locator('.pixi-host').evaluate(el=>el.classList.contains('is-panning')),false);
  const during=await sentinel.boundingBox();
- assert.ok(during&&Math.hypot(during.x-before.x,during.y-before.y)<1.5,'Camera must stay fixed throughout the hand-card drag');
+ const cameraDuring=await host.getAttribute('data-camera-transform');
+ assert.equal(cameraDuring,cameraBefore,'Rendered camera transform must stay fixed throughout the hand-card drag');
+ assert.ok(during&&Math.hypot(during.x-before.x,during.y-before.y)<1.5,'Tabletop artwork must stay fixed throughout the hand-card drag: '+JSON.stringify({before,during,cameraBefore,cameraDuring}));
  await handPage.mouse.up();
  await handPage.waitForFunction(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card').zone==='TABLE',{}, {timeout:10000});
  await handCard.waitFor({state:'detached'});
