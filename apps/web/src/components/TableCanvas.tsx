@@ -1978,10 +1978,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   };
   const heldHandTarget=(x:number,y:number)=>{
     if(!handHoldViewRef.current)return false;
-    const r=mount.current?.querySelector('.seneternal-held-hand')?.getBoundingClientRect();
-    if(!r||document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social'))return false;
-    return x>=r.left+r.width*.12&&x<=r.right-r.width*.12&&y>=r.top&&y<=r.bottom;
+    const hand=mount.current?.querySelector('.seneternal-held-hand');
+    const r=hand?.getBoundingClientRect(),hit=document.elementFromPoint(x,y);
+    if(!r||!hit||hit.closest('.seneternal-unified-dock,.seneternal-radial-social'))return false;
+    // Only the visible fan or its bottom receiving rail is a hand drop.
+    // The transparent tall fan container must not swallow tabletop drops.
+    if(hit.closest('.seneternal-held-card:not(.is-dragging)'))return true;
+    return x>=r.left+r.width*.12&&x<=r.right-r.width*.12&&y>=r.bottom-28&&y<=r.bottom;
   };
+  const heldPointer=useRef<number|null>(null);
   const handPointerCleanup=useRef<()=>void>(()=>{});
   useEffect(()=>()=>handPointerCleanup.current(),[]);
   const selectIdleTimer=useRef<number|null>(null);
@@ -4953,7 +4958,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
@@ -4963,7 +4968,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(event.type==='pointerup'&&!held)eyeTapHandler.current();
     };
     const selectOpponent=(event:PointerEvent)=>{
-      if(onCardMenu(event.target)||event.button!==0)return;
+      if(heldPointer.current!==null||onCardMenu(event.target)||event.button!==0)return;
       const active=session.current,eye=eyeHitTarget.current;
       if(active&&eye&&!eye.destroyed&&eye.visible&&eye.eventMode!=='none'&&event.target===active.app.canvas){
         const rect=active.app.canvas.getBoundingClientRect();
@@ -5109,6 +5114,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       updateView.current();
     };
     const wheel=(event:WheelEvent)=>{
+      if(heldPointer.current!==null){event.preventDefault();return;}
       // Action tray owns its own scroll; never zoom or pan the table
       // while scrolling the tray on a touchpad or with a mouse wheel.
       if(onCardMenu(event.target))return;
@@ -5132,6 +5138,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       },210);
     };
     const down=(event:PointerEvent)=>{
+      // Native host listeners run before React's delegated pointerdown.
+      // A DOM hand card is a game piece, never an empty camera surface.
+      if(event.target instanceof Element&&event.target.closest('.seneternal-held-card')){
+        cancelMatSettle();interruptFocus();
+        panPointer.current=null;pointers.current.clear();host.classList.remove('is-panning');
+        if(wheelSettleTimer!==null){window.clearTimeout(wheelSettleTimer);wheelSettleTimer=null;}
+        return;
+      }
+      if(heldPointer.current!==null)return;
       if(activeBookPointer===event.pointerId)return; // Book dragging never pans or clears the table.
       if(onCardMenu(event.target))return; // Menu taps never initiate tabletop pan.
       if(controlPointer.current===event.pointerId)return; // Controls must not clear selection or interrupt their own gesture.
@@ -5189,7 +5204,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     };
     const move=(event:PointerEvent)=>{
-      if(activeBookPointer===event.pointerId)return;
+      if(heldPointer.current!==null||activeBookPointer===event.pointerId)return;
       const touches=pointers.current;
       if(event.pointerType==='touch'&&touches.has(event.pointerId)){
         const old=[...touches.values()];
@@ -5217,6 +5232,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(dx||dy)pan(dx,dy);
     };
     const up=(event:PointerEvent)=>{
+      if(heldPointer.current===event.pointerId)return;
       if(controlPointer.current===event.pointerId)controlPointer.current=null;
       pointers.current.delete(event.pointerId);
       if(ownMatZoomPending&&pointers.current.size<2)scheduleMatSettle();
@@ -5238,6 +5254,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     const reset=()=>{selectView({kind:'overview',opponent:null});resetCamera.current();};
     const key=(event:KeyboardEvent)=>{
+      if(heldPointer.current!==null){if(event.key==='Escape')handPointerCleanup.current();return;}
       if(event.key==='Escape'){setCoinMenu(null);setCoinColorsOpen(false);setGestureMenu(null);setRadialWheel(null);setCardPeek(null);updateSelection([]);lastTap.current=null;}
       const target=event.target;
       if(target instanceof HTMLElement&&target.closest('input,textarea,select,[contenteditable="true"]'))return;
@@ -5302,15 +5319,19 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   // A drop into the mat is one authoritative MOVE command, so deck/zone
   // rules, replay, ownership and network synchronization stay unchanged.
   const beginHeldHandDrag=(event:ReactPointerEvent<HTMLButtonElement>,id:string)=>{
-    if(event.button!==0||readonly)return;
+    if(event.button!==0||readonly||heldPointer.current!==null)return;
     const object=state.objects.find(o=>o.id===id);
     if(!object||object.locked||
        (object.owner&&object.owner!==actorId&&object.owner!=='local'))return;
     event.preventDefault();event.stopPropagation();
-    handPointerCleanup.current();
-    const pointerId=event.pointerId;
+    handPointerCleanup.current();cancelActiveDrag.current();
+    const pointerId=event.pointerId,target=event.currentTarget;
+    heldPointer.current=pointerId;panPointer.current=null;pointers.current.clear();
+    mount.current?.classList.remove('is-panning');
+    if(activeFocusAnimation.current!==null){cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;}
+    try{target.setPointerCapture(pointerId);}catch{/* Window capture remains active. */}
     const startX=event.clientX,startY=event.clientY;
-    const source=event.currentTarget.getBoundingClientRect();
+    const source=target.getBoundingClientRect();
     const offsetX=startX-(source.left+source.width/2),offsetY=startY-(source.top+source.height/2);
     let moved=false,inspecting=false,done=false;
     const timer=window.setTimeout(()=>{
@@ -5324,12 +5345,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       window.removeEventListener('pointerup',finish,true);
       window.removeEventListener('pointercancel',cancel,true);
       window.removeEventListener('blur',blur,true);
+      target.removeEventListener('lostpointercapture',lost);
+      if(heldPointer.current===pointerId)heldPointer.current=null;
+      try{if(target.hasPointerCapture(pointerId))target.releasePointerCapture(pointerId);}catch{/* Capture already released. */}
       handPointerCleanup.current=()=>{};
       setHeldHandDrag(null);
       if(inspecting&&tablePrefsRef.current.controlMode!=='card')setCardPeek(null);
     };
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId||done)return;
+      e.preventDefault();
       const host=mount.current?.getBoundingClientRect();if(!host)return;
       heldGhostPoint.current={x:e.clientX-host.left-offsetX,y:e.clientY-host.top-offsetY};
       if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>2){
@@ -5341,21 +5366,27 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     const finish=(e:PointerEvent)=>{
       if(e.pointerId!==pointerId||done)return;
+      e.preventDefault();
+      // A final pointerup can arrive before the first pointermove.
+      if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>2)move(e);
       const wasMoved=moved;
       clear();
       if(wasMoved){
         const current=session.current,host=mount.current;
         if(!current||!host)return;
         const rect=current.app.canvas.getBoundingClientRect();
-        if(heldHandTarget(e.clientX,e.clientY)||
-          e.clientY<rect.top||e.clientX<rect.left||e.clientX>rect.right)return;
+        if(rect.width<=0||rect.height<=0||heldHandTarget(e.clientX,e.clientY)||
+          e.clientY<rect.top||e.clientY>rect.bottom||e.clientX<rect.left||e.clientX>rect.right)return;
         const stage=new Point(
           (e.clientX-rect.left-offsetX)*current.app.renderer.width/rect.width,
           (e.clientY-rect.top-offsetY)*current.app.renderer.height/rect.height);
         if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage))return;
-        const world=(duelLayers.current?.get(seatRef.current)??current.board).toLocal(stage,current.app.stage);
+        const parent=duelLayers.current?.get(seatRef.current)??current.board;
+        const world=parent.toLocal(stage,current.app.stage);
+        if(!Number.isFinite(world.x)||!Number.isFinite(world.y))return;
+        // Same MOVE pathway and world coordinates as every tabletop card.
         callbacks.current.onMove(id,world.x,world.y);
-        updateSelection([]);
+        updateSelection([id]);callbacks.current.onSelect(id);
         return;
       }
       if(!inspecting){
@@ -5366,15 +5397,18 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     };
     const cancel=(e:PointerEvent)=>{if(e.pointerId===pointerId)clear();};
+    const lost=(e:PointerEvent)=>{if(e.pointerId===pointerId)clear();};
     const blur=()=>clear();
+    target.addEventListener('lostpointercapture',lost);
     window.addEventListener('pointermove',move,true);
     window.addEventListener('pointerup',finish,true);
     window.addEventListener('pointercancel',cancel,true);
     window.addEventListener('blur',blur,true);
     handPointerCleanup.current=clear;
   };
-  useEffect(()=>{cancelActiveDrag.current();setRadialWheel(null);setGestureMenu(null);setCardPeek(null);cardPeekRef.current=null;setPeekIds([]);wheelPointer.current=null;lastTap.current=null;if(revealTarget.current.length){revealTarget.current=[];selectView({kind:'overview',opponent:null});}},[tableControlPrefs.controlMode]);
+  useEffect(()=>{handPointerCleanup.current();cancelActiveDrag.current();setRadialWheel(null);setGestureMenu(null);setCardPeek(null);cardPeekRef.current=null;setPeekIds([]);wheelPointer.current=null;lastTap.current=null;if(revealTarget.current.length){revealTarget.current=[];selectView({kind:'overview',opponent:null});}},[tableControlPrefs.controlMode]);
   useEffect(()=>{if(tableControlPrefs.controlMode!=='card'||!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest]);
+  useEffect(()=>{if(!handHoldView||readonly)handPointerCleanup.current();},[handHoldView,readonly]);
   const localHeldCards=handHoldView&&state.kind==='tcg'
     ?state.objects.filter(o=>o.kind==='card'&&o.zone==='HAND'&&
       (o.matSeat===seat||o.owner===actorId)&&
