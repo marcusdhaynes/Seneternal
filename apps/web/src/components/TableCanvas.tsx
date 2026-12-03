@@ -149,7 +149,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -1786,7 +1786,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
@@ -1980,7 +1980,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(!handHoldViewRef.current)return false;
     const r=mount.current?.querySelector('.seneternal-held-hand')?.getBoundingClientRect();
     if(!r||document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social'))return false;
-    return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+    return x>=r.left+r.width*.12&&x<=r.right-r.width*.12&&y>=r.top&&y<=r.bottom;
   };
   const handPointerCleanup=useRef<()=>void>(()=>{});
   useEffect(()=>()=>handPointerCleanup.current(),[]);
@@ -2145,7 +2145,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     lastTap.current=null;
   };
   const deckboxCallback=useRef(onOpenDeckbuilder);deckboxCallback.current=onOpenDeckbuilder;
-  const callbacks=useRef({onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow});callbacks.current={onSelect,onMove,onMoveStack,onMoveSelection,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow};
+  const callbacks=useRef({onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow});callbacks.current={onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,onMergeCenter,onViewChange,onTokenPlace,onTokenAdjust,onDiceThrow};
   type ActiveDrag={
     id:string;pointerId:number;visual:Container;card:boolean;
     x:number;y:number;startX:number;startY:number;
@@ -4457,7 +4457,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // when the hovered cell or top/bottom drop target changes.
         const pocket=cell&&d.card?tcgDropZone(d.x,d.y,cell.seat):null;
         const signature=cell
-          ?[d.id,cell.seat,cell.row,cell.column,cell.slot,cell.x,cell.y,
+          ?[d.id,cell.seat,cell.row,cell.column,cell.slot,cell.freePlacement?'free':cell.x,cell.freePlacement?'free':cell.y,
              pocket?.zone,pocket?.deckBottom,isTcgRemoveDrop(d.x,d.y,seatRef.current),cardScale].join('|')
           :'';
         if(signature!==lastSnapPreview){
@@ -4494,7 +4494,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           if(remove){
             const text=label('RELEASE TO REMOVE',7,0xff6b61,'bold');
             text.rotation=-Math.PI/2;hint.addChild(text);
-          }else if(deckPocket?.zone!=='DECK'){
+          }else if(deckPocket?.zone!=='DECK'&&!cell.freePlacement){
             // Show the precise snapped CARD SLOT in addition to the zone,
             // so each unmerged row previews exactly where the card will land.
             const dx=cell.x-zone.x,dy=cell.y-zone.y;
@@ -4514,7 +4514,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const d=drag.current;if(!d||d.pointerId!==event.pointerId)return;
       const gesture=measureDieRelease(d.history,{x:event.clientX,y:event.clientY},pointerSampleTime(event));
       const object=currentState.current.objects.find(o=>o.id===d.id);
-      if(object?.tokenCoin&&!d.wheel&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>3)move(event);
+      if((object?.tokenCoin||d.card&&d.moved)&&!d.wheel&&!d.locked&&Math.hypot(event.clientX-d.startClientX,event.clientY-d.startClientY)>2)move(event);
       if(d.timer!==null)window.clearTimeout(d.timer);
       if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       // Capture armed state before clearing all drag feedback.
@@ -4579,7 +4579,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const hand=tcgMatCells(seatRef.current).find(c=>c.row===3&&c.column===1);
         const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
         const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&o.kind==='card'&&(!o.owner||o.owner===actorId||o.owner==='local')));
-        if(hand&&ids.length){for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}if(ids.length===1)callbacks.current.onMove(ids[0],hand.x,hand.y);else callbacks.current.onMoveSelection(ids,ids[0],hand.x,hand.y);updateSelection([]);callbacks.current.onSelect(null);return;}
+        if(hand&&ids.length){for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}callbacks.current.onMoveToHand(ids);updateSelection([]);callbacks.current.onSelect(null);return;}
       }
       // Return to the physical storage box, NOT the live draw pile.
       if(current&&currentKind.current==='tcg'&&d.card){
@@ -5402,7 +5402,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const stack=cardStackMembers(state,item.id);
       const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';
       const fire=(action:RadialAction)=>{const ids=action==='shuffle'?[item.id,...stack.filter(o=>o.id!==item.id).map(o=>o.id)]:selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
-      return <div key={item.id} data-card-id={item.id} ref={cardControlsNode} className="seneternal-card-tabs" style={{visibility:'hidden','--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
+      return <div key={item.id} data-card-id={item.id} ref={cardControlsNode} className="seneternal-card-tabs" style={{visibility:'hidden','--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerEnter={()=>restartSelectionIdle.current()} onPointerLeave={()=>restartSelectionIdle.current()} onPointerDown={e=>e.stopPropagation()}>
         {([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
       </div>;
     })()}
