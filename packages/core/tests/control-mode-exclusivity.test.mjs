@@ -40,7 +40,11 @@ test('card mode uses one shared dock for account, focus, chat and persistent voi
 test('held hand supports both drag directions without per-move React renders or rounded release positions',()=>{
  const app=src('App.tsx'),canvas=src('components/TableCanvas.tsx'),css=src('styles.css');
  assert.match(canvas,/Math.max\(8000,selectionOptions.current.deselectMs\)/);
- assert.match(canvas,/heldHandTarget\(event.clientX,event.clientY\)/);
+ assert.match(canvas,/cardDropDestination\(event.clientX,event.clientY,'table'\)/);
+ assert.match(canvas,/cardDropDestination\(e.clientX,e.clientY,'hand'\)/);
+ assert.match(canvas,/handGesture.current\?\.pointerId===event.pointerId/);
+ assert.match(canvas,/claimCardPointer\(pointerId\)/);
+ assert.match(canvas,/releaseCardPointer\(d.pointerId\)/);
  assert.match(canvas,/callbacks.current.onMoveToHand\(ids\)/);
  assert.match(app,/action:'send-to',destination:'HAND',matSeat:seat,ids/);
  assert.match(canvas,/heldGhostNode.current.style.transform='translate3d\(/);

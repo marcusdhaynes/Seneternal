@@ -4910,3 +4910,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-hand-drop-rail{position:absolute;left:12%;right:12%;bottom:0;height:48px;display:flex;align-items:flex-end;justify-content:center;padding:0 5px 3px;border:1px solid #a58a585c;border-radius:12px 12px 0 0;background:linear-gradient(0deg,#1f2d23b8,#2b2c2225);pointer-events:none;color:#eddbb7;font:600 10px/1.2 system-ui;box-sizing:border-box;transition:background .15s,border-color .15s}
 .seneternal-hand-drop-rail span{position:relative;z-index:210;padding:2px 7px;border-radius:5px;background:#24271ee8}
 .is-hand-drop-target .seneternal-hand-drop-rail{border-color:#e6c77e;background:linear-gradient(0deg,#a68d5366,#8ac19b33);box-shadow:inset 0 0 14px #d7bb6355}
+
+/* Keep the held tray stationary. Feedback changes paint only, not the
+   hit rectangle, so mouse/touch pickups cannot shift underneath users. */
+.seneternal-held-card:hover,.seneternal-held-card:focus-visible{bottom:-38px}
+@media(max-height:570px){.seneternal-held-card:hover,.seneternal-held-card:focus-visible{bottom:-34px}}
+.seneternal-held-card.is-dragging{opacity:.12;pointer-events:none}
