@@ -24,3 +24,15 @@ test('no detached Play 00 action strip in either mode and tabs require a live se
  assert.match(canvas,/controlMode!=='card'\|\|!activeId\|\|overlay.dataset.cardId!==activeId\|\|!activePiece\|\|activePiece.destroyed\|\|!activePiece.parent/);
  assert.match(canvas,/activePiece.toGlobal\(new Point\(0,0\)\)/);
 });
+
+test('card mode uses one shared dock for account, focus, chat and persistent voice controls',()=>{
+ const app=src('App.tsx'),css=src('styles.css');
+ assert.match(app,/controlMode==='radial'&&<div className="seneternal-multiplayer-dock"/);
+ const dock=app.slice(app.indexOf('&&<section ref={chatPanel}'),app.indexOf("&&<button className=\"seneternal-chat-notice\""));
+ for(const name of ['seneternal-unified-dock','seneternal-dock-account','seneternal-view-choice','seneternal-chat-toolstrip','<RoomVoice','seneternal-dock-content'])assert.ok(dock.includes(name),name+' belongs to the unified dock');
+ assert.equal((app.match(/<RoomVoice /g)||[]).length,1);
+ assert.equal((app.match(/className="seneternal-view-choice"/g)||[]).length,1);
+ assert.match(css,/\.seneternal-unified-dock\.seneternal-movable-chat\{\s*display:flex;flex-wrap:wrap/);
+ assert.match(css,/\.seneternal-unified-dock \.seneternal-card-mode-hud\{\s*position:static;display:flex/);
+ assert.match(app,/observer\.observe\(node\)/);
+});
