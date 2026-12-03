@@ -2642,8 +2642,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
         // Enforce fixed button diameter during every camera update as
         // well as in the renderer ticker and after every game-state redraw.
-        normalizeFixedControls();
         if(radialNode.current&&!radialNode.current.destroyed)radialNode.current.emit('radial-camera-update');
+        normalizeFixedControls();
         const hand=tcgMatCells(seatRef.current).find(cell=>cell.row===3&&cell.column===1);
         if(hand){
           const parent=duelLayers.current?.get(seatRef.current)??board;
