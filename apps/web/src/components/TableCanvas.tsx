@@ -4707,6 +4707,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(rememberSight)cameraSight={zoom:targetZoom,panX:bounded.panX,panY:bounded.panY};
       const from={...camera.current};
       interruptFocus();
+      // Respect the platform's reduced-motion preference and finish focus
+      // atomically instead of leaving a pending camera animation.
+      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        Object.assign(camera.current,{zoom:targetZoom,panX:bounded.panX,panY:bounded.panY});
+        updateView.current();return;
+      }
       const started=performance.now(),duration=360;
       const animate=(now:number)=>{
         if(heldPointer.current!==null){activeFocusAnimation.current=null;return;}
@@ -5447,7 +5453,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     :[];
   const fanSpacing=Math.min(73,Math.max(13,
     (Math.max(180,viewport.width)-110)/Math.max(1,localHeldCards.length-1)));
-  return <div ref={mount} className="pixi-host" role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
+  return <div ref={mount} className="pixi-host" data-table-view={eyeView.kind} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
     {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
       const items:SharedCardPreview[]=remoteReveal?remoteReveal.cards:(peekIds.length?peekIds:[cardPeek!]).map(id=>state.objects.find(o=>o.id===id)).filter((o):o is TableObject=>!!o&&['card','deck'].includes(o.kind));

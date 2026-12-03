@@ -97,8 +97,14 @@ try{
  await page.mouse.click(320,105);await page.waitForFunction(()=>!window.controlTest.read().placement.collapsed);
  console.log('PASS: playmat-sized radial hub, exact centered text, click collapse and expand');
  // Exercise the real application, not the isolated controls fixture.
+ // Tear down the previous software-rendered WebGL context before opening
+ // the full table. Concurrent renderers starve pointer delivery in CI.
+ await browser.close();
+ browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  const handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:2,reducedMotion:'reduce'});
  handPage.on('pageerror',e=>console.error('Held-hand browser error:',e));
+ handPage.on('console',m=>{if(m.type()==='error')console.error('Held-hand console:',m.text());});
+ handPage.setDefaultTimeout(60000);
  const handGame=createGame('tcg','local',false);
  const cells=tcgMatCells(0),handCell=cells.find(c=>c.row===3&&c.column===1),playCell=cells.find(c=>c.row===1&&c.column===1);
  const image='http://127.0.0.1:5173/hand-smoke.svg';
@@ -118,16 +124,23 @@ try{
  const handCard=handPage.getByRole('button',{name:'Hand card Held Placement Test',exact:true});
  await handCard.waitFor({state:'visible',timeout:30000});
  const sentinel=handPage.locator('img[alt="Placement Target"]');
- const focus=handPage.getByRole('button',{name:'Change focus: Me',exact:true});
+ const focus=handPage.locator('.seneternal-view-choice button[title="Me"]');
  // The fan can render before the Pixi scene exists. Wait for the actual
  // canvas and artwork, then issue focus; otherwise startup races the click.
- await handPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform&&!!document.querySelector('img[data-game-card-id="placement-target"]'),null,{timeout:90000});
+ await handPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform&&!!document.querySelector('img[data-game-card-id="placement-target"]'),null,{timeout:120000,polling:250});
  // The focus button is not a navigation control. Use real pointer clicks
  // without Playwright's unrelated scheduled-navigation wait.
  const clickFocus=async()=>{await focus.waitFor({state:'visible'});const b=await focus.boundingBox();assert.ok(b);await handPage.mouse.click(b.x+b.width/2,b.y+b.height/2);};
- if(await focus.getAttribute('aria-expanded')!=='true'){await clickFocus();await handPage.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='true');}
- await clickFocus();await handPage.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='false');
- await sentinel.waitFor({state:'visible',timeout:60000});
+ try{
+  await focus.waitFor({state:'visible'});
+  if(await focus.getAttribute('aria-expanded')!=='true'){await clickFocus();await handPage.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='true',null,{polling:200});}
+  await clickFocus();
+  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self'&&document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='false',null,{polling:200});
+  await sentinel.waitFor({state:'visible',timeout:60000});
+ }catch(e){
+  console.error('Hand fixture focus initialization',await handPage.evaluate(()=>({mode:localStorage.getItem('seneternal.table-control-prefs.v1'),view:document.querySelector('.pixi-host')?.dataset.tableView,controls:[...document.querySelectorAll('.seneternal-view-choice button')].map(b=>({label:b.getAttribute('aria-label'),expanded:b.getAttribute('aria-expanded'),hidden:b.getAttribute('aria-hidden')})),text:document.body.innerText.slice(0,2000)})));
+  throw e;
+ }
  const host=handPage.locator('.pixi-host');
  let source=await handCard.boundingBox();assert.ok(source);
  await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
@@ -140,12 +153,12 @@ try{
    const node=document.querySelector('.pixi-host'),image=document.querySelector('img[alt="Placement Target"]');
    const transform=node?.dataset.cameraTransform;
    if(!transform||!image)return false;
-   const b=image.getBoundingClientRect(),key=[transform,b.x,b.y,b.width,b.height].join('|');
+   const b=image.getBoundingClientRect(),key=[...transform.split(',').map(Number),b.x,b.y,b.width,b.height].map(n=>Math.round(n*100)/100).join('|');
+   if(b.width<10||b.height<10||b.x<0||b.y<0||b.right>innerWidth||b.bottom>innerHeight)return false;
    const previous=window.__heldCameraSample;
-   if(!previous||previous.key!==key){window.__heldCameraSample={key,at:performance.now(),frames:0};return false;}
-   previous.frames++;
-   return previous.frames>=4&&performance.now()-previous.at>=300;
- },null,{timeout:20000});await settled.dispose();
+   if(!previous||previous.key!==key){window.__heldCameraSample={key,at:performance.now()};return false;}
+   return performance.now()-previous.at>=500;
+ },null,{timeout:60000,polling:250});await settled.dispose();
  const before=await sentinel.boundingBox();assert.ok(before&&before.width>10);
  const cameraBefore=await host.getAttribute('data-camera-transform');assert.ok(cameraBefore);
  // Aim at a genuinely vacant spot in the SAME play row, not the
@@ -177,9 +190,9 @@ try{
   const end={x:hb.x+hb.width/2,y:hb.y+hb.height/2};
   const fixed=await host.getAttribute('data-camera-transform');
   await handPage.mouse.move(start.x,start.y);await handPage.mouse.down();
-  assert.equal(await host.getAttribute('data-dragging-card-id'),'hand-smoke-card','The actual played card must own the pointer');
+  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.draggingCardId==='hand-smoke-card',null,{polling:100,timeout:10000});
   await handPage.mouse.move(end.x,end.y,{steps:8});
-  assert.equal(await host.evaluate(el=>el.classList.contains('is-hand-drop-target')),true,'The receiving rail must recognize the drag');
+  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.classList.contains('is-hand-drop-target'),null,{polling:100,timeout:10000});
   assert.equal(await host.getAttribute('data-camera-transform'),fixed,'Camera moved during return to hand');
   await handPage.mouse.up();try{await readZone('HAND');}catch(error){console.error('Return to hand failed',await handPage.evaluate(()=>({objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.map(o=>({id:o.id,zone:o.zone,x:o.x,y:o.y,owner:o.owner})),text:document.body.innerText.slice(-1800)})));throw error;}await handCard.waitFor({state:'visible'});
   let hb2=await handCard.boundingBox();assert.ok(hb2);
