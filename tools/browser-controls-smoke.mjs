@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
+import {createGame,tcgMatCells} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
 try{
@@ -95,4 +96,52 @@ try{
  await page.mouse.click(320,105);await page.waitForFunction(()=>window.controlTest.read().placement.collapsed);
  await page.mouse.click(320,105);await page.waitForFunction(()=>!window.controlTest.read().placement.collapsed);
  console.log('PASS: playmat-sized radial hub, exact centered text, click collapse and expand');
+ // Exercise the real application, not the isolated controls fixture.
+ const handPage=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ handPage.on('pageerror',e=>console.error('Held-hand browser error:',e));
+ const handGame=createGame('tcg','local',false);
+ const cells=tcgMatCells(0),handCell=cells.find(c=>c.row===3&&c.column===1),playCell=cells.find(c=>c.row===1&&c.column===1);
+ const image='http://127.0.0.1:5173/hand-smoke.svg';
+ handGame.objects=[
+  {id:'hand-smoke-card',kind:'card',name:'Held Placement Test',x:handCell.x,y:handCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'HAND',owner:'local',order:1,matSeat:0,faceUrl:image},
+  {id:'placement-target',kind:'card',name:'Placement Target',x:playCell.x,y:playCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:2,matSeat:0,faceUrl:image}
+ ];
+ await handPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
+ await handPage.addInitScript(game=>{
+  localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'held-hand-smoke',title:'Held Hand',updated:Date.now(),initial:game,game,history:[],seat:0}));
+  localStorage.setItem('seneternal.hand.hold.view','true');
+  localStorage.setItem('seneternal.hand.play00','false');
+  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
+  localStorage.setItem('seneternal.selection.auto','false');
+ },handGame);
+ await handPage.goto('http://127.0.0.1:5173/');
+ const handCard=handPage.getByRole('button',{name:'Hand card Held Placement Test',exact:true});
+ await handCard.waitFor({state:'visible',timeout:30000});
+ const sentinel=handPage.locator('img[alt="Placement Target"]');
+ await sentinel.waitFor({state:'visible',timeout:30000});
+ const focus=handPage.getByRole('button',{name:'Change focus: Me',exact:true});
+ await focus.click();await focus.click();
+ await handPage.waitForTimeout(1100);
+ const before=await sentinel.boundingBox();assert.ok(before&&before.width>10);
+ const target={x:before.x+before.width/2,y:before.y+before.height/2};
+ assert.ok(target.y>0&&target.y<870);
+ let source=await handCard.boundingBox();assert.ok(source);
+ await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
+ await handPage.waitForTimeout(220);
+ source=await handCard.boundingBox();assert.ok(source);
+ await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
+ await handPage.mouse.down();
+ await handPage.mouse.move(target.x,target.y,{steps:18});
+ await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
+ assert.equal(await handPage.locator('.pixi-host').evaluate(el=>el.classList.contains('is-panning')),false);
+ const during=await sentinel.boundingBox();
+ assert.ok(during&&Math.hypot(during.x-before.x,during.y-before.y)<1.5,'Camera must stay fixed throughout the hand-card drag');
+ await handPage.mouse.up();
+ await handPage.waitForFunction(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card').zone==='TABLE',{}, {timeout:10000});
+ await handCard.waitFor({state:'detached'});
+ const placed=await handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card'));
+ assert.equal(placed.id,'hand-smoke-card');assert.equal(placed.zone,'TABLE');
+ assert.ok(Math.hypot(placed.x-playCell.x,placed.y-playCell.y)<100,'Hand card must land on intended playmat region');
+ console.log('PASS: real held-card drag places the original game object on the playmat without moving camera');
+ await handPage.close();
 }finally{await browser?.close();vite.kill();}
