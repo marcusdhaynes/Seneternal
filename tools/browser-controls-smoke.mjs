@@ -52,7 +52,10 @@ try{
  const upper=['view-me','view-single','view-multiple','game-play','game-pause','game-exit','users-mute','users-manage','users-chat'];
  for(let i=0;i<upper.length;i++){
    const angle=(280+i*20)*Math.PI/180;
-   await page.mouse.click(320+Math.sin(angle)*120,185-Math.cos(angle)*120);
+   const hub=await page.evaluate(()=>window.controlTest.read());
+   await page.mouse.move(hub.x+Math.sin(angle)*120,hub.y-Math.cos(angle)*120);
+   await page.waitForFunction(()=>window.controlTest.read().tip===true,{},{timeout:3000});
+   await page.mouse.down();await page.mouse.up();
    try{await page.waitForFunction(a=>window.controlTest.read().tableAction===a,upper[i],{timeout:3000});}catch(error){console.error('Upper action failed:',upper[i],await page.evaluate(()=>window.controlTest.read()));throw error;}
    console.log('PASS: upper radial '+upper[i]);
  }

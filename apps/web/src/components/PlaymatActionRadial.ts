@@ -1,4 +1,4 @@
-import {Container,Graphics,Sprite,Text,Polygon} from 'pixi.js';
+import {Container,Graphics,Sprite,Text,Polygon,Rectangle} from 'pixi.js';
 import {physicalControlTexture} from './PhysicalPlaymatControl';
 import {drawerPalette} from './RealisticSideDrawer';
 import {RADIAL_ACTIONS,RADIAL_CATEGORIES,type RadialAction} from '../lib/radialWheel';
@@ -110,18 +110,20 @@ export function makePlaymatRadial(
  const animateTop=(opening:boolean,done?:()=>void)=>{
   if(frame)cancelAnimationFrame(frame);
   const panel=topPanel;if(!panel){done?.();return;}
-  panel.visible=true;panel.eventMode=opening?'static':'none';
-  const from=opening?0:1,to=opening?1:0,start=performance.now(),duration=340;
+  panel.visible=true;panel.eventMode='none';
+  const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:340;
+  if(!duration){panel.scale.set(1,opening?1:.015);panel.rotation=0;panel.alpha=opening?1:0;panel.visible=opening;panel.eventMode=opening?'static':'none';for(const label of topLabels)label.alpha=opening?1:0;done?.();return;}
+  const from=opening?0:1,to=opening?1:0,start=performance.now();
   const step=(now:number)=>{if(wheel.destroyed||panel.destroyed)return;const t=Math.min(1,(now-start)/duration),p=from+(to-from)*(1-Math.pow(1-t,3));
    panel.scale.y=Math.max(.015,p);panel.rotation=(1-p)*-.18;panel.alpha=Math.min(1,p*2);
    for(const label of topLabels)label.alpha=opening?Math.max(0,Math.min(1,(t-.35)/.65)):Math.max(0,1-t*4);
-   if(t<1)frame=requestAnimationFrame(step);else{frame=0;panel.eventMode=opening?'static':'none';panel.visible=opening;done?.();}
+   if(t<1)frame=requestAnimationFrame(step);else{frame=0;panel.scale.set(1,opening?1:.015);panel.rotation=0;panel.alpha=opening?1:0;panel.eventMode=opening?'static':'none';panel.visible=opening;done?.();}
   };frame=requestAnimationFrame(step);
  };
  const persist=()=>{if(placement){placement={...placement,docked,collapsed};movement?.onChange(placement);}};
  const stopEdge=()=>{
   if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeFrame=0;
-  const done=edgeCompletion;edgeCompletion=undefined;done?.();
+  edgeCompletion=undefined;
  };
  const fitEdge=(nextCollapsed:boolean,done?:()=>void)=>{
   stopEdge();
@@ -187,7 +189,7 @@ export function makePlaymatRadial(
      }
    }
    if(!collapsed&&!docked&&movement){
-     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='static';topPanel=panel;add(panel);
+     const panel=new Container();panel.label='radial-top-fan';panel.eventMode='static';panel.interactiveChildren=true;panel.hitArea=new Rectangle(-radius,-radius,radius*2,radius);topPanel=panel;add(panel);
      const base=new Graphics().arc(0,0,radius*.985,Math.PI,2*Math.PI).lineTo(0,0).closePath().fill(rgb(palette.deep)).stroke({color:rgb(palette.hardwareDark),width:Math.max(.6,radius*.015)});base.eventMode='none';panel.addChild(base);
      for(let i=0;i<3;i++){
       const group=topActions[i],start=270+i*60;
@@ -212,7 +214,7 @@ export function makePlaymatRadial(
    center.on('pointerdown',event=>{
      if(event.button!==0)return;
      event.stopPropagation();onControlDown(event.pointerId);hide();
-     if(edgeFrame)stopEdge();
+     if(edgeFrame){stopEdge();draw();}
      if(holdTimer!==undefined)clearTimeout(holdTimer);
      const at=movement?.screenToParent(event.clientX,event.clientY)??{x:wheel.x,y:wheel.y};
      press={id:event.pointerId,x:event.clientX,y:event.clientY,dx:wheel.x-at.x,dy:wheel.y-at.y,held:false,initialX:wheel.x,initialY:wheel.y};
