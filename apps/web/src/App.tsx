@@ -1103,8 +1103,8 @@ export default function App(){
             freePlacement:playmat.freePlacement});
         }}
         onMove={(id,x,y)=>{
-          const old=game.objects.find(o=>o.id===id);
-          if(old&&Math.hypot(old.x-x,old.y-y)>=2){
+          const old=current.current.objects.find(o=>o.id===id);
+          if(old&&(old.zone==='HAND'||Math.hypot(old.x-x,old.y-y)>=2)){
             const local=tcgMatLocal(x,y,seat);
             const right=TCG_MAT_WIDTH/2+3;
             const top=-TCG_MAT_HEIGHT/2+TCG_MAT.rowHeight+TCG_MAT.gap;
