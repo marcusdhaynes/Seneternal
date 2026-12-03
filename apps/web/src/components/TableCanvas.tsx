@@ -906,6 +906,7 @@ function drawTcgMats(
           const closed=side===-1?drawerState.left:drawerState.right;
           const face=createDrawerPull(woodFinish,side as -1|1,closed);
           pull.addChild(face);
+          pull.on('drawer-state',(nextClosed:boolean)=>{const next=createDrawerPull(woodFinish,side as -1|1,nextClosed);face.texture=next.texture;next.destroy();});
           pull.hitArea=new Rectangle(side===1?-DRAWER_PULL_ROOT:-(DRAWER_PULL_WIDTH-DRAWER_PULL_ROOT),-DRAWER_PULL_HEIGHT/2,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT);
           pull.eventMode='static';pull.cursor='pointer';
           pull.on('pointerover',()=>{face.tint=0xfff2dd;});
@@ -1647,6 +1648,7 @@ function createPiece(o:TableObject,isSelected:boolean,coinStyle:CoinAppearance,i
     box.addChild(face);
     const t=label(o.name,12,0xf2ead7,'bold');t.position.set(0,-110);box.addChild(t);
   }else if(o.kind==='card'||o.kind==='deck'){
+    box.hitArea=new Rectangle(-31,-44,62,88);
     // Slight physical sleeve thickness; the original face and clickable
     // footprint stay the same. Real imported artwork is never recolored.
     const edge=new Graphics()
@@ -1805,18 +1807,36 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   useEffect(()=>{try{localStorage.setItem('seneternal.box.closed.v1',JSON.stringify(boxClosed));}catch{}},[boxClosed]);
   const drawerGroups=useRef(new Map<number,Container>());
   const drawerTabs=useRef(new Map<number,Container>());
-  const lastBoxClosed=useRef(boxClosed);
+  // Drawer motion belongs to the physical drawer, not the disposable scene.
+  const drawerSlides=useRef(new Map<number,{from:number;to:number;started:number;duration:number}>());
+  const drawerShift=(side:number,closed:boolean)=>closed?-side*(TCG_MAT.cardWidth+5)*.90:0;
+  const syncDrawerMotion=()=>{
+    const now=performance.now();
+    for(const [side,body] of drawerGroups.current){
+      if(body.destroyed)continue;
+      const slide=drawerSlides.current.get(side);
+      if(!slide){body.position.x=drawerShift(side,boxClosedRef.current[side===-1?'left':'right']);continue;}
+      const t=Math.max(0,Math.min(1,(now-slide.started)/slide.duration));
+      body.position.x=slide.from+(slide.to-slide.from)*(t*t*(3-2*t));
+      if(t===1)drawerSlides.current.delete(side);
+    }
+  };
   const boxClosedRef=useRef(boxClosed);boxClosedRef.current=boxClosed;
   const interfaceAction=useRef(onInterfaceAction);interfaceAction.current=onInterfaceAction;
   const toggleBox=(side:-1|1)=>{
     const key=side===-1?'left':'right';
     const opening=boxClosedRef.current[key];
-    // Log once per user interaction, outside React's state updater.
+    // Reverse from the actual last painted position, never an endpoint.
+    const from=drawerGroups.current.get(side)?.position.x??drawerShift(side,opening);
+    const to=drawerShift(side,!opening);
+    const duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.max(90,245*Math.abs(to-from)/Math.abs(drawerShift(side,true)));
+    drawerSlides.current.set(side,{from,to,started:performance.now(),duration});
+    boxClosedRef.current={...boxClosedRef.current,[key]:!opening};
+    drawerTabs.current.get(side)?.emit('drawer-state',!opening);
+    setBoxClosed(boxClosedRef.current);
     interfaceAction.current(opening?'Expand':'Collapse',
       key==='left'?'Left drawer':'Right drawer',
       opening?'Open drawer':'Close drawer');
-    boxClosedRef.current={...boxClosedRef.current,[key]:!opening};
-    setBoxClosed(boxClosedRef.current);
   };
   const diceSources=useRef(new Map<number,Container>());
   const diceBadges=useRef(new Map<number,{body:Container;count:Text}>());
@@ -2201,6 +2221,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   };
   const drag=useRef<ActiveDrag|null>(null);
   const visuals=useRef(new Map<string,Container>());
+  // Native and Pixi pointerdowns use the same card pickup routine.
+  type PiecePress={button:number;pointerId:number;clientX:number;clientY:number;timeStamp:number;global:Point;stopPropagation:()=>void};
+  const cardPressHandlers=useRef(new Map<string,(e:PiecePress)=>void>());
   const tokenDrag=useRef<{pointerId:number;value:number;sign:1|-1;
     coinText?:string;startX:number;startY:number;mat:Container;ghost:Container;
     ghostEl:HTMLDivElement;color:string;onCenterTap?:()=>void;history:DiePointerSample[]}|null>(null);
@@ -2872,7 +2895,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     eyeHitTarget.current=null;castleHitTarget.current=null;radialNode.current=null;
     drawControlRefs.current=[];
     mergeHitTargets.current=[];
-    visuals.current.clear();
+    visuals.current.clear();cardPressHandlers.current.clear();
     snapHighlight.current=null;
     board.rotation=viewerTableRotation(seat);
     const paintLayers=createTablePaintLayers();
@@ -3376,33 +3399,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         });
       });
     }
-    // Slide actual contents behind the stationary mat stencil. The
-    // outermost wall stays exposed and clickable even when closed.
-    for(const side of [-1,1]){
-      const body=drawerGroups.current.get(side);
-      if(!body)continue;
-      const closed=side===-1?boxClosed.left:boxClosed.right;
-      const wasClosed=side===-1?lastBoxClosed.current.left:lastBoxClosed.current.right;
-      // Travel only 90% of the original retraction: a visible, graspable
-      // wooden sidewall remains outside the mat even when shut.
-      const shift=-side*(TCG_MAT.cardWidth+5)*.90;
-      if(closed===wasClosed){
-        body.position.x=closed?shift:0;
-      }else{
-        const start=performance.now(),duration=245;
-        body.position.x=wasClosed?shift:0;
-        const animate=(now:number)=>{
-          if(body.destroyed)return;
-          const t=Math.min(1,(now-start)/duration);
-          const ease=1-Math.pow(1-t,3);
-          body.position.x=(wasClosed?shift:0)+
-            ((closed?shift:0)-(wasClosed?shift:0))*ease;
-          if(t<1)animations.current.push(requestAnimationFrame(animate));
-        };
-        animations.current.push(requestAnimationFrame(animate));
-      }
-    }
-    lastBoxClosed.current=boxClosed;
+    // Newly built scene inherits the in-flight position before its first paint.
+    syncDrawerMotion();
     // Use browser <img> elements for actual card art, just like the Deck
     // Builder. Third-party card art often disallows WebGL/CORS texture uploads
     // even while rendering perfectly in an ordinary HTML image.
@@ -3430,6 +3428,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const root=mount.current;
       if(!root||!session.current)return;
       const rect=session.current.app.canvas.getBoundingClientRect();
+      syncDrawerMotion();
       const sx=rect.width/session.current.app.screen.width;
       const sy=rect.height/session.current.app.screen.height;
       const cameraKey=[session.current.scene.x,session.current.scene.y,session.current.scene.scale.x,session.current.scene.scale.y,board.rotation,rect.width,rect.height].join('|');
@@ -3752,7 +3751,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         }
         piece.eventMode='static';piece.cursor=obj.throwDice?'pointer':obj.locked?'pointer':'grab';
         const pieceId=obj.id;
-        piece.on('pointerdown',(e)=>{
+        const beginPiecePress=(e:PiecePress)=>{
           if(e.button!==0||heldPointer.current!==null)return;
           const state=currentState.current;
           const obj=state.objects.find(o=>o.id===pieceId);if(!obj)return;
@@ -3837,7 +3836,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           },selectionOptions.current.holdSelectStacks?GESTURE_HOLD_MS:selectionOptions.current.cardViewHoldMs);
           restartSelectionIdle.current();
           callbacks.current.onSelect(obj.id);
-        });
+        };
+        piece.on('pointerdown',beginPiecePress);
+        if(obj.kind==='card'&&(!obj.owner||obj.owner===actorId||obj.owner==='local'&&!state.players.length))cardPressHandlers.current.set(pieceId,beginPiecePress);
         piece.on('rightdown',e=>{
           e.stopPropagation();
           cancelActiveDrag.current();
@@ -4015,7 +4016,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {button} of stackBadges)button.remove();
       for(const {el} of shuffleFx)el.remove();
     };
-  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,boxClosed,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs.hoverZoom,tableControlPrefs.corner,tableControlPrefs.size,tableControlPrefs.lockSize,tableControlPrefs.controlMode,tableControlPrefs.controlTransparency]);
+  },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs.hoverZoom,tableControlPrefs.corner,tableControlPrefs.size,tableControlPrefs.lockSize,tableControlPrefs.controlMode,tableControlPrefs.controlTransparency]);
   useLayoutEffect(()=>{
     if(builtSceneKey.current!==sceneKey||!session.current)return;
     const active=drag.current;
@@ -4436,8 +4437,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(d.wheel){
         // A stationary card inspection is reversible while the same
         // pointer is held. Moving the card must never become a dead gesture.
-        if(!d.held||!d.card||cardPeekRef.current!==d.id||distance<2)return;
+        const handCard=handHoldViewRef.current&&currentState.current.objects.some(o=>o.id===d.id&&o.kind==='card');
+        if(!d.held||!d.card||(!handCard&&cardPeekRef.current!==d.id)||distance<2)return;
         d.wheel=false;d.held=false;
+        if(handCard){setRadialWheel(null);wheelPointer.current=null;}
         cardPeekRef.current=null;setCardPeek(null);setPeekIds([]);
       }
       recordPointerSamples(d.history,event);
@@ -4447,7 +4450,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         if(distance<threshold)return;
         // Once a stationary first hold has selected the stack, sliding
         // the finger invokes the wheel; it never jerks the cards away.
-        if(d.held&&wheelMode==='hold'&&tablePrefsRef.current.controlMode==='radial'){
+        if(d.held&&wheelMode==='hold'&&tablePrefsRef.current.controlMode==='radial'&&!(handHoldViewRef.current&&moving?.kind==='card')){
           d.wheel=true;
           showRadialWheel.current(d.id,d.startClientX,d.startClientY,d.pointerId);
           return;
@@ -5060,7 +5063,39 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           return;
         }
       }
-      if(viewRef.current.kind!=='targeting')return;
+      if(viewRef.current.kind!=='targeting'){
+        // Capture a visible table card before Pixi render-layer hit testing
+        // or empty-space camera handling. Use the actual painted artwork.
+        if(!active||event.target!==active.app.canvas||!handHoldViewRef.current||currentKind.current!=='tcg')return;
+        const rect=active.app.canvas.getBoundingClientRect();
+        if(rect.width<=0||rect.height<=0)return;
+        const point=new Point((event.clientX-rect.left)*active.app.screen.width/rect.width,(event.clientY-rect.top)*active.app.screen.height/rect.height);
+        const root=host.getBoundingClientRect();
+        let id:string|undefined;
+        const images=Array.from(host.querySelectorAll<HTMLImageElement>('img[data-game-card-id]')).reverse();
+        for(const img of images){
+          const candidate=img.dataset.gameCardId;
+          if(!candidate||img.style.display==='none'||!img.style.transform||!visuals.current.has(candidate))continue;
+          const b=img.getBoundingClientRect();
+          if(event.clientX<b.left||event.clientX>b.right||event.clientY<b.top||event.clientY>b.bottom)continue;
+          const local=new DOMMatrixReadOnly(img.style.transform).inverse().transformPoint(new DOMPoint(event.clientX-root.left-img.offsetLeft,event.clientY-root.top-img.offsetTop));
+          if(local.x>=0&&local.y>=0&&local.x<=img.offsetWidth&&local.y<=img.offsetHeight){id=candidate;break;}
+        }
+        if(!id){
+          for(const [candidate,piece] of Array.from(visuals.current.entries()).reverse()){
+            if(!cardPressHandlers.current.has(candidate)||piece.destroyed||!piece.visible||!piece.parent)continue;
+            const local=piece.toLocal(point,active.app.stage);
+            if(Math.abs(local.x)<=31&&Math.abs(local.y)<=44){id=candidate;break;}
+          }
+        }
+        const press=id?cardPressHandlers.current.get(id):undefined;
+        if(!press)return;
+        cancelMatSettle();interruptFocus();
+        if(wheelSettleTimer!==null){window.clearTimeout(wheelSettleTimer);wheelSettleTimer=null;}
+        event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
+        press({button:event.button,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,timeStamp:event.timeStamp,global:point,stopPropagation:()=>{}});
+        return;
+      }
       const current=session.current;
       if(!current)return;
       const rect=current.app.canvas.getBoundingClientRect();
