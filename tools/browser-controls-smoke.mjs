@@ -158,5 +158,30 @@ try{
  assert.equal(placed.id,'hand-smoke-card');assert.equal(placed.zone,'TABLE');
  assert.ok(Math.hypot(placed.x-playCell.x,placed.y-playCell.y)<100,'Hand card must land on intended playmat region');
  console.log('PASS: real held-card drag places the original game object on the playmat without moving camera');
+ const readZone=zone=>handPage.waitForFunction(zone=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(c=>c.id==='hand-smoke-card'&&c.zone===zone),zone,{timeout:12000});
+ const rail=handPage.locator('.seneternal-hand-drop-rail');
+ const tableCard=handPage.locator('img[alt="Held Placement Test"]');
+ for(let round=0;round<10;round++){
+  await tableCard.waitFor({state:'visible',timeout:12000});
+  const tb=await tableCard.boundingBox(),hb=await rail.boundingBox();assert.ok(tb&&hb);
+  const start={x:tb.x+tb.width/2,y:tb.y+tb.height/2};
+  const end={x:hb.x+hb.width/2,y:hb.y+hb.height/2};
+  const fixed=await host.getAttribute('data-camera-transform');
+  await handPage.mouse.move(start.x,start.y);await handPage.mouse.down();await handPage.mouse.move(end.x,end.y,{steps:8});
+  assert.equal(await host.getAttribute('data-camera-transform'),fixed,'Camera moved during return to hand');
+  await handPage.mouse.up();await readZone('HAND');await handCard.waitFor({state:'visible'});
+  let hb2=await handCard.boundingBox();assert.ok(hb2);
+  await handPage.mouse.move(hb2.x+hb2.width/2,Math.min(850,hb2.y+hb2.height/2));
+  await handPage.waitForTimeout(180);
+  hb2=await handCard.boundingBox();assert.ok(hb2);
+  await handPage.mouse.move(hb2.x+hb2.width/2,Math.min(850,hb2.y+hb2.height/2));
+  const beforeOut=await host.getAttribute('data-camera-transform');
+  await handPage.mouse.down();await handPage.mouse.move(target.x,target.y,{steps:8});
+  await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
+  assert.equal(await host.getAttribute('data-camera-transform'),beforeOut,'Camera moved during hand release');
+  await handPage.mouse.up();await readZone('TABLE');await handCard.waitFor({state:'detached'});
+  console.log('PASS: real card hand-to-play and play-to-hand round trip '+(round+1)+'/10');
+ }
+
  await handPage.close();
 }finally{await browser?.close();vite.kill();}
