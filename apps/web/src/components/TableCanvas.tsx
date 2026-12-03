@@ -2044,6 +2044,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const rail=host.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
     const overRail=handHoldViewRef.current&&!!rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom;
     const pocket=tcgDropZone(world.x,world.y,seatRef.current,handPlayModeRef.current);
+    // Play 00 is public tabletop, even when its projection intersects the fan.
+    if(handHoldViewRef.current&&pocket?.row===3&&pocket.column===1&&pocket.zone==='TABLE')return {kind:'table' as const,world};
     if(overRail||heldHandTarget(x,y)&&(source==='table'&&!handPlayModeRef.current||!pocket||pocket.zone==='HAND'))return {kind:'hand' as const};
     if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage))return null;
     return {kind:'table' as const,world};

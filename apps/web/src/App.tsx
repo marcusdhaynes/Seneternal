@@ -449,9 +449,11 @@ export default function App(){
   });
   // The held-hand presentation and the stationary-card selection gesture
   // are independent. Earlier versions accidentally wired one switch to both.
-  const [handHoldView,setHandHoldView]=useState(()=>localStorage.getItem('seneternal.hand.hold.view')==='true');
+  const [handHoldView,setHandHoldView]=useState(()=>localStorage.getItem('seneternal.hand.hold.view')==='true'||localStorage.getItem('seneternal.hand.play00')==='true');
   const [holdSelectStacks,setHoldSelectStacks]=useState(()=>localStorage.getItem('seneternal.cards.hold.select')==='true');
-  const [handPlayMode,setHandPlayMode]=useState(()=>localStorage.getItem('seneternal.hand.play00')==='true');
+  // The private held hand and the fourth public play row are mutually dependent.
+  // Migrate either legacy preference into the single authoritative mode.
+  const handPlayMode=handHoldView;
   useEffect(()=>{try{
     localStorage.setItem('seneternal.selection.auto',String(autoDeselect));
     localStorage.setItem('seneternal.selection.idle.ms',String(deselectMs));
@@ -1007,7 +1009,7 @@ export default function App(){
         onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} viewRequest={viewRequest} remoteReveal={incomingReveal} onDismissReveal={()=>setIncomingReveal(null)} onRevealCards={(ids,target)=>{if(!isConnected){inform('Join an online table to reveal cards to an opponent.');return;}void connection.current?.roomAction('reveal',{ids,target}).catch(e=>inform(String(e)));}} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
-        handHoldView={handHoldView||handPlayMode} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
+        handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
         onInterfaceAction={(type,location,description)=>writeReceipt(type,location,description)}
         latestAction={latestAction} canUndo={!isConnected&&replayAt===null&&history.length>0}
@@ -1455,7 +1457,7 @@ export default function App(){
               <div className="reader-block">
                 <h3>Card gestures and selections</h3>
                 <label><input type="checkbox" checked={handHoldView}
-                  onChange={e=>setHandHoldView(e.target.checked)}/> Fan held cards along the bottom of the screen</label>
+                  onChange={e=>{const enabled=e.target.checked;if(!enabled){if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.zone==='TABLE'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND').map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',{action:'close-play00',matSeat:seat,ids});}setHandHoldView(enabled);}}/> Hold cards in hand (Play 00 becomes a normal play area)</label>
                 <label><input type="checkbox" checked={holdSelectStacks}
                   onChange={e=>setHoldSelectStacks(e.target.checked)}/> Hold-to-select stacks instead of hold-to-inspect cards</label>
                 <label>Card-view hold time — {cardViewHoldMs} ms
@@ -1467,8 +1469,7 @@ export default function App(){
                   <input type="range" min={tableControlPrefs.controlMode==='card'?8000:500} max="30000" step="500"
                     disabled={!autoDeselect} value={tableControlPrefs.controlMode==='card'?Math.max(8000,deselectMs):deselectMs}
                     onChange={e=>setDeselectMs(Number(e.target.value))}/></label>
-                <label><input type="checkbox" checked={handPlayMode}
-                  onChange={e=>{const enabled=e.target.checked;if(!enabled){if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.zone==='TABLE'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND').map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',{action:'close-play00',matSeat:seat,ids});}setHandPlayMode(enabled);}}/> Use Play 00 as an additional play area</label>
+
               </div>
               <div className="reader-block"><h3>Play mode</h3><div className="tool-buttons">{(['sandbox','turn-based','asynchronous'] as PlayMode[]).map(m=><button className={game.mode===m?'highlight':''} key={m} onClick={()=>takeAction('SET_MODE',{mode:m})}>{m==='sandbox'?'Live Sandbox':m==='turn-based'?'Turn Based':'Asynchronous'}</button>)}</div></div>
             </>}

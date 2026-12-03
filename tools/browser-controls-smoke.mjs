@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
-import {createGame,tcgMatCells} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgDropZone} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
 try{
@@ -110,12 +110,15 @@ try{
  const image='http://127.0.0.1:5173/hand-smoke.svg';
  handGame.objects=[
   {id:'hand-smoke-card',kind:'card',name:'Held Placement Test',x:handCell.x,y:handCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'HAND',owner:'local',order:1,matSeat:0,faceUrl:image},
-  {id:'placement-target',kind:'card',name:'Placement Target',x:playCell.x,y:playCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:2,matSeat:0,faceUrl:image}
+  {id:'placement-target',kind:'card',name:'Placement Target',x:playCell.x,y:playCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:2,matSeat:0,faceUrl:image},
+  {id:'play00-target',kind:'card',name:'Play 00 Target',x:handCell.x,y:handCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:3,matSeat:0,faceUrl:image}
  ];
  await handPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
  await handPage.addInitScript(game=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'held-hand-smoke',title:'Held Hand',updated:Date.now(),initial:game,game,history:[],seat:0}));
   localStorage.setItem('seneternal.hand.hold.view','true');
+  // Legacy contradictory preferences must migrate automatically: held hand
+  // alone enables Play 00. Do not pre-enable the obsolete separate switch.
   localStorage.setItem('seneternal.hand.play00','false');
   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
   localStorage.setItem('seneternal.selection.auto','false');
@@ -220,11 +223,16 @@ try{
   await handPage.mouse.up();try{await readZone('HAND');}catch(error){console.error('Return to hand failed',await handPage.evaluate(()=>({objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.map(o=>({id:o.id,zone:o.zone,x:o.x,y:o.y,owner:o.owner})),text:document.body.innerText.slice(-1800)})));throw error;}await handCard.waitFor({state:'visible'});
   await aimHeldCard();
   const beforeOut=await host.getAttribute('data-camera-transform');
-  await handPage.mouse.down();await handPage.mouse.move(target.x,target.y,{steps:8});
+  const play00=round%2===0;
+  const anchor=await handPage.locator('img[data-game-card-id="play00-target"]').boundingBox();assert.ok(anchor);
+  const destination=play00?{x:anchor.x+anchor.width*2.1,y:anchor.y+anchor.height/2}:target;
+  await handPage.mouse.down();await handPage.mouse.move(destination.x,destination.y,{steps:8});
   await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
   assert.equal(await host.getAttribute('data-camera-transform'),beforeOut,'Camera moved during hand release');
   await handPage.mouse.up();await readZone('TABLE');await handCard.waitFor({state:'detached'});
-  console.log('PASS: real card hand-to-play and play-to-hand round trip '+(round+1)+'/10');
+  const landed=await handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card'));
+  if(play00){assert.equal(tcgDropZone(landed.x,landed.y,0,true)?.row,3,'Held card must remain in Play 00, not snap back or land in another row');assert.equal(landed.zone,'TABLE');}
+  console.log('PASS: real card hand-to-'+(play00?'Play 00':'play')+' and play-to-hand round trip '+(round+1)+'/10');
  }
 
  await handPage.close();
