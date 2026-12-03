@@ -118,9 +118,9 @@ try{
  const handCard=handPage.getByRole('button',{name:'Hand card Held Placement Test',exact:true});
  await handCard.waitFor({state:'visible',timeout:30000});
  const sentinel=handPage.locator('img[alt="Placement Target"]');
- await sentinel.waitFor({state:'visible',timeout:30000});
  const focus=handPage.getByRole('button',{name:'Change focus: Me',exact:true});
  await focus.click();await focus.click();
+ await sentinel.waitFor({state:'visible',timeout:30000});
  const host=handPage.locator('.pixi-host');
  let source=await handCard.boundingBox();assert.ok(source);
  await handPage.mouse.move(source.x+source.width/2,Math.min(850,source.y+source.height/2));
