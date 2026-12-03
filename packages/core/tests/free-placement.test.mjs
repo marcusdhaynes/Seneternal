@@ -123,3 +123,25 @@ test('command replay and zone-based Action Log use free placement percentages',(
   assert.match(slotLoc,/\([0-9.]+, [0-9.]+\)/);
   assert.doesNotMatch(slotLoc,/%/);
 });
+
+
+test('hand and play transitions preserve the exact card across all twelve seats, merged and unmerged mats',()=>{
+  for(let seat=0;seat<12;seat++){
+    const cells=tcgMatCells(seat),hand=cells.find(c=>c.row===3&&c.column===1),play=cells.find(c=>c.row===2&&c.column===1);
+    let game=createGame('tcg','local',false);
+    const card={id:'roundtrip-card',kind:'card',name:'Round Trip',zone:'HAND',matSeat:seat,owner:'local',x:hand.x,y:hand.y,rotation:0,faceUp:true,color:'#8fbdc1',order:0};
+    game.objects=[card];
+    for(let i=0;i<10;i++){
+      game.centerMerges=i%2?[centerMergeKey(seat,2)]:[];
+      const move=(p)=>{game=applyCommand(game,{id:'move-'+seat+'-'+game.seq,actor:'local',type:'MOVE',payload:{id:card.id,x:p.x,y:p.y,freePlacement:i%2===0,snapMerged:i%2===1,snapMergedSeat:seat}});};
+      move(play);
+      assert.equal(game.objects[0].id,card.id);
+      assert.equal(game.objects[0].zone,'TABLE','seat '+seat+' round '+i+' must leave hand');
+      assert.equal(game.objects[0].matSeat,seat);
+      move(hand);
+      assert.equal(game.objects[0].zone,'HAND','seat '+seat+' round '+i+' must return to hand');
+      assert.equal(game.objects[0].owner,'local');
+      assert.equal(game.objects[0].matSeat,seat);
+    }
+  }
+});
