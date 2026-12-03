@@ -1987,6 +1987,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     return x>=r.left+r.width*.12&&x<=r.right-r.width*.12&&y>=r.bottom-28&&y<=r.bottom;
   };
   const heldPointer=useRef<number|null>(null);
+  const heldCamera=useRef<{zoom:number;panX:number;panY:number}|null>(null);
   const handPointerCleanup=useRef<()=>void>(()=>{});
   useEffect(()=>()=>handPointerCleanup.current(),[]);
   const selectIdleTimer=useRef<number|null>(null);
@@ -2650,11 +2651,13 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             ?previous:{width:w,height:h});
         }
         const fit=Math.min(w/(TABLE_VIEW_RADIUS*2),h/(TABLE_VIEW_RADIUS*2));
-        const c=camera.current,scale=fit*c.zoom;
+        const c=camera.current;
+        if(heldCamera.current)Object.assign(c,heldCamera.current);
+        const scale=fit*c.zoom;
         // The startup view is a hard camera boundary. Any pointer, wheel,
         // touchpad or pinch gesture can only reveal space already visible
         // when the full table is fitted to the viewport.
-        const bounded=isBattleView(viewRef.current.kind)
+        const bounded=heldCamera.current||isBattleView(viewRef.current.kind)
           ?{panX:c.panX,panY:c.panY}:clampTablePan(c.panX,c.panY,c.zoom,w,h);
         c.panX=bounded.panX;c.panY=bounded.panY;
         if(battleDividerRef.current)
@@ -4675,6 +4678,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
     };
     const animateTo=(zoom:number,panX:number,panY:number,rememberSight=true)=>{
+      if(heldPointer.current!==null)return;
       cancelMatSettle();
       const w=host.clientWidth,h=host.clientHeight;
       // Locked opponent mode may need to show up to twelve mats at once.
@@ -4689,6 +4693,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       interruptFocus();
       const started=performance.now(),duration=360;
       const animate=(now:number)=>{
+        if(heldPointer.current!==null){activeFocusAnimation.current=null;return;}
         const t=Math.min(1,(now-started)/duration),ease=1-Math.pow(1-t,3);
         camera.current.zoom=from.zoom+(targetZoom-from.zoom)*ease;
         camera.current.panX=from.panX+(bounded.panX-from.panX)*ease;
@@ -4700,7 +4705,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       activeFocusAnimation.current=requestAnimationFrame(animate);
     };
     const maybeSettleToSight=()=>{
-      if(!cameraSight||isBattleView(viewRef.current.kind))return;
+      if(heldPointer.current!==null||!cameraSight||isBattleView(viewRef.current.kind))return;
       const c=camera.current,t=cameraSight;
       const nearZoom=Math.abs(c.zoom-t.zoom)/Math.max(t.zoom,.1)<.065;
       const nearPan=Math.hypot(c.panX-t.panX,c.panY-t.panY)<40;
@@ -5003,7 +5008,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     // Finish an intentional self-mat zoom at the true geometric center,
     // at the user's chosen magnification. No game coordinates are moved.
     const settleOwnMat=()=>{
-      if(!ownMatZoomPending)return;
+      if(heldPointer.current!==null||!ownMatZoomPending)return;
       if(pointers.current.size>=2)return; // Finish only after the pinch ends.
       ownMatZoomPending=false;
       const current=session.current,kind=viewRef.current.kind;
@@ -5326,7 +5331,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     event.preventDefault();event.stopPropagation();
     handPointerCleanup.current();cancelActiveDrag.current();
     const pointerId=event.pointerId,target=event.currentTarget;
-    heldPointer.current=pointerId;panPointer.current=null;pointers.current.clear();
+    heldPointer.current=pointerId;heldCamera.current={...camera.current};panPointer.current=null;pointers.current.clear();
     mount.current?.classList.remove('is-panning');
     if(activeFocusAnimation.current!==null){cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;}
     try{target.setPointerCapture(pointerId);}catch{/* Window capture remains active. */}
@@ -5346,7 +5351,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       window.removeEventListener('pointercancel',cancel,true);
       window.removeEventListener('blur',blur,true);
       target.removeEventListener('lostpointercapture',lost);
-      if(heldPointer.current===pointerId)heldPointer.current=null;
+      if(heldPointer.current===pointerId){heldPointer.current=null;heldCamera.current=null;}
       try{if(target.hasPointerCapture(pointerId))target.releasePointerCapture(pointerId);}catch{/* Capture already released. */}
       handPointerCleanup.current=()=>{};
       setHeldHandDrag(null);
@@ -5370,25 +5375,27 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // A final pointerup can arrive before the first pointermove.
       if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>2)move(e);
       const wasMoved=moved;
-      clear();
+      // Resolve the drop while the camera is still frozen.
       if(wasMoved){
         const current=session.current,host=mount.current;
-        if(!current||!host)return;
+        if(!current||!host){clear();return;}
         const rect=current.app.canvas.getBoundingClientRect();
         if(rect.width<=0||rect.height<=0||heldHandTarget(e.clientX,e.clientY)||
-          e.clientY<rect.top||e.clientY>rect.bottom||e.clientX<rect.left||e.clientX>rect.right)return;
+          e.clientY<rect.top||e.clientY>rect.bottom||e.clientX<rect.left||e.clientX>rect.right){clear();return;}
         const stage=new Point(
           (e.clientX-rect.left-offsetX)*current.app.renderer.width/rect.width,
           (e.clientY-rect.top-offsetY)*current.app.renderer.height/rect.height);
-        if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage))return;
+        if(!isBattleView(viewRef.current.kind)&&isOutsideTablePoint(current.board,stage)){clear();return;}
         const parent=duelLayers.current?.get(seatRef.current)??current.board;
         const world=parent.toLocal(stage,current.app.stage);
+        clear();
         if(!Number.isFinite(world.x)||!Number.isFinite(world.y))return;
         // Same MOVE pathway and world coordinates as every tabletop card.
         callbacks.current.onMove(id,world.x,world.y);
         updateSelection([id]);callbacks.current.onSelect(id);
         return;
       }
+      clear();
       if(!inspecting){
         updateSelection(selectedSet.current.has(id)
           ?[...selectedSet.current].filter(other=>other!==id)
