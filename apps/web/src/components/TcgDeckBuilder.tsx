@@ -289,9 +289,11 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       Retry incomplete categories</button>
     </div>}
     <div className={'tcgb-results tcgb-card-gallery'+(compact?' dense':'')+(layout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':cardsPerRow} as React.CSSProperties}>
-     {matches.slice((page-1)*PAGE,page*PAGE).map(c=>{const Tile=layout==='list'?DeckCardListRow:DeckCardTile;return <Tile key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
+     {matches.slice((page-1)*PAGE,page*PAGE).map(c=>layout==='list'?<DeckCardListRow key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
       quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
-      onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>;})}
+      onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>:<DeckCardTile key={c.id} card={c} showImages={showImages} inspectMode={inspectMode}
+      quantity={active?.entries.filter(e=>e.card.id===c.id&&e.section===section).reduce((n,e)=>n+e.quantity,0)??0}
+      onQuantity={step=>add(c,step)} onDetails={()=>chooseCard(c)} onZoom={setCardZoom}/>)} 
      {!matches.length&&<div className="tcgb-empty">
       {loading?'Loading card catalogue…':game==='riftbound'&&error?
        <p>Official Riftbound cards require a Riot-approved application. <a href={config.url} target="_blank" rel="noreferrer">Request Riot approval</a>, then configure the authorized catalog in TCG Settings. No public key or unofficial mirror is used.</p>
@@ -318,8 +320,9 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     </div></div>
     <div className="tcgb-deckbody">
      {view==='cards'&&<div className={'tcgb-card-gallery tcgb-owned-gallery'+(deckLayout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':deckRows} as React.CSSProperties}>
-      {entries.map(e=>{const Tile=deckLayout==='list'?DeckCardListRow:DeckCardTile;return <Tile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
-       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>;})}
+      {entries.map(e=>deckLayout==='list'?<DeckCardListRow key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
+       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>:<DeckCardTile key={e.card.id+e.section} card={e.card} showImages={showImages} inspectMode={inspectMode}
+       quantity={e.quantity} onQuantity={step=>add(e.card,step,e.section)} onDetails={()=>chooseCard(e.card)} onZoom={setCardZoom}/>)} 
       {!entries.length&&<div className="tcgb-empty">Choose cards from the left and press + to add them to {section}.</div>}
      </div>}
      {view==='stats'&&stats&&<div className="tcgb-statistics">
