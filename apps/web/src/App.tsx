@@ -609,7 +609,7 @@ export default function App(){
           setReceipt(rows=>[...rows,receiptForCommand(event as EventRecord,before,next)]);
         }catch{connection.current?.requestSnapshot();}},
         onPlayers:players=>{if(JSON.stringify(current.current.players)===JSON.stringify(players))return;const next={...current.current,players};current.current=next;setGame(next);},
-        onSocial:(messages,roster,owner,extras)=>{if(extras){setPauseInfo(extras.pause);setRadialPaused(!!extras.pause);setRoomExtras(extras);for(const reveal of extras.reveals){if(seenReveals.current.has(reveal.id))continue;seenReveals.current.add(reveal.id);setIncomingReveal(reveal);}}setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
+        onSocial:(messages,roster,owner,extras)=>{if(extras){setPauseInfo(extras.pause);setRadialPaused(!!extras.pause);setRoomExtras(old=>JSON.stringify(old)===JSON.stringify(extras)?old:extras);for(const reveal of extras.reveals){if(seenReveals.current.has(reveal.id))continue;seenReveals.current.add(reveal.id);setIncomingReveal(reveal);}}setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
         onStatus:setOnlineStatus,onError:message=>{if(message.includes('removed from this table'))disconnect();inform(message);}
       },creating);
     }catch(e){inform(e instanceof Error?e.message:String(e));}

@@ -13,7 +13,7 @@ export default function RoomVoice({actor,connected,extras,send,muted}:{actor:str
  const dispose=(id:string)=>{const p=peers.current.get(id);if(p){p.pc.close();p.audio.srcObject=null;peers.current.delete(id);}};
  const stop=()=>{generation.current++;active.current=false;for(const id of peers.current.keys())dispose(id);stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;seen.current.clear();setEnabled(false);setCount(0);};
  useEffect(()=>{if(!connected)stop();},[connected]);
- useEffect(()=>()=>{generation.current++;active.current=false;for(const id of peers.current.keys())dispose(id);stream.current?.getTracks().forEach(t=>t.stop());void latest.current.send('voice',{enabled:false}).catch(()=>{});},[]);
+ useEffect(()=>()=>{generation.current++;active.current=false;for(const id of peers.current.keys())dispose(id);stream.current?.getTracks().forEach(t=>t.stop());},[]);
  useEffect(()=>{for(const p of peers.current.values())p.audio.muted=muted;},[muted]);
  useEffect(()=>{for(const t of stream.current?.getAudioTracks()??[])t.enabled=!micMuted;},[micMuted]);
  useEffect(()=>{if(!enabled)return;const timer=window.setInterval(()=>void latest.current.send('voice',{enabled:true}).catch(e=>setStatus(String(e))),10000);return()=>clearInterval(timer);},[enabled]);

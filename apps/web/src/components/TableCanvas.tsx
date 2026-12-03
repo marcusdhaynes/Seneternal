@@ -3548,9 +3548,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // Only position follows the camera; badge size never does.
         button.style.setProperty('width',(controlReferencePixels.current??16)+'px','important');
         button.style.setProperty('height',(controlReferencePixels.current??16)+'px','important');
-        button.style.opacity=String(mergeOpacity);
-        button.addEventListener('pointerenter',()=>{button.style.opacity=String(Math.max(.68,mergeOpacity));});
-        button.addEventListener('pointerleave',()=>{button.style.opacity=String(mergeOpacity);});
+        const idle=tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity;
+        button.style.opacity=String(idle);
+        button.addEventListener('pointerenter',()=>{button.style.opacity='1';});
+        button.addEventListener('pointerleave',()=>{button.style.opacity=String(idle);});
         button.addEventListener('pointerenter',()=>clearCoinHover());
         button.addEventListener('pointermove',()=>clearCoinHover());
         button.addEventListener('pointerdown',e=>{
@@ -3564,7 +3565,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const full=ids.every(id=>selectedSet.current.has(id));
           const rest=[...selectedSet.current].filter(id=>!ids.includes(id));
           updateSelection(full?rest:[...rest,...ids]);
-          callbacks.current.onSelect(obj.id);
+          callbacks.current.onSelect(full?(rest.at(-1)??null):obj.id);
         });
         mount.current?.appendChild(button);
         stackBadges.push({piece,button,size:count,offset:new Point(29,41)});
@@ -3575,9 +3576,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // Only position follows the camera; badge size never does.
         button.style.setProperty('width',(controlReferencePixels.current??16)+'px','important');
         button.style.setProperty('height',(controlReferencePixels.current??16)+'px','important');
-        button.style.opacity=String(mergeOpacity);
-        button.addEventListener('pointerenter',()=>{button.style.opacity=String(Math.max(.68,mergeOpacity));});
-        button.addEventListener('pointerleave',()=>{button.style.opacity=String(mergeOpacity);});
+        const idle=tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity;
+        button.style.opacity=String(idle);
+        button.addEventListener('pointerenter',()=>{button.style.opacity='1';});
+        button.addEventListener('pointerleave',()=>{button.style.opacity=String(idle);});
         mount.current?.appendChild(button);
         stackBadges.push({piece,button,size:obj.counters!,offset:new Point(27,-37)});
       }
@@ -3800,7 +3802,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const center=tcgMatLocal(cell.x,cell.y,seat);
         // Mirror the corner position: DECK upper-right; RESERVE upper-left.
         const pile=state.objects.filter(o=>['card','deck'].includes(o.kind)&&o.matSeat===seat&&(column===2?o.zone==='DECK':o.zone==='TABLE'&&tcgDropZone(o.x,o.y,seat)?.row===1&&tcgDropZone(o.x,o.y,seat)?.column===0)).sort((a,b)=>a.order-b.order);
-        const anchors=pile.filter((o,i)=>!pile.slice(0,i).some(p=>Math.hypot(p.x-o.x,p.y-o.y)<3));
+        const anchors=pile.filter((o,i)=>!pile.slice(0,i).some(p=>Math.hypot(p.x-o.x,p.y-o.y)<=2));
         for(const anchor of anchors.length?anchors:[undefined]){
         const point=anchor?{x:anchor.x,y:anchor.y}:tcgMatWorld(center.x,center.y,seat);
         const draw=new Container();
@@ -3831,7 +3833,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       lastShuffleAnimated.current=state.roomId+':'+state.seq;
       // Only animate the shuffling player's selected pile. Never animate
       // every player's deck just because the shared state says "shuffle".
-      const shuffleSeat=Number(/(?:seat|Seat) (\\d+)/.exec(state.message??'')?.[1]);
+      const shuffleSeat=Number(/(?:seat|Seat) (\d+)/.exec(state.message??'')?.[1]);
       const targets=renderable.filter(o=>
         ['card','deck'].includes(o.kind)&&
         (state.lastShuffleIds?.length?state.lastShuffleIds.includes(o.id):Number.isFinite(shuffleSeat)
@@ -3839,15 +3841,30 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           :selectedSet.current.has(o.id)));
       const animated=new Set<string>();
       for(const obj of targets){
-        const piece=visuals.current.get(obj.id);
-        if(!piece||animated.has(obj.id)||animated.size>=5)continue;
-        animated.add(obj.id);
-        const el=document.createElement('div');
-        el.className='seneternal-shuffle-fx';
-        el.setAttribute('aria-hidden','true');
-        el.addEventListener('animationend',()=>el.remove(),{once:true});
-        mount.current?.appendChild(el);
-        shuffleFx.push({piece,el});
+        const piece=visuals.current.get(obj.id);if(!piece||!piece.parent)continue;
+        const pile=String(obj.matSeat)+':'+obj.zone+':'+Math.round(obj.x/2)+':'+Math.round(obj.y/2);
+        if(animated.has(pile))continue;animated.add(pile);
+        // Native Pixi animation, anchored in the same coordinate system as
+        // the real pile. Never use/reveal a private card face in the effect.
+        const riffle=new Container();riffle.position.copyFrom(piece.position);riffle.rotation=piece.rotation;riffle.scale.copyFrom(piece.scale);riffle.eventMode='none';
+        piece.parent.addChild(riffle);paintLayers.objects.attach(riffle);
+        const fan=Array.from({length:6},(_,i)=>{
+          const card=new Container();card.eventMode='none';
+          const back=new Graphics().roundRect(-30,-43,60,86,4).fill(0x1b2624).stroke({color:0x9d8150,width:1.5})
+            .roundRect(-26,-39,52,78,3).stroke({color:0xc7aa73,width:.65})
+            .poly([0,-30,19,0,0,30,-19,0]).stroke({color:0x8f7954,width:1});card.addChild(back);
+          if(obj.backUrl)void Assets.load<Texture>(obj.backUrl).then(tex=>{if(card.destroyed)return;const art=new Sprite(tex);art.anchor.set(.5);art.width=60;art.height=86;art.eventMode='none';card.addChild(art);}).catch(()=>{});
+          riffle.addChild(card);return card;
+        });
+        const started=performance.now(),duration=window.matchMedia('(prefers-reduced-motion: reduce)').matches?160:720;
+        const animate=(now:number)=>{
+          if(riffle.destroyed)return;const t=Math.min(1,(now-started)/duration);
+          for(let i=0;i<fan.length;i++){const c=fan[i],side=i%2?1:-1,rank=Math.floor(i/2),phase=Math.max(0,Math.min(1,(t-rank*.055)/.89)),open=Math.sin(Math.PI*phase);
+            c.position.set(side*(23+rank*5)*open*Math.cos(phase*Math.PI),-Math.sin(phase*Math.PI)*(12+rank*2));
+            c.rotation=side*.30*open*Math.cos(phase*Math.PI);c.alpha=Math.min(1,t*12,(1-t)*10);c.scale.set(1+.035*open);
+          }
+          if(t<1)animations.current.push(requestAnimationFrame(animate));else riffle.destroy({children:true});
+        };animations.current.push(requestAnimationFrame(animate));
       }
     }
     // Hide truly removed cards, but keep every unchanged decoded image.
@@ -4924,7 +4941,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
@@ -5369,9 +5386,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     {tableControlPrefs.controlMode==='card'&&!readonly&&selected&&(()=>{
       const item=state.objects.find(o=>o.id===selected);if(!item||!['card','deck'].includes(item.kind)||item.owner&&item.owner!==actorId&&item.owner!=='local')return null;
       const stack=cardStackMembers(state,item.id);
-      const fire=(action:RadialAction)=>{const ids=action==='shuffle'?(stack.length?stack.map(o=>o.id):[item.id]):selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
+      const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';
+      const fire=(action:RadialAction)=>{const ids=action==='shuffle'?[item.id,...stack.filter(o=>o.id!==item.id).map(o=>o.id)]:selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
       return <div ref={cardControlsNode} className="seneternal-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerDown={e=>e.stopPropagation()}>
-        {([['right','rotate-cw','↻','Rotate clockwise'],['left','rotate-ccw','↺','Rotate counterclockwise'],['top','scale-bigger','+','Increase size'],['bottom','scale-smaller','−','Decrease size'],['bottom-left','flip','⇄','Flip'],['top-right','reveal','◉','Reveal'],...(stack.length>1?[['top-left','shuffle','⤨','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,glyph,title])=><button key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}>{glyph}</button>)}
+        {([['right','rotate-cw','↻','Rotate clockwise'],['left','rotate-ccw','↺','Rotate counterclockwise'],['top','scale-bigger','+','Increase size'],['bottom','scale-smaller','−','Decrease size'],['bottom-left','flip','⇄','Flip'],['top-right','reveal','◉','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','⤨','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,glyph,title])=><button key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}>{glyph}</button>)}
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&
@@ -5420,7 +5438,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         if(e.key==='Escape')setCoinEditing(null);
       }}/>}
 
-    {state.kind==='tcg'&&handPlayMode&&!readonly&&
+    {state.kind==='tcg'&&handPlayMode&&!readonly&&tableControlPrefs.controlMode==='radial'&&
       <div className="seneternal-play00-actions" ref={play00ToolbarRef}
         style={{transformOrigin:'left top'}}
         role="toolbar" aria-label="Play 00 card actions"

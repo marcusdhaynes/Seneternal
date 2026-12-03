@@ -4627,3 +4627,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 .seneternal-multiplayer-dock.card-mode{opacity:var(--control-idle,.3);transition:opacity .18s ease}.seneternal-multiplayer-dock.card-mode:hover,.seneternal-multiplayer-dock.card-mode:focus-within{opacity:1}.seneternal-multiplayer-dock.card-mode .seneternal-card-mode-hud{opacity:1}
 .seneternal-movable-chat{left:12px;right:auto;bottom:12px;width:min(320px,calc(100% - 24px));opacity:var(--control-idle,.3);transition:opacity .18s ease}.seneternal-movable-chat:hover,.seneternal-movable-chat:focus-within{opacity:1}.seneternal-movable-chat header{cursor:grab;touch-action:none;user-select:none}.seneternal-movable-chat header:active{cursor:grabbing}.seneternal-movable-chat.is-minimized{width:max-content;max-width:calc(100% - 24px);padding:5px 8px}.seneternal-voice-controls{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:5px}.seneternal-voice-controls small{font-size:10px;max-width:100%;overflow-wrap:anywhere}
+
+/* Wood-grain tongue and inlaid hardware share the tray's dark brass finish. */
+.seneternal-card-tab{background:repeating-linear-gradient(8deg,#b8885220 0 1px,transparent 1px 4px),linear-gradient(145deg,#ae8758 0%,#694b32 10%,#3f2c20 31%,#281b14 72%,#5c432d 95%);border-color:#b39a68;box-shadow:inset 0 0 0 2px #22180f,inset 0 2px 3px #ffdc8e66,1px 3px 5px #0009;text-shadow:0 1px 2px #000}
+.seneternal-card-tab.tab-shuffle-right{left:calc(var(--card-half-width) - 13px);top:calc(0px - var(--card-half-height) - 12px);width:26px;height:24px;border-radius:50%}
+.seneternal-card-tab.tab-top-right{left:calc(var(--card-half-width) + 3px);bottom:calc(var(--card-half-height) - 8px)}
+.seneternal-group-peek .seneternal-full-card-fallback{max-width:calc((92vw - 8px * (var(--peek-count) - 1))/var(--peek-count));box-sizing:border-box}
