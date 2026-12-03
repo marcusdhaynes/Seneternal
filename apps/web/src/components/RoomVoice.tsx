@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {Headphones,PhoneOff,Mic,MicOff,Volume2} from 'lucide-react';
 import type {RoomExtras} from '../lib/roomSocial';
 type Send=(path:'voice'|'signal',body:Record<string,unknown>)=>Promise<void>;
 type Peer={pc:RTCPeerConnection;audio:HTMLAudioElement;offered:boolean;chain:Promise<void>};
@@ -6,7 +7,7 @@ async function completeIce(pc:RTCPeerConnection){
  if(pc.iceGatheringState==='complete')return;
  await new Promise<void>(resolve=>{const done=()=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',change);resolve();};const change=()=>{if(pc.iceGatheringState==='complete')done();};const timer=window.setTimeout(done,3500);pc.addEventListener('icegatheringstatechange',change);});
 }
-export default function RoomVoice({actor,connected,extras,send,muted}:{actor:string;connected:boolean;extras:RoomExtras;send:Send;muted:boolean}){
+export default function RoomVoice({actor,connected,extras,send,muted,compact=false}:{actor:string;connected:boolean;extras:RoomExtras;send:Send;muted:boolean;compact?:boolean}){
  const [enabled,setEnabled]=useState(false),[micMuted,setMicMuted]=useState(false),[status,setStatus]=useState(''),[count,setCount]=useState(0);
  const stream=useRef<MediaStream|null>(null),peers=useRef(new Map<string,Peer>()),seen=useRef(new Set<string>()),active=useRef(false),generation=useRef(0);
  const latest=useRef({send,muted});latest.current={send,muted};
@@ -40,5 +41,5 @@ export default function RoomVoice({actor,connected,extras,send,muted}:{actor:str
   for(const id of ids){const p=get(id);if(actor.localeCompare(id)<0&&!p.offered){p.offered=true;p.chain=p.chain.then(async()=>{if(!active.current)return;await p.pc.setLocalDescription(await p.pc.createOffer());await transmit(id,p);}).catch(e=>setStatus(String(e)));}}
   for(const s of extras.signals){if(seen.current.has(s.id)||!ids.includes(s.from))continue;seen.current.add(s.id);const p=get(s.from);p.chain=p.chain.then(async()=>{if(!active.current||peers.current.get(s.from)!==p)return;if(s.description.type==='offer'&&p.pc.signalingState==='stable'){await p.pc.setRemoteDescription(s.description);await p.pc.setLocalDescription(await p.pc.createAnswer());await transmit(s.from,p);}else if(s.description.type==='answer'&&p.pc.signalingState==='have-local-offer')await p.pc.setRemoteDescription(s.description);}).catch(e=>setStatus(String(e)));}
  },[actor,enabled,extras]);
- return <div className="seneternal-voice-controls"><button disabled={!connected} onClick={()=>void toggle()}>{enabled?'Leave Voice':'Join Voice'}</button>{enabled&&<><button onClick={()=>setMicMuted(v=>!v)}>{micMuted?'Unmute Mic':'Mute Mic'}</button><button onClick={()=>{for(const p of peers.current.values())void p.audio.play().catch(()=>{});}}>Enable Audio</button><small>{count} connected</small></>}{status&&<small role="status">{status}</small>}</div>;
+ return <div className="seneternal-voice-controls"><button type="button" disabled={!connected} title={connected?(enabled?'Leave Voice':'Join Voice'):'Join an online table to use voice'} aria-label={enabled?'Leave Voice':'Join Voice'} aria-pressed={enabled} onClick={()=>void toggle()}>{compact?(enabled?<PhoneOff size={16}/>:<Headphones size={16}/>):enabled?'Leave Voice':'Join Voice'}</button>{enabled&&<><button type="button" title={micMuted?'Unmute Mic':'Mute Mic'} aria-label={micMuted?'Unmute Mic':'Mute Mic'} aria-pressed={micMuted} onClick={()=>setMicMuted(v=>!v)}>{compact?(micMuted?<MicOff size={16}/>:<Mic size={16}/>):micMuted?'Unmute Mic':'Mute Mic'}</button><button type="button" title="Enable Audio" aria-label="Enable Audio" onClick={()=>{for(const p of peers.current.values())void p.audio.play().catch(()=>{});}}>{compact?<Volume2 size={16}/>: 'Enable Audio'}</button><small className="seneternal-voice-count" title={count+' connected'}>{compact?count:count+' connected'}</small></>}{status&&status!=='Voice joined'&&<small className="seneternal-voice-status" role="status">{status}</small>}</div>;
 }
