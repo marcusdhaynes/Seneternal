@@ -5,7 +5,7 @@ const PREFIX='seneternal.account-data.v1/';
 const COLLECTIONS=new Set(['seneternal.recent.v1','seneternal.last-play-session.v1','seneternal.rewind-play-session.v1','seneternal.deck-workspace.v1','seneternal.packs.v1','seneternal.online-rooms.v1','seneternal.cloud-resume.v1']);
 const LOCAL_ONLY=new Set(['seneternal.actor.v1','seneternal.player-token.v1','seneternal.ws']);
 export const isCloudPreference=(key:string)=>/^seneternal\.(?:book\.|table\.|table-control-prefs\.|texture\.|floor\.|mat\.|playmat\.|coin\.|dice\.|merge-|selection\.|card\.|cards\.|hand\.|show-opponent-|opponent-relations\.|box\.|radial\.|deck-active\.|lorcana\.|tcg\.(?:images|compact|preferred)\.|chat-position\.|name$)/.test(key);
-const isScoped=(key:string)=>COLLECTIONS.has(key)||LOCAL_ONLY.has(key)||isCloudPreference(key)||key==='seneternal.cloud-meta.v1';
+const isScoped=(key:string)=>COLLECTIONS.has(key)||LOCAL_ONLY.has(key)||isCloudPreference(key)||(key==='seneternal.cloud-meta.v1'||key==='seneternal.cloud-deleted.v1');
 const native=()=>globalThis.localStorage;
 const validOwner=(v:string|null)=>v&&/^[a-f0-9-]{36}$/i.test(v)?v:null;
 const owner=(()=>{try{return validOwner(native().getItem(OWNER));}catch{return null;}})();
