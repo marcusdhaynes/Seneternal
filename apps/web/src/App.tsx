@@ -952,7 +952,7 @@ export default function App(){
         }else inform('No saved play session yet.');
       }}/>}
         onOpenDeckbuilder={intent=>{const tcg=currentDeckboxGame(game.objects,seat,rememberedDeckboxGame());setBook(null);if(intent==='hold'){setDeckboxGame(null);setStudioInitialGame(tcg);setTcgStudioOpen(true);setStudioDeckId(undefined);}else{setTcgStudioOpen(false);setDeckboxGame(tcg);}}}
-        onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('general');}}
+        onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
         onDrawMat={anchorId=>takeAction('DRAW',{matSeat:seat,anchorId})}
         onDrawReserve={anchorId=>takeAction('DRAW',{matSeat:seat,source:'RESERVE',anchorId})}
         onCardAction={(id,action)=>{
