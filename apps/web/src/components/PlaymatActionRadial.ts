@@ -216,17 +216,8 @@ export function makePlaymatRadial(
    center.eventMode='static';center.cursor='pointer';
    center.on('pointerdown',event=>{
      if(event.button!==0)return;
-     event.stopPropagation();onControlDown(event.pointerId);hide();
-     if(edgeFrame){stopEdge();draw();}
-     if(holdTimer!==undefined)clearTimeout(holdTimer);
-     const at=movement?.screenToParent(event.clientX,event.clientY)??{x:wheel.x,y:wheel.y};
-     press={id:event.pointerId,x:event.clientX,y:event.clientY,dx:wheel.x-at.x,dy:wheel.y-at.y,held:false,initialX:wheel.x,initialY:wheel.y};
-     const current=press;
-     holdTimer=window.setTimeout(()=>{
-       holdTimer=undefined;if(press!==current||!movement)return;
-       if(clickTimer!==undefined){clearTimeout(clickTimer);clickTimer=undefined;}
-       current.held=true;wheel.alpha=.64;wheel.tint=0x89dfff;ghost.visible=true;center.cursor='grabbing';hide();
-     },350);
+     event.stopPropagation();
+     beginHubPress(event);
    });
    bind(center,'Click: open / close · Hold: move · Double-click: settings',0,-radius*.48);
    add(center);
@@ -271,6 +262,28 @@ export function makePlaymatRadial(
    movement.onTableAction(hit.action);
    requestAnimationFrame(()=>{const after=[movement.isMuted?.(),movement.isPaused?.(),movement.isChatOpen?.()].join('|');if(!wheel.destroyed&&before!==after)draw();});
  };
+ const beginHubPress=(event:{pointerId:number;clientX:number;clientY:number})=>{
+   if(press)return;
+   onControlDown(event.pointerId);hide();
+   if(edgeFrame)stopEdge();
+   if(holdTimer!==undefined)clearTimeout(holdTimer);
+   const at=movement?.screenToParent(event.clientX,event.clientY)??{x:wheel.x,y:wheel.y};
+   press={id:event.pointerId,x:event.clientX,y:event.clientY,dx:wheel.x-at.x,dy:wheel.y-at.y,held:false,initialX:wheel.x,initialY:wheel.y};
+   const current=press;
+   holdTimer=window.setTimeout(()=>{
+     holdTimer=undefined;if(press!==current||!movement)return;
+     if(clickTimer!==undefined){clearTimeout(clickTimer);clickTimer=undefined;}
+     current.held=true;wheel.alpha=.64;wheel.tint=0x89dfff;ghost.visible=true;hide();
+   },350);
+ };
+ const hubDown=(event:PointerEvent)=>{
+   if(!movement||event.button!==0||wheel.destroyed||!wheel.parent||!(event.target instanceof HTMLCanvasElement))return;
+   const p=movement.screenToParent(event.clientX,event.clientY);
+   const dx=p.x-wheel.x,dy=p.y-wheel.y,c=Math.cos(wheel.rotation),sn=Math.sin(wheel.rotation);
+   const x=(dx*c+dy*sn)/wheel.scale.x,y=(-dx*sn+dy*c)/wheel.scale.y;
+   if(Math.hypot(x,y)>radius*.32)return;
+   beginHubPress(event);event.stopPropagation();event.preventDefault();
+ };
  const move=(event:PointerEvent)=>{
    if(!press||press.id!==event.pointerId)return;
    if(!press.held){if(Math.hypot(event.clientX-press.x,event.clientY-press.y)>10){if(holdTimer!==undefined)clearTimeout(holdTimer);holdTimer=undefined;press=null;}return;}
@@ -302,11 +315,11 @@ export function makePlaymatRadial(
    clickTimer=window.setTimeout(()=>{clickTimer=undefined;toggle();},220);
  };
  window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',finishPress,true);window.addEventListener('pointercancel',finishPress,true);
- window.addEventListener('pointermove',upperMove,true);window.addEventListener('pointerdown',upperDown,true);window.addEventListener('pointerup',upperUp,true);window.addEventListener('pointercancel',upperUp,true);
+ window.addEventListener('pointerdown',hubDown,true);window.addEventListener('pointermove',upperMove,true);window.addEventListener('pointerdown',upperDown,true);window.addEventListener('pointerup',upperUp,true);window.addEventListener('pointercancel',upperUp,true);
  draw();
  // Attachment happens immediately after construction. Refit on first paint
  // without introducing a per-frame world-position correction loop.
  if(movement?.fit)wheel.once('added',()=>{const target=movement.fit!(home,radius,docked,collapsed);wheel.position.set(target.x,target.y);wheel.scale.set(target.scale);});
- wheel.on('destroyed',()=>{if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeCompletion=undefined;if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);window.removeEventListener('pointermove',upperMove,true);window.removeEventListener('pointerdown',upperDown,true);window.removeEventListener('pointerup',upperUp,true);window.removeEventListener('pointercancel',upperUp,true);});
+ wheel.on('destroyed',()=>{if(edgeFrame)cancelAnimationFrame(edgeFrame);edgeCompletion=undefined;if(holdTimer!==undefined)clearTimeout(holdTimer);if(clickTimer!==undefined)clearTimeout(clickTimer);if(frame)cancelAnimationFrame(frame);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',finishPress,true);window.removeEventListener('pointercancel',finishPress,true);window.removeEventListener('pointerdown',hubDown,true);window.removeEventListener('pointermove',upperMove,true);window.removeEventListener('pointerdown',upperDown,true);window.removeEventListener('pointerup',upperUp,true);window.removeEventListener('pointercancel',upperUp,true);});
  return wheel;
 }
