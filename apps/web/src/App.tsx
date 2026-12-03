@@ -76,7 +76,7 @@ const SETTINGS_GROUPS=[
     {id:'coins',label:'Coins',description:'Finish, size and inscription',keywords:'token inscription shine rim depth'},
     {id:'interface',label:'Book & Interface',description:'Cover, buttons, hover',keywords:'position dock drawer scale size merge transparency opacity delay'}]},
   {name:'Gameplay',items:[
-    {id:'general',label:'Controls & Player',description:'Seat, gestures, game mode',keywords:'name select hold deselect hand'},
+    {id:'general',label:'Controls & Player',description:'Control style, seat, gestures, game mode',keywords:'name select hold deselect hand radial card controls'},
     {id:'dice-controls',label:'Dice Interactions',description:'Hold and lifetime',keywords:'dice pickup throw coin'},
     {id:'session',label:'Current Table',description:'Session and reset',keywords:'reset clear table moves'},
     {id:'deckbuilder',label:'Deckbuilder',description:'Build and import decks',keywords:'cards load'},
@@ -232,6 +232,7 @@ export default function App(){
   useEffect(()=>{if(chatOpen)setChatRead(chatMessages.at(-1)?.at??0);},[chatOpen,chatMessages]);
   const [tableControlPrefs,setTableControlPrefs]=useState<TableControlPrefs>(()=>{try{return normalizeTableControlPrefs(JSON.parse(localStorage.getItem('seneternal.table-control-prefs.v1')||'null'));}catch{return {...DEFAULT_TABLE_CONTROL_PREFS};}});
   useEffect(()=>{try{localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify(tableControlPrefs));}catch{}},[tableControlPrefs]);
+  const changeControlMode=(mode:'card'|'radial')=>{setTableControlPrefs(p=>({...p,controlMode:mode}));setUserMenu(false);setChatOpen(false);setRosterOpen(false);setViewRequest(undefined);};
   const [showOpponentDrawers,setShowOpponentDrawers]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawers.v1')==='true';}catch{return false;}});
   const [showOpponentDrawerContents,setShowOpponentDrawerContents]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawer-content.v1')==='true';}catch{return false;}});
   useEffect(()=>{try{localStorage.setItem('seneternal.show-opponent-drawers.v1',String(showOpponentDrawers));localStorage.setItem('seneternal.show-opponent-drawer-content.v1',String(showOpponentDrawerContents));}catch{}},[showOpponentDrawers,showOpponentDrawerContents]);
@@ -951,7 +952,7 @@ export default function App(){
         }else inform('No saved play session yet.');
       }}/>}
         onOpenDeckbuilder={intent=>{const tcg=currentDeckboxGame(game.objects,seat,rememberedDeckboxGame());setBook(null);if(intent==='hold'){setDeckboxGame(null);setStudioInitialGame(tcg);setTcgStudioOpen(true);setStudioDeckId(undefined);}else{setTcgStudioOpen(false);setDeckboxGame(tcg);}}}
-        onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('playmat');}}
+        onOpenTcgSettings={()=>{setBook('settings');setSettingsPage('general');}}
         onDrawMat={anchorId=>takeAction('DRAW',{matSeat:seat,anchorId})}
         onDrawReserve={anchorId=>takeAction('DRAW',{matSeat:seat,source:'RESERVE',anchorId})}
         onCardAction={(id,action)=>{
@@ -1051,8 +1052,8 @@ export default function App(){
           }
         }} readonly={replayAt!==null}/>
       {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
-      {(tableControlPrefs.controlMode==='card'||chatOpen||rosterOpen)&&<section ref={chatPanel} className={'seneternal-radial-social seneternal-movable-chat'+(!chatOpen&&!rosterOpen?' is-minimized':'')} style={{...(chatPosition?{left:chatPosition.x,top:chatPosition.y,right:'auto',bottom:'auto'}:{}),'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} aria-label="Table communication">
-        <header onPointerDown={startChatMove}><strong>Table Chat</strong><button title="Add / Remove Players" aria-label="Add or remove players" onClick={()=>{setRosterOpen(v=>!v);setChatOpen(false);}}>±</button><button title="Text Chat" aria-label="Toggle text chat" onClick={()=>{setChatOpen(v=>!v);setRosterOpen(false);}}>▤</button><button title={radialMuted?'Unmute':'Mute'} aria-label={radialMuted?'Unmute audio and notifications':'Mute audio and notifications'} onClick={()=>setRadialMuted(v=>!v)}>{radialMuted?'◖×':'◖))'}</button></header>
+      {(tableControlPrefs.controlMode==='card'||chatOpen||rosterOpen)&&<section ref={chatPanel} className={'seneternal-radial-social'+(tableControlPrefs.controlMode==='card'?' seneternal-movable-chat'+(!chatOpen&&!rosterOpen?' is-minimized':''):'')} style={{...(tableControlPrefs.controlMode==='card'&&chatPosition?{left:chatPosition.x,top:chatPosition.y,right:'auto',bottom:'auto'}:{}),'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} aria-label="Table communication">
+        {tableControlPrefs.controlMode==='card'?<header onPointerDown={startChatMove}><strong>Table Chat</strong><button title="Add / Remove Players" aria-label="Add or remove players" onClick={()=>{setRosterOpen(v=>!v);setChatOpen(false);}}>±</button><button title="Text Chat" aria-label="Toggle text chat" onClick={()=>{setChatOpen(v=>!v);setRosterOpen(false);}}>▤</button><button title={radialMuted?'Unmute':'Mute'} aria-label={radialMuted?'Unmute audio and notifications':'Mute audio and notifications'} onClick={()=>setRadialMuted(v=>!v)}>{radialMuted?'◖×':'◖))'}</button></header>:<header><strong>{rosterOpen?'Players':'Table Chat'}</strong><button aria-label="Close" onClick={()=>{setChatOpen(false);setRosterOpen(false);}}>×</button></header>}
         {chatOpen&&(!isConnected?<p>Join an online table to chat with players.</p>:<><div className="seneternal-chat-scroll">{chatMessages.map(m=><p key={m.id}><b>{m.name}</b> {m.text}</p>)}{!chatMessages.length&&<p>No messages yet.</p>}</div><form onSubmit={e=>{e.preventDefault();const value=chatDraft.trim();if(!value)return;void connection.current?.sendChat(value).then(()=>setChatDraft('')).catch(e=>inform(String(e)));}}><input aria-label="Chat message" maxLength={500} value={chatDraft} onChange={e=>setChatDraft(e.target.value)} placeholder="Message the table…"/><button type="submit">Send</button></form></>)}
         {rosterOpen&&<><button onClick={()=>{setRosterOpen(false);setAccountOpen(true);}}>Invite / Manage Friends</button>{(isConnected?participants:game.players.map(p=>({...p,removed:false}))).map(p=><div className="seneternal-roster-row" key={p.id}><span>{p.name} · Player {String(p.seat+1).padStart(2,'0')}{p.removed?' · Removed':p.online?' · Online':' · Offline'}</span>{roomOwner&&p.id!==actor&&<button onClick={()=>{if(!p.removed&&!window.confirm('Remove '+p.name+' from this table? Their cards will be kept.'))return;void connection.current?.managePlayer(p.id,!!p.removed).catch(e=>inform(String(e)));}}>{p.removed?'Restore':'Remove'}</button>}</div>)}</>}
         <RoomVoice key={room} actor={actor} connected={isConnected} extras={roomExtras} muted={radialMuted} send={async(path,body)=>{const c=connection.current;if(!c)throw Error('Join an online table first');await c.roomAction(path,body);}}/>
@@ -1346,6 +1347,17 @@ export default function App(){
               </details>
             </>}
             {settingsPage==='general'&&<>
+              <div className="reader-block"><h3>Table Controls</h3><div className="seneternal-control-style" role="radiogroup" aria-label="Control Style">{(['radial','card'] as const).map(mode=><button type="button" key={mode} role="radio" aria-checked={tableControlPrefs.controlMode===mode} className={tableControlPrefs.controlMode===mode?'highlight':''} onClick={()=>changeControlMode(mode)}>{mode==='radial'?'Radial Controls':'Card Controls'}</button>)}</div>
+                <label>Control Transparency — {tableControlPrefs.controlTransparency}%<input type="range" min={0} max={95} value={tableControlPrefs.controlTransparency} onChange={e=>setTableControlPrefs(p=>({...p,controlTransparency:Number(e.target.value)}))}/></label>
+
+                {tableControlPrefs.controlMode==='radial'&&<>
+                <h3>Action Radial</h3>
+                <label>Lock To Screen Corner<select value={tableControlPrefs.corner} onChange={e=>setTableControlPrefs(p=>({...p,corner:e.target.value as RadialCorner}))}><option value="none">Unlocked</option><option value="top-left">Top Left</option><option value="top-right">Top Right</option><option value="bottom-left">Bottom Left</option><option value="bottom-right">Bottom Right</option></select></label>
+                <label>Radial Size — <strong>{tableControlPrefs.size}%</strong><input aria-label="Radial size" type="range" min={60} max={160} step={5} value={tableControlPrefs.size} onChange={e=>setTableControlPrefs(p=>({...p,size:Number(e.target.value)}))}/></label>
+                <label><input type="checkbox" checked={tableControlPrefs.lockSize} onChange={e=>setTableControlPrefs(p=>({...p,lockSize:e.target.checked}))}/> Lock Size Regardless Of Zoom</label>
+                </>}
+                <button className="reader-secondary" onClick={()=>{changeControlMode(DEFAULT_TABLE_CONTROL_PREFS.controlMode);setTableControlPrefs({...DEFAULT_TABLE_CONTROL_PREFS});}}>Restore Control Defaults</button>
+              </div>
               <div className="reader-block settings-field-grid"><h3>Player</h3><label>Display name<input value={playerName} maxLength={32} onChange={e=>setPlayerName(e.target.value)}/></label><label>My seat<select value={seat} onChange={e=>setSeat(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i}>Player {String(i+1).padStart(2,'0')}</option>)}</select></label></div>
               <div className="reader-block">
                 <h3>Card gestures and selections</h3>
@@ -1499,12 +1511,6 @@ export default function App(){
                 <h3>Playmat Centering</h3>
                 <label>Centering Assist — <strong>{tableControlPrefs.centering}%</strong><input aria-label="Centering assist" type="range" min={0} max={100} step={1} value={tableControlPrefs.centering} onChange={e=>setTableControlPrefs(p=>({...p,centering:Number(e.target.value)}))}/></label>
                 <label><input type="checkbox" checked={tableControlPrefs.hoverZoom} onChange={e=>setTableControlPrefs(p=>({...p,hoverZoom:e.target.checked}))}/> Hover Zoom On Objects</label>
-                <h3>Table Controls</h3><label>Control Style<select value={tableControlPrefs.controlMode} onChange={e=>setTableControlPrefs(p=>({...p,controlMode:e.target.value==='card'?'card':'radial'}))}><option value="radial">Radial Controls</option><option value="card">Card Controls</option></select></label><label>Control Transparency — {tableControlPrefs.controlTransparency}%<input type="range" min={0} max={95} value={tableControlPrefs.controlTransparency} onChange={e=>setTableControlPrefs(p=>({...p,controlTransparency:Number(e.target.value)}))}/></label>
-                <h3>Action Radial</h3>
-                <label>Lock To Screen Corner<select value={tableControlPrefs.corner} onChange={e=>setTableControlPrefs(p=>({...p,corner:e.target.value as RadialCorner}))}><option value="none">Unlocked</option><option value="top-left">Top Left</option><option value="top-right">Top Right</option><option value="bottom-left">Bottom Left</option><option value="bottom-right">Bottom Right</option></select></label>
-                <label>Radial Size — <strong>{tableControlPrefs.size}%</strong><input aria-label="Radial size" type="range" min={60} max={160} step={5} value={tableControlPrefs.size} onChange={e=>setTableControlPrefs(p=>({...p,size:Number(e.target.value)}))}/></label>
-                <label><input type="checkbox" checked={tableControlPrefs.lockSize} onChange={e=>setTableControlPrefs(p=>({...p,lockSize:e.target.checked}))}/> Lock Size Regardless Of Zoom</label>
-                <button className="reader-secondary" onClick={()=>setTableControlPrefs({...DEFAULT_TABLE_CONTROL_PREFS})}>Restore Control Defaults</button>
                 <h3>Opponent Drawers</h3>
                 <label><input type="checkbox" checked={showOpponentDrawers} onChange={e=>setShowOpponentDrawers(e.target.checked)}/> Show opponent drawers</label>
                 <label><input type="checkbox" disabled={!showOpponentDrawers} checked={showOpponentDrawers&&showOpponentDrawerContents} onChange={e=>setShowOpponentDrawerContents(e.target.checked)}/> Show opponent drawer contents</label>

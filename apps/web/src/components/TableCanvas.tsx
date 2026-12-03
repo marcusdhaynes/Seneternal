@@ -2076,7 +2076,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const wheelPointer=useRef<number|null>(null);
   const showRadialWheel=useRef<(id:string,x:number,y:number,pointerId:number|null)=>void>(()=>{});
   showRadialWheel.current=(id,x,y,pointerId)=>{
-    if(wheelMode!=='hold')return;
+    if(tablePrefsRef.current.controlMode!=='radial'||wheelMode!=='hold')return;
     const rect=mount.current?.getBoundingClientRect();
     if(!rect)return;
     const size=Math.max(172,Math.min(258,rect.width-12,rect.height-12));
@@ -2817,7 +2817,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     board.removeChildren().forEach(child=>child.destroy({children:true}));
     diceSources.current.clear();diceBadges.current.clear();diceTrayMat.current=null;
     drawerGroups.current.clear();drawerTabs.current.clear();
-    eyeHitTarget.current=null;castleHitTarget.current=null;
+    eyeHitTarget.current=null;castleHitTarget.current=null;radialNode.current=null;
     drawControlRefs.current=[];
     mergeHitTargets.current=[];
     visuals.current.clear();
@@ -3804,7 +3804,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const pile=state.objects.filter(o=>['card','deck'].includes(o.kind)&&o.matSeat===seat&&(column===2?o.zone==='DECK':o.zone==='TABLE'&&tcgDropZone(o.x,o.y,seat)?.row===1&&tcgDropZone(o.x,o.y,seat)?.column===0)).sort((a,b)=>a.order-b.order);
         const anchors=pile.filter((o,i)=>!pile.slice(0,i).some(p=>Math.hypot(p.x-o.x,p.y-o.y)<=2));
         for(const anchor of anchors.length?anchors:[undefined]){
-        const point=anchor?{x:anchor.x,y:anchor.y}:tcgMatWorld(center.x,center.y,seat);
+        const local=anchor?tcgMatLocal(anchor.x,anchor.y,seat):center;
+        const point=tableControlPrefs.controlMode==='card'?(anchor?{x:anchor.x,y:anchor.y}:tcgMatWorld(center.x,center.y,seat)):tcgMatWorld(local.x+(column===2?1:-1)*TCG_MAT.cardWidth/2,local.y-TCG_MAT.cardHeight/2,seat);
         const draw=new Container();
         draw.position.set(point.x,point.y);
         draw.rotation=cell.angle;
@@ -5360,7 +5361,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     window.addEventListener('blur',blur,true);
     handPointerCleanup.current=clear;
   };
-  useEffect(()=>{if(!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest]);
+  useEffect(()=>{cancelActiveDrag.current();setRadialWheel(null);setGestureMenu(null);setCardPeek(null);cardPeekRef.current=null;setPeekIds([]);wheelPointer.current=null;lastTap.current=null;if(revealTarget.current.length){revealTarget.current=[];selectView({kind:'overview',opponent:null});}},[tableControlPrefs.controlMode]);
+  useEffect(()=>{if(tableControlPrefs.controlMode!=='card'||!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest]);
   const localHeldCards=handHoldView&&state.kind==='tcg'
     ?state.objects.filter(o=>o.kind==='card'&&o.zone==='HAND'&&
       (o.matSeat===seat||o.owner===actorId)&&
@@ -5379,7 +5381,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
         <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
           {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}</div>;})}
-          {!remoteReveal&&onRevealCards&&<button className="seneternal-card-tab peek-reveal" aria-label="Reveal selected cards to an opponent" title="Reveal to opponent" onClick={e=>{e.stopPropagation();revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>}
+          {tableControlPrefs.controlMode==='card'&&!remoteReveal&&onRevealCards&&<button className="seneternal-card-tab peek-reveal" aria-label="Reveal selected cards to an opponent" title="Reveal to opponent" onClick={e=>{e.stopPropagation();revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>}
         </div>
       </div>;
     })()}
@@ -5565,7 +5567,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
               expanded?'Show actions':'Hide actions')}/>
         </div>
       </div>}
-    {state.kind==='tcg'&&!readonly&&!handPlayMode&&seat>=0&&seat<12&&wheelMode!=='docked'&&(wheelMode!=='hold'||radialWheel)&&<div className="seneternal-radial-overlay">
+    {tableControlPrefs.controlMode==='radial'&&state.kind==='tcg'&&!readonly&&!handPlayMode&&seat>=0&&seat<12&&wheelMode!=='docked'&&(wheelMode!=='hold'||radialWheel)&&<div className="seneternal-radial-overlay">
       <div className={'seneternal-radial-free-anchor'}
         ref={undefined}>
       <CardRadialWheel
@@ -5586,7 +5588,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       />
       </div>
     </div>}
-    {gestureMenu&&(()=>{
+    {tableControlPrefs.controlMode==='radial'&&gestureMenu&&(()=>{
       const item=state.objects.find(o=>o.id===gestureMenu.id);
       if(!item)return null;
       const ownerLocked=!!item.owner&&item.owner!=='local'&&item.owner!==actorId;

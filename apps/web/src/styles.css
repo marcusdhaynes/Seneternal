@@ -4633,3 +4633,5 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-card-tab.tab-shuffle-right{left:calc(var(--card-half-width) - 13px);top:calc(0px - var(--card-half-height) - 12px);width:26px;height:24px;border-radius:50%}
 .seneternal-card-tab.tab-top-right{left:calc(var(--card-half-width) + 3px);bottom:calc(var(--card-half-height) - 8px)}
 .seneternal-group-peek .seneternal-full-card-fallback{max-width:calc((92vw - 8px * (var(--peek-count) - 1))/var(--peek-count));box-sizing:border-box}
+
+.seneternal-control-style{display:flex;gap:4px;margin:6px 0 12px}.seneternal-control-style button{flex:1;min-width:0;padding:8px 4px;font-size:12px}.seneternal-control-style button[aria-checked=true]{box-shadow:inset 0 0 0 1px #c4a570;border-color:#bfa36a}
