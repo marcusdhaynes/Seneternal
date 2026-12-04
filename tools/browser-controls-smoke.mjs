@@ -1,6 +1,6 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
-import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
@@ -306,22 +306,39 @@ try{
   console.log('PASS: real card hand-to-'+(play00?'Play 00':'play')+' and play-to-hand round trip '+(round+1)+'/10');
  }
 
+ const transferTiming={dpr:tableDpr,viewport:{width:1280,height:900},roundTimings,elapsedMs:Number((performance.now()-tableStarted).toFixed(3))};
+ console.log('CI_TABLE_TRANSFER_TIMING '+JSON.stringify(transferTiming));
+ await mkdir('ci-diagnostics',{recursive:true});
+ await writeFile('ci-diagnostics/table-transfer-timing.json',JSON.stringify(transferTiming,null,2));
  // Real double-click focus from overview, using world-space positions
  // transformed by the actual rendered camera. Use empty row centers.
- const settleCamera=async()=>{
-  await handPage.waitForFunction(()=>{
-   const host=document.querySelector('.pixi-host'),key=host?.dataset.cameraTransform;
-   if(!key)return false;
+ // A mode label can change before its queued requestAnimationFrame camera
+ // update. Wait for the expected geometry, not merely a stationary sample
+ // of the previous camera. The self framing was observed on the actual
+ // rendered canvas before the drag; overview is the core fit formula.
+ const selfTransform=cameraBefore.split(',').map(Number);
+ assert.equal(selfTransform.length,4);
+ assert.ok(selfTransform.every(Number.isFinite));
+ const settleCamera=async(mode)=>{
+  await handPage.evaluate(()=>{window.__focusCameraSample=null;});
+  await handPage.waitForFunction(({mode,selfTransform,center,radius,minZoom})=>{
+   const host=document.querySelector('.pixi-host'),raw=host?.dataset.cameraTransform;
+   if(!raw||host.dataset.tableView!==mode||host.classList.contains('is-panning')){window.__focusCameraSample=null;return false;}
+   const actual=raw.split(',').map(Number);
+   const scale=Math.min(host.clientWidth/(radius*2),host.clientHeight/(radius*2))*minZoom;
+   const expected=mode==='self'?selfTransform:[host.clientWidth/2-center*scale,host.clientHeight/2-center*scale,scale,scale];
+   if(actual.length!==4||actual.some((v,i)=>!Number.isFinite(v)||Math.abs(v-expected[i])>(i<2?0.5:0.0001))){window.__focusCameraSample=null;return false;}
    const now=performance.now(),prior=window.__focusCameraSample;
-   if(!prior||prior.key!==key){window.__focusCameraSample={key,at:now};return false;}
-   return now-prior.at>=400;
-  },null,{timeout:60000,polling:150});
+   if(!prior||prior.key!==raw){window.__focusCameraSample={key:raw,at:now};return false;}
+   return now-prior.at>=500;
+  },{mode,selfTransform,center:BOARD_CENTER,radius:TABLE_VIEW_RADIUS,minZoom:MIN_TABLE_ZOOM},{timeout:90000,polling:150});
+  console.log('FOCUS camera settled:',mode,await host.getAttribute('data-camera-transform'));
  };
  const overview=async()=>{
-  await handPage.evaluate(()=>{window.__focusCameraSample=null;});
+  // Complete the prior self-focus before asking the app to leave it.
+  if(await host.getAttribute('data-table-view')==='self')await settleCamera('self');
   await handPage.keyboard.press('0');
-  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='overview');
-  await settleCamera();
+  await settleCamera('overview');
  };
  // Diagnostic observations only: do not synthesize app state, alter the
  // click threshold, retry failures, or relax any focus assertions.

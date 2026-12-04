@@ -1,7 +1,7 @@
 name: Qualify real GitHub concurrency semantics (no publication)
 on:
   push:
-    branches: [main, cicd-concurrency-correction]
+    branches: [cicd-concurrency-correction]
     paths: ['.github/workflows/concurrency-qualification.yml']
   workflow_dispatch:
 permissions:
