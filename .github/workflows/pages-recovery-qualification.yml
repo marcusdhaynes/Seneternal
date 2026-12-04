@@ -1,0 +1,87 @@
+name: Qualify Pages recovery and former-live asset evidence (no deployment)
+on:
+  push:
+    branches: [cicd-convergence]
+    paths: ['.github/workflows/pages-recovery-qualification.yml','tools/ci-pages-artifact-index.sh','tools/ci-pages-recovery.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: actions/deploy-pages
+          ref: d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+          path: pinned-deploy-pages
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+      - name: Exercise real pinned action logic with controlled transport responses
+        run: node tools/ci-pages-recovery.mjs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: github-pages
+          run-id: 47238315935
+          github-token: ${{ github.token }}
+          path: former-live
+      - name: Verify actual former-live checkpoint archive and probe public old asset
+        run: |
+          set -euo pipefail
+          echo 'e7e92d976d2a5f860107258866c25776aefc8d3949568485f941a3b7822eebce  former-live/artifact.tar' | sha256sum -c -
+          mkdir -p prior
+          tar -xf former-live/artifact.tar -C prior
+          grep -F '/Seneternal/assets/index-C-dGDyYE.js' prior/index.html
+          node --input-type=module -e '
+            import {readFile,writeFile} from "node:fs/promises";
+            import {createHash} from "node:crypto";
+            const file="assets/index-C-dGDyYE.js",expected=createHash("sha256").update(await readFile("prior/"+file)).digest("hex");
+            const r=await fetch("https://marcusdhaynes.github.io/Seneternal/"+file,{cache:"no-store",signal:AbortSignal.timeout(20000)});
+            const actual=createHash("sha256").update(Buffer.from(await r.arrayBuffer())).digest("hex");
+            const result={file,expected,actual,status:r.status,exact:r.ok&&actual===expected};
+            console.log(JSON.stringify(result));await writeFile("pages-evidence/former-live-asset.json",JSON.stringify(result,null,2));
+          '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: former-live-pages-ed3ae6da21566417f49c37d07727914d7931548d
+          path: former-live/artifact.tar
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+      - id: initial
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          name: github-pages
+          path: prior
+      - id: retry
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
+        with:
+          name: github-pages-attempt-2
+          path: prior
+      - name: Confirm actual initial and rerun artifact IDs with production index guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIRST_ID: ${{ steps.initial.outputs.artifact_id }}
+          SECOND_ID: ${{ steps.retry.outputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          test "$FIRST_ID" != "$SECOND_ID"
+          PAGES_ARTIFACT_NAME=github-pages PAGES_ARTIFACT_ID="$FIRST_ID" bash tools/ci-pages-artifact-index.sh
+          PAGES_ARTIFACT_NAME=github-pages-attempt-2 PAGES_ARTIFACT_ID="$SECOND_ID" bash tools/ci-pages-artifact-index.sh
+          if PAGES_ARTIFACT_NAME=github-pages-attempt-2 PAGES_ARTIFACT_ID="$FIRST_ID" bash tools/ci-pages-artifact-index.sh; then exit 1; fi
+          echo 'PASS: actual attempt-specific uploads are indexed with exact IDs; wrong ID rejected'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > pages-evidence/artifacts.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pages-recovery-evidence-${{ github.sha }}
+          path: pages-evidence/
+          if-no-files-found: warn
+          retention-days: 30
