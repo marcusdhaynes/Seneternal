@@ -1,7 +1,8 @@
 name: CI infrastructure qualification (no publication)
 on:
   push:
-    branches: [cicd-lockfile-preparation]
+    branches: [cicd-lockfile-preparation, cicd-performance-qualification]
+    paths-ignore: ['docs/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
-      group: seneternal-infrastructure-preparation
+      group: seneternal-infrastructure-preparation-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -27,10 +28,11 @@ jobs:
         run: |
           set -euo pipefail
           CACHE="$RUNNER_TEMP/seneternal-benchmark-npm"
+          rm -rf "$CACHE"
           mkdir -p "$CACHE"
           export npm_config_cache="$CACHE"
           start=$(date +%s%3N)
-          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --prefer-offline
           end=$(date +%s%3N)
           cold=$((end-start))
           start=$(date +%s%3N)
@@ -48,15 +50,25 @@ jobs:
           VITE_SENETERNAL_WS_URL: ''
         run: |
           set -euo pipefail
-          # Same runner, same revision, lock and output variant. Remove only
-          # generated compiler outputs for the initial cold compilation.
-          find apps/web -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete
-          rm -rf apps/web/dist
-          start=$(date +%s%3N)
-          npm run build
-          cold=$(( $(date +%s%3N) - start ))
-          start=$(date +%s%3N)
-          npm run build
-          warm=$(( $(date +%s%3N) - start ))
-          printf 'cold_build_ms=%s\nwarm_build_ms=%s\n' "$cold" "$warm" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Two paired builds on the same runner, using identical commands.
+          # Preserve the warm compiler state but remove previous distributable
+          # output before every build; never compare a reused dist directory.
+          manifest() {
+            (cd apps/web/dist && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum)
+          }
+          for pair in 1 2; do
+            find . -path './.git' -prune -o -path '*/node_modules' -prune -o -name '*.tsbuildinfo' -type f -exec rm -f {} +
+            rm -rf apps/web/dist
+            start=$(date +%s%3N)
+            npm run build
+            cold=$(( $(date +%s%3N) - start ))
+            manifest > "$RUNNER_TEMP/cold-$pair.sha256"
+            rm -rf apps/web/dist
+            start=$(date +%s%3N)
+            npm run build
+            warm=$(( $(date +%s%3N) - start ))
+            manifest > "$RUNNER_TEMP/warm-$pair.sha256"
+            printf 'pair=%s cold_build_ms=%s warm_build_ms=%s\n' "$pair" "$cold" "$warm" | tee -a "$GITHUB_STEP_SUMMARY"
+            diff -u "$RUNNER_TEMP/cold-$pair.sha256" "$RUNNER_TEMP/warm-$pair.sha256"
+          done
           git diff --exit-code -- package-lock.json
