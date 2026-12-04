@@ -1,0 +1,44 @@
+name: CI infrastructure qualification (no publication)
+on:
+  push:
+    branches: [cicd-lockfile-preparation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: seneternal-infrastructure-preparation
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Verify infrastructure contracts
+        run: node --test tools/ci-infrastructure.test.mjs
+      - name: Record controlled cold and warm npm install timings
+        run: |
+          set -euo pipefail
+          CACHE="$RUNNER_TEMP/seneternal-benchmark-npm"
+          mkdir -p "$CACHE"
+          export npm_config_cache="$CACHE"
+          start=$(date +%s%3N)
+          npm ci --no-audit --no-fund
+          end=$(date +%s%3N)
+          cold=$((end-start))
+          start=$(date +%s%3N)
+          npm ci --no-audit --no-fund --prefer-offline
+          end=$(date +%s%3N)
+          warm=$((end-start))
+          printf 'cold_install_ms=%s\nwarm_install_ms=%s\n' "$cold" "$warm" | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --exit-code -- package-lock.json
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run check

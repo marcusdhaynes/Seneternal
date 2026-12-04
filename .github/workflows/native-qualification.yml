@@ -1,0 +1,73 @@
+name: Qualify native desktop packages (no publication)
+on:
+  push:
+    branches: [cicd-lockfile-preparation]
+    paths:
+      - '.github/workflows/native-qualification.yml'
+      - 'package-lock.json'
+      - 'apps/web/src-tauri/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-latest, ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 90
+    concurrency:
+      group: seneternal-native-qualification-${{ github.ref }}-${{ matrix.platform }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Linux Tauri dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev
+      - run: npm ci --no-audit --no-fund
+      - name: Record native toolchain and resolve Cargo lock
+        shell: bash
+        run: |
+          rustc --version
+          cargo --version
+          cargo generate-lockfile --manifest-path apps/web/src-tauri/Cargo.toml
+      - name: Build actual native bundle
+        run: npm run tauri -w @seneternal/web -- build
+      - name: Validate actual installer output and archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/web/src-tauri/target/release/bundle
+          case "$RUNNER_OS" in
+            Linux) find . -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) -size +0c > "$RUNNER_TEMP/installers.txt";;
+            macOS) find . -type f -name '*.dmg' -size +0c > "$RUNNER_TEMP/installers.txt";;
+            Windows) find . -type f \( -name '*.msi' -o -name '*.exe' \) -size +0c > "$RUNNER_TEMP/installers.txt";;
+          esac
+          test -s "$RUNNER_TEMP/installers.txt"
+          cat "$RUNNER_TEMP/installers.txt"
+          tar -czf "$GITHUB_WORKSPACE/native-package.tar.gz" .
+          cd "$GITHUB_WORKSPACE"
+          node -e "const fs=require('fs'),c=require('crypto');fs.writeFileSync('native-package.sha256',c.createHash('sha256').update(fs.readFileSync('native-package.tar.gz')).digest('hex')+'  native-package.tar.gz\\n')"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-qualification-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            native-package.tar.gz
+            native-package.sha256
+            apps/web/src-tauri/Cargo.lock
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
