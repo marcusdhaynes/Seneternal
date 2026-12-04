@@ -1,59 +1,60 @@
 name: Deploy Seneternal Web
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
   actions: read
   pages: write
   id-token: write
-concurrency:
-  group: seneternal-pages
-  cancel-in-progress: true
 jobs:
-  build-and-deploy:
-    runs-on: ubuntu-latest
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: seneternal-pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: '22'
-      - run: npm install --no-audit --no-fund
-      - run: npm test
-      - name: Verify production multiplayer HTTPS
-        run: node tools/multiplayer-smoke.mjs
-      - run: npm run build
+          node-version: '22.23.5'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: web-pages-${{ github.sha }}
+          path: ci-artifact
+      - name: Verify exact artifact and extract
+        run: node tools/ci-artifact.mjs unpack pages
+      - name: Reject stale publication
         env:
-          GITHUB_PAGES: 'true'
-          VITE_SENETERNAL_WS_URL: ${{ vars.SENETERNAL_RELAY_WSS_URL }}
-      - name: Verify the case-sensitive GitHub Pages asset base
+          GH_TOKEN: ${{ github.token }}
         run: |
-          grep -Eq 'src="/Seneternal/assets/[^"]+\.js"' apps/web/dist/index.html
-          grep -Eq 'href="/Seneternal/assets/[^"]+\.css"' apps/web/dist/index.html
-          if grep -q '="/seneternal/' apps/web/dist/index.html; then
-            echo "ERROR: lowercase /seneternal/ would break the canonical /Seneternal/ Pages URL" >&2
-            exit 1
-          fi
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$actual" = "$GITHUB_SHA" || { echo "::error::Superseded revision $GITHUB_SHA; current main is $actual"; exit 1; }
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: apps/web/dist
       - name: Confirm Pages artifact is indexed
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for attempt in $(seq 1 15); do
+          for attempt in $(seq 1 8); do
             count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '[.artifacts[] | select(.name == "github-pages" and .expired == false)] | length') || count=0
-            if [ "$count" -gt 0 ]; then exit 0; fi
-            sleep 3
+            if [ "$count" -eq 1 ]; then exit 0; fi
+            sleep "$(( attempt < 5 ? attempt * 2 : 10 ))"
           done
-          echo 'Pages artifact is not indexed' >&2
+          echo 'Pages artifact missing or ambiguous' >&2
           exit 1
+      - name: Recheck revision immediately before Pages publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          actual=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          test "$actual" = "$GITHUB_SHA" || { echo "::error::Superseded revision $GITHUB_SHA; current main is $actual"; exit 1; }
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
       - name: Verify actual public website and bundle
         run: node tools/verify-public-multiplayer.mjs https://marcusdhaynes.github.io/Seneternal/

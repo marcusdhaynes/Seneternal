@@ -4,22 +4,152 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-concurrency:
-  group: seneternal-ci-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
-  test:
+  qualify:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: seneternal-qualify-${{ github.ref }}
+      cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: '22'
-      - run: npm install --no-audit --no-fund
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: '**/package.json'
+      - name: Install dependencies
+        run: |
+          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - run: npm test
       - run: npm run check
-      - run: npm run build
+      - name: Dependency vulnerability gate
+        run: npm audit --audit-level=high
+      - name: Retain resolved dependency inventory
+        if: always()
+        run: npm ls --all --json > dependency-inventory.json || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: dependency-inventory-${{ github.sha }}
+          path: |
+            dependency-inventory.json
+            package-lock.json
+          retention-days: 14
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [controls, table]
+    concurrency:
+      group: seneternal-browser-${{ matrix.suite }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: '**/package.json'
+      - name: Install dependencies
+        run: |
+          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
       - name: Install browser regression harness
         run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium --with-deps
-      - name: Ten real pointer passes for every radial action and deckbuilder hold
+      - name: Real browser regression suite
+        env:
+          SENETERNAL_BROWSER_SUITE: ${{ matrix.suite }}
         run: node --experimental-strip-types tools/browser-controls-smoke.mjs
+  relay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: seneternal-production-relay-check
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.5'
+      - name: Verify production multiplayer HTTPS
+        run: node tools/multiplayer-smoke.mjs
+  build-dreamhost:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: seneternal-build-dreamhost-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: '**/package.json'
+      - name: Install dependencies
+        run: |
+          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Build target-specific production bundle
+        env:
+          GITHUB_PAGES: 'false'
+          VITE_SENETERNAL_WS_URL: ''
+        run: npm run build
+      - name: Verify and package exact revision
+        run: node tools/ci-artifact.mjs pack "dreamhost"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-dreamhost-${{ github.sha }}
+          path: ci-artifact/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+  build-pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: seneternal-build-pages-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: '**/package.json'
+      - name: Install dependencies
+        run: |
+          if test -f package-lock.json; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Build target-specific production bundle
+        env:
+          GITHUB_PAGES: 'true'
+          VITE_SENETERNAL_WS_URL: ${{ vars.SENETERNAL_RELAY_WSS_URL }}
+        run: npm run build
+      - name: Verify and package exact revision
+        run: node tools/ci-artifact.mjs pack "pages"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-pages-${{ github.sha }}
+          path: ci-artifact/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+  dreamhost:
+    needs: [qualify, browser, relay, build-dreamhost]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/deploy-dreamhost.yml
+    secrets: inherit
+    permissions:
+      contents: read
+  pages:
+    needs: [qualify, browser, relay, build-pages]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write

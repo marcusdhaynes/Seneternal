@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';import {spawn} from 'node:child_process'
 import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
+const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
+assert.ok(['all','controls','table'].includes(suite),'Unknown browser suite');
 try{
  for(let i=0;i<80;i++){try{if((await fetch('http://127.0.0.1:5173/test-fixtures/controls.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+ if(suite!=='table'){
  const page=await browser.newPage({viewport:{width:800,height:720},reducedMotion:'reduce'});
  page.on('pageerror',e=>console.error('Browser error:',e));
  await page.goto('http://127.0.0.1:5173/test-fixtures/controls.html');
@@ -153,6 +156,8 @@ try{
  await waitLuaStatus('valid');
  console.log('PASS: actual Lua import, immediate validation, autosave and reload');
  await splitPage.close();
+ }
+ if(suite!=='controls'){
  // Exercise the real application, not the isolated controls fixture.
  // Tear down the previous software-rendered WebGL context before opening
  // the full table. Concurrent renderers starve pointer delivery in CI.
@@ -297,7 +302,7 @@ try{
  // Real double-click focus from overview, using world-space positions
  // transformed by the actual rendered camera. Use empty row centers.
  const project=async(world)=>{
-  const rect=await handPage.locator('.pixi-host canvas').boundingBox();
+  const rect=await handPage.locator('.pixi-host canvas:not(.seneternal-static-dice-3d)').boundingBox();
   const [x,y,sx,sy]=(await host.getAttribute('data-camera-transform')).split(',').map(Number);
   const angle=viewerTableRotation(0),dx=world.x-BOARD_CENTER,dy=world.y-BOARD_CENTER;
   return {x:rect.x+x+sx*(BOARD_CENTER+dx*Math.cos(angle)-dy*Math.sin(angle)),y:rect.y+y+sy*(BOARD_CENTER+dx*Math.sin(angle)+dy*Math.cos(angle))};
@@ -338,4 +343,5 @@ try{
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='3'&&document.querySelector('.focus-current')?.title==='Single opponent');
  console.log('PASS: real double-click self mat, opponent mat and opponent name synchronize gold focus controls');
  await handPage.close();
+ }
 }finally{await browser?.close();vite.kill();}
