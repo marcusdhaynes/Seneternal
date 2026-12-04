@@ -945,3 +945,6 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 
 
 **Previous 57.25%; current 55.50%; -1.75 percentage points.** 33 verified, 18 unverified, 7 pending, 3 blocked. Next: verify Windows correction and real installation; integrate native lock/compiler with no adoption bootstrap; qualify RPM on appropriate runner, repeated production, cache, rollback and concurrency. New deterministic failure reopened; no acceptance reductions.
+
+## Round 9 supplemental verification references
+Implementation commit 129a0eb3c30826a81770fc7a324a4dd124c8e755; [Windows-only installer retry 47260492984](https://github.com/marcusdhaynes/Seneternal/actions/runs/47260492984), install (windows-latest) 144798447974 (in_progress). Both checkpoint branch SHAs independently reread and unchanged. No new criterion credit for pending Windows retry. Docs-only update excludes workflow triggers.
