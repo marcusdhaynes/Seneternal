@@ -815,3 +815,6 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 
 
 **Previous 40.75%; current 57.25%; +16.50 percentage points.** 33 verified, 18 unverified, 7 pending, 3 blocked. Next: complete macOS locked build and actual installer smoke matrix, integrate verified native changes without the one-time adoption workflow; then repeat production qualification and exercise cache, concurrency and rollback. No acceptance criteria removed.
+
+## Round 8 supplemental workflow references
+Installer test implementation 8c1dd14dc250625cd17afd8c4034ca5d577d55ef; new [run 47259687950](https://github.com/marcusdhaynes/Seneternal/actions/runs/47259687950), jobs install (ubuntu-22.04) 144795780024 (in_progress); install (macos-latest) 144795780272 (in_progress); install (windows-latest) 144795780437 (in_progress). Locked macOS package job 144790367515 last status in_progress. No additional credit until actual installer and remaining locked build evidence are fully inspected. Docs-only update, no production publication or cancellation.
