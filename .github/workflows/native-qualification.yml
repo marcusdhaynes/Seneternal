@@ -6,7 +6,13 @@ on:
       - '.github/workflows/native-qualification.yml'
       - 'package-lock.json'
       - '.gitattributes'
-      - 'apps/web/src-tauri/**'
+      # Native packages embed the web app and shared workspace packages.
+      - 'apps/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'tsconfig*.json'
+      - '.npmrc'
+      - '.github/workflows/native.yml'
   workflow_dispatch:
   workflow_call:
     inputs:

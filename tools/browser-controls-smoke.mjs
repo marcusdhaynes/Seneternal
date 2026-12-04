@@ -168,7 +168,7 @@ try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  const tableStarted=performance.now();
  const roundTimings=[];
- const handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});
+ let handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});
  handPage.on('pageerror',e=>console.error('Held-hand browser error:',e));
  handPage.on('console',m=>{if(m.type()==='error')console.error('Held-hand console:',m.text());});
  handPage.setDefaultTimeout(60000);
@@ -212,7 +212,7 @@ try{
   console.error('Hand fixture focus initialization',await handPage.evaluate(()=>({mode:localStorage.getItem('seneternal.table-control-prefs.v1'),view:document.querySelector('.pixi-host')?.dataset.tableView,controls:[...document.querySelectorAll('.seneternal-view-choice button')].map(b=>({label:b.getAttribute('aria-label'),expanded:b.getAttribute('aria-expanded'),hidden:b.getAttribute('aria-hidden')})),text:document.body.innerText.slice(0,2000)})));
   throw e;
  }
- const host=handPage.locator('.pixi-host');
+ let host=handPage.locator('.pixi-host');
  // Find a real, unobstructed point on the current card, including the
  // partially clipped fan. Do not reuse a stale pre-camera/hover rectangle.
  const aimHeldCard=async()=>{
@@ -310,6 +310,29 @@ try{
  console.log('CI_TABLE_TRANSFER_TIMING '+JSON.stringify(transferTiming));
  await mkdir('ci-diagnostics',{recursive:true});
  await writeFile('ci-diagnostics/table-transfer-timing.json',JSON.stringify(transferTiming,null,2));
+ // DPR2 software rendering repeatedly stalled after ten transfers. Start
+ // the separate focus phase in a fresh browser process, with the exact
+ // real persisted session from the completed transfer phase (no mutation).
+ // This is NOT a retry of a failed input; all three clicks still run once.
+ if(tableDpr===2){
+  const priorState=await handPage.evaluate(()=>localStorage.getItem('seneternal.last-play-session.v1'));
+  assert.ok(priorState);
+  const state=await handPage.context().storageState();
+  await browser.close();
+  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+  const context=await browser.newContext({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce',storageState:state});
+  handPage=await context.newPage();
+  handPage.setDefaultTimeout(60000);
+  handPage.on('pageerror',e=>console.error('Focus browser error:',e));
+  await handPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
+  await handPage.goto('http://127.0.0.1:5173/');
+  host=handPage.locator('.pixi-host');
+  await handPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform&&!!document.querySelector('img[data-game-card-id="hand-smoke-card"]'),null,{timeout:120000,polling:250});
+  const after=await handPage.evaluate(()=>({dpr:devicePixelRatio,game:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game}));
+  assert.equal(after.dpr,2);
+  assert.deepEqual(after.game,JSON.parse(priorState).game,'Fresh focus renderer must restore exact post-transfer game state');
+  console.log('PASS: fresh DPR2 focus renderer restored exact actual post-transfer game state');
+ }
  // Real double-click focus from overview, using world-space positions
  // transformed by the actual rendered camera. Use empty row centers.
  // A mode label can change before its queued requestAnimationFrame camera
