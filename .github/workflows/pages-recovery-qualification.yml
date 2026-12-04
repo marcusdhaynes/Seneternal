@@ -2,7 +2,7 @@ name: Qualify Pages recovery and former-live asset evidence (no deployment)
 on:
   push:
     branches: [cicd-convergence]
-    paths: ['.github/workflows/pages-recovery-qualification.yml','tools/ci-pages-artifact-index.sh','tools/ci-pages-recovery.mjs']
+    paths: ['.github/workflows/pages-recovery-qualification.yml','tools/ci-pages-artifact-index.sh','tools/ci-pages-recovery.mjs','tools/ci-pages-retain*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -83,5 +83,43 @@ jobs:
         with:
           name: pages-recovery-evidence-${{ github.sha }}
           path: pages-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+  retention:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: github-pages
+          run-id: 47302201347
+          github-token: ${{ github.token }}
+          path: retention-archives/current
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: former-live-pages-ed3ae6da21566417f49c37d07727914d7931548d
+          run-id: 47310010159
+          github-token: ${{ github.token }}
+          path: retention-archives/former
+      - name: Extract verified known-live archives
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' a959297f2efd9ebcb82bfaa4deba544688de93636f60a0240e0c00b8662aede1 retention-archives/current/artifact.tar e7e92d976d2a5f860107258866c25776aefc8d3949568485f941a3b7822eebce retention-archives/former/artifact.tar | sha256sum -c -
+          mkdir -p retention-fixtures/{current,former}
+          tar -xf retention-archives/current/artifact.tar -C retention-fixtures/current
+          tar -xf retention-archives/former/artifact.tar -C retention-fixtures/former
+      - name: Exercise exact old and current artifacts and durable carry-forward policy
+        run: node tools/ci-pages-retain.test.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pages-retention-evidence-${{ github.sha }}
+          path: retention-evidence/
           if-no-files-found: warn
           retention-days: 30

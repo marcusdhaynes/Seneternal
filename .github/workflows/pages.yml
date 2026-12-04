@@ -32,10 +32,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/ci-revision-guard.sh
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+      - name: Inspect prior public retention manifest
+        id: prior
+        run: node tools/ci-pages-retain.mjs probe
+      - if: steps.prior.outputs.bootstrap == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: github-pages
+          run-id: 47302201347
+          github-token: ${{ github.token }}
+          path: retention-archives/current
+      - if: steps.prior.outputs.bootstrap == 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: former-live-pages-ed3ae6da21566417f49c37d07727914d7931548d
+          run-id: 47310010159
+          github-token: ${{ github.token }}
+          path: retention-archives/former
+      - name: Extract verified known-live archives
+        if: steps.prior.outputs.bootstrap == 'true'
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' a959297f2efd9ebcb82bfaa4deba544688de93636f60a0240e0c00b8662aede1 retention-archives/current/artifact.tar e7e92d976d2a5f860107258866c25776aefc8d3949568485f941a3b7822eebce retention-archives/former/artifact.tar | sha256sum -c -
+          mkdir -p retention-fixtures/{current,former}
+          tar -xf retention-archives/current/artifact.tar -C retention-fixtures/current
+          tar -xf retention-archives/former/artifact.tar -C retention-fixtures/former
+      - name: Retain verified historical hash-named assets without modifying candidate shell
+        run: node tools/ci-pages-retain.mjs merge
       - id: pages-artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: apps/web/dist
+          retention-days: 30
           name: ${{ github.run_attempt == 1 && 'github-pages' || format('github-pages-attempt-{0}', github.run_attempt) }}
       - name: Confirm Pages artifact is indexed
         env:
@@ -53,3 +81,6 @@ jobs:
           artifact_name: ${{ github.run_attempt == 1 && 'github-pages' || format('github-pages-attempt-{0}', github.run_attempt) }}
       - name: Verify actual public website and bundle
         run: node tools/verify-public-multiplayer.mjs https://marcusdhaynes.github.io/Seneternal/
+
+      - name: Verify retained public assets and manifest
+        run: node tools/ci-pages-retain.mjs verify
