@@ -24,7 +24,7 @@ const server=createServer(async(req,res)=>{
  try{
   const pathname=new URL(req.url,'http://localhost').pathname;
   res.setHeader('Cache-Control','no-store');
-  if(pathname==='/__ci_seed'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>CI seed</title>');return;}
+  if(pathname==='/__ci_seed'||pathname===prefix+'__ci_probe'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>CI seed</title>');return;}
   if(!pathname.startsWith(prefix)){res.statusCode=404;res.end();return;}
   const file=decodeURIComponent(pathname.slice(prefix.length))||'index.html';
   if(file==='assets/ci-missing-module.js'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Not JavaScript</title>');return;}
@@ -42,7 +42,8 @@ const server=createServer(async(req,res)=>{
 await mkdir('cache-evidence',{recursive:true});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin='http://127.0.0.1:'+server.address().port,base=origin+prefix;
-let browser,context,page,oldTab;
+let browser,context,page,oldTab,probe;
+const observed=[];
 const pass=msg=>{evidence.checks.push(msg);console.log('PASS: '+msg);};
 const ready=async p=>{await p.waitForFunction(()=>document.querySelector('#root')?.children.length>0,null,{timeout:60000});};
 const control=async p=>{await p.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:60000});};
@@ -52,13 +53,13 @@ const assertCached=async(p,entry)=>{
  assert.equal((await cached(p,entry.js)).hash,entry.jsSha);
  assert.equal((await cached(p,entry.css)).hash,entry.cssSha);
 };
-const moduleError=async p=>p.evaluate(url=>new Promise((resolve,reject)=>{
+const moduleError=async (p,phase)=>p.evaluate(url=>new Promise((resolve,reject)=>{
  const s=document.createElement('script');s.type='module';s.src=url;
- const t=setTimeout(()=>{s.remove();reject(Error('Missing module did not finish'));},10000);
+ const t=setTimeout(()=>{s.remove();reject(Error('Missing module did not finish'));},30000);
  s.onerror=()=>{clearTimeout(t);s.remove();resolve(true);};
  s.onload=()=>{clearTimeout(t);s.remove();resolve(false);};
  document.head.append(s);
-}),base+'assets/ci-missing-module.js');
+}),base+'assets/ci-missing-module.js?phase='+phase);
 try{
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  context=await browser.newContext({serviceWorkers:'allow',viewport:{width:1280,height:900}});
@@ -78,8 +79,13 @@ try{
  pass('actual service worker activation removes obsolete app cache and preserves unrelated cache');
  await page.reload({waitUntil:'load',timeout:60000});await ready(page);await assertCached(page,old);
  pass('prior actual shell scripts and stylesheet cached with exact SHA256');
- assert.equal(await moduleError(page),true);
- assert.equal(await cached(page,prefix+'assets/ci-missing-module.js'),null);
+ probe=await context.newPage();
+ probe.on('response',r=>{if(r.url().includes('ci-missing-module.js'))observed.push({url:r.url(),status:r.status(),type:r.headers()['content-type'],worker:r.fromServiceWorker()});});
+ probe.on('requestfailed',r=>{if(r.url().includes('ci-missing-module.js'))observed.push({url:r.url(),failure:r.failure()?.errorText});});
+ await probe.goto(base+'__ci_probe');await control(probe);
+ assert.equal(await moduleError(probe,'online'),true);
+ assert.equal(await cached(probe,prefix+'assets/ci-missing-module.js?phase=online'),null);
+ assert.ok(observed.some(r=>r.url.endsWith('phase=online')&&r.status===200&&/text\/html/i.test(r.type)&&r.worker),'Expected actual service-worker HTML response');
  pass('HTML response rejected as a JavaScript module and not cached as a script');
  oldTab=page;
  await oldTab.evaluate(()=>{window.__ciOpenTab='original-tab';});
@@ -102,14 +108,17 @@ try{
  await page.reload({waitUntil:'domcontentloaded',timeout:60000});await ready(page);
  assert.equal(await page.locator('script[type=module][src]').first().getAttribute('src'),fresh.js);
  await assertCached(page,fresh);
- assert.equal(await moduleError(page),true);
- assert.equal(await cached(page,prefix+'assets/ci-missing-module.js'),null);
+ await probe.bringToFront();await control(probe);
+ assert.equal(await moduleError(probe,'offline'),true);
+ assert.equal(await cached(probe,prefix+'assets/ci-missing-module.js?phase=offline'),null);
+ assert.ok(observed.some(r=>r.url.endsWith('phase=offline')&&r.failure),'Expected offline network failure, not HTML fallback');
  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('seneternal.book.design'),localStorage.getItem('ci-update-sentinel')]),['journal','persisted']);
  pass('offline reload renders actual application from cached exact assets, rejects missing module and preserves local preference');
  if(!evidence.distinctEntry)console.log('LIMITATION: earlier/current entry paths identical; no distinct old chunk proof');
  if(!evidence.distinctWorker)console.log('LIMITATION: service worker bytes identical across artifacts; activation test used obsolete cache seed');
 }catch(error){evidence.failure=String(error.stack||error);if(page)await page.screenshot({path:'cache-evidence/failure.png',timeout:5000}).catch(()=>{});throw error;}
 finally{
+ evidence.moduleRequests=observed;
  await writeFile('cache-evidence/results.json',JSON.stringify(evidence,null,2));
  await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));
 }
