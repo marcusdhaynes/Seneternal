@@ -2,7 +2,7 @@ name: Qualify high-density tabletop and benchmark rendering (no publication)
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/tabletop-benchmark.yml','tools/browser-controls-smoke.mjs']
+    paths: ['apps/**','packages/**','package-lock.json','tools/browser-controls-smoke.mjs']
   workflow_dispatch:
 permissions:
   contents: read
