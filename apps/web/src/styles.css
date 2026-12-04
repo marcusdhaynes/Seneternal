@@ -4929,3 +4929,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-card-tab.tab-top-right{left:var(--card-half-width);top:auto;bottom:var(--card-half-height);width:13px;height:13px;border-radius:1px 5px 1px 1px;transform:translate(-1px,1px)}
 .seneternal-card-tab.tab-bottom-left{left:auto;right:var(--card-half-width);top:var(--card-half-height);bottom:auto;width:13px;height:13px;border-radius:1px 1px 1px 5px;transform:translate(1px,-1px)}
 @media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none}}
+
+/* Free hand placement: per-card anchors, not a single centered fan. */
+.seneternal-hand-drop-rail{left:0;right:0}
+.seneternal-held-card,.seneternal-held-card:hover,.seneternal-held-card:focus-visible{bottom:auto;transform-origin:50% 100%;transform:translate(-50%,-50%) rotate(var(--held-angle,0deg)) scale(var(--held-magnification,1))}
