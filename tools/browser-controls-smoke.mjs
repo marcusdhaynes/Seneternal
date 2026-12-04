@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
-import {createGame,tcgMatCells,tcgDropZone} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
 try{
@@ -293,5 +293,37 @@ try{
   console.log('PASS: real card hand-to-'+(play00?'Play 00':'play')+' and play-to-hand round trip '+(round+1)+'/10');
  }
 
+ // Real double-click focus from overview, using world-space positions
+ // transformed by the actual rendered camera. Use empty row centers.
+ const project=async(world)=>{
+  const rect=await handPage.locator('.pixi-host canvas').boundingBox();
+  const [x,y,sx,sy]=(await host.getAttribute('data-camera-transform')).split(',').map(Number);
+  const angle=viewerTableRotation(0),dx=world.x-BOARD_CENTER,dy=world.y-BOARD_CENTER;
+  return {x:rect.x+x+sx*(BOARD_CENTER+dx*Math.cos(angle)-dy*Math.sin(angle)),y:rect.y+y+sy*(BOARD_CENTER+dx*Math.sin(angle)+dy*Math.cos(angle))};
+ };
+ const overview=async()=>{
+  await handPage.keyboard.press('0');
+  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='overview');
+ };
+ const clickWorld=async(world)=>{
+  const point=await project(world);
+  await handPage.mouse.dblclick(point.x,point.y);
+ };
+ await overview();
+ await clickWorld(tcgMatCells(0).find(c=>c.row===0&&c.column===1));
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self'&&document.querySelector('.focus-current')?.title==='Me');
+ await overview();
+ await clickWorld(tcgMatOrigin(6));
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
+ // Return through the same gold control; the selected mode must be synced
+ // without feeding a second targeting request back into the camera.
+ await handPage.locator('.focus-current').click();
+ await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self');
+ await overview();
+ const theta=3*Math.PI/6-Math.PI/2;
+ await clickWorld({x:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.cos(theta),y:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.sin(theta)});
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='3'&&document.querySelector('.focus-current')?.title==='Single opponent');
+ console.log('PASS: real double-click self mat, opponent mat and opponent name synchronize gold focus controls');
  await handPage.close();
 }finally{await browser?.close();vite.kill();}
