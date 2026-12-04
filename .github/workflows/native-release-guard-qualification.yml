@@ -1,0 +1,37 @@
+name: Qualify draft release guard (no publication)
+on:
+  push:
+    branches: [cicd-round17-evidence]
+    paths: ['.github/workflows/native.yml','.github/workflows/native-release-guard-qualification.yml','tools/ci-native-release-gate*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+      - run: node --test tools/ci-native-release-gate.test.mjs
+      - name: Verify actual workflow permission boundaries and dependencies
+        run: |
+          ruby -ryaml -e '
+            w=YAML.load_file(".github/workflows/native.yml");
+            q=w.fetch("jobs").fetch("qualify");s=w.fetch("jobs").fetch("stage");
+            abort "unexpected default permission" unless w["permissions"]=={"contents"=>"read"};
+            abort "build write access" unless q["permissions"]=={"contents"=>"read"};
+            abort "write gate missing qualification dependency" unless s["needs"]=="qualify";
+            abort "unexpected stage scopes" unless s["permissions"]=={"contents"=>"write","actions"=>"read"};
+            abort "stage can cancel" unless s["concurrency"]["cancel-in-progress"]==false;
+            abort "missing manual main guard" unless s["if"].include?("refs/heads/main") && s["if"].include?("inputs.draft_tag");
+            puts "PASS: actual native workflow permission/dependency boundaries";
+          '
+      - name: Record real release inventory read-only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq length
