@@ -1,4 +1,4 @@
-name: Benchmark tabletop rendering cost (no publication)
+name: Qualify high-density tabletop and benchmark rendering (no publication)
 on:
   push:
     branches: [main]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dpr: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1,2]') }}
+        dpr: ${{ fromJSON(github.event_name == 'push' && '[2]' || '[1,2]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:

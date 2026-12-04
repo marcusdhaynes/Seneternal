@@ -65,6 +65,7 @@ jobs:
       - name: Real browser regression suite
         env:
           SENETERNAL_BROWSER_SUITE: ${{ matrix.suite }}
+          SENETERNAL_TABLE_DPR: '1' # qualified full real tabletop suite
         run: node --experimental-strip-types tools/browser-controls-smoke.mjs
       - name: Retain browser diagnostics and timings
         if: always()
