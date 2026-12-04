@@ -1,0 +1,71 @@
+name: Recover qualified npm lockfile (one-time preparation)
+on:
+  push:
+    branches: [cicd-lockfile-preparation]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: seneternal-lockfile-preparation
+  cancel-in-progress: false
+env:
+  LOCK_SHA256: 0ff3d519624810a0f0abbccfd3887f3c5865f92661716fa0c7bb935fc9551d41
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/cicd-lockfile-preparation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47249198425
+          name: dependency-inventory-7592a9e56229534639bcdd72bc5303f1055187d1
+          path: recovered-lock
+      - name: Recover exact tested dependency graph
+        run: |
+          echo "$LOCK_SHA256  recovered-lock/package-lock.json" | sha256sum -c -
+          cp recovered-lock/package-lock.json package-lock.json
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm audit --audit-level=high
+      - run: npm test
+      - run: npm run check
+      - name: Confirm lock unchanged
+        run: echo "$LOCK_SHA256  package-lock.json" | sha256sum -c -
+  record:
+    needs: validate
+    if: github.ref == 'refs/heads/cicd-lockfile-preparation'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          github-token: ${{ github.token }}
+          run-id: 47249198425
+          name: dependency-inventory-7592a9e56229534639bcdd72bc5303f1055187d1
+          path: recovered-lock
+      - name: Record only validated lockfile on preparation branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/cicd-lockfile-preparation
+          echo "$LOCK_SHA256  recovered-lock/package-lock.json" | sha256sum -c -
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          cp recovered-lock/package-lock.json package-lock.json
+          git add package-lock.json
+          test "$(git diff --cached --name-only)" = package-lock.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Record exact qualified npm dependency lockfile'
+          git push origin "HEAD:$GITHUB_REF"

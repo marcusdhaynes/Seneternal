@@ -1,6 +1,13 @@
 name: Deploy to seneternal.com
 on:
   workflow_call:
+    secrets:
+      DREAMHOST_SSH_KEY:
+        required: true
+      DREAMHOST_SFTP_USER:
+        required: true
+      DREAMHOST_SFTP_HOST:
+        required: true
 permissions:
   contents: read
 jobs:
