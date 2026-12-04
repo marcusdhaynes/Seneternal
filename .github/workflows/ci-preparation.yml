@@ -42,3 +42,21 @@ jobs:
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run check
+      - name: Record paired cold and warm production compilation timings
+        env:
+          GITHUB_PAGES: 'false'
+          VITE_SENETERNAL_WS_URL: ''
+        run: |
+          set -euo pipefail
+          # Same runner, same revision, lock and output variant. Remove only
+          # generated compiler outputs for the initial cold compilation.
+          find apps/web -name '*.tsbuildinfo' -not -path '*/node_modules/*' -delete
+          rm -rf apps/web/dist
+          start=$(date +%s%3N)
+          npm run build
+          cold=$(( $(date +%s%3N) - start ))
+          start=$(date +%s%3N)
+          npm run build
+          warm=$(( $(date +%s%3N) - start ))
+          printf 'cold_build_ms=%s\nwarm_build_ms=%s\n' "$cold" "$warm" | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --exit-code -- package-lock.json

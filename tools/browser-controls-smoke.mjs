@@ -1,3 +1,4 @@
+import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
 import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
@@ -322,10 +323,31 @@ try{
   await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='overview');
   await settleCamera();
  };
+ // Diagnostic observations only: do not synthesize app state, alter the
+ // click threshold, retry failures, or relax any focus assertions.
+ await handPage.evaluate(()=>{
+  window.__focusEvents=[];
+  for(const type of ['pointerdown','pointerup','pointercancel','gotpointercapture','lostpointercapture','dblclick']){
+   window.addEventListener(type,e=>{
+    const target=e.target,host=document.querySelector('.pixi-host');
+    window.__focusEvents.push({type,at:performance.now(),eventTime:e.timeStamp,x:e.clientX,y:e.clientY,
+     target:target?.tagName,classes:target?.getAttribute?.('class'),pointerId:e.pointerId,
+     view:host?.dataset.tableView,transform:host?.dataset.cameraTransform});
+    if(window.__focusEvents.length>40)window.__focusEvents.shift();
+   },{capture:true,passive:true});
+  }
+ });
  const clickWorld=async(world)=>{
   const point=await project(world);
+  const hit=await handPage.evaluate(({x,y})=>{
+   const el=document.elementFromPoint(x,y),host=document.querySelector('.pixi-host');
+   return {target:el?.tagName,classes:el?.getAttribute('class'),viewport:[innerWidth,innerHeight],
+    camera:host?.dataset.cameraTransform,view:host?.dataset.tableView};
+  },point);
+  console.log('FOCUS click target:',JSON.stringify({world,point,hit}));
   await handPage.mouse.dblclick(point.x,point.y);
  };
+ try{
  await overview();
  await clickWorld(tcgMatCells(0).find(c=>c.row===0&&c.column===1));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self'&&document.querySelector('.focus-current')?.title==='Me');
@@ -342,6 +364,18 @@ try{
  await clickWorld({x:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.cos(theta),y:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.sin(theta)});
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='3'&&document.querySelector('.focus-current')?.title==='Single opponent');
  console.log('PASS: real double-click self mat, opponent mat and opponent name synchronize gold focus controls');
+ }catch(error){
+  console.error('FOCUS failure diagnostics:',JSON.stringify(await handPage.evaluate(()=>({
+    events:window.__focusEvents,view:document.querySelector('.pixi-host')?.dataset.tableView,
+    camera:document.querySelector('.pixi-host')?.dataset.cameraTransform,
+    opponent:document.querySelector('.pixi-host')?.dataset.opponentSeat,
+    focus:document.querySelector('.focus-current')?.title,
+    objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.objects?.map(({id,zone,x,y})=>({id,zone,x,y}))
+  }))));
+  try{await mkdir('ci-diagnostics',{recursive:true});await handPage.screenshot({path:'ci-diagnostics/table-focus-failure.png',timeout:15000});}
+  catch(screenshotError){console.error('Diagnostic screenshot unavailable:',String(screenshotError));}
+  throw error;
+ }
  await handPage.close();
  }
 }finally{await browser?.close();vite.kill();}

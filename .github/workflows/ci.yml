@@ -66,6 +66,14 @@ jobs:
         env:
           SENETERNAL_BROWSER_SUITE: ${{ matrix.suite }}
         run: node --experimental-strip-types tools/browser-controls-smoke.mjs
+      - name: Retain failed focus diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-diagnostics-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ci-diagnostics/
+          if-no-files-found: ignore
+          retention-days: 14
   relay:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

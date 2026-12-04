@@ -167,3 +167,138 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 | REPORT-01b | Critical | Final complete audit, repeat qualification, all applicable gates verified | U | U | 7592a9e | Outstanding items cannot be marked complete |
 
 **Previous 32.25%; current 33.25%; +1.00 percentage points.** 22 verified, 18 unverified, 18 pending, 3 blocked. No credit for new tests or native builds until executed. Mobile native and browser-extension packaging not evidenced by current repository; responsive web remains in scope. Existing native release workflow and distribution channels retained. No new releases are published by native qualification. The original one-time lock recovery workflow has been removed after successful validation (47249992851); lockfile remains on preparation branch. Main stays at 7592a9e until active run 47249198425 terminates. Next: verify tabletop result, integration of lockfile/qualified infrastructure, actual publications, then native package/signing and controlled performance evidence.
+
+
+## Round 4 observed evidence
+Production run 47249198425 completed failure: 931 tests, types, audit, both builds, controls and relay passed. Table job 144760238916 passed all ten hand placements but timed out at self focus assertion (line 331); both publications skipped. No application-code change authorized. Diagnostic capture adds exact pointer times, targets, camera state and a failure screenshot without changing any assertion. Next qualification must still pass all checks.
+
+Infrastructure run 47251297263 passed 4/4 fault-injection contracts, 931/931 unit tests, types, zero reported npm vulnerabilities. Same-run npm installation: 4030ms cold, 2462ms warm (38.91% lower); not a complete cold/warm build comparison.
+
+Actual web artifacts independently downloaded and verified: Pages 15798290471 outer SHA256 309733b0650e056535cf84fec62a1ca0d3c013756f4b659ad6a40a520d676942, inner 53160ccc7f18d085544b0409bf2b3be8811268a87d370399b552a6fb0448182b; DreamHost 15798560799 outer ac3248d634deb7d72098abe3ef404bb68c9fd000e9b2adcdbe0b84afc66c4cb7, inner 0f495b7c3b1e88f530156a3313aa45a0e1477a0644259e2b731851f8bd0c6486. Both ZIP CRC checks passed and each tar contained 53 entries with HTML and service worker. macOS ARM64 artifact 15801681602 outer 994cffb7f76bd71be4e92eb59d78786be2f116b6424ff8185898e1706b168bbe; inner 9cd62eacd765bd146fd3b5b70f1bcb07626a42dae00033cb6ac6d8111285f258; real DMG 25,524,955 bytes. Cargo lock candidate fbf081382d4270d141f21388005e00b059d71ba2e0517b31c21194c344a29725; do not adopt before comparing Windows/Linux candidates. No desktop launch/signing verification yet.
+
+### Observed runner timings (GitHub Jobs API, seconds)
+| Revision / runs | Job queue per job | Unit tests total | Browser tests total | Relay tests total | Build steps total | Runner-seconds | Publication |
+|---|---|---:|---:|---:|---:|---:|---|
+| ed3ae6da / 47238316018, 47238315815, 47238315935 | 2–5 | 45 | 1481 | 42 | 72 | 1909 | DreamHost and Pages passed (2s and 7s publication steps) |
+| 543b188 / 47242501134, 47242501295, 47242501205 | 2–10 | 51 | 2142 | 21 | 60 | 2402 | Pages only (6s publication step); other workflows failed |
+| 7592a9e / 47249198425 | 3–4 | 14 | 1107 | 83 | 42 | 1467 | Both skipped |
+
+Consolidated failed run used 38.93% fewer observed runner-seconds vs previous failed revision's three runs, and 23.15% fewer vs last successful baseline. This is not equivalent successful end-to-end performance qualification: workload and runner timing differ, and publication was skipped. Current packaging steps rounded to 0s by Jobs API; upload steps 2–3s. Build steps 21s each, Vite 7.74/8.06s. Queue time measured job created_at→started_at, runner consumption started_at→completed_at; excludes skipped jobs. Controlled cold/warm compilation measurement added to independent benchmark workflow, not yet run. Main now integrates validated lock and all preparation improvements after prior production run finished; existing native qualification continues on original branch and no checkpoints changed.
+
+## Weighted acceptance ledger — round 4
+Each subtask has equal weight inside its category; only V earns credit. V=verified, U=unverified, P=pending qualification, B=blocked. Same 61 acceptance criteria and denominators as round 3. Previous status is round 3 current status; no scope reductions.
+
+### Comprehensive Infrastructure Audit (5%) — 2/4 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| AUD-01a | High | Inventory four original workflows and manifests | V | V | 7592a9e / 47242501134 | All workflows and package/Tauri manifests inspected |
+| AUD-01b | High | Classify recent failed, cancelled and successful jobs from actual logs | V | V | 7592a9e / 47242501295 | Historical selector, Vite reload, Pages service and cancellation evidence |
+| AUD-02a | High | Verify repository permissions, branch protections and Pages settings | B | B | 7592a9e | Connector denied admin endpoints |
+| AUD-02b | High | Verify native release history, signing, external host configuration | B | B | 7592a9e | Admin/release and host access incomplete |
+
+### Root-Cause Failure Resolution (15%) — 1/4 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| FAIL-01a | Critical | Fix strict canvas locator and pass all actual focus assertions | P | U | 7592a9e / 47249198425 | Selector fixed; actual self focus assertion timed out at line 331 after ten hand transfers. New non-invasive diagnostics; no application fix authorized. |
+| FAIL-02a | High | Classify prior failures and retain regression coverage | V | V | 7592a9e / 47242501134 | Logs and actual unit/controls/relay checks retained |
+| FAIL-02b | High | Resolve all new deterministic infrastructure failures | U | U | 7592a9e / 47249198425 | Self focus regression unresolved; do not weaken gate or alter app. |
+| FAIL-02c | High | Handle transient Pages service failure safely, demonstrate recovery | U | U | 7592a9e / 47156190961 | Artifact polling/retry does not prove Pages recovery |
+
+### Build Speed Optimization (15%) — 2/6 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| SPEED-01 | High | Execute shared unit/type/security and relay checks once per revision | V | V | 7592a9e / 47249198425 | Qualify and relay jobs succeeded once |
+| SPEED-02 | High | Run independent browser shards without losing any assertions | P | U | 7592a9e / 47249198425 | Controls passed and all ten hand transfers passed, but focus failed; coverage retained. |
+| SPEED-03 | High | Compile each distinct target once, retain revision artifacts | V | V | 7592a9e / 47249198425 | Both build jobs passed; publication reuse tracked separately |
+| SPEED-04 | High | Verify content-keyed caching and cold/warm install/build benchmark | P | P | 9bf9a56 / 47251297263 | Paired npm install: 4030ms cold, 2462ms warm (38.91% less); build benchmark still required. |
+| SPEED-05 | Medium | Dependency-aware execution; safe incremental/compiler cache and checkout optimization | U | U | 7592a9e | No safe change classifier or compiler cache verified |
+| REPORT-01a | High | Measure queue, test, package, deploy, total publication and runner consumption comparably | U | U | 7592a9e / 47249198425 | Job timing and runner consumption baseline now recorded below; successful comparable publication and cold/warm build still unverified. |
+
+### Independent Platform Qualification (10%) — 1/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| PLATFORM-01a | High | Separate web build targets and relevant shared qualification prerequisites | V | V | 7592a9e / 47249198425 | Independent build jobs both succeeded; publication isolation tracked separately |
+| PLATFORM-01b | High | Demonstrate independent publication and shared gate enforcement | P | U | 7592a9e / 47249198425 | Shared gate correctly blocked both publications after table failure; independent publication still unverified. |
+| PLATFORM-02w | High | Qualify actual Windows installer and compatibility | P | P | 961f807 | New non-publishing native qualification |
+| PLATFORM-02m | High | Qualify actual macOS installer and compatibility | P | U | 9bf9a56 / 47251297194 | macOS arm64 DMG built and archive retrieved/verified; install/launch compatibility remains unverified. |
+| PLATFORM-02l | High | Qualify actual Linux installer and compatibility | P | P | 961f807 | New non-publishing native qualification |
+
+### Test Reliability and Coverage (10%) — 3/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| TEST-01a | High | All existing unit/type tests pass without assertion reduction | V | V | 7592a9e / 47249198425 | 931 tests + TypeScript |
+| TEST-01b | High | Controls, deck resize and actual Lua browser tests pass | V | V | 7592a9e / 47249198425 | Controls job 144760238759 |
+| TEST-01c | High | Live relay, ten hand transfers and Play 00 semantics pass | V | V | 7592a9e / 47249198425 | Relay 144760238917 |
+| TEST-01d | High | Full tabletop pointer and focus tests pass | P | U | 7592a9e / 47249198425 | Ten real hand transfer rounds passed; self focus failed. Diagnostic logging retains exact assertions. |
+| TEST-02 | Medium | Audit all remaining fragile waits, repeat representative qualification | U | U | 7592a9e | Repeat tests and timing review required |
+
+### Infrastructure Resilience and Recovery (10%) — 2/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| RES-01a | High | Test bounded network retry and reject deterministic HTTP failures | P | V | 9bf9a56 / 47251297263 | Job 144767393221 verified transient 503 retry, deterministic 404 rejection and stale asset rejection. |
+| RES-02a | High | Verify archive round trip, target/revision mismatch and corruption rejection | P | V | 9bf9a56 / 47251297263 | Job 144767393221 passed both archive round-trip, mismatch, corruption, missing asset and wrong target tests. |
+| RES-02b | High | Prove indexed Pages artifact and bounded publication verification | P | U | 7592a9e / 47249198425 | Artifact indexed and verified; Pages publication skipped due browser gate. |
+| RES-03a | Medium | Registry/cache/runner/native prerequisites bounded recovery | U | U | 7592a9e | No verified retry policies yet |
+| RES-03b | High | Recover SSH/DNS/transfer failures without partial publication | U | U | 7592a9e | Requires staging/host qualification |
+
+### Dependency and Toolchain Stability (5%) — 2/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| TOOL-01a | High | Pin Node and web actions to tested immutable versions | V | V | 7592a9e / 47249198425 | Pinned workflow ran successfully |
+| TOOL-02a | High | Recover exact npm lock and prove npm ci, audit, tests and checksum | V | V | 961f807 / 47249992851 | Jobs 144762974361 and 144763331958 success; SHA verified |
+| TOOL-02b | High | Enforce committed npm lock on main and repeated qualification | U | P | 961f807 / 47249992851 | Exact tested lockfile integrated on main with this round's commit; repeat full qualification pending. |
+| TOOL-01b | High | Pin native action and compiler/SDK, verify native builds | P | P | 961f807 | Actions pinned; Rust stable resolution and native validation pending |
+| TOOL-02c | High | Verify Cargo lock consistency across platforms and commit safe lock | P | P | 961f807 | Native runs generate candidate lockfiles; compare before integration |
+
+### Queue and Concurrency Management (5%) — 1/4 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| QUEUE-01a | High | Prove superseded development cancellation is safe | U | U | 7592a9e | Job groups defined; overlap verification pending |
+| QUEUE-01b | Critical | Never interrupt active production publication | U | U | 7592a9e | Serialized configuration; overlap drill pending |
+| QUEUE-01c | Critical | Reject stale revision before publication and prevent late overwrite | U | U | 7592a9e | Guard present, overlap drill pending |
+| QUEUE-01d | High | Avoid restarting running production qualification for independent work | V | V | 8ccb5a6 / 47249198425 | Separate preparation branch; main unchanged |
+
+### Artifact and Release Management (5%) — 3/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| ART-01a | High | Revision-bound target artifacts uploaded and indexed | V | V | 7592a9e / 47249198425 | Artifacts 15798290471 and 15798560799 |
+| ART-01b | Critical | Integrity-verified retrieval, target mismatch/corruption rejection | P | V | 7592a9e / 47249198425; 9bf9a56 / 47251297263 | Downloaded both actual artifact ZIPs, verified GitHub SHA256, inner tar manifest checksum and expected files; fault-injection mismatch/corruption tests passed. |
+| ART-01c | High | Native installer package naming, checksum, accessibility and release format | P | P | 9bf9a56 / 47251297194 | macOS artifact 15801681602 verified zip, inner archive SHA256 and DMG size; other platforms/release verification pending. |
+| ART-01d | High | Durable known checkpoint artifact and checksum | V | V | 543b188 / 47242501205 | Archived Pages build SHA and checkpoint refs preserved |
+| ART-01e | High | Verify update mechanisms, retention and published release assets | U | U | 7592a9e | No native release created or overwritten |
+
+### Live Deployment and Cache Verification (5%) — 0/4 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| LIVE-01a | Critical | Verify intended custom-domain revision and actual assets | P | U | 7592a9e / 47249198425 | Production publication skipped; prior known-good site unchanged by workflow. |
+| LIVE-01b | Critical | Verify intended Pages revision and actual assets | P | U | 7592a9e / 47249198425 | Production publication skipped; prior Pages build unchanged by workflow. |
+| WEB-02a | High | Verify service worker/cache invalidation and offline behavior | U | U | 7592a9e | No SW/application change; offline test required |
+| WEB-02b | High | Verify old open tabs, old chunks and user data preservation after update | U | U | 7592a9e | Retention configured; behavior qualification pending |
+
+### Security and Permission Integrity (5%) — 2/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| SEC-01a | High | Run dependency audit without suppressing findings | V | V | 7592a9e / 47249198425 | 0 vulnerabilities; repeated in lock validation |
+| SEC-01b | High | Least privilege workflow and named secret scoping | U | U | 961f807 | Explicit scoping prepared; actual deploy and release roles pending |
+| SEC-01c | Critical | Validate SSH host identity using independently trusted key | B | B | 7592a9e | Trusted host key/host administration not available |
+| SEC-02 | High | Verify native signing and release protections; no publication without qualification | P | P | 961f807 | Non-publishing package run pending; signing not yet qualified |
+| SEC-01d | High | No credentials/data exposed or new paid services added by diff | V | V | 7592a9e | Infrastructure-only changes, public standard runners |
+
+### Application Preservation Verification (5%) — 3/4 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| PRE-01a | Critical | Compare baseline and infrastructure diff; zero source/assets/behavior modifications | V | V | 7592a9e / 961f807 | Git tree and changed paths inspected |
+| PRE-01b | Critical | No database/account/preference/security changes by infrastructure work | V | V | 7592a9e | No backend or production-data writes; only CI checks in test rooms |
+| PRE-01c | Critical | Checkpoint branches match exact original SHAs | V | V | 543b188 / ed3ae6da | Both refs checked |
+| PRE-01d | High | Validate full proposed syntax/config/dependencies and relevant builds before final integration | U | U | 961f807 | GitHub checks partial; local repo unavailable; final integration still pending |
+
+### Rollback and Regression Prevention (5%) — 3/5 verified
+| ID | Priority | Acceptance criterion | Previous | Current | Commit / run | Evidence / blocker |
+|---|---|---|---|---|---|---|
+| ROLLBACK-01a | Critical | Preserve immutable checkpoint identities and existing production deployment | V | V | 543b188 / ed3ae6da | Both refs preserved; no production rollback |
+| ROLLBACK-01b | High | Recover checkpoint build artifact and match backend code | V | V | 543b188 / 47242501205 | Prior archive and version 10 engine verified |
+| ROLLBACK-01c | Critical | Demonstrate safe publication and rollback drill without affecting production data | U | U | 7592a9e | Full atomicity/rollback drill pending |
+| PREVENT-01 | High | Maintain durable per-failure regression evidence and completion register | V | V | 7592a9e | Register maintained and failure-specific test preserved |
+| REPORT-01b | Critical | Final complete audit, repeat qualification, all applicable gates verified | U | U | 7592a9e | Outstanding items cannot be marked complete |
+
+**Previous 33.25%; current 38.25%; +5.00 percentage points.** 25 verified, 25 unverified, 8 pending, 3 blocked. Next: obtain actual focus diagnostics, resolve infrastructure-only findings, verify new main qualification, compare native Cargo lock candidates and run controlled build benchmark. App changes are forbidden under directive.
