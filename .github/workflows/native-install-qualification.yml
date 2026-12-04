@@ -1,0 +1,83 @@
+name: Qualify actual native installers (no publication)
+on:
+  push:
+    branches: [cicd-native-lock-qualification]
+    paths: ['.github/workflows/native-install-qualification.yml', 'tools/ci-native-install.*']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, macos-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 25
+    concurrency:
+      group: seneternal-native-install-${{ matrix.platform }}
+      cancel-in-progress: false
+    env:
+      QUALIFIED_REVISION: 0b3204a266d46c9d7a45639919a963d3c0554afd
+      SOURCE_RUN: '47258052984'
+      PACKAGE_NAME: native-qualification-${{ matrix.platform }}-0b3204a266d46c9d7a45639919a963d3c0554afd
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+      - name: Wait for exact previously built artifact to be indexed
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 24); do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" --jq "[.artifacts[] | select(.name == \"$PACKAGE_NAME\" and .expired == false)] | length") || count=0
+            if [ "$count" = 1 ]; then exit 0; fi
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .status) || status=unknown
+            if [ "$status" = completed ]; then echo 'Expected artifact missing from completed source run' >&2; exit 1; fi
+            if [ "$attempt" != 24 ]; then sleep 10; fi
+          done
+          echo 'Expected artifact did not become available within bounded wait' >&2
+          exit 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ env.PACKAGE_NAME }}
+          run-id: 47258052984
+          github-token: ${{ github.token }}
+          path: native-audit
+      - name: Verify archive and extract only intended installer files
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tools/ci-native-install.mjs
+          mkdir -p bundle install-evidence
+          case "$RUNNER_OS" in
+            Windows) tar -xzf native-audit/native-package.tar.gz -C bundle ./msi/Seneternal_0.1.0_x64_en-US.msi ./nsis/Seneternal_0.1.0_x64-setup.exe ;;
+            macOS) tar -xzf native-audit/native-package.tar.gz -C bundle ./dmg/Seneternal_0.1.0_aarch64.dmg ;;
+            Linux) tar -xzf native-audit/native-package.tar.gz -C bundle ./deb/Seneternal_0.1.0_amd64.deb ./rpm/Seneternal-0.1.0-1.x86_64.rpm ./appimage/Seneternal_0.1.0_amd64.AppImage ;;
+            *) exit 1 ;;
+          esac
+      - name: Install and launch Windows MSI and NSIS packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/ci-native-install.ps1
+      - name: Install DEB and launch DEB and AppImage under virtual display
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tools/ci-native-install.sh linux
+      - name: Mount DMG, copy app and verify visible macOS window
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash tools/ci-native-install.sh macos
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-install-evidence-${{ matrix.platform }}-${{ github.sha }}
+          path: install-evidence/
+          if-no-files-found: warn
+          retention-days: 30
