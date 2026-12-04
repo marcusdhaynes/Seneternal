@@ -1,0 +1,93 @@
+name: Qualify isolated publication gates (intentional negative tests)
+on:
+  push:
+    branches: [cicd-cache-recovery]
+    paths: ['.github/workflows/publication-gate-qualification.yml','tools/ci-revision-guard.sh','tools/ci-revision-guard.test.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  shared-pass:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+      - run: node --test tools/ci-revision-guard.test.mjs
+  shared-fail:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo 'EXPECTED: injected shared qualification failure; no production actions'
+          exit 1
+  dreamhost-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: web-dreamhost-c842b585335bf3315c90a40781370f77d70a85c9
+          run-id: 47261464451
+          github-token: ${{ github.token }}
+          path: ci-artifact
+      - run: GITHUB_SHA=c842b585335bf3315c90a40781370f77d70a85c9 node tools/ci-artifact.mjs unpack dreamhost
+  pages-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: web-pages-c842b585335bf3315c90a40781370f77d70a85c9
+          run-id: 47261464451
+          github-token: ${{ github.token }}
+          path: ci-artifact
+      - name: Inject wrong artifact revision (expected failure)
+        run: GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa node tools/ci-artifact.mjs unpack pages
+  dreamhost-publish:
+    needs: [shared-pass,dreamhost-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: echo 'PASS synthetic DreamHost publication gate; no hosting credentials or writes'
+  pages-publish:
+    needs: [shared-pass,pages-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: exit 92
+  shared-block-dreamhost:
+    needs: [shared-fail,dreamhost-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: exit 93
+  shared-block-pages:
+    needs: [shared-fail,dreamhost-build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: exit 94
+  verify:
+    if: always()
+    needs: [shared-pass,shared-fail,dreamhost-build,pages-build,dreamhost-publish,pages-publish,shared-block-dreamhost,shared-block-pages]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Assert actual GitHub job dependency outcomes
+        run: |
+          node -e 'const a=require("node:assert/strict"),n=JSON.parse(process.env.RESULTS);for(const [k,v] of Object.entries({"shared-pass":"success","shared-fail":"failure","dreamhost-build":"success","pages-build":"failure","dreamhost-publish":"success","pages-publish":"skipped","shared-block-dreamhost":"skipped","shared-block-pages":"skipped"})){a.equal(n[k].result,v,k);console.log("PASS: "+k+" = "+v)}'
+          echo 'PASS: isolated gate qualification; overall red is intentional because two upstream jobs fail'

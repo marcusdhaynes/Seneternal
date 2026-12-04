@@ -31,9 +31,7 @@ jobs:
       - name: Reject stale publication
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          actual=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
-          test "$actual" = "$GITHUB_SHA" || { echo "::error::Superseded revision $GITHUB_SHA; current main is $actual"; exit 1; }
+        run: bash tools/ci-revision-guard.sh
       - name: Deploy to DreamHost over SSH (rsync + deploy key)
         env:
           SSH_KEY: ${{ secrets.DREAMHOST_SSH_KEY }}
