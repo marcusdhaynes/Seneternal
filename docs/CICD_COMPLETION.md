@@ -2026,3 +2026,6 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 
 
 **Previous 61.50%; current 61.50%; +0.00 percentage points.** 39 verified, 7 unverified, 12 pending, 3 blocked. Next: inspect full corrected tabletop, actual production and SSH recovery evidence; integrate only verified infrastructure and qualify distinct update/real host/release security. No acceptance criteria reduced.
+
+## Round 16 supplemental workflow reference
+SSH recovery implementation 745be4196fc448f3e47ffd2734c2b8a97d301b2b, [run 47285267283](https://github.com/marcusdhaynes/Seneternal/actions/runs/47285267283): recovery 144880310147 (in_progress). No new credit until execution passes. Docs-only branch update does not trigger another workflow. Production and benchmark runs still active at last inspection; main unchanged.
