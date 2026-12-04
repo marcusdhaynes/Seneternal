@@ -388,7 +388,21 @@ try{
    if(actual.canvas&&!actual.card&&actual.camera===transform){selected=actual;break;}
   }
   assert.ok(selected,'No exposed canvas point on intended focus target: '+JSON.stringify({world,hits}));
-  console.log('FOCUS click target:',JSON.stringify({world,selected}));
+  // Wait for a responsive real renderer before the one real double-click.
+  // The app measures pointer-down/up wall time (500 ms), not event timestamps.
+  // A >6 s stalled handler was observed on the overloaded DPR2 runner.
+  // Do not change app timing, retry a gesture or synthesize a focus result.
+  const samples=await handPage.evaluate(()=>new Promise((resolve,reject)=>{
+   let last=performance.now(),good=[],all=[],done=false;
+   const timeout=setTimeout(()=>{done=true;reject(new Error('Renderer did not become responsive before focus input: '+JSON.stringify(all.slice(-20))));},60000);
+   function frame(now){if(done)return;const gap=now-last;last=now;all.push(gap);if(gap>0&&gap<=100)good.push(gap);else good=[];
+    if(good.length>=5){done=true;clearTimeout(timeout);resolve(good);return;}requestAnimationFrame(frame);}
+   requestAnimationFrame(frame);
+  }));
+  const [readyHit]=await inspect([selected]);
+  assert.ok(readyHit.canvas&&!readyHit.card&&readyHit.camera===transform,'Focus target changed during responsiveness qualification');
+  console.log('FOCUS responsive frame samples:',JSON.stringify(samples));
+  console.log('FOCUS click target:',JSON.stringify({world,selected:readyHit}));
   await handPage.mouse.dblclick(selected.x,selected.y);
  };
 

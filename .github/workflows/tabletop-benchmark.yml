@@ -1,7 +1,7 @@
 name: Qualify high-density tabletop and benchmark rendering (no publication)
 on:
   push:
-    branches: [main]
+    branches: [main, cicd-round17-evidence]
     paths: ['apps/**','packages/**','package-lock.json','tools/browser-controls-smoke.mjs']
   workflow_dispatch:
 permissions:
