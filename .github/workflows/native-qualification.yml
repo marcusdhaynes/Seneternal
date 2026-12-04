@@ -1,7 +1,7 @@
 name: Qualify native desktop packages (no publication)
 on:
   push:
-    branches: [main, cicd-convergence]
+    branches: [main]
     paths:
       - '.github/workflows/native-qualification.yml'
       - 'package-lock.json'
