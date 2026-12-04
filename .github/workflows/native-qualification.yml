@@ -1,10 +1,11 @@
 name: Qualify native desktop packages (no publication)
 on:
   push:
-    branches: [cicd-lockfile-preparation, cicd-windows-qualification]
+    branches: [main, cicd-lockfile-preparation, cicd-windows-qualification]
     paths:
       - '.github/workflows/native-qualification.yml'
       - 'package-lock.json'
+      - '.gitattributes'
       - 'apps/web/src-tauri/**'
   workflow_dispatch:
   workflow_call:

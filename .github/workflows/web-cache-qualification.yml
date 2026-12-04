@@ -1,0 +1,68 @@
+name: Qualify web cache and offline behavior (no publication)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/web-cache-qualification.yml', 'tools/ci-web-cache.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [dreamhost, pages]
+    concurrency:
+      group: seneternal-cache-qualification-${{ matrix.target }}
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ matrix.target }}
+      CURRENT_REVISION: 0752472465e8b177d1588ef211c4d63a76d83778
+      PRIOR_REVISION: 7592a9e56229534639bcdd72bc5303f1055187d1
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: web-${{ matrix.target }}-0752472465e8b177d1588ef211c4d63a76d83778
+          run-id: 47256499738
+          github-token: ${{ github.token }}
+          path: ci-artifact
+      - name: Extract verified currently published target
+        shell: bash
+        run: |
+          set -euo pipefail
+          GITHUB_SHA="$CURRENT_REVISION" node tools/ci-artifact.mjs unpack "$TARGET"
+          mkdir -p cache-fixtures
+          mv apps/web/dist cache-fixtures/current
+          rm -rf ci-artifact
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: web-${{ matrix.target }}-7592a9e56229534639bcdd72bc5303f1055187d1
+          run-id: 47249198425
+          github-token: ${{ github.token }}
+          path: ci-artifact
+      - name: Extract verified earlier target
+        shell: bash
+        run: |
+          set -euo pipefail
+          GITHUB_SHA="$PRIOR_REVISION" node tools/ci-artifact.mjs unpack "$TARGET"
+          mv apps/web/dist cache-fixtures/prior
+      - name: Install browser qualification harness
+        run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium --with-deps
+      - name: Exercise actual service worker and application artifacts on isolated loopback
+        run: node tools/ci-web-cache.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: cache-evidence-${{ matrix.target }}-${{ github.sha }}
+          path: cache-evidence/
+          if-no-files-found: warn
+          retention-days: 30

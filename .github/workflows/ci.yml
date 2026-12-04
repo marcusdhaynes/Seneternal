@@ -25,7 +25,7 @@ jobs:
           npm ci --no-audit --no-fund
       - run: npm test
       - name: Verify CI artifact and network recovery contracts
-        run: node --test tools/ci-infrastructure.test.mjs
+        run: node --test tools/ci-infrastructure.test.mjs tools/ci-native-lock.test.mjs
       - run: npm run check
       - name: Dependency vulnerability gate
         run: npm audit --audit-level=high
