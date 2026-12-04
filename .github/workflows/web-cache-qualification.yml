@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ fromJSON(github.ref == 'refs/heads/cicd-cache-recovery' && github.event_name == 'push' && '["dreamhost"]' || inputs.target == 'dreamhost' && '["dreamhost"]' || inputs.target == 'pages' && '["pages"]' || '["dreamhost","pages"]') }}
+        target: ${{ fromJSON(inputs.target == 'dreamhost' && '["dreamhost"]' || inputs.target == 'pages' && '["pages"]' || '["dreamhost","pages"]') }}
     concurrency:
       group: seneternal-cache-qualification-${{ matrix.target }}
       cancel-in-progress: false

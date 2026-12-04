@@ -18,10 +18,12 @@ const inspect=async root=>{
 };
 const old=await inspect(prior),fresh=await inspect(current);
 const evidence={target,prior:old,current:fresh,checks:[],errors:[],distinctEntry:old.js!==fresh.js,distinctWorker:old.workerSha!==fresh.workerSha};
-let active=prior;
+let active=prior,networkAvailable=true;
+const offlineOriginRequests=[];
 const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2','.wasm':'application/wasm'};
 const server=createServer(async(req,res)=>{
  try{
+  if(!networkAvailable){offlineOriginRequests.push(req.url);req.socket.destroy();return;}
   const pathname=new URL(req.url,'http://localhost').pathname;
   res.setHeader('Cache-Control','no-store');
   if(pathname==='/__ci_seed'||pathname===prefix+'__ci_probe'){res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>CI seed</title>');return;}
@@ -104,6 +106,10 @@ try{
  assert.equal(oldHash,old.jsSha);
  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('seneternal.book.design'),localStorage.getItem('ci-update-sentinel')]),['journal','persisted']);
  pass('staged actual artifact switch preserves open tab, exact prior entry and synthetic guest preference');
+ // Playwright's page offline emulation did not disable worker-origin fetches.
+ // Independently cut the origin at the transport layer, including keep-alives.
+ networkAvailable=false;
+ server.closeAllConnections();
  await context.setOffline(true);
  await page.reload({waitUntil:'domcontentloaded',timeout:60000});await ready(page);
  assert.equal(await page.locator('script[type=module][src]').first().getAttribute('src'),fresh.js);
@@ -111,7 +117,10 @@ try{
  await probe.bringToFront();await control(probe);
  assert.equal(await moduleError(probe,'offline'),true);
  assert.equal(await cached(probe,prefix+'assets/ci-missing-module.js?phase=offline'),null);
+ // Browser events are delivered asynchronously; wait for the actual failed request.
+ for(let i=0;i<100&&!observed.some(r=>r.url.endsWith('phase=offline')&&r.failure);i++)await new Promise(r=>setTimeout(r,100));
  assert.ok(observed.some(r=>r.url.endsWith('phase=offline')&&r.failure),'Expected offline network failure, not HTML fallback');
+ assert.ok(!observed.some(r=>r.url.endsWith('phase=offline')&&r.status===200),'Unexpected offline HTTP response');
  assert.deepEqual(await page.evaluate(()=>[localStorage.getItem('seneternal.book.design'),localStorage.getItem('ci-update-sentinel')]),['journal','persisted']);
  pass('offline reload renders actual application from cached exact assets, rejects missing module and preserves local preference');
  if(!evidence.distinctEntry)console.log('LIMITATION: earlier/current entry paths identical; no distinct old chunk proof');
@@ -119,6 +128,7 @@ try{
 }catch(error){evidence.failure=String(error.stack||error);if(page)await page.screenshot({path:'cache-evidence/failure.png',timeout:5000}).catch(()=>{});throw error;}
 finally{
  evidence.moduleRequests=observed;
+ evidence.offlineOriginRequests=offlineOriginRequests;
  await writeFile('cache-evidence/results.json',JSON.stringify(evidence,null,2));
  await browser?.close();server.closeAllConnections();await new Promise(r=>server.close(r));
 }

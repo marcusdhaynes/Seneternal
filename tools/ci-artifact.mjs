@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {performance} from 'node:perf_hooks';
 import {mkdir,readFile,writeFile,rm,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
@@ -6,6 +7,7 @@ const [mode,target]=process.argv.slice(2);
 assert.ok(['pack','unpack'].includes(mode));assert.ok(['pages','dreamhost'].includes(target));
 const sha=process.env.GITHUB_SHA;assert.match(sha??'',/^[a-f0-9]{40}$/);
 const path='ci-artifact',archive=path+'/dist.tar',metadata=path+'/manifest.json',dist='apps/web/dist';
+const started=performance.now();
 const digest=async()=>createHash('sha256').update(await readFile(archive)).digest('hex');
 function tar(...args){const result=spawnSync('tar',args,{stdio:'inherit'});assert.equal(result.status,0,'tar failed');}
 async function validate(){
@@ -28,4 +30,6 @@ if(mode==='pack'){
  assert.equal(manifest.revision,sha);assert.equal(manifest.target,target);assert.equal(manifest.sha256,await digest());
  await rm(dist,{recursive:true,force:true});await mkdir(dist,{recursive:true});tar('-xf',archive,'-C',dist);await validate();
 }
+const elapsedMs=Number((performance.now()-started).toFixed(3));
+console.log('CI_ARTIFACT_TIMING '+JSON.stringify({mode,target,revision:sha,elapsedMs,archiveBytes:(await stat(archive)).size}));
 console.log('PASS: '+mode+' '+target+' '+sha);
