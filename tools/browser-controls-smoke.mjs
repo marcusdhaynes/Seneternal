@@ -188,6 +188,7 @@ try{
  // The fan can render before the Pixi scene exists. Wait for the actual
  // canvas and artwork, then issue focus; otherwise startup races the click.
  await handPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform&&!!document.querySelector('img[data-game-card-id="placement-target"]'),null,{timeout:120000,polling:250});
+ assert.equal(await handPage.locator('.pixi-host').getAttribute('data-scene-ready'),'0','First visible scene must include the authoritative initial snapshot');
  // The focus button is not a navigation control. Use real pointer clicks
  // without Playwright's unrelated scheduled-navigation wait.
  const clickFocus=async()=>{await focus.waitFor({state:'visible'});const b=await focus.boundingBox();assert.ok(b);await handPage.mouse.click(b.x+b.width/2,b.y+b.height/2);};
@@ -301,9 +302,20 @@ try{
   const angle=viewerTableRotation(0),dx=world.x-BOARD_CENTER,dy=world.y-BOARD_CENTER;
   return {x:rect.x+x+sx*(BOARD_CENTER+dx*Math.cos(angle)-dy*Math.sin(angle)),y:rect.y+y+sy*(BOARD_CENTER+dx*Math.sin(angle)+dy*Math.cos(angle))};
  };
+ const settleCamera=async()=>{
+  await handPage.waitForFunction(()=>{
+   const host=document.querySelector('.pixi-host'),key=host?.dataset.cameraTransform;
+   if(!key)return false;
+   const now=performance.now(),prior=window.__focusCameraSample;
+   if(!prior||prior.key!==key){window.__focusCameraSample={key,at:now};return false;}
+   return now-prior.at>=400;
+  },null,{timeout:60000,polling:150});
+ };
  const overview=async()=>{
+  await handPage.evaluate(()=>{window.__focusCameraSample=null;});
   await handPage.keyboard.press('0');
   await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='overview');
+  await settleCamera();
  };
  const clickWorld=async(world)=>{
   const point=await project(world);

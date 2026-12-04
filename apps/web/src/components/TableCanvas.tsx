@@ -1791,6 +1791,7 @@ type EyeView={
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
 export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,onFocusChange,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
   const [ready,setReady]=useState(false);
+  const initialArtwork=useRef(new Map<string,HTMLImageElement>());
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
   // A completed die roll takes LCD priority over a previously queued
   // selection until the player explicitly selects another die.
@@ -2624,6 +2625,31 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     }
   };
 
+  // Request the actual visible artwork as soon as the authoritative game
+  // snapshot is available, independently of GPU initialization and material
+  // construction. Keep only in-flight/decoded image objects in memory;
+  // no new disk cache or local copy of the game is required.
+  useLayoutEffect(()=>{
+    const urls=new Set<string>();
+    const tops=new Map<string,TableObject>();
+    for(const o of state.objects){
+      if(o.zone==='DECK'){
+        const key=state.kind==='tcg'?String(o.matSeat??seat):o.id.split('-')[0];
+        const prior=tops.get(key);if(!prior||o.order<prior.order)tops.set(key,o);
+      }else if(o.kind==='card'||o.kind==='deck'){
+        const frame=o.frameUrls?.length?o.frameUrls[nearestFrameIndex(seat,o.rotation,o.frameUrls.length)]:undefined;
+        const url=o.faceUp?(frame||o.faceUrl||''):o.backUrl||'';
+        if(url)urls.add(url);
+      }
+    }
+    for(const o of tops.values()){const url=o.faceUp?o.faceUrl:o.backUrl;if(url)urls.add(url);}
+    for(const url of urls){
+      if(initialArtwork.current.has(url))continue;
+      const image=new Image();image.decoding='async';image.src=url;
+      initialArtwork.current.set(url,image);
+    }
+    for(const url of initialArtwork.current.keys())if(!urls.has(url))initialArtwork.current.delete(url);
+  },[state,seat]);
   useEffect(()=>{
     let disposed=false;let resizeObserver:ResizeObserver|undefined;
     let unregisterFixedControls=()=>{};
@@ -2631,19 +2657,23 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     (async()=>{
       // Allocate only the visible viewport, not an 8000×8000 high-DPI
       // world framebuffer. World coordinates remain independent of resolution.
-      await app.init({width:Math.max(100,mount.current?.clientWidth??window.innerWidth),height:Math.max(100,mount.current?.clientHeight??window.innerHeight),backgroundColor:0x101e1d,antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),preference:'webgl',autoDensity:true});
-      // Both user's bundled felt patterns are decoded before first paint.
-      // A decode failure for one preset must not hide the other.
-      const textureLoads=await Promise.allSettled([
+      // Decode material/control assets and initialize the GPU in parallel.
+      // The old serial chain started all image requests only after WebGL
+      // and both control-reference decoders completed.
+      const rendererInit=app.init({width:Math.max(100,mount.current?.clientWidth??window.innerWidth),height:Math.max(100,mount.current?.clientHeight??window.innerHeight),backgroundColor:0x101e1d,antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),preference:'webgl',autoDensity:true});
+      const textureLoading=Promise.allSettled([
         preloadEmeraldFeltTexture(),preloadGrayFeltTexture(),
         preloadApprovedViewControl('castle'),preloadApprovedViewControl('eye'),
         ...(customFloorPattern?[preloadCustomFloorTexture(customFloorPattern)]:[])
       ]);
+      const [,textureLoads]=await Promise.all([rendererInit,textureLoading]);
       for(const result of textureLoads)if(result.status==='rejected')
         console.warn('Bundled felt texture unavailable:',result.reason);
       if(disposed){app.destroy(true);return;}
       const scene=new Container(),board=new Container();board.position.set(BOARD_CENTER,BOARD_CENTER);board.pivot.set(BOARD_CENTER,BOARD_CENTER);
-      scene.addChild(board);app.stage.addChild(scene);mount.current?.appendChild(app.canvas);
+      scene.addChild(board);app.stage.addChild(scene);
+      // Never expose an empty renderer while React constructs its first scene.
+      app.canvas.style.visibility='hidden';mount.current?.appendChild(app.canvas);
       session.current={app,scene,board};setReady(true);
       let lastWidth=0,lastHeight=0;
       const normalizeFixedControls=()=>{
@@ -2893,9 +2923,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       unregisterFixedControls();
       session.current=null;try{app.destroy(true);}catch{/* init may still be in flight */}};
   },[]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     const current=session.current;
-    if(!current)return;
+    if(!current||!ready)return;
     const {app,board}=current;
     builtSceneKey.current=sceneKey;
     animations.current.forEach(id=>cancelAnimationFrame(id));animations.current=[];
@@ -3425,7 +3455,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       // This prevents blank decks on slow networks or large tables.
       img.dataset.originalUrl=original;
       img.dataset.fallbackAttempted='0';
-      img.src=original;
+      if(img.getAttribute('src')!==original)img.src=original;
+      if(img.complete&&img.naturalWidth>0&&img.isConnected)img.style.display='block';
       if(preferred!==original){
         const upgrade=new Image();
         upgrade.decoding='async';
@@ -3720,7 +3751,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           }
           if(!img.isConnected)imagesRoot.appendChild(img);
         }else{
-          img=document.createElement('img');
+          // Reuse the already requested network image for the first visible
+          // instance. Other cards sharing this URL use normal browser request
+          // coalescing. Do not start an additional duplicate request.
+          const early=initialArtwork.current.get(originalUrl);
+          img=early&&!early.isConnected?early:document.createElement('img');
           img.draggable=false;img.decoding='async';img.loading='eager';
           img.style.cssText='position:absolute;left:0;top:0;width:62px;height:88px;'+
             'display:none;pointer-events:none;user-select:none;object-fit:contain;image-rendering:auto;'+
@@ -4017,6 +4052,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     staticDice3D.current?.setEntries(staticDiceEntries.current);
     staticDice3D.current?.sync(true);
     syncCardArtwork();
+    // Render the complete state (including vector fallback cards) before
+    // making the canvas visible. No empty table followed by a card pop-in.
+    app.render();app.canvas.style.visibility='visible';
+    if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
     return ()=>{
       syncCameraArtwork.current=()=>{};
       session.current?.app.ticker.remove(syncCardArtwork);
