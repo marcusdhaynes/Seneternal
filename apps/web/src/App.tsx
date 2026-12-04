@@ -1014,7 +1014,7 @@ export default function App(){
         onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} viewRequest={viewRequest} onFocusChange={kind=>{setFocusKind(kind);setFocusExpanded(false);}} remoteReveal={incomingReveal} onDismissReveal={()=>setIncomingReveal(null)} onRevealCards={(ids,target)=>{if(!isConnected){inform('Join an online table to reveal cards to an opponent.');return;}void connection.current?.roomAction('reveal',{ids,target}).catch(e=>inform(String(e)));}} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
-        handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
+        handHoldView={handHoldView} handLayoutKey={JSON.stringify([isConnected?'room:'+room:'session:'+sessionId.current,seat,actor])} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
         onInterfaceAction={(type,location,description)=>writeReceipt(type,location,description)}
         latestAction={latestAction} canUndo={!isConnected&&replayAt===null&&history.length>0}

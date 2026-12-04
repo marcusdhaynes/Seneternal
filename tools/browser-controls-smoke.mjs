@@ -245,6 +245,18 @@ try{
    if(!previous||previous.key!==key){window.__heldCameraSample={key,at:performance.now()};return false;}
    return performance.now()-previous.at>=500;
  },null,{timeout:60000,polling:250});await settled.dispose();
+ // Reorder inside the hand using actual pointer input, with no game move.
+ const handLayoutRail=await handPage.locator('.seneternal-hand-drop-rail').boundingBox();assert.ok(handLayoutRail);
+ const dropInside={x:handLayoutRail.x+handLayoutRail.width*.24,y:handLayoutRail.y+handLayoutRail.height/2};
+ const handArea=await handPage.locator('.seneternal-held-hand').boundingBox();assert.ok(handArea);
+ const expectedHandX=(dropInside.x-handArea.x)/handArea.width;
+ await aimHeldCard();await handPage.mouse.down();await handPage.mouse.move(dropInside.x,dropInside.y,{steps:8});
+ await handPage.locator('.seneternal-held-drag-ghost').waitFor({state:'visible',timeout:5000});
+ await handPage.mouse.up();
+ await handPage.waitForFunction(x=>Math.abs(Number(document.querySelector('button[data-game-card-id="hand-smoke-card"]')?.dataset.handX)-x)<.01,expectedHandX,{timeout:15000,polling:100});
+ assert.equal(await handCard.getAttribute('data-hand-angle'),'0','A separated card must stay upright');
+ assert.equal(await handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card').zone),'HAND');
+ console.log('PASS: real in-hand drag retains its off-center position without a tabletop move');
  await aimHeldCard();
  const before=await sentinel.boundingBox();assert.ok(before&&before.width>45);
  const cameraBefore=await host.getAttribute('data-camera-transform');assert.ok(cameraBefore);
