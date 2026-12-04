@@ -1213,3 +1213,6 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 
 
 **Previous 61.25%; current 59.50%; -1.75 percentage points.** 36 verified, 16 unverified, 6 pending, 3 blocked. Next: inspect isolated DreamHost retry and Fedora RPM results, integrate qualified recovery changes; use genuinely distinct update artifacts and stage concurrency/rollback, instrument precise packaging and optimize tabletop with preserved assertions. No acceptance criteria reduced.
+
+## Round 11 supplemental workflow references
+Recovery implementation 8db1c9b4b98d02d56c3763d2a021d456e801d98d. [Run 47268120854](https://github.com/marcusdhaynes/Seneternal/actions/runs/47268120854): cache (dreamhost) 144823732857 (in_progress). [Run 47268120954](https://github.com/marcusdhaynes/Seneternal/actions/runs/47268120954): rpm 144823733193 (in_progress). No new credit for pending qualification. Docs-only update on independent branch does not trigger production or repeat either qualification.
