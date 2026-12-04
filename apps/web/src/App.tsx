@@ -1461,7 +1461,7 @@ export default function App(){
               <div className="reader-block">
                 <h3>Card gestures and selections</h3>
                 <label><input type="checkbox" checked={handHoldView}
-                  onChange={e=>{const enabled=e.target.checked;if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&(c.zone==='HAND'||!enabled&&c.zone==='TABLE'&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND')).map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',{action:enabled?'open-play00':'close-play00',matSeat:seat,ids});setHandHoldView(enabled);}}/> Hold cards in hand (Play 00 becomes a normal play area)</label>
+                  onChange={e=>{const enabled=e.target.checked;if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&(c.zone==='HAND'||!enabled&&c.zone==='TABLE'&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND')).map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',enabled?{action:'open-play00',matSeat:seat,ids}:{action:'close-play00',matSeat:seat,ids});setHandHoldView(enabled);}}/> Hold cards in hand (Play 00 becomes a normal play area)</label>
                 <label><input type="checkbox" checked={holdSelectStacks}
                   onChange={e=>setHoldSelectStacks(e.target.checked)}/> Hold-to-select stacks instead of hold-to-inspect cards</label>
                 <label>Card-view hold time — {cardViewHoldMs} ms
