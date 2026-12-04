@@ -1,7 +1,7 @@
 name: Qualify high-density tabletop and benchmark rendering (no publication)
 on:
   push:
-    branches: [main]
+    branches: [main, cicd-convergence]
     paths: ['apps/**','packages/**','package-lock.json','tools/browser-controls-smoke.mjs']
   workflow_dispatch:
 permissions:
@@ -29,7 +29,8 @@ jobs:
         env:
           SENETERNAL_BROWSER_SUITE: table
           SENETERNAL_TABLE_DPR: ${{ matrix.dpr }}
-        run: node --experimental-strip-types tools/browser-controls-smoke.mjs
+          SENETERNAL_HEADFUL: ${{ github.ref == 'refs/heads/cicd-convergence' && '1' || '0' }}
+        run: xvfb-run -a node --experimental-strip-types tools/browser-controls-smoke.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

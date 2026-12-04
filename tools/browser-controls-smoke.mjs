@@ -9,7 +9,7 @@ assert.ok([1,2].includes(tableDpr),'Unsupported tabletop benchmark DPR');
 assert.ok(['all','controls','table'].includes(suite),'Unknown browser suite');
 try{
  for(let i=0;i<80;i++){try{if((await fetch('http://127.0.0.1:5173/test-fixtures/controls.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
- browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+ browser=await chromium.launch({headless:process.env.SENETERNAL_HEADFUL!=='1',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  if(suite!=='table'){
  const page=await browser.newPage({viewport:{width:800,height:720},reducedMotion:'reduce'});
  page.on('pageerror',e=>console.error('Browser error:',e));
@@ -165,7 +165,7 @@ try{
  // Tear down the previous software-rendered WebGL context before opening
  // the full table. Concurrent renderers starve pointer delivery in CI.
  await browser.close();
- browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+ browser=await chromium.launch({headless:process.env.SENETERNAL_HEADFUL!=='1',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  const tableStarted=performance.now();
  const roundTimings=[];
  const handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});

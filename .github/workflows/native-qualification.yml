@@ -1,12 +1,19 @@
 name: Qualify native desktop packages (no publication)
 on:
   push:
-    branches: [main, cicd-lockfile-preparation, cicd-windows-qualification]
+    branches: [main, cicd-convergence]
     paths:
       - '.github/workflows/native-qualification.yml'
       - 'package-lock.json'
+      - 'tools/ci-native-sdk.ps1'
       - '.gitattributes'
-      - 'apps/web/src-tauri/**'
+      # Native packages embed the web app and shared workspace packages.
+      - 'apps/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'tsconfig*.json'
+      - '.npmrc'
+      - '.github/workflows/native.yml'
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -20,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(github.ref == 'refs/heads/cicd-windows-qualification' && '["windows-latest"]' || '["macos-latest","ubuntu-22.04","windows-latest"]') }}
+        platform: [macos-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 90
     concurrency:
@@ -55,8 +62,32 @@ jobs:
           test "$(git hash-object --no-filters apps/web/src-tauri/Cargo.lock)" = "$(git rev-parse HEAD:apps/web/src-tauri/Cargo.lock)"
           cargo metadata --locked --format-version 1 --manifest-path apps/web/src-tauri/Cargo.toml > "$RUNNER_TEMP/cargo-metadata.json"
           git diff --exit-code -- apps/web/src-tauri/Cargo.lock
-      - name: Build actual native bundle
+      - name: Select qualified macOS SDK
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer
+          test "$(xcodebuild -version | head -1)" = 'Xcode 26.6'
+          test "$(xcrun --sdk macosx --show-sdk-version)" = '26.5'
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+      - name: Select qualified Linux compiler and SDK
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gcc-11 -dumpfullversion)" = '11.4.0'
+          test "$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-dev)" = '2.50.4-0ubuntu0.22.04.1'
+          echo CC=gcc-11 >> "$GITHUB_ENV"
+          echo CXX=g++-11 >> "$GITHUB_ENV"
+      - name: Build actual native bundle (macOS and Linux)
+        if: runner.os != 'Windows'
         run: npm run tauri -w @seneternal/web -- build -- --locked
+      - name: Build actual native bundle (explicit Windows SDK)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/ci-native-sdk.ps1
       - name: Verify locked dependency files were not changed
         shell: bash
         run: |
