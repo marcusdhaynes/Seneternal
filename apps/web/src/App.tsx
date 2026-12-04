@@ -549,9 +549,13 @@ export default function App(){
   function takeAction(type:Command['type'],payload:Record<string,unknown>={}){
     if(radialPaused){inform((pauseInfo?.name||playerName)+' paused the game. Select Play to resume.');return;}
     if(replayAt!==null){inform('Exit replay mode before making a move.');return;}
+    // The same held-hand mode is sent with EVERY action that can change
+    // a card's zone, including draw, explicit hand return and Lua actions.
+    const cardPayload=type==='DRAW'||type==='SET_ZONE'||type==='MOVE'||type==='MOVE_STACK'||type==='BATCH_CARD_ACTION'
+      ?{...payload,play00:handHoldView}:payload;
     const command:Command={id:createId(),actor:isConnected?actor:'local',type,
       payload:type==='THROW_TRAY'||type==='REROLL_DIE'
-        ?{...payload,expiresAt:Date.now()+THROWN_DIE_LIFETIME_MS}:payload};
+        ?{...cardPayload,expiresAt:Date.now()+THROWN_DIE_LIFETIME_MS}:cardPayload};
     if(isConnected){
       try{connection.current?.send(command);}catch(e){inform(String(e));}
       return;
@@ -1457,7 +1461,7 @@ export default function App(){
               <div className="reader-block">
                 <h3>Card gestures and selections</h3>
                 <label><input type="checkbox" checked={handHoldView}
-                  onChange={e=>{const enabled=e.target.checked;if(!enabled){if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.zone==='TABLE'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND').map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',{action:'close-play00',matSeat:seat,ids});}setHandHoldView(enabled);}}/> Hold cards in hand (Play 00 becomes a normal play area)</label>
+                  onChange={e=>{const enabled=e.target.checked;if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&(c.zone==='HAND'||!enabled&&c.zone==='TABLE'&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND')).map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',{action:enabled?'open-play00':'close-play00',matSeat:seat,ids});setHandHoldView(enabled);}}/> Hold cards in hand (Play 00 becomes a normal play area)</label>
                 <label><input type="checkbox" checked={holdSelectStacks}
                   onChange={e=>setHoldSelectStacks(e.target.checked)}/> Hold-to-select stacks instead of hold-to-inspect cards</label>
                 <label>Card-view hold time — {cardViewHoldMs} ms

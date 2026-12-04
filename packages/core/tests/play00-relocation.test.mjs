@@ -15,3 +15,16 @@ for(const seat of [0,3,6,9])test('Play 00 is playable and disabling it relocates
  assert.equal(game.objects.find(o=>o.id==='private').zone,'HAND');
  assert.equal(game.objects.length,10);
 });
+
+for(const seat of Array.from({length:12},(_,i)=>i))test('Held hand draw, send, public placement and mode transitions seat '+seat,()=>{
+ const cells=tcgMatCells(seat),deck=cells.find(c=>c.row===1&&c.column===2),play=cells.find(c=>c.row===3&&c.column===1);
+ let game={...createGame('tcg','held-draw',false),objects:[{...card('drawn',seat,1,0,'DECK'),x:deck.x,y:deck.y,order:0}]};
+ const read=()=>game.objects.find(o=>o.id==='drawn');
+ const act=(type,payload)=>{game=applyCommand(game,cmd(type,payload));};
+ act('DRAW',{matSeat:seat,play00:true});assert.equal(read().zone,'HAND');assert.notEqual(tcgDropZone(read().x,read().y,seat)?.zone,'HAND');
+ act('MOVE',{id:'drawn',x:play.x,y:play.y,snapMergedSeat:seat,play00:true});assert.equal(read().zone,'TABLE');
+ assert.equal(tcgDropZone(read().x,read().y,seat,true)?.row,3);
+ act('BATCH_CARD_ACTION',{action:'send-to',destination:'HAND',matSeat:seat,ids:['drawn'],play00:true});assert.equal(read().zone,'HAND');assert.notEqual(tcgDropZone(read().x,read().y,seat)?.zone,'HAND');
+ act('BATCH_CARD_ACTION',{action:'close-play00',matSeat:seat,ids:['drawn']});assert.equal(tcgDropZone(read().x,read().y,seat)?.zone,'HAND');
+ act('BATCH_CARD_ACTION',{action:'open-play00',matSeat:seat,ids:['drawn']});assert.notEqual(tcgDropZone(read().x,read().y,seat)?.zone,'HAND');
+});

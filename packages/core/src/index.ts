@@ -1192,24 +1192,25 @@ export function validateCommand(state: GameState, command: Command): string | nu
        new Set(raw).size!==raw.length)return 'Invalid selected card IDs';
     const action=String(command.payload.action||'');
     if(!['flip','reveal','tap-toggle','rotate-cw','rotate-ccw','scale-original','scale-smaller',
-         'scale-bigger','shuffle','send-to','lock','move','return-to-box','close-play00'].includes(action))
+         'scale-bigger','shuffle','send-to','lock','move','return-to-box','close-play00','open-play00'].includes(action))
       return 'Invalid wheel action';
     const selected=raw.map(id=>state.objects.find(o=>o.id===id));
     if(selected.some(o=>!o||!['card','deck','token','marker'].includes(o.kind)))
       return 'Selection contains missing or unsupported cards';
     if(selected.some(o=>o!.owner&&o!.owner!==command.actor))
       return 'Selection includes another player\'s card';
-    if(action!=='lock'&&action!=='close-play00'&&selected.some(o=>o!.locked))
+    if(action!=='lock'&&action!=='close-play00'&&action!=='open-play00'&&selected.some(o=>o!.locked))
       return 'Selection contains a locked card';
     if(action==='move'){
       if(typeof command.payload.anchorId!=='string'||!raw.includes(command.payload.anchorId)||
         !Number.isFinite(command.payload.x)||!Number.isFinite(command.payload.y))
         return 'Invalid selected-group move';
     }
-    if(action==='close-play00'){
+    if(action==='close-play00'||action==='open-play00'){
       const seat=Number(command.payload.matSeat);
       if(!Number.isInteger(seat)||seat<0||seat>=SEATS||state.players.length&&state.players.find(player=>player.id===command.actor)?.seat!==seat)return 'Invalid Play 00 mat';
-      if(selected.some(o=>o!.kind!=='card'||o!.zone!=='TABLE'||o!.matSeat!==seat||tcgDropZone(o!.x,o!.y,seat)?.zone!=='HAND'))return 'Only cards in your Play 00 can be relocated';
+      if(selected.some(o=>o!.kind!=='card'||o!.matSeat!==seat||
+        (o!.zone!=='HAND'&&(action!=='close-play00'||o!.zone!=='TABLE'||tcgDropZone(o!.x,o!.y,seat)?.zone!=='HAND'))))return 'Only cards in your hand or Play 00 can be relocated';
     }
     if(action==='return-to-box'&&selected.some(o=>o!.kind!=='card'&&o!.kind!=='deck'))
       return 'Only cards can be returned to the deck box';
@@ -1476,7 +1477,16 @@ export function applyCommand(state: GameState, command: Command): GameState {
   // All physical card drops share the same destination rules, whether
   // one card, one stack or a multi-selection is dragged. Deck order and
   // orientation change atomically in the same replayable command.
-  const playablePocket=(x:number,y:number,seat:number)=>tcgDropZone(x,y,seat,p.play00===true&&seat===Number(p.snapMergedSeat));
+  const actorSeat=state.players.find(player=>player.id===command.actor)?.seat??Number(p.snapMergedSeat??p.matSeat??obj?.matSeat??0);
+  const heldHandFor=(seat:number)=>p.play00===true&&seat===actorSeat;
+  // Private hand storage uses an off-mat position, never a Play 00 cell.
+  // The owner sees these objects in the screen-space fan, not on the mat.
+  const handPoint=(seat:number,index:number,held:boolean)=>{
+    const cell=tcgMatCells(seat).find(c=>c.row===3&&c.column===1)!;
+    const center=tcgMatLocal(cell.x,cell.y,seat);
+    return tcgMatWorld(center.x+((index%7)-3)*(TCG_MAT.cardWidth+2),held?TCG_MAT_HEIGHT/2+100:center.y,seat);
+  };
+  const playablePocket=(x:number,y:number,seat:number)=>tcgDropZone(x,y,seat,heldHandFor(seat));
   const applyPocketDrop=(cards:TableObject[],x:number,y:number,seat:number)=>{
     let pocket=playablePocket(x,y,seat);
     // A merged PLAY/HAND region contains the former inter-row seams.
@@ -1499,7 +1509,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
           const y1=tcgMatLocal(cell.x,cell.y,seat).y;
           return Math.abs(local.y-y1)<Math.abs(local.y-y0)?cell:best;
         },rows[0]);
-        pocket={zone:closest.row===3&&!(p.play00===true&&seat===Number(p.snapMergedSeat))?'HAND':'TABLE',faceUp:true,
+        pocket={zone:closest.row===3&&!heldHandFor(seat)?'HAND':'TABLE',faceUp:true,
           deckBottom:false,row:closest.row,column:1};
       }
     }
@@ -1734,6 +1744,11 @@ export function applyCommand(state: GameState, command: Command): GameState {
           card.order=distinct?ranks[index]:ranks[0]+index;
         });
       }
+      if(action==='open-play00'||action==='close-play00'){
+        const seat=Number(p.matSeat);
+        const privateCards=picked.filter(o=>o.zone==='HAND').sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
+        privateCards.forEach((card,i)=>{const pos=handPoint(seat,i,action==='open-play00');card.x=pos.x;card.y=pos.y;delete card.carrierId;});
+      }
       if(action==='close-play00'){
         const seat=Number(p.matSeat);
         const slots=[2,1,0].flatMap(row=>{
@@ -1742,7 +1757,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
           return Array.from({length:TCG_MAT.centerCards},(_,i)=>tcgMatWorld(center.x+(i-(TCG_MAT.centerCards-1)/2)*cell.width/TCG_MAT.centerCards,center.y,seat));
         });
         const occupied=objects.filter(c=>!idSet.has(c.id)&&c.zone==='TABLE'&&c.matSeat===seat&&['card','deck'].includes(c.kind));
-        for(const card of picked.slice().sort((a,b)=>tcgMatLocal(a.x,a.y,seat).x-tcgMatLocal(b.x,b.y,seat).x||a.order-b.order||a.id.localeCompare(b.id))){
+        for(const card of picked.filter(o=>o.zone==='TABLE').sort((a,b)=>tcgMatLocal(a.x,a.y,seat).x-tcgMatLocal(b.x,b.y,seat).x||a.order-b.order||a.id.localeCompare(b.id))){
           const half=tcgCardZoneHalfExtents(card.scale??1,card.rotation);
           const count=(point:{x:number;y:number})=>{const pos=tcgMatLocal(point.x,point.y,seat);return occupied.filter(other=>{const q=tcgMatLocal(other.x,other.y,seat),ext=tcgCardZoneHalfExtents(other.scale??1,other.rotation);return Math.abs(pos.x-q.x)<half.x+ext.x-1e-6&&Math.abs(pos.y-q.y)<half.y+ext.y-1e-6;}).length;};
           // Prefer an empty slot in Play 01, then 02, then 03. If all
@@ -1770,9 +1785,8 @@ export function applyCommand(state: GameState, command: Command): GameState {
           card.x=cell.x;card.y=cell.y;
           if(zone==='DECK')card.order=base+i;
           else if(zone==='HAND'){
-            const local=tcgMatLocal(cell.x,cell.y,seat);
-            const point=tcgMatWorld(local.x+((i%7)-3)*(TCG_MAT.cardWidth+2),local.y,seat);
-            card.x=point.x;card.y=point.y;
+            const point=handPoint(seat,i,heldHandFor(seat));
+            card.x=point.x;card.y=point.y;delete card.carrierId;
           }else if(zone==='TABLE'){
             const local=tcgMatLocal(cell.x,cell.y,seat);
             const point=tcgMatWorld(local.x+((i%7)-3)*(TCG_MAT.cardWidth+2),local.y,seat);
@@ -1923,9 +1937,8 @@ export function applyCommand(state: GameState, command: Command): GameState {
       }
       if(zone==='HAND'){
         const existing=objects.filter(other=>other.id!==obj.id&&other.zone==='HAND'&&other.matSeat===seat);
-        const local=tcgMatLocal(cell.x,cell.y,seat);
-        const point=tcgMatWorld(local.x+((existing.length)%7-3)*(TCG_MAT.cardWidth+2),local.y,seat);
-        obj.x=point.x;obj.y=point.y;
+        const point=handPoint(seat,existing.length,heldHandFor(seat));
+        obj.x=point.x;obj.y=point.y;delete obj.carrierId;
       }
       message=obj.name+' → '+(zone==='DISCARD'?'discard':zone==='DECK'?'deck':'hand');
     }break;
@@ -1963,10 +1976,8 @@ export function applyCommand(state: GameState, command: Command): GameState {
       const seat=typeof p.matSeat==='number'?p.matSeat:state.players.find(player=>player.id===command.actor)?.seat??0;
       const handPosition=p.matSeat===undefined
         ?tcgMatWorld(((handCount-1)%7-3)*69,TCG_MAT_HEIGHT/2+100,seat)
-        :(()=>{const hand=tcgMatCells(seat).find(c=>c.row===3&&c.column===1)!;
-          const local=tcgMatLocal(hand.x,hand.y,seat);
-          return tcgMatWorld(local.x+((handCount-1)%7-3)*(TCG_MAT.cardWidth+2),local.y,seat);})();
-      card.x=handPosition.x;card.y=handPosition.y;
+        :handPoint(seat,handCount-1,heldHandFor(seat));
+      card.x=handPosition.x;card.y=handPosition.y;delete card.carrierId;
       if(p.matSeat===undefined)delete card.matSeat;else card.matSeat=seat;
       message=`${command.actor.slice(0,8)} drew from ${fromReserve?'reserve':'deck'}`;break;
     }

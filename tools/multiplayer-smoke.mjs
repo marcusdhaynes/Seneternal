@@ -1,7 +1,7 @@
 // Real production relay integration smoke check. Runs on GitHub-hosted CI.
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
-import {tcgMatCells} from '../packages/core/src/index.ts';
+import {tcgMatCells,tcgDropZone} from '../packages/core/src/index.ts';
 const endpoint='https://tbrqqjrzknhdnwcpkqro.supabase.co/functions/v1/seneternal-multiplayer';
 const origin='https://seneternal.com';
 let room='table-'+randomBytes(8).toString('hex');
@@ -153,4 +153,20 @@ try{
  const loose=await act('MOVE',{id,x:2000,y:2000,snapMergedSeat:0,freePlacement:true});
  assert.equal(card(loose.state)?.zone,'TABLE');
  console.log('PASS: production relay ten hand/play round trips, original identity, free placement and private hand projection');
+ // The previous relay test never sent the held-hand mode flag. Check the
+ // actual deployed reducer with the exact mode used by the browser.
+ await act('SET_ZONE',{id,zone:'DECK',matSeat:0,play00:true});
+ const drawn=await act('DRAW',{matSeat:0,anchorId:id,play00:true});
+ assert.equal(card(drawn.state)?.zone,'HAND');
+ assert.notEqual(tcgDropZone(card(drawn.state).x,card(drawn.state).y,0)?.zone,'HAND','Draw must not occupy Play 00');
+ for(let i=0;i<10;i++){
+  const played=await act('MOVE',{id,x:hand.x,y:hand.y,snapMergedSeat:0,play00:true,freePlacement:i%2===0});
+  assert.equal(card(played.state)?.zone,'TABLE','Play 00 must be public');
+  assert.equal(tcgDropZone(card(played.state).x,card(played.state).y,0,true)?.row,3);
+  assert.equal(card((await call('sync',b)).state)?.name,'Hand transfer integration');
+  const returned=await act('BATCH_CARD_ACTION',{action:'send-to',destination:'HAND',matSeat:0,ids:[id],play00:true});
+  assert.equal(card(returned.state)?.zone,'HAND');
+  assert.notEqual(tcgDropZone(card(returned.state).x,card(returned.state).y,0)?.zone,'HAND');
+ }
+ console.log('PASS: live relay 10/10 Play 00 placements and explicit hand returns; draw is outside Play 00');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
