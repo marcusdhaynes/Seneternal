@@ -1,7 +1,7 @@
 name: Qualify native desktop packages (no publication)
 on:
   push:
-    branches: [cicd-lockfile-preparation]
+    branches: [cicd-lockfile-preparation, cicd-windows-qualification]
     paths:
       - '.github/workflows/native-qualification.yml'
       - 'package-lock.json'
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, ubuntu-22.04, windows-latest]
+        platform: ${{ fromJSON(github.ref == 'refs/heads/cicd-windows-qualification' && '["windows-latest"]' || '["macos-latest","ubuntu-22.04","windows-latest"]') }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 90
     concurrency:
@@ -58,8 +58,10 @@ jobs:
           esac
           test -s "$RUNNER_TEMP/installers.txt"
           cat "$RUNNER_TEMP/installers.txt"
-          tar -czf "$GITHUB_WORKSPACE/native-package.tar.gz" .
           cd "$GITHUB_WORKSPACE"
+          # GNU tar treats a colon in a Windows absolute path as a remote
+          # archive host. A relative output path is portable on all runners.
+          tar -czf native-package.tar.gz -C apps/web/src-tauri/target/release/bundle .
           node -e "const fs=require('fs'),c=require('crypto');fs.writeFileSync('native-package.sha256',c.createHash('sha256').update(fs.readFileSync('native-package.tar.gz')).digest('hex')+'  native-package.tar.gz\\n')"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

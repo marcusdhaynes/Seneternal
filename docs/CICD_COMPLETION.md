@@ -302,3 +302,6 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 | REPORT-01b | Critical | Final complete audit, repeat qualification, all applicable gates verified | U | U | 7592a9e | Outstanding items cannot be marked complete |
 
 **Previous 33.25%; current 38.25%; +5.00 percentage points.** 25 verified, 25 unverified, 8 pending, 3 blocked. Next: obtain actual focus diagnostics, resolve infrastructure-only findings, verify new main qualification, compare native Cargo lock candidates and run controlled build benchmark. App changes are forbidden under directive.
+
+## Round 4 supplemental Windows qualification evidence
+Run 47251297194, job 144767393154: Rust release compilation passed (4m26s); WiX and NSIS generated MSI and EXE, but archive command failed because GNU tar interpreted D: as a remote archive host. No application defect. Corrected the archive command to write a relative filename from repository root with -C bundle directory. The separate cicd-windows-qualification branch reruns only Windows, avoiding interruption of Linux and main qualification. PLATFORM-02w and ART-01c remain pending until the corrected job and actual artifact/compatibility checks pass. The fix branch is not yet merged; keep all release formats and all other platform checks. No percentage credit granted merely for this fix.
