@@ -1,4 +1,4 @@
-import {mkdir} from 'node:fs/promises';
+import {mkdir,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
 import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
@@ -302,12 +302,6 @@ try{
 
  // Real double-click focus from overview, using world-space positions
  // transformed by the actual rendered camera. Use empty row centers.
- const project=async(world)=>{
-  const rect=await handPage.locator('.pixi-host canvas:not(.seneternal-static-dice-3d)').boundingBox();
-  const [x,y,sx,sy]=(await host.getAttribute('data-camera-transform')).split(',').map(Number);
-  const angle=viewerTableRotation(0),dx=world.x-BOARD_CENTER,dy=world.y-BOARD_CENTER;
-  return {x:rect.x+x+sx*(BOARD_CENTER+dx*Math.cos(angle)-dy*Math.sin(angle)),y:rect.y+y+sy*(BOARD_CENTER+dx*Math.sin(angle)+dy*Math.cos(angle))};
- };
  const settleCamera=async()=>{
   await handPage.waitForFunction(()=>{
    const host=document.querySelector('.pixi-host'),key=host?.dataset.cameraTransform;
@@ -337,22 +331,52 @@ try{
    },{capture:true,passive:true});
   }
  });
- const clickWorld=async(world)=>{
-  const point=await project(world);
-  const hit=await handPage.evaluate(({x,y})=>{
-   const el=document.elementFromPoint(x,y),host=document.querySelector('.pixi-host');
-   return {target:el?.tagName,classes:el?.getAttribute('class'),viewport:[innerWidth,innerHeight],
-    camera:host?.dataset.cameraTransform,view:host?.dataset.tableView};
-  },point);
-  console.log('FOCUS click target:',JSON.stringify({world,point,hit}));
-  await handPage.mouse.dblclick(point.x,point.y);
+ const canvasSelector='.pixi-host canvas:not(.seneternal-static-dice-3d)';
+ // A projected center may be covered by an HTML overlay. The real focus
+ // handler only accepts the Pixi canvas, not SPAN/TD or other DOM targets.
+ // Choose an exposed point on the SAME intended seat/nameplate before
+ // issuing exactly one real double-click. Never hide UI or force an event.
+ const cellPoints=cell=>{
+  const offsets=[[0,0],[.25,0],[-.25,0],[0,.22],[0,-.22],[.35,.22],[-.35,.22],[.35,-.22],[-.35,-.22]];
+  return offsets.map(([u,v])=>({x:cell.x+u*cell.width*Math.cos(cell.angle)-v*cell.height*Math.sin(cell.angle),y:cell.y+u*cell.width*Math.sin(cell.angle)+v*cell.height*Math.cos(cell.angle)}));
  };
+ const matPoints=(seat,preferred)=>{
+  const cells=tcgMatCells(seat).filter(c=>c.column===1);
+  const ordered=[...cells].sort((a,b)=>Math.hypot(a.x-preferred.x,a.y-preferred.y)-Math.hypot(b.x-preferred.x,b.y-preferred.y));
+  return [preferred,...ordered.flatMap(cellPoints)];
+ };
+ const clickWorld=async(world,candidates=[world])=>{
+  const rect=await handPage.locator(canvasSelector).boundingBox();assert.ok(rect);
+  const transform=await host.getAttribute('data-camera-transform');assert.ok(transform);
+  const [x,y,sx,sy]=transform.split(',').map(Number);
+  const angle=viewerTableRotation(0);
+  const points=candidates.map(w=>{const dx=w.x-BOARD_CENTER,dy=w.y-BOARD_CENTER;return {world:w,x:Math.round(rect.x+x+sx*(BOARD_CENTER+dx*Math.cos(angle)-dy*Math.sin(angle))),y:Math.round(rect.y+y+sy*(BOARD_CENTER+dx*Math.sin(angle)+dy*Math.cos(angle)))};});
+  const inspect=points=>handPage.evaluate(({points,selector})=>{
+   const canvas=document.querySelector(selector);
+   const cards=[...document.querySelectorAll('img[data-game-card-id]')].filter(el=>el.getClientRects().length).map(el=>el.getBoundingClientRect());
+   const h=document.querySelector('.pixi-host');
+   return points.map(p=>{const el=document.elementFromPoint(p.x,p.y);return {...p,canvas:el===canvas,card:cards.some(b=>p.x>=b.left&&p.x<=b.right&&p.y>=b.top&&p.y<=b.bottom),hit:el?.tagName,ancestor:el?.parentElement?.className?.toString().slice(0,160),camera:h?.dataset.cameraTransform};});
+  },{points,selector:canvasSelector});
+  const hits=await inspect(points);
+  let selected;
+  for(const p of hits.filter(p=>p.canvas&&!p.card&&p.camera===transform)){
+   await handPage.mouse.move(p.x,p.y);
+   const [actual]=await inspect([p]);
+   if(actual.canvas&&!actual.card&&actual.camera===transform){selected=actual;break;}
+  }
+  assert.ok(selected,'No exposed canvas point on intended focus target: '+JSON.stringify({world,hits}));
+  console.log('FOCUS click target:',JSON.stringify({world,selected}));
+  await handPage.mouse.dblclick(selected.x,selected.y);
+ };
+
  try{
  await overview();
- await clickWorld(tcgMatCells(0).find(c=>c.row===0&&c.column===1));
+ const ownCell=tcgMatCells(0).find(c=>c.row===0&&c.column===1);assert.ok(ownCell);
+ await clickWorld(ownCell,matPoints(0,ownCell));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self'&&document.querySelector('.focus-current')?.title==='Me');
  await overview();
- await clickWorld(tcgMatOrigin(6));
+ const opponentMat=tcgMatOrigin(6);
+ await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
  // Return through the same gold control; the selected mode must be synced
  // without feeding a second targeting request back into the camera.
@@ -361,18 +385,22 @@ try{
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self');
  await overview();
  const theta=3*Math.PI/6-Math.PI/2;
- await clickWorld({x:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.cos(theta),y:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.sin(theta)});
+ const nameplate={x:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.cos(theta),y:BOARD_CENTER+(TABLE_APOTHEM+34)*Math.sin(theta)};
+ await clickWorld(nameplate,[nameplate,...[8,16].flatMap(radius=>Array.from({length:8},(_,i)=>({x:nameplate.x+radius*Math.cos(i*Math.PI/4),y:nameplate.y+radius*Math.sin(i*Math.PI/4)})))]);
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='3'&&document.querySelector('.focus-current')?.title==='Single opponent');
  console.log('PASS: real double-click self mat, opponent mat and opponent name synchronize gold focus controls');
  }catch(error){
-  console.error('FOCUS failure diagnostics:',JSON.stringify(await handPage.evaluate(()=>({
+  const diagnostic=await handPage.evaluate(()=>({
     events:window.__focusEvents,view:document.querySelector('.pixi-host')?.dataset.tableView,
     camera:document.querySelector('.pixi-host')?.dataset.cameraTransform,
     opponent:document.querySelector('.pixi-host')?.dataset.opponentSeat,
     focus:document.querySelector('.focus-current')?.title,
     objects:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.objects?.map(({id,zone,x,y})=>({id,zone,x,y}))
-  }))));
-  try{await mkdir('ci-diagnostics',{recursive:true});await handPage.screenshot({path:'ci-diagnostics/table-focus-failure.png',timeout:15000});}
+  }));
+  console.error('FOCUS failure diagnostics:',JSON.stringify(diagnostic));
+  await mkdir('ci-diagnostics',{recursive:true});
+  await writeFile('ci-diagnostics/table-focus-failure.json',JSON.stringify(diagnostic,null,2));
+  try{await handPage.screenshot({path:'ci-diagnostics/table-focus-failure.png',timeout:15000});}
   catch(screenshotError){console.error('Diagnostic screenshot unavailable:',String(screenshotError));}
   throw error;
  }

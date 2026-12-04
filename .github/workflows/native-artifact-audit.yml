@@ -1,0 +1,65 @@
+name: Inspect existing native qualification artifacts (no publication)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-artifact-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: seneternal-native-artifact-audit
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-qualification-windows-latest-7e7efa7b5f4627bf50766f50b2302f8b7ffb6f2d
+          run-id: 47252754759
+          github-token: ${{ github.token }}
+          path: audit/windows
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-qualification-macos-latest-9bf9a5695dfdfb4c3387c0171ebb7cfd42275571
+          run-id: 47251297194
+          github-token: ${{ github.token }}
+          path: audit/macos
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-qualification-ubuntu-22.04-9bf9a5695dfdfb4c3387c0171ebb7cfd42275571
+          run-id: 47251297194
+          github-token: ${{ github.token }}
+          path: audit/linux
+      - name: Validate checksums, archive entries and cross-platform dependency resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          for platform in windows macos linux; do
+            (
+              cd "audit/$platform"
+              sha256sum -c native-package.sha256
+              tar -tzf native-package.tar.gz > "../../evidence/$platform-entries.txt"
+              sha256sum apps/web/src-tauri/Cargo.lock
+              cp apps/web/src-tauri/Cargo.lock "../../evidence/$platform-Cargo.lock"
+            ) | tee "evidence/$platform-checksums.txt"
+          done
+          grep -Fx './msi/Seneternal_0.1.0_x64_en-US.msi' evidence/windows-entries.txt
+          grep -Fx './nsis/Seneternal_0.1.0_x64-setup.exe' evidence/windows-entries.txt
+          grep -E '^./dmg/Seneternal_0[.]1[.]0_.*[.]dmg$' evidence/macos-entries.txt
+          grep -Fx './deb/Seneternal_0.1.0_amd64.deb' evidence/linux-entries.txt
+          grep -Fx './rpm/Seneternal-0.1.0-1.x86_64.rpm' evidence/linux-entries.txt
+          grep -Fx './appimage/Seneternal_0.1.0_amd64.AppImage' evidence/linux-entries.txt
+          cmp evidence/windows-Cargo.lock evidence/macos-Cargo.lock
+          cmp evidence/windows-Cargo.lock evidence/linux-Cargo.lock
+          sha256sum evidence/*-Cargo.lock | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-artifact-audit-${{ github.sha }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
