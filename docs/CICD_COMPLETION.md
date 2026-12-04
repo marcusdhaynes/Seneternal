@@ -1484,3 +1484,6 @@ Each subtask has equal weight inside its category; only V earns credit. V=verifi
 
 
 **Previous 61.50%; current 61.50%; +0.00 percentage points.** 37 verified, 12 unverified, 9 pending, 3 blocked. Next: inspect cache and gate drill; integrate qualified changes, demonstrate distinct content rollback/update and real overlap, measure integrated packaging and optimize tabletop. No acceptance criteria reduced.
+
+## Round 13 supplemental workflow references
+Implementation e50f154cca0f7b2cd24e05a57db0cf9808eff6f8. [Run 47270901401](https://github.com/marcusdhaynes/Seneternal/actions/runs/47270901401): pages-build 144832964244 (in_progress); shared-pass 144832964524 (success); dreamhost-build 144832964543 (in_progress); shared-fail 144832964549 (failure). [Run 47270901293](https://github.com/marcusdhaynes/Seneternal/actions/runs/47270901293): cache (pages) 144832965553 (in_progress); cache (dreamhost) 144832965873 (in_progress). Publication gate drill overall failure is expected only if the two deliberate negative jobs fail for the specified reasons and verifier passes; no new credit for pending results. Docs-only branch update does not trigger qualification or production.
