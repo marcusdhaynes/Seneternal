@@ -4,6 +4,11 @@ on:
     branches: [cicd-native-lock-qualification]
     paths: ['.github/workflows/native-install-qualification.yml', 'tools/ci-native-install.*']
   workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [all, windows-latest, macos-latest, ubuntu-22.04]
+        default: all
 permissions:
   contents: read
   actions: read
@@ -12,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [windows-latest, macos-latest, ubuntu-22.04]
+        platform: ${{ fromJSON(github.event_name == 'push' && '["windows-latest"]' || inputs.platform == 'windows-latest' && '["windows-latest"]' || inputs.platform == 'macos-latest' && '["macos-latest"]' || inputs.platform == 'ubuntu-22.04' && '["ubuntu-22.04"]' || '["windows-latest","macos-latest","ubuntu-22.04"]') }}
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 25
     concurrency:
@@ -54,8 +59,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node tools/ci-native-install.mjs
           mkdir -p bundle install-evidence
+          node --test tools/ci-native-lock.test.mjs
+          node tools/ci-native-install.mjs
           case "$RUNNER_OS" in
             Windows) tar -xzf native-audit/native-package.tar.gz -C bundle ./msi/Seneternal_0.1.0_x64_en-US.msi ./nsis/Seneternal_0.1.0_x64-setup.exe ;;
             macOS) tar -xzf native-audit/native-package.tar.gz -C bundle ./dmg/Seneternal_0.1.0_aarch64.dmg ;;

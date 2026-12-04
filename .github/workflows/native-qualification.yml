@@ -51,12 +51,16 @@ jobs:
           cargo --version
           test "$(rustc --version | cut -d ' ' -f 2)" = '1.100.1'
           git ls-files --error-unmatch apps/web/src-tauri/Cargo.lock
+          test "$(git hash-object --no-filters apps/web/src-tauri/Cargo.lock)" = "$(git rev-parse HEAD:apps/web/src-tauri/Cargo.lock)"
           cargo metadata --locked --format-version 1 --manifest-path apps/web/src-tauri/Cargo.toml > "$RUNNER_TEMP/cargo-metadata.json"
           git diff --exit-code -- apps/web/src-tauri/Cargo.lock
       - name: Build actual native bundle
         run: npm run tauri -w @seneternal/web -- build -- --locked
       - name: Verify locked dependency files were not changed
-        run: git diff --exit-code -- package-lock.json apps/web/src-tauri/Cargo.lock
+        shell: bash
+        run: |
+          git diff --exit-code -- package-lock.json apps/web/src-tauri/Cargo.lock
+          test "$(git hash-object --no-filters apps/web/src-tauri/Cargo.lock)" = "$(git rev-parse HEAD:apps/web/src-tauri/Cargo.lock)"
       - name: Validate actual installer output and archive
         shell: bash
         run: |

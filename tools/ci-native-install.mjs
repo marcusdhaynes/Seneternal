@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createReadStream} from 'node:fs';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
+import {verifyLock} from './ci-native-lock.mjs';
 const sha=async path=>{
  const hash=createHash('sha256');
  for await(const chunk of createReadStream(path)) hash.update(chunk);
@@ -11,6 +12,9 @@ const manifest=(await readFile('native-audit/native-package.sha256','utf8')).tri
 const match=/^([a-f0-9]{64})\s+native-package\.tar\.gz$/.exec(manifest);
 assert.ok(match,'Malformed native package manifest');
 assert.equal(await sha('native-audit/native-package.tar.gz'),match[1],'Native package digest mismatch');
-assert.equal(await sha('native-audit/apps/web/src-tauri/Cargo.lock'),'fbf081382d4270d141f21388005e00b059d71ba2e0517b31c21194c344a29725','Unexpected native dependency resolution');
-assert.equal(await sha('apps/web/src-tauri/Cargo.lock'),'fbf081382d4270d141f21388005e00b059d71ba2e0517b31c21194c344a29725','Checkout lock mismatch');
-console.log('PASS: installer archive and exact audited Cargo.lock SHA256');
+const expected='fbf081382d4270d141f21388005e00b059d71ba2e0517b31c21194c344a29725';
+const legacy=process.env.RUNNER_OS==='Windows'&&process.env.SOURCE_RUN==='47258052984'&&process.env.QUALIFIED_REVISION==='0b3204a266d46c9d7a45639919a963d3c0554afd'?'8c472fd4e998013d870afa2ad1d838d71e292200669db97b23f2d761d9bbf3a0':undefined;
+const artifact=verifyLock(await readFile('native-audit/apps/web/src-tauri/Cargo.lock'),expected,legacy);
+const checkout=verifyLock(await readFile('apps/web/src-tauri/Cargo.lock'),expected);
+await writeFile('install-evidence/lock-integrity.json',JSON.stringify({archive:match[1],artifact,checkout},null,2));
+console.log('PASS: installer archive and exact audited Cargo.lock SHA256',JSON.stringify({artifact,checkout}));

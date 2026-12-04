@@ -1,0 +1,2 @@
+# Keep the audited native dependency lock byte-identical across hosts.
+/apps/web/src-tauri/Cargo.lock text eol=lf
