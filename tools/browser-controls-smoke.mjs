@@ -4,6 +4,8 @@ import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOAR
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
+const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
+assert.ok([1,2].includes(tableDpr),'Unsupported tabletop benchmark DPR');
 assert.ok(['all','controls','table'].includes(suite),'Unknown browser suite');
 try{
  for(let i=0;i<80;i++){try{if((await fetch('http://127.0.0.1:5173/test-fixtures/controls.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
@@ -164,7 +166,9 @@ try{
  // the full table. Concurrent renderers starve pointer delivery in CI.
  await browser.close();
  browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
- const handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:2,reducedMotion:'reduce'});
+ const tableStarted=performance.now();
+ const roundTimings=[];
+ const handPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});
  handPage.on('pageerror',e=>console.error('Held-hand browser error:',e));
  handPage.on('console',m=>{if(m.type()==='error')console.error('Held-hand console:',m.text());});
  handPage.setDefaultTimeout(60000);
@@ -267,6 +271,7 @@ try{
  const rail=handPage.locator('.seneternal-hand-drop-rail');
  const tableCard=handPage.locator('img[data-game-card-id="hand-smoke-card"]');
  for(let round=0;round<10;round++){
+  const roundStarted=performance.now();
   await tableCard.waitFor({state:'visible',timeout:12000});
   const tb=await tableCard.boundingBox(),hb=await rail.boundingBox();assert.ok(tb&&hb);
   const start={x:tb.x+tb.width/2,y:tb.y+tb.height/2};
@@ -297,6 +302,7 @@ try{
   await handPage.mouse.up();await readZone('TABLE');await handCard.waitFor({state:'detached'});
   const landed=await handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.find(c=>c.id==='hand-smoke-card'));
   if(play00){assert.equal(tcgDropZone(landed.x,landed.y,0,true)?.row,3,'Held card must remain in Play 00, not snap back or land in another row');assert.equal(landed.zone,'TABLE');}
+  roundTimings.push(Number((performance.now()-roundStarted).toFixed(3)));
   console.log('PASS: real card hand-to-'+(play00?'Play 00':'play')+' and play-to-hand round trip '+(round+1)+'/10');
  }
 
@@ -404,6 +410,10 @@ try{
   catch(screenshotError){console.error('Diagnostic screenshot unavailable:',String(screenshotError));}
   throw error;
  }
+ const timing={dpr:tableDpr,viewport:{width:1280,height:900},roundTimings,elapsedMs:Number((performance.now()-tableStarted).toFixed(3))};
+ console.log('CI_TABLE_TIMING '+JSON.stringify(timing));
+ await mkdir('ci-diagnostics',{recursive:true});
+ await writeFile('ci-diagnostics/table-timing.json',JSON.stringify(timing,null,2));
  await handPage.close();
  }
 }finally{await browser?.close();vite.kill();}

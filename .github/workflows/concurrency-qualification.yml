@@ -1,0 +1,91 @@
+name: Qualify real GitHub concurrency semantics (no publication)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/concurrency-qualification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  development-first:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    concurrency:
+      group: drill-dev-${{ github.run_id }}
+      cancel-in-progress: true
+    steps:
+      - name: Simulate supersedable qualification
+        run: sleep 100
+  production-first:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    concurrency:
+      group: drill-prod-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - name: Simulate active publication
+        run: sleep 75
+  wait-active:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Wait until both first jobs are actually executing
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100")
+            if jq -e '[.jobs[] | select((.name=="development-first" or .name=="production-first") and .status=="in_progress" and any(.steps[]; (.name=="Simulate supersedable qualification" or .name=="Simulate active publication") and .status=="in_progress"))] | length==2' <<< "$jobs"; then
+              echo 'PASS: both first jobs are actually executing'
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
+  development-second:
+    needs: wait-active
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    concurrency:
+      group: drill-dev-${{ github.run_id }}
+      cancel-in-progress: true
+    steps:
+      - run: echo 'PASS: replacement qualification executes'
+  production-second:
+    needs: wait-active
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    concurrency:
+      group: drill-prod-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - run: echo 'PASS: subsequent publication executes'
+  verify:
+    if: always()
+    needs: [development-first,production-first,wait-active,development-second,production-second]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESULTS: ${{ toJSON(needs) }}
+    steps:
+      - name: Verify actual cancellation and serialized job timestamps
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > concurrency-jobs.json
+          node -e '
+            const a=require("node:assert/strict"),fs=require("node:fs"),n=JSON.parse(process.env.RESULTS);
+            for(const [k,v] of Object.entries({"development-first":"cancelled","development-second":"success","production-first":"success","production-second":"success","wait-active":"success"})){a.equal(n[k].result,v,k);console.log("PASS: "+k+" = "+v)}
+            const jobs=JSON.parse(fs.readFileSync("concurrency-jobs.json")).jobs;
+            const j=name=>jobs.find(x=>x.name===name);
+            a.ok(Date.parse(j("production-second").started_at)>=Date.parse(j("production-first").completed_at),"production executions overlapped");
+            a.ok(Date.parse(j("development-first").completed_at)-Date.parse(j("development-first").started_at)<100000,"development job was not interrupted during work");
+            console.log("PASS: actual GitHub job timestamps prove production serialization and development cancellation");'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: concurrency-evidence-${{ github.sha }}
+          path: concurrency-jobs.json
+          if-no-files-found: warn

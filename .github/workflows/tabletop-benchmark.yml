@@ -1,0 +1,39 @@
+name: Benchmark tabletop rendering cost (no publication)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tabletop-benchmark.yml','tools/browser-controls-smoke.mjs']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        dpr: ${{ fromJSON(github.event_name == 'push' && '[1]' || '[1,2]') }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium --with-deps
+      - name: Full unchanged tabletop assertions
+        env:
+          SENETERNAL_BROWSER_SUITE: table
+          SENETERNAL_TABLE_DPR: ${{ matrix.dpr }}
+        run: node --experimental-strip-types tools/browser-controls-smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: tabletop-benchmark-dpr-${{ matrix.dpr }}-${{ github.sha }}
+          path: ci-diagnostics/
+          if-no-files-found: warn
+          retention-days: 30
