@@ -4787,7 +4787,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 /* The compact dock is a single three-segment brass switch. Focus adds
    exactly two equal-width segments to its right and then retracts. */
 .seneternal-unified-dock.seneternal-movable-chat{
- --dock-segment:34px;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;
+ --dock-segment:var(--seneternal-gold-control-size,34px);display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;
  padding:3px;gap:0;width:max-content;max-width:calc(100% - 18px)
 }
 .seneternal-unified-dock .seneternal-card-mode-hud{
@@ -4862,7 +4862,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-unified-dock .seneternal-voice-player button{width:26px;height:26px;min-width:26px;min-height:26px;padding:0}
 .seneternal-unified-dock .seneternal-voice-player button[aria-pressed=true]{color:#f2a898;border-color:#af7a65}
 .seneternal-unified-dock .seneternal-dock-voice:not([hidden]){padding-bottom:4px;border-bottom:1px solid #b497624d}
-@media(max-width:340px){.seneternal-unified-dock.seneternal-movable-chat{--dock-segment:30px}}
+@media(max-width:340px){:root{--seneternal-gold-control-size:30px}}
 @media(prefers-reduced-motion:reduce){.seneternal-unified-dock .seneternal-view-choice{transition:none}}
 
 /* Fixed focus order. Collapse the unused slots in place rather than
@@ -4935,3 +4935,22 @@ body>.reader-backdrop.enlarged-book-backdrop{
 @media(max-height:570px){.seneternal-hand-drop-rail{height:88px}}
 .seneternal-held-card{transition:transform .17s cubic-bezier(.2,.8,.2,1),filter .14s ease,box-shadow .14s ease}
 @media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none}}
+
+/* Paint only the shallow bottom strip, aligned with the top of the compact gold dock.
+   Keep the full-height rail rectangle intact for all existing drag/drop hit tests. */
+:root{--seneternal-gold-control-size:34px}
+@media(max-width:340px){:root{--seneternal-gold-control-size:30px}}
+.seneternal-hand-drop-rail,.is-hand-drop-target .seneternal-hand-drop-rail{
+ background:none;border-color:transparent;box-shadow:none;
+}
+.seneternal-hand-drop-rail::before{
+ content:'';position:absolute;left:-1px;right:-1px;bottom:-1px;
+ height:calc(max(9px,env(safe-area-inset-bottom)) + var(--seneternal-gold-control-size) + 8px);
+ box-sizing:border-box;pointer-events:none;border:1px solid #a58a5838;
+ border-radius:12px 12px 0 0;background:linear-gradient(0deg,#1f2d2355,transparent);
+ transition:background .15s,border-color .15s;
+}
+.is-hand-drop-target .seneternal-hand-drop-rail::before{
+ border-color:#e6c77e;background:linear-gradient(0deg,#a68d5366,#8ac19b33);
+ box-shadow:inset 0 0 14px #d7bb6355;
+}
