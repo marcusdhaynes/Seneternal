@@ -12,6 +12,7 @@ import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth} from '../lib/heldHandLayout';
+import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../lib/heldHandPrefs';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
@@ -151,7 +152,7 @@ function layoutActionLcd(node:HTMLDivElement,geometry:{
   node.style.setProperty('--seneternal-lcd-scale',String(scale));
   node.style.transform='none';
 }
-interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
+interface Props{tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;heldHandPrefs?:HeldHandPrefs;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};onFocusChange?:(kind:'me'|'single'|'multiple')=>void;remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
@@ -1790,7 +1791,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
-export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,onFocusChange,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
+export default function TableCanvas({tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,heldHandPrefs=DEFAULT_HELD_HAND_PREFS,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,onFocusChange,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const initialArtwork=useRef(new Map<string,HTMLImageElement>());
   const [diceQuantities,setDiceQuantities]=useState<Record<number,number>>({});
@@ -1996,6 +1997,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const cardControlsNode=useRef<HTMLDivElement|null>(null);
   const openPeek=(id:string)=>{const group=selectedSet.current.has(id)?[...selectedSet.current]:[id];setPeekIds(group);cardPeekRef.current=id;setCardPeek(id);};
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
+  const [microCollapsed,setMicroCollapsed]=useState(false);
+  const microEnabled=heldHandPrefs.microHand&&handHoldView&&state.kind==='tcg'&&!readonly;
+  const microActive=microEnabled&&microCollapsed;
+  const handIdleActions=useRef({expand:()=>{},arm:()=>{}});
+  const handMicroRef=useRef(false);handMicroRef.current=microActive;
   // Private UI layout, scoped to the player and room; never changes game-zone coordinates.
   const handScope=useRef('');handScope.current=JSON.stringify([state.roomId,actorId,seat]);
   const handAnchors=useRef(new Map<string,Map<string,number>>());
@@ -2029,7 +2035,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const span=Math.min(1,step*(ids.length-1));
     const left=Math.max(0,Math.min(1-span,center-span/2));
     ids.forEach((id,i)=>anchors.set(id,left+(ids.length===1?0:span*i/(ids.length-1))));
-    persistHandAnchors(anchors);refreshHandLayout(v=>v+1);
+    persistHandAnchors(anchors);refreshHandLayout(v=>v+1);handIdleActions.current.expand();
   };
   const heldGhostNode=useRef<HTMLDivElement|null>(null);
   const heldGhostPoint=useRef({x:0,y:0});
@@ -2045,7 +2051,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(hit?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop'))return false;
     // Geometry, not DOM event target: pointer capture and Pixi's canvas
     // may own the event while the card is physically above the hand.
-    const rail=hand.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
+    const rail=hand.querySelector(handMicroRef.current?'.seneternal-micro-hand-trigger':'.seneternal-hand-drop-rail')?.getBoundingClientRect();
     if(rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom)return true;
     for(const card of hand.querySelectorAll('.seneternal-held-card:not(.is-dragging)')){
       const r=card.getBoundingClientRect();
@@ -2058,6 +2064,54 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const heldCamera=useRef<{zoom:number;panX:number;panY:number}|null>(null);
   const handGesture=useRef<{pointerId:number;move:(e:PointerEvent)=>void;finish:(e:PointerEvent)=>void;cancel:()=>void}|null>(null);
   const handPointerCleanup=useRef<()=>void>(()=>{});
+  // Mouse inactivity starts on leaving the hand. Touch inactivity starts on
+  // release, not on pointerleave (which touch browsers synthesize).
+  useEffect(()=>{
+    if(!microEnabled){setMicroCollapsed(false);return;}
+    let timer:number|undefined;
+    let mousePoint:{x:number;y:number}|null=null;
+    let mouseInside=false;
+    const touching=new Set<number>();
+    const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger');
+    const overHand=()=>mousePoint!==null&&inHand(document.elementFromPoint(mousePoint.x,mousePoint.y));
+    const clear=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;};
+    const arm=()=>{
+      clear();
+      if(touching.size||mouseInside||handMicroRef.current)return;
+      timer=window.setTimeout(()=>{
+        timer=undefined;
+        if(touching.size||mouseInside||overHand())return;
+        if(heldPointer.current!==null){arm();return;}
+        setMicroCollapsed(true);
+      },heldHandPrefs.idleMs);
+    };
+    const expand=()=>{clear();setMicroCollapsed(false);handMicroRef.current=false;arm();};
+    handIdleActions.current={expand,arm};
+    const move=(event:PointerEvent)=>{
+      if(event.pointerType!=='mouse')return;
+      mousePoint={x:event.clientX,y:event.clientY};
+      const next=overHand();
+      if(next){mouseInside=true;clear();}
+      else if(mouseInside){mouseInside=false;arm();}
+    };
+    const leave=()=>{mousePoint=null;mouseInside=false;arm();};
+    const down=(event:PointerEvent)=>{
+      if(!inHand(event.target))return;
+      if(event.pointerType!=='mouse'){touching.add(event.pointerId);mouseInside=false;mousePoint=null;clear();}
+      else{mouseInside=true;clear();}
+    };
+    const up=(event:PointerEvent)=>{
+      if(touching.delete(event.pointerId)){arm();return;}
+      if(event.pointerType==='mouse'){mouseInside=overHand();if(!mouseInside)arm();}
+    };
+    const blur=()=>{touching.clear();leave();};
+    document.addEventListener('pointermove',move,true);
+    document.addEventListener('pointerdown',down,true);
+    window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
+    document.addEventListener('pointerleave',leave);window.addEventListener('blur',blur);
+    arm();
+    return ()=>{clear();handIdleActions.current={expand:()=>{},arm:()=>{}};document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',blur);};
+  },[microEnabled,heldHandPrefs.idleMs,state.roomId,actorId,seat]);
   const claimCardPointer=(id:number)=>{
     heldPointer.current=id;heldCamera.current={...camera.current};
     panPointer.current=null;pointers.current.clear();mount.current?.classList.remove('is-panning');
@@ -2082,12 +2136,13 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const parent=duelLayers.current?.get(seatRef.current)??current.board;
     const world=parent.toLocal(stage,current.app.stage);
     if(!Number.isFinite(world.x)||!Number.isFinite(world.y))return null;
-    const rail=host.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
+    const rail=host.querySelector(handMicroRef.current?'.seneternal-micro-hand-trigger':'.seneternal-hand-drop-rail')?.getBoundingClientRect();
     const blocked=!!document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop');
     const overRail=handHoldViewRef.current&&!blocked&&!!rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom;
     // A drag originating in the hand can be rearranged anywhere on its explicit rail,
     // even when a board pocket happens to project behind that screen-space surface.
     if(source==='hand'&&overRail)return {kind:'hand' as const};
+    if(handMicroRef.current&&overRail)return {kind:'hand' as const};
     const pocket=tcgDropZone(world.x,world.y,seatRef.current,handHoldViewRef.current);
     // Play 00 is public tabletop, even when its projection intersects the fan.
     if(handHoldViewRef.current&&pocket?.row===3&&pocket.column===1&&pocket.zone==='TABLE')return {kind:'table' as const,world};
@@ -5140,7 +5195,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
@@ -5686,6 +5741,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const currentAnchors=anchorsForHand();
   const resolvedHandAnchors=fillHandAnchors(localHeldCards.map(card=>card.id),currentAnchors,handWidth,handCardWidth);
   const heldLayout=layoutHeldHand(resolvedHandAnchors,handWidth,handCardWidth);
+  const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100);
+  const cardHeight=viewport.height<=570?122:Math.min(164,Math.max(116,viewport.width*.149));
   useLayoutEffect(()=>{
     let changed=false;
     for(const [id,x] of resolvedHandAnchors)if(!currentAnchors.has(id)){currentAnchors.set(id,x);changed=true;}
@@ -5714,21 +5771,27 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&
-      <div className="seneternal-held-hand" role="region"
+      <div className={'seneternal-held-hand'+(microActive?' is-micro-hand':'')} role="region"
+        style={{'--held-rest-depth':cardHeight*heldHandPrefs.idleDepth/100+'px','--held-hover-size':heldHandPrefs.hoverSize/100,'--micro-scale':heldHandPrefs.microSize/100,'--micro-width':microGeometry.width+'px','--micro-height':Math.max(44,cardHeight*heldHandPrefs.microSize/100+12)+'px'} as React.CSSProperties}
         aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
+        {microActive&&<button type="button" className="seneternal-micro-hand-trigger" aria-label={'Expand hand, '+localHeldCards.length+' cards'} title="Expand hand"
+          onPointerEnter={e=>{if(e.pointerType==='mouse')handIdleActions.current.expand();}}
+          onPointerDown={e=>{e.stopPropagation();if(e.pointerType!=='mouse')handIdleActions.current.expand();}}
+          onClick={e=>{e.stopPropagation();handIdleActions.current.expand();}}><span>{localHeldCards.length}</span></button>}
         <div className="seneternal-hand-drop-rail" aria-label="Drop cards into hand"><span>{localHeldCards.length?'Hand · '+localHeldCards.length:'Hand · Drop Cards Here'}</span></div>
-        {heldLayout.map(({id,x,angle},index)=>{
+        {heldLayout.map(({id,x,angle,lift},index)=>{
           const card=localHeldCards.find(item=>item.id===id)!;
           const art=bestCardImage(card.faceUrl||card.backUrl||'');
           const isDragging=heldHandDrag?.id===card.id;
           return <button type="button" key={card.id}
             className={'seneternal-held-card'+(selectedSet.current.has(card.id)?' is-selected':'')+
               (isDragging?' is-dragging':'')}
-            style={{left:`calc(${x*100}% + ${(0.5-x)*handCardWidth}px)`,
-              '--held-angle':`${angle}deg`,
+            style={{left:microActive?`calc(100% - ${8+microGeometry.cardWidth/2+(heldLayout.length-1-index)*microGeometry.step}px)`:`calc(${x*100}% + ${(0.5-x)*handCardWidth}px)`,
+              '--held-angle':`${angle}deg`,'--held-lift':lift+'px','--micro-angle':`${Math.max(-12,Math.min(12,(index-(heldLayout.length-1)/2)*4))}deg`,
               zIndex:10+index} as React.CSSProperties}
             data-game-card-id={card.id} data-hand-anchor={x} title={card.name} aria-label={'Hand card '+card.name}
-            onPointerDown={e=>beginHeldHandDrag(e,card.id)}
+            tabIndex={microActive?-1:0} aria-hidden={microActive||undefined}
+            onPointerDown={e=>{if(!microActive)beginHeldHandDrag(e,card.id);}}
             onContextMenu={e=>e.preventDefault()}>
             {art?<img draggable={false} src={art} alt={card.name}/>:
               <span className="seneternal-held-card-placeholder">{card.name}</span>}

@@ -4945,7 +4945,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 }
 .seneternal-hand-drop-rail::before{
  content:'';position:absolute;left:-1px;right:-1px;bottom:-1px;
- height:calc(max(9px,env(safe-area-inset-bottom)) + var(--seneternal-gold-control-size) + 8px);
+ height:calc(var(--seneternal-gold-control-size) + 8px);
  box-sizing:border-box;pointer-events:none;border:1px solid #a58a5838;
  border-radius:12px 12px 0 0;background:linear-gradient(0deg,#1f2d2355,transparent);
  transition:background .15s,border-color .15s;
@@ -4954,3 +4954,27 @@ body>.reader-backdrop.enlarged-book-backdrop{
  border-color:#e6c77e;background:linear-gradient(0deg,#a68d5366,#8ac19b33);
  box-shadow:inset 0 0 14px #d7bb6355;
 }
+
+/* Hand preferences change presentation only. The expanded drop rail keeps its original geometry. */
+.seneternal-held-card{
+ bottom:calc(var(--held-lift,0px) - var(--held-rest-depth,38px));
+ transition:left .36s cubic-bezier(.22,.8,.24,1),bottom .25s cubic-bezier(.22,.8,.24,1),transform .32s cubic-bezier(.22,.8,.24,1),filter .14s ease,box-shadow .14s ease;
+}
+.seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){
+ bottom:-38px;--held-magnification:var(--held-hover-size,2);
+}
+@media(max-height:570px){.seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){bottom:-34px}}
+.seneternal-held-card.is-dragging{transition:none}
+.seneternal-held-hand.is-micro-hand .seneternal-hand-drop-rail{visibility:hidden}
+.seneternal-held-hand.is-micro-hand .seneternal-held-card{
+ bottom:5px;pointer-events:none;--held-magnification:var(--micro-scale,.25);
+ transform:translateX(-50%) rotate(var(--micro-angle,0deg)) scale(var(--micro-scale,.25));
+ box-shadow:0 0 0 1px #b79862,0 2px 6px #0009;
+}
+.seneternal-micro-hand-trigger{
+ position:absolute;right:0;bottom:0;width:var(--micro-width,90px);height:var(--micro-height,52px);
+ z-index:240;pointer-events:auto;touch-action:manipulation;cursor:pointer;border:1px solid #a58a5860;border-radius:9px 0 0 0;background:#1f2d231e;color:#efdbb1;padding:0;display:flex;justify-content:flex-end;align-items:flex-start;
+}
+.seneternal-micro-hand-trigger span{font:600 10px system-ui;background:#24271ee8;border-radius:5px;padding:2px 5px;margin:2px}
+.is-hand-drop-target .seneternal-micro-hand-trigger{border-color:#e6c77e;background:#a68d5333}
+@media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none!important}}

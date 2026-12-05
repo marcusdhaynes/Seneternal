@@ -33,8 +33,8 @@ export function fillHandAnchors(ids:readonly string[],saved:ReadonlyMap<string,n
 }
 /** Only nearby cards fan, and each independent group has its own center of rotation.
  * The strength fades continuously to zero as neighboring cards separate. */
-export function layoutHeldHand(anchors:ReadonlyMap<string,number>,railWidth:number,cardWidth:number):{id:string;x:number;angle:number}[]{
-  const sorted=[...anchors].map(([id,x])=>({id,x,angle:0})).sort((a,b)=>a.x-b.x||a.id.localeCompare(b.id));
+export function layoutHeldHand(anchors:ReadonlyMap<string,number>,railWidth:number,cardWidth:number):{id:string;x:number;angle:number;lift:number}[]{
+  const sorted=[...anchors].map(([id,x])=>({id,x,angle:0,lift:0})).sort((a,b)=>a.x-b.x||a.id.localeCompare(b.id));
   const span=Math.max(1,railWidth-cardWidth),threshold=cardWidth*.85;
   for(let first=0;first<sorted.length;){
     let last=first;
@@ -45,7 +45,9 @@ export function layoutHeldHand(anchors:ReadonlyMap<string,number>,railWidth:numb
         const left=i>first?(sorted[i].x-sorted[i-1].x)*span:threshold;
         const right=i<last?(sorted[i+1].x-sorted[i].x)*span:threshold;
         const strength=Math.max(0,1-Math.min(left,right)/threshold);
-        sorted[i].angle=(i-mid)*Math.min(9,36/(last-first))*strength;
+        const t=(i-mid)/Math.max(.5,(last-first)/2);
+        sorted[i].angle=t*30*Math.sqrt(strength);
+        sorted[i].lift=cardWidth*.19*(1-t*t)*Math.sqrt(strength);
       }
     }
     first=last+1;

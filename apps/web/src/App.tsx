@@ -6,6 +6,7 @@ import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,normalizeTableControlPrefs,type TableControlPrefs,type RadialCorner} from './lib/tableControlPrefs';
+import {normalizeHeldHandPrefs,type HeldHandPrefs} from './lib/heldHandPrefs';
 import type {RoomChatMessage,RoomParticipant,RoomPause,RoomReveal,RoomExtras} from './lib/roomSocial';
 import RoomVoice from './components/RoomVoice';
 import {UserRound,MessageCircle,UserRoundPlus,Send,GripHorizontal,UserRoundMinus,RotateCcw,Pause,LogOut} from 'lucide-react';
@@ -451,6 +452,8 @@ export default function App(){
   // The held-hand presentation and the stationary-card selection gesture
   // are independent. Earlier versions accidentally wired one switch to both.
   const [handHoldView,setHandHoldView]=useState(()=>localStorage.getItem('seneternal.hand.hold.view')==='true'||localStorage.getItem('seneternal.hand.play00')==='true');
+  const [heldHandPrefs,setHeldHandPrefs]=useState<HeldHandPrefs>(()=>{try{return normalizeHeldHandPrefs(JSON.parse(localStorage.getItem('seneternal.held-hand.prefs.v1')||'null'));}catch{return normalizeHeldHandPrefs(null);}});
+  useEffect(()=>{try{localStorage.setItem('seneternal.held-hand.prefs.v1',JSON.stringify(heldHandPrefs));}catch{}},[heldHandPrefs]);
   const [holdSelectStacks,setHoldSelectStacks]=useState(()=>localStorage.getItem('seneternal.cards.hold.select')==='true');
   // The private held hand and the fourth public play row are mutually dependent.
   // Migrate either legacy preference into the single authoritative mode.
@@ -1014,7 +1017,7 @@ export default function App(){
         onSelect={setSelected} wheelMode="docked" tableControlPrefs={tableControlPrefs} viewRequest={viewRequest} onFocusChange={kind=>{setFocusKind(kind);setFocusExpanded(false);}} remoteReveal={incomingReveal} onDismissReveal={()=>setIncomingReveal(null)} onRevealCards={(ids,target)=>{if(!isConnected){inform('Join an online table to reveal cards to an opponent.');return;}void connection.current?.roomAction('reveal',{ids,target}).catch(e=>inform(String(e)));}} showOpponentDrawers={showOpponentDrawers} showOpponentDrawerContents={showOpponentDrawerContents}
         onTableRadialAction={radialTableAction} radialMuted={radialMuted} radialPaused={radialPaused} radialChatOpen={chatOpen}
         autoDeselect={autoDeselect} deselectMs={deselectMs} cardViewHoldMs={cardViewHoldMs}
-        handHoldView={handHoldView} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
+        handHoldView={handHoldView} heldHandPrefs={heldHandPrefs} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
         onInterfaceAction={(type,location,description)=>writeReceipt(type,location,description)}
         latestAction={latestAction} canUndo={!isConnected&&replayAt===null&&history.length>0}
@@ -1463,6 +1466,13 @@ export default function App(){
                 <h3>Card gestures and selections</h3>
                 <label><input type="checkbox" checked={handHoldView}
                   onChange={e=>{const enabled=e.target.checked;if(radialPaused||replayAt!==null){inform('Resume the game before changing Play 00.');return;}const ids=current.current.objects.filter(c=>c.kind==='card'&&c.matSeat===seat&&(!c.owner||c.owner===(isConnected?actor:'local'))&&(c.zone==='HAND'||!enabled&&c.zone==='TABLE'&&tcgDropZone(c.x,c.y,seat)?.zone==='HAND')).map(c=>c.id);if(ids.length)takeAction('BATCH_CARD_ACTION',enabled?{action:'open-play00',matSeat:seat,ids}:{action:'close-play00',matSeat:seat,ids});setHandHoldView(enabled);}}/> Hold cards in hand (Play 00 becomes a normal play area)</label>
+                <div className="reader-block held-hand-settings"><h3>Held hand appearance</h3>
+                  <label>Resting card depth — {heldHandPrefs.idleDepth}%<input type="range" min={0} max={75} step={1} value={heldHandPrefs.idleDepth} onChange={e=>setHeldHandPrefs(p=>({...p,idleDepth:Number(e.target.value)}))}/></label>
+                  <label>Hovered card size — {heldHandPrefs.hoverSize}%<input type="range" min={100} max={300} step={10} value={heldHandPrefs.hoverSize} onChange={e=>setHeldHandPrefs(p=>({...p,hoverSize:Number(e.target.value)}))}/></label>
+                  <label><input type="checkbox" checked={heldHandPrefs.microHand} onChange={e=>setHeldHandPrefs(p=>({...p,microHand:e.target.checked}))}/> Auto-minimize hand to bottom right</label>
+                  <label>Micro-hand size — {heldHandPrefs.microSize}%<input type="range" min={15} max={45} step={1} disabled={!heldHandPrefs.microHand} value={heldHandPrefs.microSize} onChange={e=>setHeldHandPrefs(p=>({...p,microSize:Number(e.target.value)}))}/></label>
+                  <label>Minimize after inactivity — {(heldHandPrefs.idleMs/1000).toFixed(1)} s<input type="range" min={500} max={15000} step={500} disabled={!heldHandPrefs.microHand} value={heldHandPrefs.idleMs} onChange={e=>setHeldHandPrefs(p=>({...p,idleMs:Number(e.target.value)}))}/></label>
+                </div>
                 <label><input type="checkbox" checked={holdSelectStacks}
                   onChange={e=>setHoldSelectStacks(e.target.checked)}/> Hold-to-select stacks instead of hold-to-inspect cards</label>
                 <label>Card-view hold time — {cardViewHoldMs} ms
