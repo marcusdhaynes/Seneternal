@@ -6,11 +6,11 @@ let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
 const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
 assert.ok([1,2].includes(tableDpr),'Unsupported tabletop benchmark DPR');
-assert.ok(['all','controls','table'].includes(suite),'Unknown browser suite');
+assert.ok(['all','controls','table','flight'].includes(suite),'Unknown browser suite');
 try{
  for(let i=0;i<80;i++){try{if((await fetch('http://127.0.0.1:5173/test-fixtures/controls.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
  browser=await chromium.launch({headless:process.env.SENETERNAL_HEADFUL!=='1',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
- if(suite!=='table'){
+ if(suite==='all'||suite==='controls'){
  const page=await browser.newPage({viewport:{width:800,height:720},reducedMotion:'reduce'});
  page.on('pageerror',e=>console.error('Browser error:',e));
  await page.goto('http://127.0.0.1:5173/test-fixtures/controls.html');
@@ -160,7 +160,7 @@ try{
  console.log('PASS: actual Lua import, immediate validation, autosave and reload');
  await splitPage.close();
  }
- if(suite!=='controls'){
+ if(suite==='all'||suite==='table'){
  // Exercise the real application, not the isolated controls fixture.
  // Tear down the previous software-rendered WebGL context before opening
  // the full table. Concurrent renderers starve pointer delivery in CI.
@@ -432,13 +432,19 @@ try{
  await mkdir('ci-diagnostics',{recursive:true});
  await writeFile('ci-diagnostics/table-timing.json',JSON.stringify(timing,null,2));
  await handPage.close();
+ }
+ if(suite==='all'||suite==='flight'){
+ // Isolate animation from the expensive 10-round tabletop regression so
+ // every change receives a dedicated, fast-to-start deployment gate.
  // This is a real app test, not a mathematical sampler test. The prior
  // table suite explicitly disabled animation and missed a stationary flight.
  // Verify real painted intermediate transforms in both directions, even
  // with OS reduced motion enabled when the in-game flight setting is on.
  const flightPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});
  flightPage.setDefaultTimeout(60000);
- const flightGame={...handGame,objects:Array.from({length:3},(_,i)=>({...handGame.objects[0],id:'flight-'+i,name:'Flight '+i,order:i}))};
+ const flightGame=createGame('tcg','local',false);
+ const flightCell=tcgMatCells(0).find(c=>c.row===3&&c.column===1);
+ flightGame.objects=Array.from({length:3},(_,i)=>({id:'flight-'+i,kind:'card',name:'Flight '+i,x:flightCell.x,y:flightCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'HAND',owner:'local',order:i,matSeat:0,faceUrl:'http://127.0.0.1:5173/hand-smoke.svg'}));
  await flightPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
  await flightPage.addInitScript(game=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'flight-smoke',title:'Flight Hand',updated:Date.now(),initial:game,game,history:[],seat:0}));
@@ -454,7 +460,7 @@ try{
    window.__handFlightFrames=[];
    const watch=()=>{
      const host=document.querySelector('.seneternal-held-hand');
-     if(host?.dataset.handFlight)window.__handFlightFrames.push({phase:host.dataset.handFlight,at:performance.now(),cards:[...host.querySelectorAll('.seneternal-held-card')].map(n=>{
+     if(host?.dataset.handFlight)window.__handFlightFrames.push({phase:host.dataset.handFlight,elapsed:Number(host.dataset.handFlightElapsed),at:performance.now(),cards:[...host.querySelectorAll('.seneternal-held-card')].map(n=>{
        const m=new DOMMatrixReadOnly(getComputedStyle(n).transform);
        return {id:n.dataset.gameCardId,x:m.e,y:m.f,scale:Math.hypot(m.a,m.b)};
      })});
@@ -469,9 +475,13 @@ try{
  await flightPage.mouse.move(640,180);
  await flightPage.waitForFunction(()=>!!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
  const frames=await flightPage.evaluate(()=>window.__handFlightFrames);
+ await mkdir('ci-diagnostics',{recursive:true});
+ await writeFile('ci-diagnostics/held-hand-flight-frames.json',JSON.stringify(frames,null,2));
  for(const phase of ['expanding','minimizing']){
   const seq=frames.filter(f=>f.phase===phase);
-  assert.ok(seq.length>=2,'No visible '+phase+' frames: '+JSON.stringify(frames));
+  const distinct=[...new Set(seq.map(f=>f.elapsed))];
+  assert.ok(distinct.length>=12,'Skipped visual '+phase+' frames: '+JSON.stringify(seq));
+  for(let i=1;i<distinct.length;i++)assert.ok(distinct[i]-distinct[i-1]<=64.01,'Flight jumped over presentation opportunities');
   const mid=seq.flatMap(f=>f.cards).filter(c=>c.scale>.29&&c.scale<.96);
   assert.ok(mid.length>0,'No painted intermediate card scale during '+phase);
   const ids=[...new Set(mid.map(c=>c.id))];
@@ -480,7 +490,6 @@ try{
  }
  assert.ok(expanded.every(c=>c.anchor!==undefined),'Saved hand positions lost on expansion');
  console.log('PASS: visible staggered hand flights in both directions, actual rendered intermediate transforms');
- await writeFile('ci-diagnostics/held-hand-flight-frames.json',JSON.stringify(frames,null,2));
  await flightPage.close();
  }
 }finally{await browser?.close();vite.kill();}

@@ -1,5 +1,5 @@
-/** Frame-rate-independent choreography for private hand cards. The Pixi
- * game ticker drives this sampler; the DOM is only the existing card skin. */
+/** Game-engine flight choreography for private hand cards, presented by
+ * the independent browser compositor rather than the expensive 3D scene. */
 export type HandFlightPose={x:number;y:number;angle:number;scale:number};
 export type HandFlightCard={id:string;from:HandFlightPose;to:HandFlightPose;handX:number};
 export type HandFlightTrack=HandFlightCard&{delay:number;duration:number};
@@ -31,4 +31,14 @@ export function sampleHandFlight(track:HandFlightTrack,elapsed:number):HandFligh
 }
 export function handFlightTransform(p:HandFlightPose):string{
  return `translate3d(${p.x}px,${p.y}px,0) translateX(-50%) rotate(${p.angle}deg) scale(${p.scale})`;
+}
+
+/** A visual clock may slow down under load, but it must never skip a flight.
+ * At 60/120 Hz use real frame deltas. After a blocked frame, advance at
+ * most 32 ms so staggered takeoffs, intermediate poses and landings are
+ * actually presented instead of jumping straight to the destination. */
+export function advanceHandFlightClock(elapsed:number,previous:number|undefined,now:number):number{
+ if(previous===undefined)return elapsed;
+ const delta=now-previous;
+ return elapsed+(Number.isFinite(delta)?Math.max(0,Math.min(32,delta)):0);
 }

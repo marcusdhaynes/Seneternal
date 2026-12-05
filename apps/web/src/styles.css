@@ -4992,8 +4992,8 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .is-hand-drop-target .seneternal-micro-hand-trigger{border-color:#e6c77e;background:#a68d5333}
 @media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none!important}}
 
-/* Pixi's engine ticker owns the transform while the staggered hand flight
-   runs. The normal hover/fan transitions resume once all cards land. */
+/* The flight engine owns composited transforms while the hand travels.
+   Normal hover/fan transitions resume once all cards land. */
 .seneternal-held-hand.is-engine-hand-flight .seneternal-held-card{
  transition:none!important;pointer-events:none;will-change:transform;
 }

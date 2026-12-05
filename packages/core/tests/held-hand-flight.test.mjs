@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {planHandFlight,sampleHandFlight,handFlightTransform,HAND_FLIGHT_MS} from '../../../apps/web/src/lib/heldHandFlight.ts';
+import {planHandFlight,sampleHandFlight,handFlightTransform,HAND_FLIGHT_MS,advanceHandFlightClock} from '../../../apps/web/src/lib/heldHandFlight.ts';
 const pose=(x,y,angle=0,scale=1)=>({x,y,angle,scale});
 const cards=[{id:'left',handX:100,from:pose(100,38,-6),to:pose(740,-5,-3,.25)},{id:'middle',handX:350,from:pose(350,32),to:pose(750,-5,0,.25)},{id:'right',handX:650,from:pose(650,38,6),to:pose(760,-5,3,.25)}];
 test('closest leaves first, rapid cascade and reverse ordering',()=>{
@@ -37,4 +37,27 @@ test('zero-scale endpoints, interrupted flights and large hands stay finite',()=
  assert.ok(!handFlightTransform(sampleHandFlight(zero,200)).includes('NaN'));
  const many=planHandFlight(Array.from({length:100},(_,i)=>({...cards[0],id:String(i),handX:i})),true);
  assert.ok(many.at(-1).delay<=260.00001);
+});
+
+test('a blocked renderer cannot skip flight or staggered starts',()=>{
+ const track=planHandFlight(cards,true)[0];
+ let elapsed=0,previous;
+ const poses=[];
+ for(let i=0;i<20;i++){
+  const now=i*950;elapsed=advanceHandFlightClock(elapsed,previous,now);previous=now;
+  poses.push(sampleHandFlight(track,elapsed));
+ }
+ assert.deepEqual(poses[0],track.from);
+ assert.ok(poses[1].scale<1&&poses[1].scale>.25);
+ assert.ok(poses.filter(p=>p.scale>.25&&p.scale<1).length>=12);
+ assert.deepEqual(poses.at(-1),track.to);
+});
+test('normal refresh rates preserve intended speed and duplicate callbacks never advance time',()=>{
+ for(const hz of [60,120]){
+  let t=0,previous;
+  for(let i=0;i<=hz;i++){const now=i*1000/hz;t=advanceHandFlightClock(t,previous,now);previous=now;}
+  assert.ok(Math.abs(t-1000)<.0001);
+  assert.equal(advanceHandFlightClock(t,previous,previous),t);
+  assert.equal(advanceHandFlightClock(t,previous,previous-5),t);
+ }
 });

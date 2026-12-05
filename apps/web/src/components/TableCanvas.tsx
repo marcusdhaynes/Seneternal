@@ -13,7 +13,7 @@ import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion'
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth,snapHandAnchor} from '../lib/heldHandLayout';
 import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../lib/heldHandPrefs';
-import {planHandFlight,sampleHandFlight,handFlightTransform,type HandFlightPose,type HandFlightTrack} from '../lib/heldHandFlight';
+import {planHandFlight,sampleHandFlight,handFlightTransform,advanceHandFlightClock,type HandFlightPose,type HandFlightTrack} from '../lib/heldHandFlight';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
@@ -5805,8 +5805,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100,handWidth);
   const cardHeight=viewport.height<=570?122:Math.min(164,Math.max(116,viewport.width*.149));
   const fullyTucked=heldHandPrefs.idleDepth===100;
-  // Reuse the tabletop engine clock, not a parallel CSS animation clock.
-  // All cards are sampled in one tick; no React state or layout reads per frame.
+  // The game engine supplies the flight trajectories. Present them on one
+  // independent frame clock so slow Pixi draws cannot consume the flight.
   useLayoutEffect(()=>{
     const scope=JSON.stringify([state.roomId,actorId,seat,handHoldView,readonly]);
     if(previousFlightScope.current!==scope){
@@ -5816,7 +5816,6 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     if(previousMicroMode.current===microActive)return;
     previousMicroMode.current=microActive;
     const host=mount.current?.querySelector<HTMLElement>('.seneternal-held-hand');
-    const ticker=session.current?.app.ticker;
     const nodes=[...host?.querySelectorAll<HTMLElement>('.seneternal-held-card')??[]];
     const snapshot=handFlightSnapshot.current;
     handFlightSnapshot.current=new Map();
@@ -5864,34 +5863,32 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         node.style.setProperty('--hand-flight-z',String(300+tracks.length-index));
       }
     };
-    let start:number|undefined,lastFrame=-Infinity,frame=0,finished=false;
+    let elapsed=0,previousFrame:number|undefined,frame=0,finished=false;
     const end=Math.max(...tracks.map(t=>t.delay+t.duration));
     const finish=()=>{
       if(finished)return;finished=true;
       cancelAnimationFrame(frame);
-      try{ticker?.remove(tick);}catch{/* Renderer may have been recreated. */}
       for(const node of nodes){
         node.style.removeProperty('transform');node.style.removeProperty('--hand-flight-z');node.style.removeProperty('transition');
       }
-      host.classList.remove('is-engine-hand-flight');delete host.dataset.handFlight;
+      host.classList.remove('is-engine-hand-flight');delete host.dataset.handFlight;delete host.dataset.handFlightElapsed;
       handFlightRunning.current=false;stopHandFlight.current=()=>{};
     };
-    const tick=()=>{
+    // One update per presentation opportunity. Never catch up a stalled
+    // renderer by skipping the entire animation in one wall-clock tick.
+    const tick=(now:number)=>{
       if(finished)return;
-      const now=performance.now();
-      if(now-lastFrame<4)return;lastFrame=now;
-      start??=now;
-      const elapsed=now-start;
+      elapsed=advanceHandFlightClock(elapsed,previousFrame,now);
+      previousFrame=now;
+      host.dataset.handFlightElapsed=elapsed.toFixed(2);
       tracks.forEach((track,index)=>paint(track,elapsed,index));
-      if(elapsed>=end)finish();
+      if(elapsed>=end){finish();return;}
+      frame=requestAnimationFrame(tick);
     };
-    // Pixi drives normal playback; the browser frame clock also guarantees
-    // progression if Pixi is not ready, throttled, or temporarily rebuilt.
-    const fallback=()=>{if(finished)return;tick();if(!finished)frame=requestAnimationFrame(fallback);};
     tracks.forEach((track,index)=>paint(track,0,index));
+    host.dataset.handFlightElapsed='0';
     stopHandFlight.current=finish;
-    try{ticker?.add(tick,undefined,30);}catch{/* Browser clock remains active. */}
-    frame=requestAnimationFrame(fallback);
+    frame=requestAnimationFrame(tick);
   },[microActive,state.roomId,actorId,seat,handHoldView,readonly,heldHandPrefs.animateFlight]);
   useEffect(()=>{
     if(!fullyTucked||microActive){setDeepHandRevealed(false);return;}
