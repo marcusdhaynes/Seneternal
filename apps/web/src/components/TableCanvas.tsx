@@ -5969,22 +5969,30 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   // transformed card intersects the small lock footprint, hide the
   // entire control (including its hit target), not only the covered pixels.
   // Recheck during brief CSS positioning transitions, then stop polling.
-  useLayoutEffect(()=>{
+  const syncHandLockCoverage=()=>{
     const lock=handLockNode.current;
-    if(!lock)return;
-    const hand=lock.closest('.seneternal-held-hand');
+    const hand=lock?.closest('.seneternal-held-hand');
+    if(!lock||!hand)return;
+    const box=lock.getBoundingClientRect();
+    const covered=Array.from(hand.querySelectorAll<HTMLElement>('.seneternal-held-card')).some(card=>{
+      const b=card.getBoundingClientRect();
+      return b.width>0&&b.height>0&&b.left<box.right&&b.right>box.left&&b.top<box.bottom&&b.bottom>box.top;
+    });
+    lock.dataset.covered=String(covered);
+  };
+  useLayoutEffect(()=>{
+    const hand=handLockNode.current?.closest('.seneternal-held-hand');
     if(!hand)return;
     let frame=0;const start=performance.now();
     const check=()=>{
-      const box=lock.getBoundingClientRect();
-      const covered=Array.from(hand.querySelectorAll<HTMLElement>('.seneternal-held-card')).some(card=>{
-        const b=card.getBoundingClientRect();
-        return b.width>0&&b.height>0&&b.left<box.right&&b.right>box.left&&b.top<box.bottom&&b.bottom>box.top;
-      });
-      lock.dataset.covered=String(covered);
+      syncHandLockCoverage();
       if(performance.now()-start<550)frame=requestAnimationFrame(check);
     };
-    check();return()=>cancelAnimationFrame(frame);
+    // Also reconcile at the actual end of CSS transitions, even if a
+    // slow renderer takes longer than the short projection-watch window.
+    hand.addEventListener('transitionend',syncHandLockCoverage);
+    hand.addEventListener('animationend',syncHandLockCoverage);
+    check();return()=>{cancelAnimationFrame(frame);hand.removeEventListener('transitionend',syncHandLockCoverage);hand.removeEventListener('animationend',syncHandLockCoverage);};
   },[microEnabled,microActive,handPinned,handWidth,cardHeight,heldHandPrefs.idleDepth,heldHandPrefs.microSize,deepHandRevealed,heldHandDrag,resolvedHandAnchors.size,JSON.stringify([...resolvedHandAnchors])]);
   const hoverCard=handHover&&!microActive&&!heldHandDrag&&!cardPeek&&!remoteReveal&&!readonly&&handHoldView&&!handFlightRunning.current?localHeldCards.find(c=>c.id===handHover.id):undefined;
   const showHandHover=(node:HTMLButtonElement,id:string)=>{
@@ -6070,6 +6078,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       host.classList.remove('is-engine-hand-flight');delete host.dataset.handFlight;delete host.dataset.handFlightElapsed;
       handFlightRunning.current=false;stopHandFlight.current=()=>{};
+      syncHandLockCoverage();
       // Interrupting a minimizing flight to reverse it must not reveal
       // the queued arrivals until the replacement expansion actually ends.
       if(completed&&!microActive)revealReceivedCards();

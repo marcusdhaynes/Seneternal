@@ -573,6 +573,26 @@ try{
  await flightPage.waitForFunction(()=>!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
  await lock.click();
  assert.equal(await lock.getAttribute('aria-pressed'),'true');
+ // A single normal-size card moved into the vacated landing spot hides
+ // the lock completely. Moving it away restores the same pinned control.
+ const lockBox=await lock.boundingBox();assert.ok(lockBox);
+ const coveredCard=flightPage.locator('.seneternal-held-card[data-game-card-id="flight-2"]');
+ const dragHeldTo=async(x,y)=>{
+  const point=await coveredCard.evaluate(n=>{
+   const b=n.getBoundingClientRect();
+   for(let yy=Math.ceil(Math.max(0,b.top))+5;yy<Math.min(innerHeight,b.bottom);yy+=5)
+    for(let xx=Math.ceil(Math.max(0,b.left))+5;xx<Math.min(innerWidth,b.right);xx+=5)
+     if(document.elementFromPoint(xx,yy)?.closest('.seneternal-held-card')===n)return {x:xx,y:yy};
+   throw Error('Card has no exposed pointer target');
+  });
+  await flightPage.mouse.move(point.x,point.y);await flightPage.mouse.down();await flightPage.mouse.move(x,y,{steps:8});await flightPage.mouse.up();
+ };
+ await dragHeldTo(lockBox.x+lockBox.width/2,lockBox.y+lockBox.height/2);
+ await flightPage.waitForFunction(()=>document.querySelector('.seneternal-hand-lock')?.dataset.covered==='true');
+ assert.equal(await lock.isVisible(),false,'One card must completely conceal the hand lock');
+ await dragHeldTo(840,lockBox.y+lockBox.height/2);
+ await lock.waitFor({state:'visible'});
+ assert.equal(await lock.getAttribute('aria-pressed'),'true');
  await flightPage.mouse.move(640,180);
  await flightPage.waitForTimeout(2600);
  assert.equal(await micro.count(),0,'Pinned hand minimized despite lock');
