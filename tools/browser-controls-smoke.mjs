@@ -397,10 +397,37 @@ try{
  const ownCell=tcgMatCells(0).find(c=>c.row===0&&c.column===1);assert.ok(ownCell);
  await clickWorld(ownCell,matPoints(0,ownCell));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self'&&document.querySelector('.focus-current')?.title==='Me');
- await overview();
+ await settleCamera('self');
+ // A second actual empty-mat double-click must return to the full table,
+ // rather than reapplying the same self zoom.
+ await clickWorld(ownCell,matPoints(0,ownCell));
+ await settleCamera('overview');
+ assert.equal(await handPage.locator('.focus-current').getAttribute('title'),'Me');
+ // Re-enter self, then verify manual outward zoom is not clamped at the
+ // focus preset. Use two separate steps to test both intermediate and full fit.
+ await clickWorld(ownCell,matPoints(0,ownCell));
+ await settleCamera('self');
+ await handPage.keyboard.press('-');
+ await handPage.waitForFunction(scale=>Number(document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',')[2])<scale-.0001,selfTransform[2]);
+ assert.equal(await host.getAttribute('data-table-view'),'self');
+ await handPage.mouse.move(640,180);
+ await handPage.mouse.wheel(0,3000);
+ await settleCamera('overview');
+ console.log('PASS: repeated self double-click and manual wheel/keyboard zoom out reach full-table overview');
  const opponentMat=tcgMatOrigin(6);
  await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
+ // Manual zoom out must also leave the single-opponent framing and
+ // restore the centered full-table layout and gold Me control.
+ await handPage.mouse.move(640,450);
+ await handPage.mouse.wheel(0,3000);
+ await settleCamera('overview');
+ assert.equal(await host.getAttribute('data-opponent-seat'),null);
+ assert.equal(await handPage.locator('.focus-current').getAttribute('title'),'Me');
+ // Select a different opponent directly from the overview.
+ const otherMat=tcgMatOrigin(3);
+ await clickWorld(otherMat,matPoints(3,otherMat));
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='3'&&document.querySelector('.focus-current')?.title==='Single opponent');
  // Return through the same gold control; the selected mode must be synced
  // without feeding a second targeting request back into the camera.
  await handPage.locator('.focus-current').click();

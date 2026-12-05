@@ -5367,13 +5367,22 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       interruptFocus();
       const {scene}=current,c=camera.current;
       const kind=viewRef.current.kind;
-      const isFocused=kind==='self'||isBattleView(kind);
-      // Focused views may magnify but never pass their initial full-radial
-      // fit when zooming out. Normal overview keeps its original zoom floor.
-      const minimum=isFocused?battleMinZoom.current:MIN_TABLE_ZOOM;
+      // Self and single-opponent focus are camera presets, not zoom locks.
+      // Only the independent Castle layout retains its dedicated fit floor.
+      const minimum=kind==='castle'?battleMinZoom.current:MIN_TABLE_ZOOM;
       const before=c.zoom;
+      if(ratio<1){
+        cancelMatSettle();
+        // Do not magnetically snap a deliberate outward gesture back to
+        // the focus preset after the wheel/pinch has stopped.
+        cameraSight=null;
+        if((kind==='self'||kind==='versus')&&before*ratio<=MIN_TABLE_ZOOM){
+          selectView({kind:'overview',opponent:null});
+          Object.assign(c,{zoom:MIN_TABLE_ZOOM,panX:0,panY:0});
+          updateView.current();return;
+        }
+      }
       const after=Math.min(48,Math.max(minimum,before*ratio));
-      if(ratio<1)cancelMatSettle();
       if(after===before)return;
       const localX=(x-scene.x)/scene.scale.x;
       const localY=(y-scene.y)/scene.scale.y;
@@ -5511,6 +5520,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(wheelSettleTimer!==null){window.clearTimeout(wheelSettleTimer);wheelSettleTimer=null;}
       panPointer.current=null;pointers.current.clear();host.classList.remove('is-panning');
       lastTap.current=null;
+      const current=viewRef.current;
+      // Repeating the same empty-mat gesture toggles its focus off.
+      // A different seat still selects that specific player as opponent.
+      if((current.kind==='self'&&seat===seatRef.current)||
+        (current.kind==='versus'&&seat===current.opponent)){
+        selectView({kind:'overview',opponent:null});
+        resetCamera.current();return;
+      }
       if(seat===seatRef.current){
         selectView({kind:'self',opponent:null});
         requestAnimationFrame(()=>focusMyMat.current());
@@ -5639,7 +5656,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(panPointer.current?.id===event.pointerId){
         panPointer.current=null;
         host.classList.remove('is-panning');
-        if(pointers.current.size===0&&!ownMatZoomPending)maybeSettleToSight();
+        if(requestedSeat===null&&pointers.current.size===0&&!ownMatZoomPending)maybeSettleToSight();
       }
       if(host.hasPointerCapture(event.pointerId)){
         try{host.releasePointerCapture(event.pointerId);}catch{/* Capture already released. */}
@@ -5668,10 +5685,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           event.preventDefault();callbacks.current.onCardAction(card.id,key==='t'?'tap':'flip');return;
         }
       }
-      // Eye/Castle allow zooming in. Minus may only return to the
-      // initial fitted framing, never farther out. 0 still cannot exit
-      // the focused view; use the Eye control to leave it.
-      if(isBattleView(viewRef.current.kind)){
+      // Single-opponent focus shares the ordinary zoom and reset controls.
+      // Castle is a separate multi-mat layout and keeps its fitted floor.
+      if(viewRef.current.kind==='castle'){
         if(event.key==='0'){event.preventDefault();return;}
         if(event.key==='+'||event.key==='='){
           event.preventDefault();
