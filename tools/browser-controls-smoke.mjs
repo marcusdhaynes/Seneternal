@@ -564,6 +564,25 @@ try{
  }
  assert.ok(expanded.every(c=>c.anchor!==undefined),'Saved hand positions lost on expansion');
  console.log('PASS: visible staggered hand flights in both directions, actual rendered intermediate transforms');
+ // Verify the actual lock, not a synthetic state change. It must cancel
+ // the idle timer while pinned and re-enable the real flight immediately.
+ const lock=flightPage.locator('.seneternal-hand-lock');
+ assert.equal(await lock.isVisible(),false,'Lock visible underneath minimized cards');
+ const corner=await micro.boundingBox();assert.ok(corner);
+ await flightPage.mouse.move(corner.x+corner.width/2,corner.y+corner.height/2);
+ await flightPage.waitForFunction(()=>!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
+ await lock.click();
+ assert.equal(await lock.getAttribute('aria-pressed'),'true');
+ await flightPage.mouse.move(640,180);
+ await flightPage.waitForTimeout(2600);
+ assert.equal(await micro.count(),0,'Pinned hand minimized despite lock');
+ assert.equal(await flightPage.evaluate(()=>localStorage.getItem('seneternal.held-hand.pinned.v1')),'true');
+ await lock.click();
+ await flightPage.waitForFunction(()=>!!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
+ assert.equal(await lock.isVisible(),false,'Lock not hidden when hand returned to corner');
+ assert.equal(await flightPage.evaluate(()=>localStorage.getItem('seneternal.held-hand.pinned.v1')),'false');
+ await flightPage.mouse.move(640,180);
+ console.log('PASS: gold hand lock pins beyond inactivity and unlock immediately minimizes');
  // A draw into a minimized hand must present the existing expansion
  // first. The newly drawn card may only enter after that flight lands.
  await flightPage.evaluate(()=>{window.__handFlightFrames=[];});

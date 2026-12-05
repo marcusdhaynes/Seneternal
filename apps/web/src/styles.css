@@ -5066,3 +5066,20 @@ body>.reader-backdrop.enlarged-book-backdrop{
 /* Leave the existing shuffle control exactly where it was. If that
    corner is occupied, only Reveal moves up one tab height. */
 .seneternal-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(var(--card-half-height) + 11px)}
+
+/* The pin occupies the empty micro-hand landing spot. It is subordinate
+   to every real card and cannot steal a drag or a covered click. */
+.seneternal-hand-lock{
+ position:absolute;z-index:2;transform:translate(50%,50%);width:30px;height:30px;
+ display:grid;place-items:center;box-sizing:border-box;padding:5px;border:1px solid #b9995e80;
+ border-radius:8px;background:linear-gradient(145deg,#50432b9c,#1c2824d9 60%);
+ color:#dfbe79;box-shadow:inset 0 1px 0 #ffe2a333,0 2px 5px #0007;
+ cursor:pointer;pointer-events:auto;touch-action:manipulation;
+ transition:color .14s,background .14s,border-color .14s,box-shadow .14s;
+}
+.seneternal-hand-lock svg{width:100%;height:100%;pointer-events:none;filter:drop-shadow(0 1px 1px #0009)}
+.seneternal-hand-lock[data-pinned="true"]{background:linear-gradient(145deg,#8b6736,#403424);color:#ffe6a5;border-color:#e1bc72;box-shadow:inset 0 1px 0 #ffe5a966,0 0 7px #dab67544}
+.seneternal-hand-lock:is(:hover,:focus-visible){color:#fff0c4;border-color:#f5d590;box-shadow:inset 0 1px 0 #ffe5a966,0 0 8px #dab67566}
+.seneternal-held-hand.is-micro-hand .seneternal-hand-lock,
+.seneternal-held-hand.is-engine-hand-flight .seneternal-hand-lock,
+.seneternal-hand-lock[data-covered="true"]{visibility:hidden;pointer-events:none}

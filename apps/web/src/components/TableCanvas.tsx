@@ -2000,9 +2000,15 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
   const [handHover,setHandHover]=useState<{id:string;x:number;y:number;width:number;height:number}|null>(null);
   const [microCollapsed,setMicroCollapsed]=useState(false);
+  // Local UI preference, not shared game state. Pinning does not erase
+  // the user's micro-hand size, animation or inactivity settings.
+  const [handPinned,setHandPinned]=useState(()=>{try{return localStorage.getItem('seneternal.held-hand.pinned.v1')==='true';}catch{return false;}});
+  const handPinnedRef=useRef(handPinned);handPinnedRef.current=handPinned;
+  const manualMicroReturn=useRef(false);
+  const handLockNode=useRef<HTMLButtonElement>(null);
   const [deepHandRevealed,setDeepHandRevealed]=useState(false);
   const microEnabled=heldHandPrefs.microHand&&handHoldView&&state.kind==='tcg'&&!readonly;
-  const microActive=microEnabled&&microCollapsed;
+  const microActive=microEnabled&&!handPinned&&microCollapsed;
   const handIdleActions=useRef({expand:()=>{},arm:()=>{}});
   const handMicroRef=useRef(false);handMicroRef.current=microActive;
   const handFlightRunning=useRef(false);
@@ -2118,7 +2124,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let mousePress=false;
     let expandedFrom:DOMRect|null=null;
     const touching=new Set<number>();
-    const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger,.seneternal-depth-trigger');
+    const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger,.seneternal-depth-trigger,.seneternal-hand-lock');
     const overHand=()=>{
       if(!mousePoint)return false;
       const hit=document.elementFromPoint(mousePoint.x,mousePoint.y);
@@ -2133,10 +2139,10 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const clear=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;};
     const arm=()=>{
       clear();
-      if(touching.size||mousePress||mouseInside||handMicroRef.current)return;
+      if(handPinnedRef.current||touching.size||mousePress||mouseInside||handMicroRef.current)return;
       timer=window.setTimeout(()=>{
         timer=undefined;
-        if(touching.size||mousePress)return;
+        if(handPinnedRef.current||touching.size||mousePress)return;
         if(overHand()){mouseInside=true;return;}
         if(heldPointer.current!==null||handFlightRunning.current||queuedHandIds.current.size){timer=window.setTimeout(arm,32);return;}
         captureHandFlight();setDeepHandRevealed(false);setMicroCollapsed(true);
@@ -2161,13 +2167,17 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const move=(event:PointerEvent)=>{
       if(event.pointerType!=='mouse')return;
       mousePoint={x:event.clientX,y:event.clientY};
+      if(manualMicroReturn.current){
+        const r=mount.current?.querySelector('.seneternal-micro-hand-trigger')?.getBoundingClientRect();
+        if(r&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom))manualMicroReturn.current=false;
+      }
       if(expandedFrom&&(mousePoint.x<expandedFrom.left||mousePoint.x>expandedFrom.right||mousePoint.y<expandedFrom.top||mousePoint.y>expandedFrom.bottom))expandedFrom=null;
       syncHover();
     };
     // CSS transitions may move the hand out from under a stationary cursor.
     // Reconcile that boundary as well as physical pointer movement.
     const hoverWatch=window.setInterval(()=>{if(mousePoint&&!handMicroRef.current)syncHover();},80);
-    const leave=()=>{mousePoint=null;mouseInside=false;expandedFrom=null;setDeepHandRevealed(false);arm();};
+    const leave=()=>{manualMicroReturn.current=false;mousePoint=null;mouseInside=false;expandedFrom=null;setDeepHandRevealed(false);arm();};
     const down=(event:PointerEvent)=>{
       if(!inHand(event.target))return;
       if(event.pointerType!=='mouse'){touching.add(event.pointerId);mouseInside=false;mousePoint=null;clear();}
@@ -5346,7 +5356,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger, .seneternal-deck-draw');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger, .seneternal-deck-draw, .seneternal-hand-lock');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
@@ -5944,6 +5954,38 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100,handWidth);
   const cardHeight=viewport.height<=570?122:Math.min(164,Math.max(116,viewport.width*.149));
   const fullyTucked=heldHandPrefs.idleDepth===100;
+  const toggleHandPin=()=>{
+    if(!microEnabled||handMicroRef.current||handFlightRunning.current||queuedHandIds.current.size)return;
+    const next=!handPinnedRef.current;
+    if(!next){
+      captureHandFlight();manualMicroReturn.current=true;
+      setDeepHandRevealed(false);setMicroCollapsed(true);handMicroRef.current=true;
+    }else{setMicroCollapsed(false);handMicroRef.current=false;}
+    handPinnedRef.current=next;setHandPinned(next);
+    try{localStorage.setItem('seneternal.held-hand.pinned.v1',String(next));}catch{/* The in-memory pin remains usable. */}
+    handIdleActions.current.arm();
+  };
+  // The lock is behind the cards, not an overlay on them. If even one
+  // transformed card intersects the small lock footprint, hide the
+  // entire control (including its hit target), not only the covered pixels.
+  // Recheck during brief CSS positioning transitions, then stop polling.
+  useLayoutEffect(()=>{
+    const lock=handLockNode.current;
+    if(!lock)return;
+    const hand=lock.closest('.seneternal-held-hand');
+    if(!hand)return;
+    let frame=0;const start=performance.now();
+    const check=()=>{
+      const box=lock.getBoundingClientRect();
+      const covered=Array.from(hand.querySelectorAll<HTMLElement>('.seneternal-held-card')).some(card=>{
+        const b=card.getBoundingClientRect();
+        return b.width>0&&b.height>0&&b.left<box.right&&b.right>box.left&&b.top<box.bottom&&b.bottom>box.top;
+      });
+      lock.dataset.covered=String(covered);
+      if(performance.now()-start<550)frame=requestAnimationFrame(check);
+    };
+    check();return()=>cancelAnimationFrame(frame);
+  },[microEnabled,microActive,handPinned,handWidth,cardHeight,heldHandPrefs.idleDepth,heldHandPrefs.microSize,deepHandRevealed,heldHandDrag,resolvedHandAnchors.size,JSON.stringify([...resolvedHandAnchors])]);
   const hoverCard=handHover&&!microActive&&!heldHandDrag&&!cardPeek&&!remoteReveal&&!readonly&&handHoldView&&!handFlightRunning.current?localHeldCards.find(c=>c.id===handHover.id):undefined;
   const showHandHover=(node:HTMLButtonElement,id:string)=>{
     if(handMicroRef.current||handFlightRunning.current||heldPointer.current!==null||cardPeekRef.current||remoteReveal)return;
@@ -6087,10 +6129,21 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       <div className={'seneternal-held-hand'+(microActive?' is-micro-hand':'')+(fullyTucked?' is-fully-tucked':'')+(deepHandRevealed?' is-depth-revealed':'')} role="region"
         style={{'--held-rest-depth':cardHeight*heldHandPrefs.idleDepth/100+'px','--held-hover-size':heldHandPrefs.hoverSize/100,'--micro-scale':heldHandPrefs.microSize/100,'--micro-width':microGeometry.width+'px','--micro-height':Math.max(44,cardHeight*heldHandPrefs.microSize/100+12)+'px'} as React.CSSProperties}
         data-hand-flight-disabled={heldHandPrefs.animateFlight===false?'true':undefined} aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
+        {microEnabled&&<button ref={handLockNode} type="button" className="seneternal-hand-lock" data-pinned={handPinned} data-covered="false"
+          aria-label={handPinned?'Unlock hand and minimize now':'Lock hand open'} aria-pressed={handPinned}
+          title={handPinned?'Unlock hand and minimize':'Lock hand open'}
+          style={{right:Math.max(17,microGeometry.margin+microGeometry.cardWidth/2)+'px',bottom:Math.max(17,5+cardHeight*heldHandPrefs.microSize/200)+'px'} as React.CSSProperties}
+          onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();toggleHandPin();}}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            {handPinned?<path d="M7 10V6.5a5 5 0 0 1 10 0V10"/>:<path d="M7 10V6.5a5 5 0 0 1 9.5-2.2"/>}
+            <rect x="5" y="10" width="14" height="11" rx="2.2"/><path d="M12 14.4v2.9"/><circle cx="12" cy="14.1" r=".7" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>}
         {microActive&&<button type="button" className="seneternal-micro-hand-trigger" aria-label={'Expand hand, '+localHeldCards.length+' cards'} title="Expand hand"
-          onPointerEnter={e=>{if(e.pointerType==='mouse')handIdleActions.current.expand();}}
-          onPointerDown={e=>{e.stopPropagation();if(e.pointerType!=='mouse')handIdleActions.current.expand();}}
-          onClick={e=>{e.stopPropagation();handIdleActions.current.expand();}}><span>{localHeldCards.length}</span></button>}
+          onPointerEnter={e=>{if(e.pointerType==='mouse'&&!manualMicroReturn.current)handIdleActions.current.expand();}}
+          onPointerLeave={()=>{manualMicroReturn.current=false;}}
+          onPointerDown={e=>{e.stopPropagation();manualMicroReturn.current=false;if(e.pointerType!=='mouse')handIdleActions.current.expand();}}
+          onClick={e=>{e.stopPropagation();manualMicroReturn.current=false;handIdleActions.current.expand();}}><span>{localHeldCards.length}</span></button>}
         <div className="seneternal-hand-drop-rail" aria-label="Drop cards into hand">{fullyTucked&&!microActive&&localHeldCards.length>0?<button type="button" className="seneternal-depth-trigger" aria-label="Show tucked hand cards" aria-expanded={deepHandRevealed} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();setDeepHandRevealed(v=>!v);}}>Hand · {localHeldCards.length} ▴</button>:<span>{localHeldCards.length?'Hand · '+localHeldCards.length:'Hand · Drop Cards Here'}</span>}</div>
         {heldLayout.map(({id,x,angle,lift},index)=>{
           const card=localHeldCards.find(item=>item.id===id)!;
