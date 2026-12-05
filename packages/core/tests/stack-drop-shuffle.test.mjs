@@ -90,3 +90,27 @@ test('two-card radial shuffle cannot return an unchanged order',()=>{
     .sort((a,b)=>a.order-b.order).map(o=>o.id);
   assert.deepEqual(actual,[...before].reverse());
 });
+
+
+test('explicit deck TOP and BOTTOM drops are face down and follow actual draw order',()=>{
+ const table=createGame('tcg','local',false);
+ const deck=tcgMatCells(seat).find(c=>c.row===1&&c.column===2);
+ table.objects=[
+  {...card('original-a',deck.x,deck.y,1,12),zone:'DECK',faceUp:false},
+  {...card('original-b',deck.x,deck.y,1,40),zone:'DECK',faceUp:false},
+  {...card('incoming-top',play.x,play.y,1,99),rotation:90},
+  {...card('incoming-bottom',elsewhere.x,elsewhere.y,1,100),zone:'HAND'}
+ ];
+ const send=(game,id,destination)=>applyCommand(game,action('BATCH_CARD_ACTION',{action:'send-to',ids:[id],matSeat:seat,destination}));
+ const top=send(table,'incoming-top','DECK_TOP');
+ const bottom=send(top,'incoming-bottom','DECK_BOTTOM');
+ const pile=bottom.objects.filter(c=>c.zone==='DECK').sort((a,b)=>a.order-b.order);
+ assert.deepEqual(pile.map(c=>c.id),['incoming-top','original-a','original-b','incoming-bottom']);
+ assert.ok(pile.every(c=>!c.faceUp&&c.x===deck.x&&c.y===deck.y));
+ assert.equal(pile[0].rotation,0);
+ let state=bottom;
+ for(const expected of pile.map(c=>c.id)){
+   state=applyCommand(state,action('DRAW',{matSeat:seat}));
+   assert.equal(state.objects.find(c=>c.id===expected).zone,'HAND');
+ }
+});

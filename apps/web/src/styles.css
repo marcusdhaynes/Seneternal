@@ -5014,3 +5014,22 @@ body>.reader-backdrop.enlarged-book-backdrop{
  to{transform:translate(-50%,-100%) scale(var(--hand-preview-scale,2));opacity:1}
 }
 @media(prefers-reduced-motion:reduce){.seneternal-held-hover-preview{animation:none}}
+
+/* Draw controls must be painted above imported card art and retain their
+   own pointer target regardless of the deck's texture or stack height. */
+.pixi-host>.seneternal-deck-draw{z-index:180;opacity:var(--draw-idle,.7);pointer-events:auto;transition:opacity .12s ease,filter .12s ease}
+.pixi-host>.seneternal-deck-draw:is(:hover,:focus-visible,:active){opacity:1;filter:brightness(1.2)}
+.seneternal-deck-drop-guide{
+ position:absolute;left:0;top:0;z-index:1004;transform-origin:0 0;
+ grid-template-rows:1fr 1fr;pointer-events:none!important;user-select:none;
+ box-sizing:border-box;font:800 9px/1 Inter,system-ui,sans-serif;
+ color:#ffeac0;text-shadow:0 1px 2px #000;
+}
+.seneternal-deck-drop-guide>div{
+ display:grid;place-items:center;box-sizing:border-box;
+ background:#101e1dcc;border:1px solid #d6b681;pointer-events:none;
+}
+.seneternal-deck-drop-guide[data-active="top"]>[data-deck-half="top"],
+.seneternal-deck-drop-guide[data-active="bottom"]>[data-deck-half="bottom"]{
+ background:#215b43e8;color:#eaffef;border:2px solid #82ffcf;box-shadow:inset 0 0 10px #82ffcf55;
+}

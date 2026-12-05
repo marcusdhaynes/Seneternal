@@ -1085,6 +1085,7 @@ export default function App(){
         }}
         onReturnToDeckbox={ids=>takeAction('BATCH_CARD_ACTION',{action:'return-to-box',ids})}
         onMoveToHand={ids=>takeAction('BATCH_CARD_ACTION',{action:'send-to',destination:'HAND',matSeat:seat,ids})}
+        onMoveToDeck={(ids,bottom)=>takeAction('BATCH_CARD_ACTION',{action:'send-to',destination:bottom?'DECK_BOTTOM':'DECK_TOP',matSeat:seat,ids})}
         onMoveSelection={(ids,anchorId,x,y)=>{
           takeAction('BATCH_CARD_ACTION',{action:'move',ids,anchorId,x,y,
             snapMerged:playmat.snapMerged,snapMergedSeat:seat,

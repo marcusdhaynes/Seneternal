@@ -1774,16 +1774,21 @@ export function applyCommand(state: GameState, command: Command): GameState {
           zone==='DISCARD'?[1,0]:[2,1];
         const cell=tcgMatCells(seat).find(c=>c.row===rowCol[0]&&c.column===rowCol[1])!;
         const others=objects.filter(o=>!idSet.has(o.id)&&o.matSeat===seat&&o.zone==='DECK');
-        const base=destination==='DECK_BOTTOM'?
-          1+Math.max(-1,...others.map(o=>o.order)):0;
-        if(destination==='DECK_TOP')
-          for(const other of others)other.order+=picked.length;
-        for(let i=0;i<picked.length;i++){
-          const card=picked[i];card.zone=zone;card.matSeat=seat;
+        // Deck insertion is an atomic reorder, independent of sparse or
+        // duplicate historical rank values. Preserve the relative order
+        // of both the existing pile and the incoming cards.
+        const incoming=isDeck?[...picked].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id)):picked;
+        if(isDeck){
+          const existing=[...others].sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
+          const ordered=destination==='DECK_TOP'?[...incoming,...existing]:[...existing,...incoming];
+          ordered.forEach((card,index)=>{card.order=index;});
+        }
+        for(let i=0;i<incoming.length;i++){
+          const card=incoming[i];card.zone=zone;card.matSeat=seat;
           card.owner=command.actor;
           card.faceUp=zone!=='DECK';
           card.x=cell.x;card.y=cell.y;
-          if(zone==='DECK')card.order=base+i;
+          if(zone==='DECK'){card.rotation=0;delete card.carrierId;}
           else if(zone==='HAND'){
             const point=handPoint(seat,i,heldHandFor(seat));
             card.x=point.x;card.y=point.y;delete card.carrierId;
