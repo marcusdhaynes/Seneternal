@@ -3659,6 +3659,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const syncArtGeometry=(sx:number,sy:number)=>{
       for(const {piece,img} of artLayers){
         if(piece.destroyed||!img.isConnected)continue;
+        // A cache hit can finish before load dispatch, and a scene rebuild
+        // can detach an image between decode and its onload callback.
+        // Reconcile from the browser's actual decoded-image state on each
+        // projection, rather than allowing a missed event to hide artwork.
+        if(img.style.display==='none'&&img.complete&&img.naturalWidth>0)img.style.display='block';
         const p=piece.toGlobal(new Point(0,0));
         const right=piece.toGlobal(new Point(1,0));
         const down=piece.toGlobal(new Point(0,1));
@@ -3950,11 +3955,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           }
           if(!img.isConnected)imagesRoot.appendChild(img);
         }else{
-          // Reuse the already requested network image for the first visible
-          // instance. Other cards sharing this URL use normal browser request
-          // coalescing. Do not start an additional duplicate request.
-          const early=initialArtwork.current.get(originalUrl);
-          img=early&&!early.isConnected?early:document.createElement('img');
+          // Preloading warms the browser's shared network/image cache.
+          // Never recycle a detached preloader DOM node as a game card:
+          // it may carry a completed or cancelled load from a prior zone.
+          // Each visible card owns its own load lifecycle and stable ID.
+          img=document.createElement('img');
           img.draggable=false;img.decoding='async';img.loading='eager';
           img.style.cssText='position:absolute;left:0;top:0;width:62px;height:88px;'+
             'display:none;pointer-events:none;user-select:none;object-fit:contain;image-rendering:auto;'+
@@ -3978,6 +3983,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         }
         img.alt=play00Concealed?'Face-down Play 00 card':obj.faceUp?obj.name:obj.name+' card back';
         img.dataset.gameCardId=obj.id;
+        // A fully decoded cached image is immediately eligible to paint.
+        if(img.complete&&img.naturalWidth>0)img.style.display='block';
         // Cached DOM artwork must follow the same stack paint order as
         // Pixi hit-testing, including after a card is played from hand.
         imagesRoot.appendChild(img);

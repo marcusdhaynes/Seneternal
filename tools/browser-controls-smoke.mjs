@@ -272,7 +272,20 @@ try{
  const tableCard=handPage.locator('img[data-game-card-id="hand-smoke-card"]');
  for(let round=0;round<10;round++){
   const roundStarted=performance.now();
-  await tableCard.waitFor({state:'visible',timeout:12000});
+  // Persisted state can advance before Pixi has finished rebuilding
+  // the corresponding scene. Require that exact scene revision AND
+  // decoded, visible artwork; do not substitute a synthetic hit target.
+  try{
+   await handPage.waitForFunction(()=>{
+    const game=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game;
+    const host=document.querySelector('.pixi-host'),img=host?.querySelector('img[data-game-card-id="hand-smoke-card"]');
+    return game?.objects.some(o=>o.id==='hand-smoke-card'&&o.zone==='TABLE')&&host?.dataset.sceneReady===String(game.seq)&&img?.complete&&img.naturalWidth>0&&getComputedStyle(img).display!=='none'&&img.getBoundingClientRect().width>0;
+   },null,{timeout:90000,polling:150});
+  }catch(error){
+   const diagnostics=await handPage.evaluate(()=>{const host=document.querySelector('.pixi-host'),img=host?.querySelector('img[data-game-card-id="hand-smoke-card"]');return {scene:host?.dataset.sceneReady,game:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.seq,img:img?{src:img.src,complete:img.complete,naturalWidth:img.naturalWidth,display:img.style.display,rect:img.getBoundingClientRect().toJSON()}:null};});
+   await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/hand-artwork-failure.json',JSON.stringify(diagnostics,null,2));
+   console.error('Hand artwork qualification failure:',diagnostics);throw error;
+  }
   const tb=await tableCard.boundingBox(),hb=await rail.boundingBox();assert.ok(tb&&hb);
   const start={x:tb.x+tb.width/2,y:tb.y+tb.height/2};
   const end={x:hb.x+hb.width/2,y:hb.y+hb.height/2};
@@ -589,6 +602,15 @@ try{
      throw Error('No accessible hand card: '+n.dataset.gameCardId);
    });
    const target=deckPage.locator('img[data-game-card-id="'+deckId+'"]');
+   // Draw/insert commits replace the visible top card asynchronously.
+   // Require the actual authoritative top ID and decoded artwork before
+   // using its bounds; a valid drop still has to pass both UI/state checks.
+   await deckPage.waitForFunction(id=>{
+    const game=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game,host=document.querySelector('.pixi-host');
+    const top=game?.objects.filter(o=>o.zone==='DECK'&&o.matSeat===0).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))[0];
+    const img=[...host?.querySelectorAll('img[data-game-card-id]')??[]].find(n=>n.dataset.gameCardId===id);
+    return top?.id===id&&host?.dataset.sceneReady===String(game.seq)&&img?.complete&&img.naturalWidth>0&&getComputedStyle(img).display!=='none'&&img.getBoundingClientRect().width>0;
+   },deckId,{timeout:90000,polling:150});
    const b=await target.boundingBox();assert.ok(b,'Visible deck artwork required');
    const x=b.x+b.width/2,y=b.y+b.height*(half==='top'?.25:.75);
    await deckPage.mouse.move(p.x,p.y);await deckPage.mouse.down();
@@ -602,12 +624,18 @@ try{
    await deckPage.waitForFunction(id=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(o=>o.id===id&&o.zone==='DECK'&&!o.faceUp),id);
    await guide.waitFor({state:'hidden'});
  };
- await drop('drop-top','top','deck-last');
- await drop('drop-bottom','bottom','drop-top');
- assert.deepEqual((await state()).objects.filter(o=>o.zone==='DECK').sort((a,b)=>a.order-b.order).map(o=>o.id),['drop-top','deck-last','drop-bottom']);
- await clickDraw();
- await deckPage.waitForFunction(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(o=>o.id==='drop-top'&&o.zone==='HAND'));
- console.log('PASS: actual draw button hit target and two visible deck drop fields insert face-down cards in correct draw order');
+ try{
+  await drop('drop-top','top','deck-last');
+  await drop('drop-bottom','bottom','drop-top');
+  assert.deepEqual((await state()).objects.filter(o=>o.zone==='DECK').sort((a,b)=>a.order-b.order).map(o=>o.id),['drop-top','deck-last','drop-bottom']);
+  await clickDraw();
+  await deckPage.waitForFunction(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(o=>o.id==='drop-top'&&o.zone==='HAND'));
+  console.log('PASS: actual draw button hit target and two visible deck drop fields insert face-down cards in correct draw order');
+ }catch(error){
+  const diagnostic=await deckPage.evaluate(()=>({scene:document.querySelector('.pixi-host')?.dataset.sceneReady,game:JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.objects.map(o=>({id:o.id,zone:o.zone,order:o.order,faceUp:o.faceUp})),images:[...document.querySelectorAll('img[data-game-card-id]')].map(n=>({id:n.dataset.gameCardId,display:n.style.display,complete:n.complete,naturalWidth:n.naturalWidth,rect:n.getBoundingClientRect().toJSON()})),guide:document.querySelector('.seneternal-deck-drop-guide')?.getAttribute('style')}));
+  await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/deck-drop-failure.json',JSON.stringify(diagnostic,null,2));
+  console.error('Deck drop diagnostics:',JSON.stringify(diagnostic));try{await deckPage.screenshot({path:'ci-diagnostics/deck-drop-failure.png',timeout:15000});}catch{}throw error;
+ }
  await deckPage.close();
  }
 }finally{await browser?.close();vite.kill();}
