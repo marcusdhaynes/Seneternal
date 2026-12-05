@@ -2082,12 +2082,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let mousePoint:{x:number;y:number}|null=null;
     let mouseInside=false;
     let mousePress=false;
+    let expandedFrom:DOMRect|null=null;
     const touching=new Set<number>();
     const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger,.seneternal-depth-trigger');
     const overHand=()=>{
       if(!mousePoint)return false;
       const hit=document.elementFromPoint(mousePoint.x,mousePoint.y);
       if(inHand(hit))return true;
+      if(!handMicroRef.current&&expandedFrom&&mousePoint.x>=expandedFrom.left&&mousePoint.x<=expandedFrom.right&&mousePoint.y>=expandedFrom.top&&mousePoint.y<=expandedFrom.bottom)return true;
       if(handMicroRef.current||hit?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop'))return false;
       const rail=mount.current?.querySelector('.seneternal-hand-drop-rail');
       if(!rail)return false;
@@ -2106,22 +2108,31 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         setDeepHandRevealed(false);setMicroCollapsed(true);
       },heldHandPrefs.idleMs);
     };
-    const expand=()=>{clear();setMicroCollapsed(false);handMicroRef.current=false;arm();};
+    const expand=()=>{
+      clear();
+      if(handMicroRef.current){
+        expandedFrom=mount.current?.querySelector('.seneternal-micro-hand-trigger')?.getBoundingClientRect()??null;
+        if(heldHandPrefs.idleDepth===100)setDeepHandRevealed(true);
+      }
+      setMicroCollapsed(false);handMicroRef.current=false;arm();
+    };
     handIdleActions.current={expand,arm};
     const syncHover=()=>{
       const next=overHand();
       if(next===mouseInside)return;
       mouseInside=next;
-      if(next)clear();else arm();
+      if(next)clear();else{setDeepHandRevealed(false);arm();}
     };
     const move=(event:PointerEvent)=>{
       if(event.pointerType!=='mouse')return;
-      mousePoint={x:event.clientX,y:event.clientY};syncHover();
+      mousePoint={x:event.clientX,y:event.clientY};
+      if(expandedFrom&&(mousePoint.x<expandedFrom.left||mousePoint.x>expandedFrom.right||mousePoint.y<expandedFrom.top||mousePoint.y>expandedFrom.bottom))expandedFrom=null;
+      syncHover();
     };
     // CSS transitions may move the hand out from under a stationary cursor.
     // Reconcile that boundary as well as physical pointer movement.
     const hoverWatch=window.setInterval(()=>{if(mousePoint&&!handMicroRef.current)syncHover();},80);
-    const leave=()=>{mousePoint=null;mouseInside=false;arm();};
+    const leave=()=>{mousePoint=null;mouseInside=false;expandedFrom=null;setDeepHandRevealed(false);arm();};
     const down=(event:PointerEvent)=>{
       if(!inHand(event.target))return;
       if(event.pointerType!=='mouse'){touching.add(event.pointerId);mouseInside=false;mousePoint=null;clear();}
@@ -2138,7 +2149,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     document.addEventListener('pointerleave',leave);window.addEventListener('blur',blur);
     arm();
     return ()=>{clear();window.clearInterval(hoverWatch);handIdleActions.current={expand:()=>{},arm:()=>{}};document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',blur);};
-  },[microEnabled,heldHandPrefs.idleMs,state.roomId,actorId,seat]);
+  },[microEnabled,heldHandPrefs.idleMs,heldHandPrefs.idleDepth,state.roomId,actorId,seat]);
   const claimCardPointer=(id:number)=>{
     heldPointer.current=id;heldCamera.current={...camera.current};
     panPointer.current=null;pointers.current.clear();mount.current?.classList.remove('is-panning');

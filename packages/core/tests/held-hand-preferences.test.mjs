@@ -40,5 +40,6 @@ test('magnetic insertion snaps locally without moving other cards or closing rem
  assert.ok(Math.abs(snapHandAnchor(.221,neighbors,1000,100)-.22)<1e-9);
  assert.ok(Math.abs(snapHandAnchor(.283,neighbors,1000,100)-.28)<1e-9);
  assert.equal(snapHandAnchor(.5,neighbors,1000,100),.5);
+ assert.notEqual(snapHandAnchor(.2,neighbors,1000,100),.2);
  assert.deepEqual([...neighbors.values()],[.2,.24,.8]);
 });

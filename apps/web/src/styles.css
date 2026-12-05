@@ -4970,10 +4970,10 @@ body>.reader-backdrop.enlarged-book-backdrop{
 }
 @media(max-height:570px){.seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){bottom:0;--flight-y:34px}}
 .seneternal-held-card.is-dragging{transition:none}
-.seneternal-held-hand.is-fully-tucked:not(.is-depth-revealed):not(:has(.seneternal-depth-trigger:hover,.seneternal-depth-trigger:focus-visible,.seneternal-held-card:hover,.seneternal-held-card:focus-visible)) .seneternal-held-card{
+.seneternal-held-hand.is-fully-tucked:not(.is-micro-hand):not(.is-depth-revealed):not(:has(.seneternal-depth-trigger:hover,.seneternal-depth-trigger:focus-visible,.seneternal-held-card:hover,.seneternal-held-card:focus-visible)) .seneternal-held-card{
  --flight-y:calc(var(--held-rest-depth) + 22px);
 }
-.seneternal-held-hand.is-fully-tucked:is(.is-depth-revealed,:has(.seneternal-depth-trigger:hover,.seneternal-depth-trigger:focus-visible,.seneternal-held-card:hover,.seneternal-held-card:focus-visible)) .seneternal-held-card:not(:hover):not(:focus-visible){
+.seneternal-held-hand.is-fully-tucked:not(.is-micro-hand):is(.is-depth-revealed,:has(.seneternal-depth-trigger:hover,.seneternal-depth-trigger:focus-visible,.seneternal-held-card:hover,.seneternal-held-card:focus-visible)) .seneternal-held-card:not(:hover):not(:focus-visible){
  --flight-y:calc(var(--held-rest-depth)*.23 - var(--held-lift,0px));
 }
 .seneternal-depth-trigger{position:relative;z-index:210;pointer-events:auto;touch-action:manipulation;cursor:pointer;border:1px solid #a58a5860;border-radius:5px;background:#24271ee8;color:#efdbb1;font:600 10px/1.2 system-ui;padding:3px 8px}

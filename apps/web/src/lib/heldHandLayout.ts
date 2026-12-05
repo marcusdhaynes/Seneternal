@@ -45,7 +45,8 @@ export function snapHandAnchor(target:number,neighbors:ReadonlyMap<string,number
     if(next===undefined||next-x>=groupGap)slots.push(x+pitch);
     else if(next>x)slots.push((x+next)/2);
   }
-  let best=target,dist=tolerance+1e-9;
+  const nearOccupied=xs.some(x=>Math.abs(x-target)<=cardWidth*.12/span);
+  let best=target,dist=(nearOccupied?cardWidth*.48/span:tolerance)+1e-9;
   for(const x of slots){
     if(x<0||x>1)continue;
     const d=Math.abs(x-target);
