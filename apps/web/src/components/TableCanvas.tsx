@@ -13,6 +13,7 @@ import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion'
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth,snapHandAnchor} from '../lib/heldHandLayout';
 import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../lib/heldHandPrefs';
+import {planHandFlight,sampleHandFlight,handFlightTransform,type HandFlightPose,type HandFlightTrack} from '../lib/heldHandFlight';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
@@ -2003,6 +2004,27 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const microActive=microEnabled&&microCollapsed;
   const handIdleActions=useRef({expand:()=>{},arm:()=>{}});
   const handMicroRef=useRef(false);handMicroRef.current=microActive;
+  const handFlightRunning=useRef(false);
+  const previousMicroMode=useRef(microActive);
+  const previousFlightScope=useRef('');
+  const handFlightSnapshot=useRef(new Map<string,HandFlightPose>());
+  const stopHandFlight=useRef<()=>void>(()=>{});
+  const readHandFlightPose=(node:HTMLElement):HandFlightPose=>{
+    const style=getComputedStyle(node);
+    const matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
+    const scale=Math.hypot(matrix.a,matrix.b);
+    return {x:matrix.e+node.offsetWidth/2,y:matrix.f,
+      angle:scale>1e-6?Math.atan2(matrix.b,matrix.a)*180/Math.PI:parseFloat(style.getPropertyValue('--micro-angle'))||0,scale};
+  };
+  const captureHandFlight=()=>{
+    const snapshot=new Map<string,HandFlightPose>();
+    for(const node of mount.current?.querySelectorAll<HTMLElement>('.seneternal-held-card')??[]){
+      const id=node.dataset.gameCardId;
+      if(id)snapshot.set(id,readHandFlightPose(node));
+    }
+    handFlightSnapshot.current=snapshot;
+  };
+  useLayoutEffect(()=>()=>stopHandFlight.current(),[]);
   // Private UI layout, scoped to the player and room; never changes game-zone coordinates.
   const handScope=useRef('');handScope.current=JSON.stringify([state.roomId,actorId,seat]);
   const handAnchors=useRef(new Map<string,Map<string,number>>());
@@ -2104,13 +2126,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         timer=undefined;
         if(touching.size||mousePress)return;
         if(overHand()){mouseInside=true;return;}
-        if(heldPointer.current!==null){timer=window.setTimeout(arm,32);return;}
-        setDeepHandRevealed(false);setMicroCollapsed(true);
+        if(heldPointer.current!==null||handFlightRunning.current){timer=window.setTimeout(arm,32);return;}
+        captureHandFlight();setDeepHandRevealed(false);setMicroCollapsed(true);
       },heldHandPrefs.idleMs);
     };
     const expand=()=>{
       clear();
       if(handMicroRef.current){
+        captureHandFlight();
         expandedFrom=mount.current?.querySelector('.seneternal-micro-hand-trigger')?.getBoundingClientRect()??null;
         if(heldHandPrefs.idleDepth===100)setDeepHandRevealed(true);
       }
@@ -5782,6 +5805,73 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100,handWidth);
   const cardHeight=viewport.height<=570?122:Math.min(164,Math.max(116,viewport.width*.149));
   const fullyTucked=heldHandPrefs.idleDepth===100;
+  // Reuse the tabletop engine clock, not a parallel CSS animation clock.
+  // All cards are sampled in one tick; no React state or layout reads per frame.
+  useLayoutEffect(()=>{
+    const scope=JSON.stringify([state.roomId,actorId,seat,handHoldView,readonly]);
+    if(previousFlightScope.current!==scope){
+      previousFlightScope.current=scope;previousMicroMode.current=microActive;
+      handFlightSnapshot.current.clear();stopHandFlight.current();return;
+    }
+    if(previousMicroMode.current===microActive)return;
+    previousMicroMode.current=microActive;
+    const host=mount.current?.querySelector<HTMLElement>('.seneternal-held-hand');
+    const ticker=session.current?.app.ticker;
+    const nodes=[...host?.querySelectorAll<HTMLElement>('.seneternal-held-card')??[]];
+    const snapshot=handFlightSnapshot.current;
+    handFlightSnapshot.current=new Map();
+    // Interrupted flights start exactly at the last rendered pose, including
+    // an in-progress scale or bank. Ordinary mode toggles have a CSS fallback.
+    const starts=new Map<string,HandFlightPose>();
+    for(const node of nodes){
+      const id=node.dataset.gameCardId;
+      if(id)starts.set(id,snapshot.get(id)??readHandFlightPose(node));
+    }
+    stopHandFlight.current();
+    if(!host||!ticker||!nodes.length||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    host.classList.add('is-engine-hand-flight');
+    const byId=new Map<string,HTMLElement>();
+    const cards=nodes.flatMap(node=>{
+      const id=node.dataset.gameCardId,from=id?starts.get(id):undefined;
+      if(!id||!from)return [];
+      node.style.removeProperty('transform');
+      const to=readHandFlightPose(node);
+      byId.set(id,node);
+      return [{id,from,to,handX:parseFloat(node.style.getPropertyValue('--held-x'))||0}];
+    });
+    const tracks=planHandFlight(cards,microActive);
+    if(!tracks.length){host.classList.remove('is-engine-hand-flight');return;}
+    handFlightRunning.current=true;
+    const landed=new Set<string>();
+    const paint=(track:HandFlightTrack,elapsed:number,index:number)=>{
+      const node=byId.get(track.id);
+      if(!node?.isConnected||landed.has(track.id))return;
+      node.style.transform=handFlightTransform(sampleHandFlight(track,elapsed));
+      if(elapsed>=track.delay+track.duration){
+        landed.add(track.id);node.style.removeProperty('--hand-flight-z');
+      }else if(elapsed>=track.delay){
+        node.style.setProperty('--hand-flight-z',String(300+tracks.length-index));
+      }
+    };
+    const start=performance.now();
+    const end=Math.max(...tracks.map(t=>t.delay+t.duration));
+    const finish=()=>{
+      ticker.remove(tick);
+      // Preserve the endpoint for interruption capture; clear overrides only
+      // after the target CSS pose is active. The original layout owns it again.
+      for(const node of nodes){node.style.removeProperty('transform');node.style.removeProperty('--hand-flight-z');}
+      host.classList.remove('is-engine-hand-flight');handFlightRunning.current=false;
+      stopHandFlight.current=()=>{};
+    };
+    const tick=()=>{
+      const elapsed=performance.now()-start;
+      tracks.forEach((track,index)=>paint(track,elapsed,index));
+      if(elapsed>=end)finish();
+    };
+    tracks.forEach((track,index)=>paint(track,0,index));
+    stopHandFlight.current=finish;
+    ticker.add(tick,undefined,30);
+  },[microActive,state.roomId,actorId,seat,handHoldView,readonly]);
   useEffect(()=>{
     if(!fullyTucked||microActive){setDeepHandRevealed(false);return;}
     const close=(e:PointerEvent)=>{

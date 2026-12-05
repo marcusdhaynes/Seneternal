@@ -4991,3 +4991,19 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-micro-hand-trigger span{font:600 10px system-ui;background:#24271ee8;border-radius:5px;padding:2px 5px;margin:2px}
 .is-hand-drop-target .seneternal-micro-hand-trigger{border-color:#e6c77e;background:#a68d5333}
 @media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none!important}}
+
+/* Pixi's engine ticker owns the transform while the staggered hand flight
+   runs. The normal hover/fan transitions resume once all cards land. */
+.seneternal-held-hand.is-engine-hand-flight .seneternal-held-card{
+ transition:none!important;pointer-events:none;will-change:transform;
+}
+.seneternal-held-hand.is-engine-hand-flight .seneternal-held-card[style*="--hand-flight-z"]{
+ z-index:var(--hand-flight-z)!important;
+}
+.seneternal-held-hand.is-engine-hand-flight .seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){
+ --flight-y:calc(var(--held-rest-depth,38px) - var(--held-lift,0px));--flight-scale:1;--flight-angle:var(--held-angle,0deg);
+}
+.seneternal-held-hand.is-engine-hand-flight.is-micro-hand .seneternal-held-card{
+ --flight-x:var(--micro-x);--flight-y:-5px;--flight-angle:var(--micro-angle,0deg);--flight-scale:var(--micro-scale,.25);
+}
+.seneternal-held-hand.is-engine-hand-flight .seneternal-micro-hand-trigger{z-index:500}
