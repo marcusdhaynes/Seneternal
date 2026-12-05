@@ -5062,3 +5062,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 @media(prefers-reduced-motion:reduce){
  .seneternal-held-card.is-hand-arriving:not(.is-dragging){animation-duration:.01s}
 }
+
+/* Leave the existing shuffle control exactly where it was. If that
+   corner is occupied, only Reveal moves up one tab height. */
+.seneternal-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(var(--card-half-height) + 11px)}

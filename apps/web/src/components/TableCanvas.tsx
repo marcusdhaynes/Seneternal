@@ -5910,8 +5910,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const receiptKey=JSON.stringify([state.roomId,actorId,seat,handHoldView,readonly]);
   const observed=receiptScope.current===receiptKey?receivedHandIds.current:null;
   const arriving=observed?authoritativeHeldCards.filter(c=>!observed.has(c.id)).map(c=>c.id):[];
-  const deferArrival=microActive||handFlightRunning.current;
-  const deferredIds=new Set(queuedHandIds.current);
+  const deferArrival=microActive||handFlightRunning.current||previousMicroMode.current;
+  const deferredIds=new Set(observed?queuedHandIds.current:[]);
   if(deferArrival)for(const id of arriving)deferredIds.add(id);
   const localHeldCards=authoritativeHeldCards.filter(c=>!deferredIds.has(c.id));
   // This is the single receive path for DRAW, reserve draws, menu actions,
@@ -6020,7 +6020,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     };
     let elapsed=0,previousFrame:number|undefined,frame=0,finished=false;
     const end=Math.max(...tracks.map(t=>t.delay+t.duration));
-    const finish=()=>{
+    const finish=(completed=false)=>{
       if(finished)return;finished=true;
       cancelAnimationFrame(frame);
       for(const node of nodes){
@@ -6028,7 +6028,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       host.classList.remove('is-engine-hand-flight');delete host.dataset.handFlight;delete host.dataset.handFlightElapsed;
       handFlightRunning.current=false;stopHandFlight.current=()=>{};
-      if(!handMicroRef.current)revealReceivedCards();
+      // Interrupting a minimizing flight to reverse it must not reveal
+      // the queued arrivals until the replacement expansion actually ends.
+      if(completed&&!microActive)revealReceivedCards();
     };
     // One update per presentation opportunity. Never catch up a stalled
     // renderer by skipping the entire animation in one wall-clock tick.
@@ -6038,12 +6040,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       previousFrame=now;
       host.dataset.handFlightElapsed=elapsed.toFixed(2);
       tracks.forEach((track,index)=>paint(track,elapsed,index));
-      if(elapsed>=end){finish();return;}
+      if(elapsed>=end){finish(true);return;}
       frame=requestAnimationFrame(tick);
     };
     tracks.forEach((track,index)=>paint(track,0,index));
     host.dataset.handFlightElapsed='0';
-    stopHandFlight.current=finish;
+    stopHandFlight.current=()=>finish(false);
     frame=requestAnimationFrame(tick);
   },[microActive,state.roomId,actorId,seat,handHoldView,readonly,heldHandPrefs.animateFlight]);
   useEffect(()=>{

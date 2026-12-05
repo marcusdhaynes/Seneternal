@@ -485,6 +485,8 @@ try{
  const flightGame=createGame('tcg','local',false);
  const flightCell=tcgMatCells(0).find(c=>c.row===3&&c.column===1);
  flightGame.objects=Array.from({length:3},(_,i)=>({id:'flight-'+i,kind:'card',name:'Flight '+i,x:flightCell.x,y:flightCell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'HAND',owner:'local',order:i,matSeat:0,faceUrl:'http://127.0.0.1:5173/hand-smoke.svg'}));
+ const flightDeck=tcgMatCells(0).find(c=>c.row===1&&c.column===2);
+ flightGame.objects.push({...flightGame.objects[0],id:'flight-received',name:'Received card',zone:'DECK',faceUp:false,order:0,x:flightDeck.x,y:flightDeck.y,backUrl:'http://127.0.0.1:5173/hand-smoke.svg'});
  await flightPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
  await flightPage.addInitScript(game=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'flight-smoke',title:'Flight Hand',updated:Date.now(),initial:game,game,history:[],seat:0}));
@@ -562,6 +564,20 @@ try{
  }
  assert.ok(expanded.every(c=>c.anchor!==undefined),'Saved hand positions lost on expansion');
  console.log('PASS: visible staggered hand flights in both directions, actual rendered intermediate transforms');
+ // A draw into a minimized hand must present the existing expansion
+ // first. The newly drawn card may only enter after that flight lands.
+ await flightPage.evaluate(()=>{window.__handFlightFrames=[];});
+ const receiveDraw=flightPage.locator('[data-draw-pile="deck"]').first();
+ await receiveDraw.click();
+ await flightPage.waitForFunction(()=>{
+  const game=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game;
+  return game?.objects.some(o=>o.id==='flight-received'&&o.zone==='HAND')&&!!document.querySelector('.seneternal-held-card[data-game-card-id="flight-received"]')&&!document.querySelector('[data-hand-flight]')&&!document.querySelector('.seneternal-micro-hand-trigger');
+ },null,{timeout:90000,polling:50});
+ const receipt=await flightPage.evaluate(()=>({frames:window.__handFlightFrames.filter(f=>f.phase==='expanding'),anchor:Number(document.querySelector('.seneternal-held-card[data-game-card-id="flight-received"]').dataset.handAnchor)}));
+ assert.ok(receipt.frames.length>=2,'Drawing did not expand minimized hand');
+ assert.ok(receipt.frames.every(f=>f.cards.every(c=>c.id!=='flight-received')),'New card appeared before expansion completed');
+ assert.ok(Number.isFinite(receipt.anchor)&&receipt.anchor>=0&&receipt.anchor<=1,'Received card lacks valid placement');
+ console.log('PASS: drawing into minimized hand completes expansion before new card arrives');
  await flightPage.close();
  }
  if(suite==='all'||suite==='deck'){
