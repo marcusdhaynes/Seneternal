@@ -31,23 +31,56 @@ export function fillHandAnchors(ids:readonly string[],saved:ReadonlyMap<string,n
   }
   return result;
 }
-/** Only nearby cards fan, and each independent group has its own center of rotation.
- * The strength fades continuously to zero as neighboring cards separate. */
+/** Soft magnetic insertion: snap only the arriving card, never its neighbors.
+ * Candidate slots follow physical left-to-right order and retain open gaps. */
+export function snapHandAnchor(target:number,neighbors:ReadonlyMap<string,number>,railWidth:number,cardWidth:number):number{
+  const span=Math.max(1,railWidth-cardWidth),pitch=cardWidth*.36/span;
+  const tolerance=cardWidth*.24/span,groupGap=cardWidth*.85/span;
+  const xs=[...neighbors.values()].filter(Number.isFinite).sort((a,b)=>a-b);
+  if(!xs.length)return target;
+  const slots:number[]=[];
+  for(let i=0;i<xs.length;i++){
+    const x=xs[i],prev=xs[i-1],next=xs[i+1];
+    if(prev===undefined||x-prev>=groupGap)slots.push(x-pitch);
+    if(next===undefined||next-x>=groupGap)slots.push(x+pitch);
+    else if(next>x)slots.push((x+next)/2);
+  }
+  let best=target,dist=tolerance+1e-9;
+  for(const x of slots){
+    if(x<0||x>1)continue;
+    const d=Math.abs(x-target);
+    if(d<dist){best=x;dist=d;}
+  }
+  return best;
+}
+/** Independent circular fans. Every distinct bottom anchor lies on a shallow
+ * circle and its card points radially outward, so top centers follow a
+ * concentric smooth arc. Small groups have restrained angles; large groups
+ * gain curvature gradually. Coincident anchors use virtual ranks for angles
+ * only, retaining their saved horizontal positions. */
 export function layoutHeldHand(anchors:ReadonlyMap<string,number>,railWidth:number,cardWidth:number):{id:string;x:number;angle:number;lift:number}[]{
   const sorted=[...anchors].map(([id,x])=>({id,x,angle:0,lift:0})).sort((a,b)=>a.x-b.x||a.id.localeCompare(b.id));
   const span=Math.max(1,railWidth-cardWidth),threshold=cardWidth*.85;
   for(let first=0;first<sorted.length;){
     let last=first;
     while(last+1<sorted.length&&(sorted[last+1].x-sorted[last].x)*span<threshold)last++;
-    if(last>first){
-      const mid=(first+last)/2;
-      for(let i=first;i<=last;i++){
-        const left=i>first?(sorted[i].x-sorted[i-1].x)*span:threshold;
-        const right=i<last?(sorted[i+1].x-sorted[i].x)*span:threshold;
-        const strength=Math.max(0,1-Math.min(left,right)/threshold);
-        const t=(i-mid)/Math.max(.5,(last-first)/2);
-        sorted[i].angle=t*30*Math.sqrt(strength);
-        sorted[i].lift=cardWidth*.19*(1-t*t)*Math.sqrt(strength);
+    const count=last-first+1;
+    if(count>1){
+      const center=(sorted[first].x+sorted[last].x)/2;
+      const realHalf=(sorted[last].x-sorted[first].x)*span/2;
+      const half=Math.max(realHalf,cardWidth*.08*(count-1));
+      const average=(2*realHalf)/(count-1);
+      const proximity=Math.max(0,1-average/threshold);
+      const edgeAngle=Math.min(16,3.8+2.15*(count-2))*Math.sqrt(proximity)*Math.PI/180;
+      if(edgeAngle>1e-6){
+        const radius=half/Math.sin(edgeAngle);
+        const edgeHeight=Math.sqrt(Math.max(0,radius*radius-half*half));
+        for(let i=first;i<=last;i++){
+          const rank=(i-first)/(count-1)*2-1;
+          const dx=realHalf>=half-1e-8?(sorted[i].x-center)*span:rank*half;
+          sorted[i].angle=Math.asin(Math.max(-1,Math.min(1,dx/radius)))*180/Math.PI;
+          sorted[i].lift=Math.max(0,Math.sqrt(Math.max(0,radius*radius-dx*dx))-edgeHeight);
+        }
       }
     }
     first=last+1;

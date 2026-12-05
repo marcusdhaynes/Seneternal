@@ -3,9 +3,12 @@ export const DEFAULT_HELD_HAND_PREFS:HeldHandPrefs={idleDepth:23,hoverSize:200,m
 export function normalizeHeldHandPrefs(value:unknown):HeldHandPrefs{
  const p=value&&typeof value==='object'?value as Partial<HeldHandPrefs>:{};
  const n=(v:unknown,d:number,lo:number,hi:number)=>typeof v==='number'&&Number.isFinite(v)?Math.round(Math.max(lo,Math.min(hi,v))):d;
- return {idleDepth:n(p.idleDepth,23,0,75),hoverSize:n(p.hoverSize,200,100,300),microHand:p.microHand===true,microSize:n(p.microSize,25,15,45),idleMs:n(p.idleMs,2000,500,15000)};
+ return {idleDepth:n(p.idleDepth,23,0,100),hoverSize:n(p.hoverSize,200,100,300),microHand:p.microHand===true,microSize:n(p.microSize,25,0,100),idleMs:Math.round(n(p.idleMs,2000,0,10000)/500)*500};
 }
-export function microHandGeometry(count:number,cardWidth:number,scale:number){
- const width=cardWidth*scale,step=Math.min(width*.44,100/Math.max(1,count-1));
- return {width:Math.max(44,width+step*Math.max(0,count-1)+16),step,cardWidth:width};
+export function microHandGeometry(count:number,cardWidth:number,scale:number,railWidth=Infinity){
+ const width=cardWidth*Math.max(0,Math.min(1,scale));
+ const margin=8+12*scale;
+ const available=Math.max(0,Math.min(100,railWidth-width-2*margin));
+ const step=Math.min(width*.44,available/Math.max(1,count-1));
+ return {width:Math.max(44,width+step*Math.max(0,count-1)+2*margin),step,cardWidth:width,margin};
 }

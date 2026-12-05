@@ -11,7 +11,7 @@ import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableContro
 import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
-import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth} from '../lib/heldHandLayout';
+import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth,snapHandAnchor} from '../lib/heldHandLayout';
 import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../lib/heldHandPrefs';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
@@ -1998,6 +1998,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const openPeek=(id:string)=>{const group=selectedSet.current.has(id)?[...selectedSet.current]:[id];setPeekIds(group);cardPeekRef.current=id;setCardPeek(id);};
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
   const [microCollapsed,setMicroCollapsed]=useState(false);
+  const [deepHandRevealed,setDeepHandRevealed]=useState(false);
   const microEnabled=heldHandPrefs.microHand&&handHoldView&&state.kind==='tcg'&&!readonly;
   const microActive=microEnabled&&microCollapsed;
   const handIdleActions=useRef({expand:()=>{},arm:()=>{}});
@@ -2030,7 +2031,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const rect=hand?.getBoundingClientRect();if(!rect||rect.width<=0||!ids.length)return;
     const width=heldCardWidth(window.innerWidth,window.innerHeight);
     const anchors=anchorsForHand();
-    const center=handAnchorAt(clientX-rect.left,rect.width,width);
+    const target=handAnchorAt(clientX-rect.left,rect.width,width);
+    const incoming=new Set(ids);
+    const neighbors=new Map<string,number>();
+    for(const o of currentState.current.objects){
+      if(o.kind!=='card'||o.zone!=='HAND'||incoming.has(o.id)||
+        (o.matSeat!==seatRef.current&&o.owner!==actorId)||
+        (o.owner&&o.owner!==actorId&&o.owner!=='local'))continue;
+      const x=anchors.get(o.id);if(x!==undefined)neighbors.set(o.id,x);
+    }
+    const center=ids.length===1?snapHandAnchor(target,neighbors,rect.width,width):target;
     const step=Math.min(0.12,width*.32/Math.max(1,rect.width-width));
     const span=Math.min(1,step*(ids.length-1));
     const left=Math.max(0,Math.min(1-span,center-span/2));
@@ -2073,7 +2083,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let mouseInside=false;
     let mousePress=false;
     const touching=new Set<number>();
-    const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger');
+    const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger,.seneternal-depth-trigger');
     const overHand=()=>{
       if(!mousePoint)return false;
       const hit=document.elementFromPoint(mousePoint.x,mousePoint.y);
@@ -2092,8 +2102,8 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         timer=undefined;
         if(touching.size||mousePress)return;
         if(overHand()){mouseInside=true;return;}
-        if(heldPointer.current!==null){arm();return;}
-        setMicroCollapsed(true);
+        if(heldPointer.current!==null){timer=window.setTimeout(arm,32);return;}
+        setDeepHandRevealed(false);setMicroCollapsed(true);
       },heldHandPrefs.idleMs);
     };
     const expand=()=>{clear();setMicroCollapsed(false);handMicroRef.current=false;arm();};
@@ -5212,7 +5222,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
@@ -5758,8 +5768,17 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const currentAnchors=anchorsForHand();
   const resolvedHandAnchors=fillHandAnchors(localHeldCards.map(card=>card.id),currentAnchors,handWidth,handCardWidth);
   const heldLayout=layoutHeldHand(resolvedHandAnchors,handWidth,handCardWidth);
-  const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100);
+  const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100,handWidth);
   const cardHeight=viewport.height<=570?122:Math.min(164,Math.max(116,viewport.width*.149));
+  const fullyTucked=heldHandPrefs.idleDepth===100;
+  useEffect(()=>{
+    if(!fullyTucked||microActive){setDeepHandRevealed(false);return;}
+    const close=(e:PointerEvent)=>{
+      if(!(e.target instanceof Element)||!e.target.closest('.seneternal-held-card,.seneternal-depth-trigger'))setDeepHandRevealed(false);
+    };
+    document.addEventListener('pointerdown',close,true);
+    return ()=>document.removeEventListener('pointerdown',close,true);
+  },[fullyTucked,microActive,state.roomId]);
   useLayoutEffect(()=>{
     let changed=false;
     for(const [id,x] of resolvedHandAnchors)if(!currentAnchors.has(id)){currentAnchors.set(id,x);changed=true;}
@@ -5788,14 +5807,14 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&
-      <div className={'seneternal-held-hand'+(microActive?' is-micro-hand':'')} role="region"
+      <div className={'seneternal-held-hand'+(microActive?' is-micro-hand':'')+(fullyTucked?' is-fully-tucked':'')+(deepHandRevealed?' is-depth-revealed':'')} role="region"
         style={{'--held-rest-depth':cardHeight*heldHandPrefs.idleDepth/100+'px','--held-hover-size':heldHandPrefs.hoverSize/100,'--micro-scale':heldHandPrefs.microSize/100,'--micro-width':microGeometry.width+'px','--micro-height':Math.max(44,cardHeight*heldHandPrefs.microSize/100+12)+'px'} as React.CSSProperties}
         aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
         {microActive&&<button type="button" className="seneternal-micro-hand-trigger" aria-label={'Expand hand, '+localHeldCards.length+' cards'} title="Expand hand"
           onPointerEnter={e=>{if(e.pointerType==='mouse')handIdleActions.current.expand();}}
           onPointerDown={e=>{e.stopPropagation();if(e.pointerType!=='mouse')handIdleActions.current.expand();}}
           onClick={e=>{e.stopPropagation();handIdleActions.current.expand();}}><span>{localHeldCards.length}</span></button>}
-        <div className="seneternal-hand-drop-rail" aria-label="Drop cards into hand"><span>{localHeldCards.length?'Hand · '+localHeldCards.length:'Hand · Drop Cards Here'}</span></div>
+        <div className="seneternal-hand-drop-rail" aria-label="Drop cards into hand">{fullyTucked&&!microActive&&localHeldCards.length>0?<button type="button" className="seneternal-depth-trigger" aria-label="Show tucked hand cards" aria-expanded={deepHandRevealed} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();setDeepHandRevealed(v=>!v);}}>Hand · {localHeldCards.length} ▴</button>:<span>{localHeldCards.length?'Hand · '+localHeldCards.length:'Hand · Drop Cards Here'}</span>}</div>
         {heldLayout.map(({id,x,angle,lift},index)=>{
           const card=localHeldCards.find(item=>item.id===id)!;
           const art=bestCardImage(card.faceUrl||card.backUrl||'');
@@ -5803,8 +5822,9 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           return <button type="button" key={card.id}
             className={'seneternal-held-card'+(selectedSet.current.has(card.id)?' is-selected':'')+
               (isDragging?' is-dragging':'')}
-            style={{left:microActive?`calc(100% - ${8+microGeometry.cardWidth/2+(heldLayout.length-1-index)*microGeometry.step}px)`:`calc(${x*100}% + ${(0.5-x)*handCardWidth}px)`,
-              '--held-angle':`${angle}deg`,'--held-lift':lift+'px','--micro-angle':`${Math.max(-12,Math.min(12,(index-(heldLayout.length-1)/2)*4))}deg`,
+            style={{'--held-x':(x*Math.max(0,handWidth-handCardWidth)+handCardWidth/2)+'px',
+              '--micro-x':Math.max(0,handWidth-microGeometry.margin-microGeometry.cardWidth/2-(heldLayout.length-1-index)*microGeometry.step)+'px',
+              '--held-angle':`${angle}deg`,'--held-lift':lift+'px','--micro-angle':`${Math.max(-8,Math.min(8,(index-(heldLayout.length-1)/2)*2))}deg`,
               zIndex:10+index} as React.CSSProperties}
             data-game-card-id={card.id} data-hand-anchor={x} title={card.name} aria-label={'Hand card '+card.name}
             tabIndex={microActive?-1:0} aria-hidden={microActive||undefined}
