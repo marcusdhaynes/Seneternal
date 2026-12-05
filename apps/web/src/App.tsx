@@ -1470,6 +1470,7 @@ export default function App(){
                   <label>Resting card depth — {heldHandPrefs.idleDepth}%<input type="range" min={0} max={100} step={1} value={heldHandPrefs.idleDepth} onChange={e=>setHeldHandPrefs(p=>({...p,idleDepth:Number(e.target.value)}))}/></label>
                   <label>Hovered card size — {heldHandPrefs.hoverSize}%<input type="range" min={100} max={300} step={10} value={heldHandPrefs.hoverSize} onChange={e=>setHeldHandPrefs(p=>({...p,hoverSize:Number(e.target.value)}))}/></label>
                   <label><input type="checkbox" checked={heldHandPrefs.microHand} onChange={e=>setHeldHandPrefs(p=>({...p,microHand:e.target.checked}))}/> Auto-minimize hand to bottom right</label>
+                  <label><input type="checkbox" checked={heldHandPrefs.animateFlight!==false} disabled={!heldHandPrefs.microHand} onChange={e=>setHeldHandPrefs(p=>({...p,animateFlight:e.target.checked}))}/> Animate hand flights</label>
                   <label>Micro-hand size — {heldHandPrefs.microSize}%<input type="range" min={0} max={100} step={1} disabled={!heldHandPrefs.microHand} value={heldHandPrefs.microSize} onChange={e=>setHeldHandPrefs(p=>({...p,microSize:Number(e.target.value)}))}/></label>
                   <label>Minimize after inactivity — {(heldHandPrefs.idleMs/1000).toFixed(1)} s<input type="range" min={0} max={10000} step={500} disabled={!heldHandPrefs.microHand} value={heldHandPrefs.idleMs} onChange={e=>setHeldHandPrefs(p=>({...p,idleMs:Number(e.target.value)}))}/></label>
                 </div>

@@ -5007,3 +5007,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
  --flight-x:var(--micro-x);--flight-y:-5px;--flight-angle:var(--micro-angle,0deg);--flight-scale:var(--micro-scale,.25);
 }
 .seneternal-held-hand.is-engine-hand-flight .seneternal-micro-hand-trigger{z-index:500}
+
+/* The explicit opt-in hand-flight preference is independent of OS reduced
+   motion. When disabled, the hand changes pose immediately, not via CSS. */
+.seneternal-held-hand[data-hand-flight-disabled] .seneternal-held-card{transition:none!important}

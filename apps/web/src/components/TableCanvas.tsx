@@ -3077,7 +3077,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       diceFlying.current=[];dicePointer.current=null;
       syncFixedControls.current=()=>{};
       unregisterFixedControls();
-      stopHandFlight.current();session.current=null;try{app.destroy(true);}catch{/* init may still be in flight */}};
+      session.current=null;try{app.destroy(true);}catch{/* init may still be in flight */}};
   },[]);
   useLayoutEffect(()=>{
     const current=session.current;
@@ -5820,58 +5820,79 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const nodes=[...host?.querySelectorAll<HTMLElement>('.seneternal-held-card')??[]];
     const snapshot=handFlightSnapshot.current;
     handFlightSnapshot.current=new Map();
-    // Interrupted flights start exactly at the last rendered pose, including
-    // an in-progress scale or bank. Ordinary mode toggles have a CSS fallback.
+    // Read logical endpoints directly from the saved hand layout. Sampling
+    // the target from computed transforms during a CSS transition could
+    // return the old/interpolated pose, making a flight visually stationary.
+    const numberVar=(node:HTMLElement,name:string)=>parseFloat(node.style.getPropertyValue(name))||0;
+    const endpoint=(node:HTMLElement,collapsed:boolean):HandFlightPose=>{
+      const lift=numberVar(node,'--held-lift');
+      return collapsed
+        ?{x:numberVar(node,'--micro-x'),y:-5,angle:numberVar(node,'--micro-angle'),scale:heldHandPrefs.microSize/100}
+        :{x:numberVar(node,'--held-x'),y:fullyTucked?cardHeight*.23-lift:cardHeight*heldHandPrefs.idleDepth/100-lift,
+          angle:numberVar(node,'--held-angle'),scale:1};
+    };
     const starts=new Map<string,HandFlightPose>();
     for(const node of nodes){
       const id=node.dataset.gameCardId;
-      if(id)starts.set(id,snapshot.get(id)??readHandFlightPose(node));
+      if(id)starts.set(id,snapshot.get(id)??endpoint(node,!microActive));
     }
     stopHandFlight.current();
-    if(!host||!ticker||!nodes.length||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    if(!host||!nodes.length||heldHandPrefs.animateFlight===false)return;
     host.classList.add('is-engine-hand-flight');
     const byId=new Map<string,HTMLElement>();
     const cards=nodes.flatMap(node=>{
       const id=node.dataset.gameCardId,from=id?starts.get(id):undefined;
       if(!id||!from)return [];
-      node.style.removeProperty('transform');
-      const to=readHandFlightPose(node);
+      // Explicit transforms are authoritative even if reduced-motion CSS,
+      // the renderer's startup, or a concurrent React update intervenes.
+      node.style.setProperty('transition','none','important');
       byId.set(id,node);
-      return [{id,from,to,handX:parseFloat(node.style.getPropertyValue('--held-x'))||0}];
+      return [{id,from,to:endpoint(node,microActive),handX:numberVar(node,'--held-x')}];
     });
     const tracks=planHandFlight(cards,microActive);
     if(!tracks.length){host.classList.remove('is-engine-hand-flight');return;}
     handFlightRunning.current=true;
+    host.dataset.handFlight=microActive?'minimizing':'expanding';
     const landed=new Set<string>();
     const paint=(track:HandFlightTrack,elapsed:number,index:number)=>{
       const node=byId.get(track.id);
       if(!node?.isConnected||landed.has(track.id))return;
-      node.style.transform=handFlightTransform(sampleHandFlight(track,elapsed));
+      node.style.setProperty('transform',handFlightTransform(sampleHandFlight(track,elapsed)),'important');
       if(elapsed>=track.delay+track.duration){
         landed.add(track.id);node.style.removeProperty('--hand-flight-z');
       }else if(elapsed>=track.delay){
         node.style.setProperty('--hand-flight-z',String(300+tracks.length-index));
       }
     };
-    const start=performance.now();
+    let start:number|undefined,lastFrame=-Infinity,frame=0,finished=false;
     const end=Math.max(...tracks.map(t=>t.delay+t.duration));
     const finish=()=>{
-      ticker.remove(tick);
-      // Preserve the endpoint for interruption capture; clear overrides only
-      // after the target CSS pose is active. The original layout owns it again.
-      for(const node of nodes){node.style.removeProperty('transform');node.style.removeProperty('--hand-flight-z');}
-      host.classList.remove('is-engine-hand-flight');handFlightRunning.current=false;
-      stopHandFlight.current=()=>{};
+      if(finished)return;finished=true;
+      cancelAnimationFrame(frame);
+      try{ticker?.remove(tick);}catch{/* Renderer may have been recreated. */}
+      for(const node of nodes){
+        node.style.removeProperty('transform');node.style.removeProperty('--hand-flight-z');node.style.removeProperty('transition');
+      }
+      host.classList.remove('is-engine-hand-flight');delete host.dataset.handFlight;
+      handFlightRunning.current=false;stopHandFlight.current=()=>{};
     };
     const tick=()=>{
-      const elapsed=performance.now()-start;
+      if(finished)return;
+      const now=performance.now();
+      if(now-lastFrame<4)return;lastFrame=now;
+      start??=now;
+      const elapsed=now-start;
       tracks.forEach((track,index)=>paint(track,elapsed,index));
       if(elapsed>=end)finish();
     };
+    // Pixi drives normal playback; the browser frame clock also guarantees
+    // progression if Pixi is not ready, throttled, or temporarily rebuilt.
+    const fallback=()=>{if(finished)return;tick();if(!finished)frame=requestAnimationFrame(fallback);};
     tracks.forEach((track,index)=>paint(track,0,index));
     stopHandFlight.current=finish;
-    ticker.add(tick,undefined,30);
-  },[microActive,state.roomId,actorId,seat,handHoldView,readonly]);
+    try{ticker?.add(tick,undefined,30);}catch{/* Browser clock remains active. */}
+    frame=requestAnimationFrame(fallback);
+  },[microActive,state.roomId,actorId,seat,handHoldView,readonly,heldHandPrefs.animateFlight]);
   useEffect(()=>{
     if(!fullyTucked||microActive){setDeepHandRevealed(false);return;}
     const close=(e:PointerEvent)=>{
@@ -5910,7 +5931,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     {handHoldView&&state.kind==='tcg'&&!readonly&&
       <div className={'seneternal-held-hand'+(microActive?' is-micro-hand':'')+(fullyTucked?' is-fully-tucked':'')+(deepHandRevealed?' is-depth-revealed':'')} role="region"
         style={{'--held-rest-depth':cardHeight*heldHandPrefs.idleDepth/100+'px','--held-hover-size':heldHandPrefs.hoverSize/100,'--micro-scale':heldHandPrefs.microSize/100,'--micro-width':microGeometry.width+'px','--micro-height':Math.max(44,cardHeight*heldHandPrefs.microSize/100+12)+'px'} as React.CSSProperties}
-        aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
+        data-hand-flight-disabled={heldHandPrefs.animateFlight===false?'true':undefined} aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
         {microActive&&<button type="button" className="seneternal-micro-hand-trigger" aria-label={'Expand hand, '+localHeldCards.length+' cards'} title="Expand hand"
           onPointerEnter={e=>{if(e.pointerType==='mouse')handIdleActions.current.expand();}}
           onPointerDown={e=>{e.stopPropagation();if(e.pointerType!=='mouse')handIdleActions.current.expand();}}

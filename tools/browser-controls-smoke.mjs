@@ -432,5 +432,55 @@ try{
  await mkdir('ci-diagnostics',{recursive:true});
  await writeFile('ci-diagnostics/table-timing.json',JSON.stringify(timing,null,2));
  await handPage.close();
+ // This is a real app test, not a mathematical sampler test. The prior
+ // table suite explicitly disabled animation and missed a stationary flight.
+ // Verify real painted intermediate transforms in both directions, even
+ // with OS reduced motion enabled when the in-game flight setting is on.
+ const flightPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});
+ flightPage.setDefaultTimeout(60000);
+ const flightGame={...handGame,objects:Array.from({length:3},(_,i)=>({...handGame.objects[0],id:'flight-'+i,name:'Flight '+i,order:i}))};
+ await flightPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
+ await flightPage.addInitScript(game=>{
+  localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'flight-smoke',title:'Flight Hand',updated:Date.now(),initial:game,game,history:[],seat:0}));
+  localStorage.setItem('seneternal.hand.hold.view','true');
+  localStorage.setItem('seneternal.held-hand.prefs.v1',JSON.stringify({idleDepth:23,hoverSize:200,microHand:true,animateFlight:true,microSize:25,idleMs:2000}));
+  localStorage.setItem('seneternal.held-hand.v1:'+JSON.stringify([game.roomId,'local',0]),JSON.stringify([['flight-0',.15],['flight-1',.4],['flight-2',.65]]));
+ },flightGame);
+ await flightPage.goto('http://127.0.0.1:5173/');
+ await flightPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{timeout:120000,polling:100});
+ // Record actual browser matrices on every rendered frame, independent
+ // of Playwright polling. Wait for a complete expansion and collapse.
+ await flightPage.evaluate(()=>{
+   window.__handFlightFrames=[];
+   const watch=()=>{
+     const host=document.querySelector('.seneternal-held-hand');
+     if(host?.dataset.handFlight)window.__handFlightFrames.push({phase:host.dataset.handFlight,at:performance.now(),cards:[...host.querySelectorAll('.seneternal-held-card')].map(n=>{
+       const m=new DOMMatrixReadOnly(getComputedStyle(n).transform);
+       return {id:n.dataset.gameCardId,x:m.e,y:m.f,scale:Math.hypot(m.a,m.b)};
+     })});
+     requestAnimationFrame(watch);
+   };watch();
+ });
+ const micro=flightPage.locator('.seneternal-micro-hand-trigger');
+ const box=await micro.boundingBox();assert.ok(box);
+ await flightPage.mouse.move(box.x+box.width/2,box.y+box.height/2);
+ await flightPage.waitForFunction(()=>!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
+ const expanded=await flightPage.locator('.seneternal-held-card').evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.gameCardId,x:new DOMMatrixReadOnly(getComputedStyle(n).transform).e,anchor:n.dataset.handAnchor})));
+ await flightPage.mouse.move(640,180);
+ await flightPage.waitForFunction(()=>!!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
+ const frames=await flightPage.evaluate(()=>window.__handFlightFrames);
+ for(const phase of ['expanding','minimizing']){
+  const seq=frames.filter(f=>f.phase===phase);
+  assert.ok(seq.length>=2,'No visible '+phase+' frames: '+JSON.stringify(frames));
+  const mid=seq.flatMap(f=>f.cards).filter(c=>c.scale>.29&&c.scale<.96);
+  assert.ok(mid.length>0,'No painted intermediate card scale during '+phase);
+  const ids=[...new Set(mid.map(c=>c.id))];
+  assert.ok(ids.length>=2,'Only one card flew during '+phase);
+  assert.ok(ids.some(id=>{const xs=mid.filter(c=>c.id===id).map(c=>c.x);return xs.length>1&&Math.max(...xs)-Math.min(...xs)>2;}),'No painted translation during '+phase);
+ }
+ assert.ok(expanded.every(c=>c.anchor!==undefined),'Saved hand positions lost on expansion');
+ console.log('PASS: visible staggered hand flights in both directions, actual rendered intermediate transforms');
+ await writeFile('ci-diagnostics/held-hand-flight-frames.json',JSON.stringify(frames,null,2));
+ await flightPage.close();
  }
 }finally{await browser?.close();vite.kill();}

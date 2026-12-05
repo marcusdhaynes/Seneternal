@@ -2,8 +2,8 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {normalizeHeldHandPrefs,microHandGeometry} from '../../../apps/web/src/lib/heldHandPrefs.ts';
 import {layoutHeldHand,snapHandAnchor} from '../../../apps/web/src/lib/heldHandLayout.ts';
 test('full preference ranges, half-second increments and two-second default',()=>{
- assert.deepEqual(normalizeHeldHandPrefs(null),{idleDepth:23,hoverSize:200,microHand:false,microSize:25,idleMs:2000});
- assert.deepEqual(normalizeHeldHandPrefs({idleDepth:999,hoverSize:500,microHand:true,microSize:200,idleMs:15000}),{idleDepth:100,hoverSize:300,microHand:true,microSize:100,idleMs:10000});
+ assert.deepEqual(normalizeHeldHandPrefs(null),{idleDepth:23,hoverSize:200,microHand:false,animateFlight:true,microSize:25,idleMs:2000});
+ assert.deepEqual(normalizeHeldHandPrefs({idleDepth:999,hoverSize:500,microHand:true,microSize:200,idleMs:15000}),{idleDepth:100,hoverSize:300,microHand:true,animateFlight:true,microSize:100,idleMs:10000});
  assert.equal(normalizeHeldHandPrefs({microSize:0,idleMs:0}).microSize,0);
  assert.equal(normalizeHeldHandPrefs({idleMs:0}).idleMs,0);
  assert.equal(normalizeHeldHandPrefs({idleMs:1260}).idleMs,1500);
@@ -42,4 +42,9 @@ test('magnetic insertion snaps locally without moving other cards or closing rem
  assert.equal(snapHandAnchor(.5,neighbors,1000,100),.5);
  assert.notEqual(snapHandAnchor(.2,neighbors,1000,100),.2);
  assert.deepEqual([...neighbors.values()],[.2,.24,.8]);
+});
+
+test('explicit flight animation preference defaults on and can be disabled',()=>{
+ assert.equal(normalizeHeldHandPrefs({}).animateFlight,true);
+ assert.equal(normalizeHeldHandPrefs({animateFlight:false}).animateFlight,false);
 });
