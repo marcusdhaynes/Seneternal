@@ -3077,7 +3077,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       diceFlying.current=[];dicePointer.current=null;
       syncFixedControls.current=()=>{};
       unregisterFixedControls();
-      session.current=null;try{app.destroy(true);}catch{/* init may still be in flight */}};
+      stopHandFlight.current();session.current=null;try{app.destroy(true);}catch{/* init may still be in flight */}};
   },[]);
   useLayoutEffect(()=>{
     const current=session.current;

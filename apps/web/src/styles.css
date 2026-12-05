@@ -5000,7 +5000,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-held-hand.is-engine-hand-flight .seneternal-held-card[style*="--hand-flight-z"]{
  z-index:var(--hand-flight-z)!important;
 }
-.seneternal-held-hand.is-engine-hand-flight .seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){
+.seneternal-held-hand.is-engine-hand-flight:not(.is-micro-hand) .seneternal-held-card:not(.is-dragging):is(:hover,:focus-visible){
  --flight-y:calc(var(--held-rest-depth,38px) - var(--held-lift,0px));--flight-scale:1;--flight-angle:var(--held-angle,0deg);
 }
 .seneternal-held-hand.is-engine-hand-flight.is-micro-hand .seneternal-held-card{
