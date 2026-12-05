@@ -2006,6 +2006,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const handIdleActions=useRef({expand:()=>{},arm:()=>{}});
   const handMicroRef=useRef(false);handMicroRef.current=microActive;
   const handFlightRunning=useRef(false);
+  const receiptScope=useRef('');
+  const receivedHandIds=useRef<Set<string>|null>(null);
+  const queuedHandIds=useRef(new Set<string>());
+  const [incomingHandIds,setIncomingHandIds]=useState<string[]>([]);
+  const revealReceivedCards=()=>{
+    if(!queuedHandIds.current.size)return;
+    queuedHandIds.current.clear();refreshHandLayout(v=>v+1);
+    // Restart the inactivity countdown after the hand has actually opened.
+    handIdleActions.current.arm();
+  };
   const previousMicroMode=useRef(microActive);
   const previousFlightScope=useRef('');
   const handFlightSnapshot=useRef(new Map<string,HandFlightPose>());
@@ -2128,7 +2138,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         timer=undefined;
         if(touching.size||mousePress)return;
         if(overHand()){mouseInside=true;return;}
-        if(heldPointer.current!==null||handFlightRunning.current){timer=window.setTimeout(arm,32);return;}
+        if(heldPointer.current!==null||handFlightRunning.current||queuedHandIds.current.size){timer=window.setTimeout(arm,32);return;}
         captureHandFlight();setDeepHandRevealed(false);setMicroCollapsed(true);
       },heldHandPrefs.idleMs);
     };
@@ -2205,18 +2215,22 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const top=game.objects.filter(o=>o.zone==='DECK'&&o.matSeat===s&&!ids.includes(o.id)&&['card','deck'].includes(o.kind)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))[0];
     const center=tcgMatLocal(top?.x??cell.x,top?.y??cell.y,s);
     const scale=top?.scale??1;
-    const width=Math.max(cell.width,TCG_MAT.cardWidth*scale),height=Math.max(cell.height,TCG_MAT.cardHeight*scale);
+    const width=TCG_MAT.cardWidth*scale,height=TCG_MAT.cardHeight*scale;
+    const angle=(top?.rotation??0)*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle);
     const point=new Point((clientX-rect.left)*current.app.screen.width/rect.width,(clientY-rect.top)*current.app.screen.height/rect.height);
     const world=parent.toLocal(point,current.app.stage),local=tcgMatLocal(world.x,world.y,s);
-    if(Math.abs(local.x-center.x)>width/2||Math.abs(local.y-center.y)>height/2)return null;
-    const project=(x:number,y:number)=>{const w=tcgMatWorld(x,y,s);return parent.toGlobal(new Point(w.x,w.y));};
-    const p=project(center.x-width/2,center.y-height/2),u=project(center.x-width/2+1,center.y-height/2),v=project(center.x-width/2,center.y-height/2+1);
+    const dx=local.x-center.x,dy=local.y-center.y;
+    const lx=dx*cos+dy*sin,ly=-dx*sin+dy*cos;
+    if(Math.abs(lx)>width/2||Math.abs(ly)>height/2)return null;
+    const project=(x:number,y:number)=>{const w=tcgMatWorld(center.x+x*cos-y*sin,center.y+x*sin+y*cos,s);return parent.toGlobal(new Point(w.x,w.y));};
+    const p=project(-width/2,-height/2),u=project(-width/2+1,-height/2),v=project(-width/2,-height/2+1);
     const root=host.getBoundingClientRect(),sx=rect.width/current.app.screen.width,sy=rect.height/current.app.screen.height;
-    return {bottom:local.y>center.y,width,height,transform:`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx+rect.left-root.left},${p.y*sy+rect.top-root.top})`};
+    return {bottom:ly>0,width,height,radius:6*scale,transform:`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx+rect.left-root.left},${p.y*sy+rect.top-root.top})`};
   };
   const paintDeckDrop=(target:NonNullable<ReturnType<typeof deckDropAt>>)=>{
     const guide=deckDropGuide.current;if(!guide)return;
     guide.style.width=target.width+'px';guide.style.height=target.height+'px';
+    guide.style.setProperty('--deck-drop-radius',target.radius+'px');
     guide.style.transform=target.transform;guide.dataset.active=target.bottom?'bottom':'top';guide.style.display='grid';
   };
   // The same destination calculation applies to either direction. Hand
@@ -3695,7 +3709,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {piece,button} of drawButtons){
         if(piece.destroyed||!button.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
-        const diameter=Math.max(18,controlReferencePixels.current??16);
+        const diameter=controlReferencePixels.current??16;
         button.style.left=p.x*sx+'px';button.style.top=p.y*sy+'px';
         button.style.setProperty('--seneternal-control-size',diameter+'px');
       }
@@ -4131,19 +4145,22 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         // in the same DOM layer as stack controls, above all pile artwork.
         draw.eventMode='none';
         (seatGroups?.get(seat)??board).addChild(draw);
-        const button=createEyeStyleCounter(0,playmat.sideBoxStyle??'walnut');
-        button.classList.add('seneternal-deck-draw');
+        const button=document.createElement('button');
+        button.type='button';button.className='seneternal-stack-count seneternal-deck-draw';
         button.setAttribute('aria-label',column===0?'Draw from reserve':'Draw from deck');
         button.title=button.getAttribute('aria-label')!;
         button.dataset.drawPile=column===0?'reserve':'deck';
         button.style.setProperty('--draw-idle',String(Math.max(.25,tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity)));
-        const svg=button.querySelector('svg')!;
-        svg.querySelector('text')?.remove();
-        const arrow=document.createElementNS('http://www.w3.org/2000/svg','path');
-        arrow.setAttribute('d','M11 10h12v9H11z M17 13v12 M12.5 20.5 17 25l4.5-4.5');
-        arrow.setAttribute('fill','none');arrow.setAttribute('stroke','#fff1d0');
-        arrow.setAttribute('stroke-width','2');arrow.setAttribute('stroke-linecap','round');arrow.setAttribute('stroke-linejoin','round');
-        svg.appendChild(arrow);
+        // Use the identical engraved-medallion generator, sampled Eye
+        // brass casing, wood inlay and hover emission as the gear.
+        const normal=engravedMedallions.imageUrl('draw',false,false);
+        const hovered=engravedMedallions.imageUrl('draw',false,true);
+        const image=document.createElement('img');image.alt='';image.draggable=false;image.src=normal;
+        const brighten=()=>{image.src=hovered;};
+        const dim=()=>{image.src=normal;};
+        button.addEventListener('pointerenter',brighten);button.addEventListener('pointerleave',dim);
+        button.addEventListener('focus',brighten);button.addEventListener('blur',dim);
+        button.appendChild(image);
         button.addEventListener('pointerdown',e=>{e.stopPropagation();controlPointer.current=e.pointerId;});
         button.addEventListener('click',e=>{
           e.stopPropagation();
@@ -5883,13 +5900,42 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   useEffect(()=>{handPointerCleanup.current();cancelActiveDrag.current();setRadialWheel(null);setGestureMenu(null);setCardPeek(null);cardPeekRef.current=null;setPeekIds([]);wheelPointer.current=null;lastTap.current=null;if(revealTarget.current.length){revealTarget.current=[];selectView({kind:'overview',opponent:null});}},[tableControlPrefs.controlMode]);
   useEffect(()=>{if(!ready||tableControlPrefs.controlMode!=='card'||!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest,ready,tableControlPrefs.controlMode]);
   useEffect(()=>{if(!handHoldView||readonly)handPointerCleanup.current();},[handHoldView,readonly]);
-  const localHeldCards=handHoldView&&state.kind==='tcg'
+  const authoritativeHeldCards=handHoldView&&state.kind==='tcg'
     ?state.objects.filter(o=>o.kind==='card'&&o.zone==='HAND'&&
       (o.matSeat===seat||o.owner===actorId)&&
       (!o.owner||o.owner===actorId||o.owner==='local'))
       .sort((a,b)=>tcgMatLocal(a.x,a.y,seat).x-
         tcgMatLocal(b.x,b.y,seat).x||a.order-b.order||a.id.localeCompare(b.id))
     :[];
+  const receiptKey=JSON.stringify([state.roomId,actorId,seat,handHoldView,readonly]);
+  const observed=receiptScope.current===receiptKey?receivedHandIds.current:null;
+  const arriving=observed?authoritativeHeldCards.filter(c=>!observed.has(c.id)).map(c=>c.id):[];
+  const deferArrival=microActive||handFlightRunning.current;
+  const deferredIds=new Set(queuedHandIds.current);
+  if(deferArrival)for(const id of arriving)deferredIds.add(id);
+  const localHeldCards=authoritativeHeldCards.filter(c=>!deferredIds.has(c.id));
+  // This is the single receive path for DRAW, reserve draws, menu actions,
+  // remote commands, undo/redo and tabletop-to-hand transfers. State is
+  // authoritative immediately; only the local visual arrival is queued.
+  useLayoutEffect(()=>{
+    if(receiptScope.current!==receiptKey){
+      receiptScope.current=receiptKey;receivedHandIds.current=new Set(authoritativeHeldCards.map(c=>c.id));
+      queuedHandIds.current.clear();setIncomingHandIds([]);return;
+    }
+    const ids=new Set(authoritativeHeldCards.map(c=>c.id));
+    const added=[...ids].filter(id=>!receivedHandIds.current?.has(id));
+    receivedHandIds.current=ids;
+    for(const id of queuedHandIds.current)if(!ids.has(id))queuedHandIds.current.delete(id);
+    if(!added.length||readonly)return;
+    setIncomingHandIds(prior=>[...new Set([...prior.filter(id=>ids.has(id)),...added])]);
+    if(deferArrival){
+      for(const id of added)queuedHandIds.current.add(id);
+      // Capture existing card poses before changing micro mode. Newly
+      // received cards are not mounted until the expansion lands.
+      if(microActive)handIdleActions.current.expand();
+    }else handIdleActions.current.arm();
+    if(heldHandPrefs.idleDepth===100)setDeepHandRevealed(true);
+  },[state,receiptKey,microActive,readonly,heldHandPrefs.idleDepth]);
   const handWidth=mount.current?.clientWidth||viewport.width;
   const handCardWidth=heldCardWidth(viewport.width,viewport.height);
   const currentAnchors=anchorsForHand();
@@ -5945,7 +5991,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(id)starts.set(id,snapshot.get(id)??endpoint(node,!microActive));
     }
     stopHandFlight.current();
-    if(!host||!nodes.length||heldHandPrefs.animateFlight===false)return;
+    if(!host||!nodes.length||heldHandPrefs.animateFlight===false){if(!microActive)revealReceivedCards();return;}
     host.classList.add('is-engine-hand-flight');
     const byId=new Map<string,HTMLElement>();
     const cards=nodes.flatMap(node=>{
@@ -5958,7 +6004,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       return [{id,from,to:endpoint(node,microActive),handX:numberVar(node,'--held-x')}];
     });
     const tracks=planHandFlight(cards,microActive);
-    if(!tracks.length){host.classList.remove('is-engine-hand-flight');return;}
+    if(!tracks.length){host.classList.remove('is-engine-hand-flight');if(!microActive)revealReceivedCards();return;}
     handFlightRunning.current=true;
     host.dataset.handFlight=microActive?'minimizing':'expanding';
     const landed=new Set<string>();
@@ -5982,6 +6028,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       }
       host.classList.remove('is-engine-hand-flight');delete host.dataset.handFlight;delete host.dataset.handFlightElapsed;
       handFlightRunning.current=false;stopHandFlight.current=()=>{};
+      if(!handMicroRef.current)revealReceivedCards();
     };
     // One update per presentation opportunity. Never catch up a stalled
     // renderer by skipping the entire animation in one wall-clock tick.
@@ -6031,7 +6078,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';
       const fire=(action:RadialAction)=>{const ids=action==='shuffle'?[item.id,...stack.filter(o=>o.id!==item.id).map(o=>o.id)]:selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
       return <div key={item.id} data-card-id={item.id} ref={cardControlsNode} className="seneternal-card-tabs" style={{visibility:'hidden','--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerEnter={()=>restartSelectionIdle.current()} onPointerLeave={()=>restartSelectionIdle.current()} onPointerDown={e=>e.stopPropagation()}>
-        {([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
+        {([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-right-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&
@@ -6049,7 +6096,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
           const isDragging=heldHandDrag?.id===card.id;
           return <button type="button" key={card.id}
             className={'seneternal-held-card'+(selectedSet.current.has(card.id)?' is-selected':'')+
-              (isDragging?' is-dragging':'')}
+              (isDragging?' is-dragging':'')+(incomingHandIds.includes(card.id)?' is-hand-arriving':'')}
             style={{'--held-x':(x*Math.max(0,handWidth-handCardWidth)+handCardWidth/2)+'px',
               '--micro-x':Math.max(0,handWidth-microGeometry.margin-microGeometry.cardWidth/2-(heldLayout.length-1-index)*microGeometry.step)+'px',
               '--held-angle':`${angle}deg`,'--held-lift':lift+'px','--micro-angle':`${Math.max(-8,Math.min(8,(index-(heldLayout.length-1)/2)*2))}deg`,
@@ -6061,6 +6108,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
             onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))showHandHover(e.currentTarget,card.id);}}
             onBlur={()=>setHandHover(prior=>prior?.id===card.id?null:prior)}
             onPointerDown={e=>{setHandHover(null);if(!microActive)beginHeldHandDrag(e,card.id);}}
+            onAnimationEnd={e=>{if(e.target===e.currentTarget&&e.animationName==='seneternal-hand-arrival')setIncomingHandIds(ids=>ids.filter(id=>id!==card.id));}}
             onContextMenu={e=>e.preventDefault()}>
             {art?<img draggable={false} src={art} alt={card.name}/>:
               <span className="seneternal-held-card-placeholder">{card.name}</span>}

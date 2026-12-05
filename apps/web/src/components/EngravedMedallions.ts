@@ -53,6 +53,7 @@ export class EngravedMedallions{
  private hover=new Map<Ref,Texture>();
  private normal=new Map<Ref,Texture>();
  private cache=new Map<string,Texture>();
+ private imageCache=new Map<string,string>();
  async loadReference(kind:Ref,url:string){
    const img=new Image();img.src=url;await img.decode();
    const raw=canvas();raw.ctx.drawImage(img,0,0,N,N);
@@ -143,10 +144,16 @@ export class EngravedMedallions{
    shade.addColorStop(0,'#ffb7790d');shade.addColorStop(.7,'#00000006');shade.addColorStop(1,'#10080370');
    out.ctx.fillStyle=shade;out.ctx.fillRect(0,0,N,N);out.ctx.restore();
    this.base=out.c;
-   this.cache.clear();
+   this.cache.clear();this.imageCache.clear();
  }
  referenceNormal(kind:Ref){return this.normal.get(kind);}
  referenceHover(kind:Ref){return this.hover.get(kind);}
+ imageUrl(kind:EngravedSymbol,active:boolean,hover:boolean):string{
+   const key=kind+':'+active+':'+hover,prior=this.imageCache.get(key);if(prior)return prior;
+   const source=this.texture(kind,active,hover).source.resource;
+   if(!(source instanceof HTMLCanvasElement))throw Error('Expected generated medallion canvas');
+   const url=source.toDataURL('image/png');this.imageCache.set(key,url);return url;
+ }
  texture(kind:EngravedSymbol,active:boolean,hover:boolean){
    const key=kind+':'+active+':'+hover,prior=this.cache.get(key);if(prior)return prior;
    const {c,ctx}=canvas();

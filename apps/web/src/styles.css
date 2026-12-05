@@ -5019,17 +5019,46 @@ body>.reader-backdrop.enlarged-book-backdrop{
    own pointer target regardless of the deck's texture or stack height. */
 .pixi-host>.seneternal-deck-draw{z-index:180;opacity:var(--draw-idle,.7);pointer-events:auto;transition:opacity .12s ease,filter .12s ease}
 .pixi-host>.seneternal-deck-draw:is(:hover,:focus-visible,:active){opacity:1;filter:brightness(1.2)}
+.pixi-host>.seneternal-deck-draw img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
+.pixi-host>.seneternal-deck-draw:is(:hover,:focus-visible,:active){filter:none}
 .seneternal-deck-drop-guide{
  position:absolute;left:0;top:0;z-index:1004;transform-origin:0 0;
  grid-template-rows:1fr 1fr;pointer-events:none!important;user-select:none;
- box-sizing:border-box;font:800 9px/1 Inter,system-ui,sans-serif;
- color:#ffeac0;text-shadow:0 1px 2px #000;
+ box-sizing:border-box;overflow:hidden;border-radius:var(--deck-drop-radius,6px);
+ border:.8px solid #ddc69d;box-shadow:0 0 0 1px #111c1b99,0 2px 8px #0009;
+ font:800 9px/1 Inter,system-ui,sans-serif;letter-spacing:1.35px;
+ color:#e1d3b7;text-shadow:0 1px 2px #000;
 }
 .seneternal-deck-drop-guide>div{
- display:grid;place-items:center;box-sizing:border-box;
- background:#101e1dcc;border:1px solid #d6b681;pointer-events:none;
+ position:relative;display:grid;place-items:center;box-sizing:border-box;
+ background:linear-gradient(150deg,#102b29d9,#10201deb);
+ border:.65px solid #b39b7377;pointer-events:none;
+ transition:background .12s ease,color .12s ease,box-shadow .12s ease;
 }
+.seneternal-deck-drop-guide>div:first-child{border-radius:var(--deck-drop-radius,6px) var(--deck-drop-radius,6px) 0 0}
+.seneternal-deck-drop-guide>div:last-child{border-radius:0 0 var(--deck-drop-radius,6px) var(--deck-drop-radius,6px)}
 .seneternal-deck-drop-guide[data-active="top"]>[data-deck-half="top"],
 .seneternal-deck-drop-guide[data-active="bottom"]>[data-deck-half="bottom"]{
- background:#215b43e8;color:#eaffef;border:2px solid #82ffcf;box-shadow:inset 0 0 10px #82ffcf55;
+ background:radial-gradient(ellipse at 50% 30%,#56856bdc,#1e463de8 72%,#112d29f5);
+ color:#fff1ce;border-color:#f0d19a;
+ box-shadow:inset 0 0 0 .65px #efcf8b,inset 0 0 9px #e4c47b45;
+}
+.seneternal-card-tab.tab-top-right-edge{
+ left:auto;right:calc(0px - var(--card-half-width) + 1px);
+ top:auto;bottom:calc(var(--card-half-height) - .5px);
+ width:15px;height:11px;transform:none;border-radius:3px 3px 0 0;
+}
+.seneternal-card-tab.tab-bottom-right-edge{
+ left:auto;right:calc(0px - var(--card-half-width) + 1px);
+ top:calc(var(--card-half-height) - .5px);bottom:auto;
+ width:15px;height:11px;transform:none;border-radius:0 0 3px 3px;
+}
+.seneternal-held-card.is-hand-arriving:not(.is-dragging){
+ animation:seneternal-hand-arrival .24s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes seneternal-hand-arrival{
+ from{opacity:0;translate:0 18px}to{opacity:1;translate:0 0}
+}
+@media(prefers-reduced-motion:reduce){
+ .seneternal-held-card.is-hand-arriving:not(.is-dragging){animation-duration:.01s}
 }

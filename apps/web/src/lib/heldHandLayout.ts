@@ -13,18 +13,27 @@ export function fillHandAnchors(ids:readonly string[],saved:ReadonlyMap<string,n
     const x=saved.get(id);
     if(x!==undefined&&Number.isFinite(x))result.set(id,Math.max(0,Math.min(1,x)));
   }
-  const step=Math.min(1,cardWidth*.72/Math.max(1,railWidth-cardWidth));
+  const step=Math.min(1,cardWidth*.36/Math.max(1,railWidth-cardWidth));
   for(const id of ids){
     if(result.has(id))continue;
     const xs=[...result.values()].sort((a,b)=>a-b);
-    let x=0;
+    let x=.5;
     if(xs.length){
-      const available=[0,...xs.map(n=>n+step)].find(n=>n<=1&&xs.every(other=>Math.abs(n-other)>=step-1e-8));
-      if(available!==undefined)x=available;
+      // Extend the right edge of the existing hand with a readable
+      // overlap, then the left edge. Preserve manually separated groups.
+      const free=(n:number)=>n>=0&&n<=1&&xs.every(other=>Math.abs(n-other)>=step-1e-8);
+      const right=xs[xs.length-1]+step,left=xs[0]-step;
+      if(free(right))x=right;
+      else if(free(left))x=left;
       else {
-        const gaps=[0,...xs,1];
-        let largest=-1;
-        for(let i=1;i<gaps.length;i++){const gap=gaps[i]-gaps[i-1];if(gap>largest){largest=gap;x=(gaps[i]+gaps[i-1])/2;}}
+        const available=xs.flatMap(n=>[n+step,n-step]).filter(free)
+          .sort((a,b)=>Math.abs(a-.5)-Math.abs(b-.5)||b-a);
+        if(available.length)x=available[0];
+        else{
+          const gaps=[0,...xs,1];
+          let largest=-1;
+          for(let i=1;i<gaps.length;i++){const gap=gaps[i]-gaps[i-1];if(gap>largest){largest=gap;x=(gaps[i]+gaps[i-1])/2;}}
+        }
       }
     }
     result.set(id,x);

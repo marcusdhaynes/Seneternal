@@ -35,3 +35,11 @@ test('coincident cards fan and new cards do not change their positions',()=>{
   assert.deepEqual(layout.map(c=>c.x),[.7,.7,.7]);
   assert.equal(fillHandAnchors(['a','b','c','d'],saved,900,100).get('a'),.7);
 });
+
+test('new cards form a natural central fan and extend it without shifting existing anchors',()=>{
+ const first=fillHandAnchors(['one','two','three'],new Map(),1000,100);
+ assert.equal(first.get('one'),.5);assert.ok(Math.abs(first.get('two')-.54)<1e-9);assert.ok(Math.abs(first.get('three')-.58)<1e-9);
+ const next=fillHandAnchors(['one','two','three','four'],first,1000,100);
+ for(const [id,x] of first)assert.equal(next.get(id),x);
+ assert.ok(Math.abs(next.get('four')-.62)<1e-9);
+});
