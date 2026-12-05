@@ -2071,46 +2071,63 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     let timer:number|undefined;
     let mousePoint:{x:number;y:number}|null=null;
     let mouseInside=false;
+    let mousePress=false;
     const touching=new Set<number>();
     const inHand=(target:EventTarget|null)=>target instanceof Element&&!!target.closest('.seneternal-held-card,.seneternal-micro-hand-trigger');
-    const overHand=()=>mousePoint!==null&&inHand(document.elementFromPoint(mousePoint.x,mousePoint.y));
+    const overHand=()=>{
+      if(!mousePoint)return false;
+      const hit=document.elementFromPoint(mousePoint.x,mousePoint.y);
+      if(inHand(hit))return true;
+      if(handMicroRef.current||hit?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop'))return false;
+      const rail=mount.current?.querySelector('.seneternal-hand-drop-rail');
+      if(!rail)return false;
+      const r=rail.getBoundingClientRect(),paint=parseFloat(getComputedStyle(rail,'::before').height);
+      return Number.isFinite(paint)&&mousePoint.x>=r.left&&mousePoint.x<=r.right&&mousePoint.y>=r.bottom-paint&&mousePoint.y<=r.bottom;
+    };
     const clear=()=>{if(timer!==undefined)window.clearTimeout(timer);timer=undefined;};
     const arm=()=>{
       clear();
-      if(touching.size||mouseInside||handMicroRef.current)return;
+      if(touching.size||mousePress||mouseInside||handMicroRef.current)return;
       timer=window.setTimeout(()=>{
         timer=undefined;
-        if(touching.size||mouseInside||overHand())return;
+        if(touching.size||mousePress)return;
+        if(overHand()){mouseInside=true;return;}
         if(heldPointer.current!==null){arm();return;}
         setMicroCollapsed(true);
       },heldHandPrefs.idleMs);
     };
     const expand=()=>{clear();setMicroCollapsed(false);handMicroRef.current=false;arm();};
     handIdleActions.current={expand,arm};
+    const syncHover=()=>{
+      const next=overHand();
+      if(next===mouseInside)return;
+      mouseInside=next;
+      if(next)clear();else arm();
+    };
     const move=(event:PointerEvent)=>{
       if(event.pointerType!=='mouse')return;
-      mousePoint={x:event.clientX,y:event.clientY};
-      const next=overHand();
-      if(next){mouseInside=true;clear();}
-      else if(mouseInside){mouseInside=false;arm();}
+      mousePoint={x:event.clientX,y:event.clientY};syncHover();
     };
+    // CSS transitions may move the hand out from under a stationary cursor.
+    // Reconcile that boundary as well as physical pointer movement.
+    const hoverWatch=window.setInterval(()=>{if(mousePoint&&!handMicroRef.current)syncHover();},80);
     const leave=()=>{mousePoint=null;mouseInside=false;arm();};
     const down=(event:PointerEvent)=>{
       if(!inHand(event.target))return;
       if(event.pointerType!=='mouse'){touching.add(event.pointerId);mouseInside=false;mousePoint=null;clear();}
-      else{mouseInside=true;clear();}
+      else{mousePoint={x:event.clientX,y:event.clientY};mousePress=true;mouseInside=true;clear();}
     };
     const up=(event:PointerEvent)=>{
       if(touching.delete(event.pointerId)){arm();return;}
-      if(event.pointerType==='mouse'){mouseInside=overHand();if(!mouseInside)arm();}
+      if(event.pointerType==='mouse'&&mousePress){mousePress=false;mouseInside=overHand();if(!mouseInside)arm();}
     };
-    const blur=()=>{touching.clear();leave();};
+    const blur=()=>{touching.clear();mousePress=false;leave();};
     document.addEventListener('pointermove',move,true);
     document.addEventListener('pointerdown',down,true);
     window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
     document.addEventListener('pointerleave',leave);window.addEventListener('blur',blur);
     arm();
-    return ()=>{clear();handIdleActions.current={expand:()=>{},arm:()=>{}};document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',blur);};
+    return ()=>{clear();window.clearInterval(hoverWatch);handIdleActions.current={expand:()=>{},arm:()=>{}};document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerdown',down,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);document.removeEventListener('pointerleave',leave);window.removeEventListener('blur',blur);};
   },[microEnabled,heldHandPrefs.idleMs,state.roomId,actorId,seat]);
   const claimCardPointer=(id:number)=>{
     heldPointer.current=id;heldCamera.current={...camera.current};
