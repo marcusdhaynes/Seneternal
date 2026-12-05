@@ -11,6 +11,7 @@ import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableContro
 import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
+import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth} from '../lib/heldHandLayout';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
@@ -1995,6 +1996,41 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const cardControlsNode=useRef<HTMLDivElement|null>(null);
   const openPeek=(id:string)=>{const group=selectedSet.current.has(id)?[...selectedSet.current]:[id];setPeekIds(group);cardPeekRef.current=id;setCardPeek(id);};
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
+  // Private UI layout, scoped to the player and room; never changes game-zone coordinates.
+  const handScope=useRef('');handScope.current=JSON.stringify([state.roomId,actorId,seat]);
+  const handAnchors=useRef(new Map<string,Map<string,number>>());
+  const [,refreshHandLayout]=useState(0);
+  const anchorsForHand=()=>{
+    const key=handScope.current;
+    let anchors=handAnchors.current.get(key);
+    if(!anchors){
+      anchors=new Map();
+      try{
+        const saved:unknown=JSON.parse(localStorage.getItem('seneternal.held-hand.v1:'+key)||'[]');
+        if(Array.isArray(saved))for(const entry of saved){
+          if(Array.isArray(entry)&&typeof entry[0]==='string'&&typeof entry[1]==='number'&&Number.isFinite(entry[1]))
+            anchors.set(entry[0],Math.max(0,Math.min(1,entry[1])));
+        }
+      }catch{/* A fresh layout is safe if local preferences are unavailable. */}
+      handAnchors.current.set(key,anchors);
+    }
+    return anchors;
+  };
+  const persistHandAnchors=(anchors:Map<string,number>)=>{
+    try{localStorage.setItem('seneternal.held-hand.v1:'+handScope.current,JSON.stringify([...anchors]));}catch{/* In-memory layout still works. */}
+  };
+  const placeHeldCards=(ids:string[],clientX:number)=>{
+    const hand=mount.current?.querySelector<HTMLElement>('.seneternal-held-hand');
+    const rect=hand?.getBoundingClientRect();if(!rect||rect.width<=0||!ids.length)return;
+    const width=heldCardWidth(window.innerWidth,window.innerHeight);
+    const anchors=anchorsForHand();
+    const center=handAnchorAt(clientX-rect.left,rect.width,width);
+    const step=Math.min(0.12,width*.32/Math.max(1,rect.width-width));
+    const span=Math.min(1,step*(ids.length-1));
+    const left=Math.max(0,Math.min(1-span,center-span/2));
+    ids.forEach((id,i)=>anchors.set(id,left+(ids.length===1?0:span*i/(ids.length-1))));
+    persistHandAnchors(anchors);refreshHandLayout(v=>v+1);
+  };
   const heldGhostNode=useRef<HTMLDivElement|null>(null);
   const heldGhostPoint=useRef({x:0,y:0});
   const positionHeldGhost=(node:HTMLDivElement|null)=>{
@@ -2047,7 +2083,11 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
     const world=parent.toLocal(stage,current.app.stage);
     if(!Number.isFinite(world.x)||!Number.isFinite(world.y))return null;
     const rail=host.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect();
-    const overRail=handHoldViewRef.current&&!!rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom;
+    const blocked=!!document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop');
+    const overRail=handHoldViewRef.current&&!blocked&&!!rail&&x>=rail.left&&x<=rail.right&&y>=rail.top&&y<=rail.bottom;
+    // A drag originating in the hand can be rearranged anywhere on its explicit rail,
+    // even when a board pocket happens to project behind that screen-space surface.
+    if(source==='hand'&&overRail)return {kind:'hand' as const};
     const pocket=tcgDropZone(world.x,world.y,seatRef.current,handHoldViewRef.current);
     // Play 00 is public tabletop, even when its projection intersects the fan.
     if(handHoldViewRef.current&&pocket?.row===3&&pocket.column===1&&pocket.zone==='TABLE')return {kind:'table' as const,world};
@@ -4714,7 +4754,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
         const hand=tcgMatCells(seatRef.current).find(c=>c.row===3&&c.column===1);
         const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
         const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&o.kind==='card'&&!o.locked));
-        if(hand&&ids.length){for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}callbacks.current.onMoveToHand(ids);updateSelection([]);callbacks.current.onSelect(null);return;}
+        if(hand&&ids.length){placeHeldCards(ids,event.clientX);for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}callbacks.current.onMoveToHand(ids);updateSelection([]);callbacks.current.onSelect(null);return;}
       }
       // Return to the physical storage box, NOT the live draw pile.
       if(current&&currentKind.current==='tcg'&&d.card){
@@ -5612,6 +5652,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       if(moved){
         const destination=cardDropDestination(e.clientX,e.clientY,'hand');
         clear();
+        if(destination?.kind==='hand'){placeHeldCards([id],e.clientX);return;}
         if(destination?.kind!=='table')return;
         const world=destination.world;
         recentLocalDrops.current.add(id);
@@ -5640,8 +5681,16 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       .sort((a,b)=>tcgMatLocal(a.x,a.y,seat).x-
         tcgMatLocal(b.x,b.y,seat).x||a.order-b.order||a.id.localeCompare(b.id))
     :[];
-  const fanSpacing=Math.min(73,Math.max(13,
-    (Math.max(180,viewport.width)-110)/Math.max(1,localHeldCards.length-1)));
+  const handWidth=mount.current?.clientWidth||viewport.width;
+  const handCardWidth=heldCardWidth(viewport.width,viewport.height);
+  const currentAnchors=anchorsForHand();
+  const resolvedHandAnchors=fillHandAnchors(localHeldCards.map(card=>card.id),currentAnchors,handWidth,handCardWidth);
+  const heldLayout=layoutHeldHand(resolvedHandAnchors,handWidth,handCardWidth);
+  useLayoutEffect(()=>{
+    let changed=false;
+    for(const [id,x] of resolvedHandAnchors)if(!currentAnchors.has(id)){currentAnchors.set(id,x);changed=true;}
+    if(changed)persistHandAnchors(currentAnchors);
+  });
   return <div ref={mount} className="pixi-host" data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
     {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
@@ -5668,19 +5717,17 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       <div className="seneternal-held-hand" role="region"
         aria-label={'Your held hand, '+localHeldCards.length+' cards'}>
         <div className="seneternal-hand-drop-rail" aria-label="Drop cards into hand"><span>{localHeldCards.length?'Hand · '+localHeldCards.length:'Hand · Drop Cards Here'}</span></div>
-        {localHeldCards.map((card,index)=>{
-          const mid=(localHeldCards.length-1)/2;
-          const offset=(index-mid)*fanSpacing;
-          const angle=Math.max(-12,Math.min(12,(index-mid)*2.5));
+        {heldLayout.map(({id,x,angle},index)=>{
+          const card=localHeldCards.find(item=>item.id===id)!;
           const art=bestCardImage(card.faceUrl||card.backUrl||'');
           const isDragging=heldHandDrag?.id===card.id;
           return <button type="button" key={card.id}
             className={'seneternal-held-card'+(selectedSet.current.has(card.id)?' is-selected':'')+
               (isDragging?' is-dragging':'')}
-            style={{left:`calc(50% + ${offset}px)`,
+            style={{left:`calc(${x*100}% + ${(0.5-x)*handCardWidth}px)`,
               '--held-angle':`${angle}deg`,
               zIndex:10+index} as React.CSSProperties}
-            data-game-card-id={card.id} title={card.name} aria-label={'Hand card '+card.name}
+            data-game-card-id={card.id} data-hand-anchor={x} title={card.name} aria-label={'Hand card '+card.name}
             onPointerDown={e=>beginHeldHandDrag(e,card.id)}
             onContextMenu={e=>e.preventDefault()}>
             {art?<img draggable={false} src={art} alt={card.name}/>:

@@ -4929,3 +4929,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-card-tab.tab-top-right{left:var(--card-half-width);top:auto;bottom:var(--card-half-height);width:13px;height:13px;border-radius:1px 5px 1px 1px;transform:translate(-1px,1px)}
 .seneternal-card-tab.tab-bottom-left{left:auto;right:var(--card-half-width);top:var(--card-half-height);bottom:auto;width:13px;height:13px;border-radius:1px 1px 1px 5px;transform:translate(1px,-1px)}
 @media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none}}
+
+/* Independent held-hand placement: the entire visible rail accepts drops. */
+.seneternal-hand-drop-rail{left:0;right:0;height:clamp(78px,12dvh,126px);background:linear-gradient(0deg,#1f2d2355,transparent);border-color:#a58a5838}
+@media(max-height:570px){.seneternal-hand-drop-rail{height:88px}}
+.seneternal-held-card{transition:transform .17s cubic-bezier(.2,.8,.2,1),filter .14s ease,box-shadow .14s ease}
+@media(prefers-reduced-motion:reduce){.seneternal-held-card{transition:none}}
