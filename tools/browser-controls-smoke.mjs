@@ -472,6 +472,38 @@ try{
  await flightPage.mouse.move(box.x+box.width/2,box.y+box.height/2);
  await flightPage.waitForFunction(()=>!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
  const expanded=await flightPage.locator('.seneternal-held-card').evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.gameCardId,x:new DOMMatrixReadOnly(getComputedStyle(n).transform).e,anchor:n.dataset.handAnchor})));
+ // The artwork must float above the entire app, without altering any card's
+ // original hit rectangle. Find a neighboring card beneath that artwork.
+ const exposed=await flightPage.evaluate(()=>{
+  const cards=[...document.querySelectorAll('.seneternal-held-card')];
+  const points=[];
+  for(const card of cards){
+   const b=card.getBoundingClientRect();
+   for(let y=Math.ceil(Math.max(0,b.top))+5;y<Math.min(innerHeight,b.bottom);y+=6)
+    for(let x=Math.ceil(Math.max(0,b.left))+5;x<Math.min(innerWidth,b.right);x+=6)
+     if(document.elementFromPoint(x,y)?.closest('.seneternal-held-card')===card)points.push({x,y,id:card.dataset.gameCardId});
+  }
+  for(const a of points){
+   const n=cards.find(c=>c.dataset.gameCardId===a.id),hand=n.closest('.seneternal-held-hand').getBoundingClientRect();
+   const cx=hand.left+parseFloat(n.style.getPropertyValue('--held-x')),bottom=hand.bottom+38;
+   const b=points.find(p=>p.id!==a.id&&Math.abs(p.x-cx)<n.offsetWidth-4&&p.y<bottom-4&&p.y>bottom-n.offsetHeight*2+4);
+   if(b)return {a,b};
+  }
+  return null;
+ });
+ assert.ok(exposed,'No adjacent hand-card overlap available for hover regression');
+ await flightPage.mouse.move(exposed.a.x,exposed.a.y);
+ await flightPage.waitForFunction(id=>document.querySelector('.seneternal-held-hover-preview')?.dataset.hoverCardId===id,exposed.a.id);
+ const hit=await flightPage.evaluate(({x,y,id})=>{
+  const preview=document.querySelector('.seneternal-held-hover-preview'),r=preview.getBoundingClientRect();
+  return {portal:preview.parentElement===document.body,z:getComputedStyle(preview).zIndex,pointer:getComputedStyle(preview).pointerEvents,inside:x>r.left&&x<r.right&&y>r.top&&y<r.bottom,target:document.elementFromPoint(x,y)?.closest('.seneternal-held-card')?.dataset.gameCardId,expected:id};
+ },exposed.b);
+ assert.ok(hit.portal&&Number(hit.z)>=2147483647&&hit.pointer==='none'&&hit.inside&&hit.target===hit.expected,'Hover preview intercepted underlying card: '+JSON.stringify(hit));
+ await flightPage.mouse.move(exposed.b.x,exposed.b.y);
+ await flightPage.waitForFunction(id=>document.querySelector('.seneternal-held-hover-preview')?.dataset.hoverCardId===id,exposed.b.id);
+ const stable=await flightPage.locator('.seneternal-held-card').evaluateAll(nodes=>nodes.map(n=>({id:n.dataset.gameCardId,x:new DOMMatrixReadOnly(getComputedStyle(n).transform).e,anchor:n.dataset.handAnchor})));
+ assert.deepEqual(stable,expanded,'Hover zoom must never move or enlarge the hit targets');
+ console.log('PASS: highest-layer hover artwork is pointer-transparent and switches to underlying hand cards');
  await flightPage.mouse.move(640,180);
  await flightPage.waitForFunction(()=>!!document.querySelector('.seneternal-micro-hand-trigger')&&!document.querySelector('[data-hand-flight]'),null,{polling:50});
  const frames=await flightPage.evaluate(()=>window.__handFlightFrames);

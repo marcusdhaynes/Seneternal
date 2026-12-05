@@ -1998,6 +1998,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const cardControlsNode=useRef<HTMLDivElement|null>(null);
   const openPeek=(id:string)=>{const group=selectedSet.current.has(id)?[...selectedSet.current]:[id];setPeekIds(group);cardPeekRef.current=id;setCardPeek(id);};
   const [heldHandDrag,setHeldHandDrag]=useState<{id:string;x:number;y:number}|null>(null);
+  const [handHover,setHandHover]=useState<{id:string;x:number;y:number;width:number;height:number}|null>(null);
   const [microCollapsed,setMicroCollapsed]=useState(false);
   const [deepHandRevealed,setDeepHandRevealed]=useState(false);
   const microEnabled=heldHandPrefs.microHand&&handHoldView&&state.kind==='tcg'&&!readonly;
@@ -2017,6 +2018,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       angle:scale>1e-6?Math.atan2(matrix.b,matrix.a)*180/Math.PI:parseFloat(style.getPropertyValue('--micro-angle'))||0,scale};
   };
   const captureHandFlight=()=>{
+    setHandHover(null);
     const snapshot=new Map<string,HandFlightPose>();
     for(const node of mount.current?.querySelectorAll<HTMLElement>('.seneternal-held-card')??[]){
       const id=node.dataset.gameCardId;
@@ -5805,6 +5807,22 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
   const microGeometry=microHandGeometry(heldLayout.length,handCardWidth,heldHandPrefs.microSize/100,handWidth);
   const cardHeight=viewport.height<=570?122:Math.min(164,Math.max(116,viewport.width*.149));
   const fullyTucked=heldHandPrefs.idleDepth===100;
+  const hoverCard=handHover&&!microActive&&!heldHandDrag&&!cardPeek&&!remoteReveal&&!readonly&&handHoldView&&!handFlightRunning.current?localHeldCards.find(c=>c.id===handHover.id):undefined;
+  const showHandHover=(node:HTMLButtonElement,id:string)=>{
+    if(handMicroRef.current||handFlightRunning.current||heldPointer.current!==null||cardPeekRef.current||remoteReveal)return;
+    const hand=node.closest('.seneternal-held-hand')?.getBoundingClientRect();
+    if(!hand)return;
+    const x=hand.left+(parseFloat(node.style.getPropertyValue('--held-x'))||0);
+    setHandHover({id,x,y:hand.bottom+(viewport.height<=570?34:38),width:node.offsetWidth,height:node.offsetHeight});
+  };
+  useEffect(()=>{
+    setHandHover(null);
+  },[state.roomId,actorId,seat,handHoldView,readonly,microActive,viewport.width,viewport.height]);
+  useEffect(()=>{
+    const clear=()=>setHandHover(null);
+    window.addEventListener('blur',clear);
+    return()=>window.removeEventListener('blur',clear);
+  },[]);
   // The game engine supplies the flight trajectories. Present them on one
   // independent frame clock so slow Pixi draws cannot consume the flight.
   useLayoutEffect(()=>{
@@ -5947,13 +5965,22 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
               zIndex:10+index} as React.CSSProperties}
             data-game-card-id={card.id} data-hand-anchor={x} title={card.name} aria-label={'Hand card '+card.name}
             tabIndex={microActive?-1:0} aria-hidden={microActive||undefined}
-            onPointerDown={e=>{if(!microActive)beginHeldHandDrag(e,card.id);}}
+            onPointerEnter={e=>{if(e.pointerType==='mouse'||e.pointerType==='pen')showHandHover(e.currentTarget,card.id);}}
+            onPointerLeave={()=>setHandHover(prior=>prior?.id===card.id?null:prior)}
+            onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))showHandHover(e.currentTarget,card.id);}}
+            onBlur={()=>setHandHover(prior=>prior?.id===card.id?null:prior)}
+            onPointerDown={e=>{setHandHover(null);if(!microActive)beginHeldHandDrag(e,card.id);}}
             onContextMenu={e=>e.preventDefault()}>
             {art?<img draggable={false} src={art} alt={card.name}/>:
               <span className="seneternal-held-card-placeholder">{card.name}</span>}
           </button>;
         })}
       </div>}
+    {hoverCard&&handHover&&createPortal(
+      <div key={hoverCard.id} className="seneternal-held-hover-preview" data-hover-card-id={hoverCard.id} aria-hidden="true"
+        style={{left:handHover.x,top:handHover.y,width:handHover.width,height:handHover.height,'--hand-preview-scale':heldHandPrefs.hoverSize/100} as React.CSSProperties}>
+        {bestCardImage(hoverCard.faceUrl||hoverCard.backUrl||'')?<img src={bestCardImage(hoverCard.faceUrl||hoverCard.backUrl||'')} alt="" draggable={false}/>:<span className="seneternal-held-card-placeholder">{hoverCard.name}</span>}
+      </div>,document.body)}
     {heldHandDrag&&(()=>{
       const card=state.objects.find(o=>o.id===heldHandDrag.id);
       if(!card)return null;
