@@ -5,7 +5,7 @@ import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
-import {fadeControl,bindControlFade,waterButton} from './TableControlMotion';
+import {fadeControl,waterButton} from './TableControlMotion';
 import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableControlPrefs} from '../lib/tableControlPrefs';
 import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';

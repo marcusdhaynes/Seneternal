@@ -6,7 +6,7 @@ let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
 const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
 assert.ok([1,2].includes(tableDpr),'Unsupported tabletop benchmark DPR');
-assert.ok(['all','controls','table','flight'].includes(suite),'Unknown browser suite');
+assert.ok(['all','controls','table','flight','deck'].includes(suite),'Unknown browser suite');
 try{
  for(let i=0;i<80;i++){try{if((await fetch('http://127.0.0.1:5173/test-fixtures/controls.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
  browser=await chromium.launch({headless:process.env.SENETERNAL_HEADFUL!=='1',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
@@ -550,5 +550,64 @@ try{
  assert.ok(expanded.every(c=>c.anchor!==undefined),'Saved hand positions lost on expansion');
  console.log('PASS: visible staggered hand flights in both directions, actual rendered intermediate transforms');
  await flightPage.close();
+ }
+ if(suite==='all'||suite==='deck'){
+ const deckPage=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:tableDpr,reducedMotion:'reduce'});
+ deckPage.setDefaultTimeout(60000);
+ const game=createGame('tcg','local',false),cells=tcgMatCells(0);
+ const deck=cells.find(c=>c.row===1&&c.column===2),hand=cells.find(c=>c.row===3&&c.column===1);
+ const image='http://127.0.0.1:5173/deck-drop-smoke.svg';
+ const card=(id,cell,zone,order)=>({id,name:id,kind:'card',x:cell.x,y:cell.y,zone,order,matSeat:0,owner:'local',faceUp:zone!=='DECK',rotation:0,color:'#376653',faceUrl:image,backUrl:image});
+ game.objects=[card('deck-first',deck,'DECK',0),card('deck-last',deck,'DECK',1),card('drop-top',hand,'HAND',2),card('drop-bottom',hand,'HAND',3)];
+ await deckPage.route('**/deck-drop-smoke.svg',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
+ await deckPage.addInitScript(game=>{
+   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'deck-drop-smoke',title:'Deck drop',updated:Date.now(),initial:game,game,history:[],seat:0}));
+   localStorage.setItem('seneternal.hand.hold.view','true');
+   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
+ },game);
+ await deckPage.goto('http://127.0.0.1:5173/');
+ const draw=deckPage.locator('[data-draw-pile="deck"]').first();
+ await draw.waitFor({state:'visible',timeout:120000});
+ await deckPage.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.sceneReady);
+ const state=()=>deckPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game);
+ const clickDraw=async()=>{
+   const b=await draw.boundingBox();assert.ok(b);
+   const p={x:b.x+b.width/2,y:b.y+b.height/2};
+   await deckPage.mouse.move(p.x,p.y);
+   assert.equal(await draw.evaluate((n,p)=>document.elementFromPoint(p.x,p.y)?.closest('.seneternal-deck-draw')===n,p),true,'Draw button must win pointer hit-testing over deck art');
+   await deckPage.mouse.click(p.x,p.y);
+ };
+ await clickDraw();
+ await deckPage.waitForFunction(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(o=>o.id==='deck-first'&&o.zone==='HAND'));
+ const drop=async(id,half,deckId)=>{
+   const source=deckPage.locator('.seneternal-held-card[data-game-card-id="'+id+'"]');
+   const p=await source.evaluate(n=>{
+     const b=n.getBoundingClientRect();
+     for(let y=Math.ceil(Math.max(0,b.top))+4;y<Math.min(innerHeight,b.bottom);y+=5)
+       for(let x=Math.ceil(Math.max(0,b.left))+4;x<Math.min(innerWidth,b.right);x+=5)
+         if(document.elementFromPoint(x,y)?.closest('.seneternal-held-card')===n)return {x,y};
+     throw Error('No accessible hand card: '+n.dataset.gameCardId);
+   });
+   const target=deckPage.locator('img[data-game-card-id="'+deckId+'"]');
+   const b=await target.boundingBox();assert.ok(b,'Visible deck artwork required');
+   const x=b.x+b.width/2,y=b.y+b.height*(half==='top'?.25:.75);
+   await deckPage.mouse.move(p.x,p.y);await deckPage.mouse.down();
+   await deckPage.mouse.move(x,y,{steps:12});
+   const guide=deckPage.locator('.seneternal-deck-drop-guide');
+   await guide.waitFor({state:'visible'});
+   assert.equal(await guide.getAttribute('data-active'),half);
+   assert.equal(await guide.locator('[data-deck-half="top"]').innerText(),'TOP');
+   assert.equal(await guide.locator('[data-deck-half="bottom"]').innerText(),'BOTTOM');
+   await deckPage.mouse.up();
+   await deckPage.waitForFunction(id=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(o=>o.id===id&&o.zone==='DECK'&&!o.faceUp),id);
+   await guide.waitFor({state:'hidden'});
+ };
+ await drop('drop-top','top','deck-last');
+ await drop('drop-bottom','bottom','drop-top');
+ assert.deepEqual((await state()).objects.filter(o=>o.zone==='DECK').sort((a,b)=>a.order-b.order).map(o=>o.id),['drop-top','deck-last','drop-bottom']);
+ await clickDraw();
+ await deckPage.waitForFunction(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(o=>o.id==='drop-top'&&o.zone==='HAND'));
+ console.log('PASS: actual draw button hit target and two visible deck drop fields insert face-down cards in correct draw order');
+ await deckPage.close();
  }
 }finally{await browser?.close();vite.kill();}
