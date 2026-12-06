@@ -740,6 +740,9 @@ try{
  const page=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
  page.setDefaultTimeout(60000);
  const game=createGame('tcg','local',false);
+ const cells=tcgMatCells(0),cell=cells.find(c=>c.row===1&&c.column===1),other=cells.find(c=>c.row===2&&c.column===1);
+ const image='http://127.0.0.1:5173/hand-smoke.svg';
+ game.objects.push({id:'native-camera-card',kind:'card',name:'Native Camera Card',x:cell.x,y:cell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:1,matSeat:0,faceUrl:image,backUrl:image},{id:'native-camera-card-two',kind:'card',name:'Native Camera Card Two',x:other.x,y:other.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:2,matSeat:0,faceUrl:image,backUrl:image});
  await page.addInitScript(g=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-smoke',title:'Camera smoke',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
@@ -760,21 +763,24 @@ try{
  try{await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);}
  catch(error){const info=await stage.evaluate(n=>({projection:n.dataset.cameraProjection,error:n.dataset.cameraError,host:document.querySelector('.pixi-host')?.getBoundingClientRect().toJSON(),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style')}));await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-projection.json',JSON.stringify(info,null,2));console.error('Camera diagnostics:',info);throw error;}
  assert.equal(await stage.getAttribute('data-camera-mode'),'tcg');
- await page.waitForFunction(()=>document.querySelector('.seneternal-camera-surface>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
+ await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
  const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
  await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
  assert.equal(await native.evaluate(n=>getComputedStyle(n).transform),'none','Native solids must not be distorted by the planar compositor');
  const assertFloor=async()=>{
-  await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.nativeFloor==='true');
-  const uncovered=await page.locator('.seneternal-native-floor').evaluate(n=>{
-   const w=n.clientWidth,h=n.clientHeight,host=n.closest('.pixi-host');
-   const m=new DOMMatrixReadOnly(getComputedStyle(n).transform);
-   const p=[[0,0],[w,0],[w,h],[0,h]].map(([x,y])=>{const q=m.transformPoint(new DOMPoint(x,y));return [q.x/q.w,q.y/q.w];});
-   const inside=(x,y)=>{const signs=p.map((a,i)=>{const b=p[(i+1)%p.length];return (b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);});return signs.every(v=>v>=-.01)||signs.every(v=>v<=.01);};
-   return [[0,0],[host.clientWidth,0],[host.clientWidth,host.clientHeight],[0,host.clientHeight]].filter(([x,y])=>!inside(x,y));
-  });
-  assert.deepEqual(uncovered,[],'Canonical floor must cover the complete viewport, not the rotated original canvas rectangle');
+  try{
+   await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.nativeScene==='ready'&&Number(document.querySelector('.pixi-host')?.dataset.nativeArtworks)>=2);
+   const result=await page.locator('.pixi-host').evaluate(n=>({counts:JSON.parse(n.dataset.nativeAssets),canvasOpacity:getComputedStyle(window.__originalTableCanvas).opacity,canvasTransform:getComputedStyle(window.__originalTableCanvas).transform,projectedCanvases:n.querySelectorAll('.seneternal-camera-surface canvas').length,cssFloor:n.querySelectorAll('.seneternal-native-floor').length}));
+   assert.equal(result.counts.floor,1);assert.equal(result.counts.felt,1);assert.equal(result.counts.rim,1);assert.equal(result.counts.supports,6);
+   assert.equal(result.counts.mat,12);assert.ok(result.counts.cards>=2);assert.ok(result.counts.drawer>=2);assert.ok(result.counts.book>=1);
+   assert.equal(result.counts.missing,0);assert.equal(result.canvasOpacity,'0');assert.equal(result.canvasTransform,'none');
+   assert.equal(result.projectedCanvases,0);assert.equal(result.cssFloor,0);
+   await writeFile('ci-diagnostics/native-scene-assets.json',JSON.stringify(result,null,2));
+  }catch(error){
+   const diagnostic=await page.locator('.pixi-host').evaluate(n=>({dataset:{...n.dataset},native:n.querySelector('.seneternal-static-dice-3d')?.outerHTML}));
+   console.error('Native scene qualification:',diagnostic);await writeFile('ci-diagnostics/native-scene-failure.json',JSON.stringify(diagnostic,null,2));await page.screenshot({path:'ci-diagnostics/native-scene-failure.png'}).catch(()=>{});throw error;
+  }
  };
  await assertFloor();
  await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
@@ -796,9 +802,9 @@ try{
   // and installed its new native pointer handlers. Wait for the applied mode.
   await page.waitForFunction(()=>{
    const stage=document.querySelector('.seneternal-perspective-stage'),host=document.querySelector('.pixi-host');
-   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.seneternal-camera-surface>canvas')===window.__originalTableCanvas;
+   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas;
   });
-  const canvas=page.locator('.seneternal-camera-surface>canvas').first();
+  const canvas=page.locator('.pixi-host>canvas:not(.seneternal-static-dice-3d)').first();
   const p=await canvas.evaluate(n=>{
    const b=n.getBoundingClientRect(),h=n.closest('.pixi-host').getBoundingClientRect();
    const left=Math.max(0,b.left,h.left),right=Math.min(innerWidth,b.right,h.right),top=Math.max(0,b.top,h.top),bottom=Math.min(innerHeight,b.bottom,h.bottom);
@@ -829,11 +835,11 @@ try{
  await page.keyboard.press('Escape');
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace);
- assert.equal(await page.locator('.seneternal-native-floor').count(),0,'Native floor must be removed in overhead');
+ assert.equal(await overhead.evaluate(n=>getComputedStyle(n).opacity),'1','Original overhead rendering must be restored');
  await page.screenshot({path:'ci-diagnostics/camera-overhead-restored.png'});
  assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
  assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');
- console.log('PASS: fixed and free shared-surface cameras, same live canvas, orbit input, exact overhead restoration, unchanged game state');
+ console.log('PASS: native 3D room, separate tabletop surfaces, independent physical assets, two uploaded card textures, original input canvas and unchanged game state');
  await page.close();
  }
 }finally{await browser?.close();vite.kill();}
