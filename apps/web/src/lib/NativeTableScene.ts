@@ -1,0 +1,227 @@
+import * as THREE from 'three';
+import {Container,Rectangle,type Application} from 'pixi.js';
+import {getTableFloor,getTableSolid,unprojectTableHeight,type TableProjection,type FloorSource,type CameraPoint} from './tableCameraProjection';
+import {buildNativeTableGeometry} from './tableSolidGeometry';
+
+/** Each item is a distinct physical asset, not a region of a viewport
+ * screenshot. Pixi supplies the exact artwork and authoritative transforms;
+ * the perspective renderer owns all visual geometry and depth. */
+export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect';
+export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;order:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
+type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
+const sources=new WeakMap<HTMLElement,AssetSource>();
+export function setNativeAssetSource(host:HTMLElement,source:AssetSource|null){if(source)sources.set(host,source);else sources.delete(host);}
+
+type Surface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
+type MeshRecord={group:THREE.Group;face:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;side:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;art:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;revision:string;frame:Rectangle;image?:HTMLImageElement;url:string;generation:number};
+function texture(source:FloorSource,repeat=false){
+ const map=new THREE.Texture(source);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+ if(repeat)map.wrapS=map.wrapT=THREE.RepeatWrapping;
+ map.needsUpdate=true;return map;
+}
+function geometry(positions:number[],uv:number[],colors?:number[]){
+ const g=new THREE.BufferGeometry();
+ g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+ g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ if(colors)g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+ g.computeVertexNormals();return g;
+}
+function localQuad(r:Rectangle,z:number){
+ const {x,y,width:w,height:h}=r;
+ return geometry([x,y,z,x+w,y,z,x+w,y+h,z,x,y,z,x+w,y+h,z,x,y+h,z],[0,1,1,1,1,0,0,1,1,0,0,0]);
+}
+function replaceGeometry(mesh:THREE.Mesh,g:THREE.BufferGeometry){mesh.geometry.dispose();mesh.geometry=g;}
+function roundedOutline(r:Rectangle,kind:NativeKind){
+ if(kind==='coin')return Array.from({length:48},(_,i)=>({x:r.x+r.width/2+Math.cos(i*Math.PI/24)*r.width/2,y:r.y+r.height/2+Math.sin(i*Math.PI/24)*r.height/2}));
+ const radius=Math.min(r.width/2,r.height/2,kind==='card'?6:kind==='mat'?8:kind==='book'?4:kind==='deckbox'?7:5);
+ const points:CameraPoint[]=[];
+ for(let k=0;k<4;k++){
+  const cx=k===0||k===3?r.x+r.width-radius:r.x+radius,cy=k<2?r.y+r.height-radius:r.y+radius;
+  for(let j=0;j<=6;j++){const a=k*Math.PI/2+j*Math.PI/12;points.push({x:cx+Math.cos(a)*radius,y:cy+Math.sin(a)*radius});}
+ }
+ return points;
+}
+function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number){
+ const pts=roundedOutline(r,kind),p:number[]=[],uv:number[]=[],colors:number[]=[];
+ let run=0;const lengths=pts.map((a,i)=>Math.hypot(pts[(i+1)%pts.length].x-a.x,pts[(i+1)%pts.length].y-a.y));
+ const total=Math.max(1,lengths.reduce((a,b)=>a+b,0));
+ for(let i=0;i<pts.length;i++){
+  const a=pts[i],b=pts[(i+1)%pts.length],hi=base+depth;
+  p.push(a.x,a.y,base,b.x,b.y,base,b.x,b.y,hi,a.x,a.y,base,b.x,b.y,hi,a.x,a.y,hi);
+  const l=run/total,h=(run+lengths[i])/total;uv.push(l,0,h,0,h,1,l,0,h,1,l,1);run+=lengths[i];
+  const shade=.60+.35*Math.max(0,Math.cos(i*2*Math.PI/pts.length+.8));
+  for(let j=0;j<6;j++)colors.push(shade,shade,shade);
+ }
+ return geometry(p,uv,colors);
+}
+function sideColor(image:HTMLCanvasElement,kind:NativeKind){
+ if(kind==='book')return new THREE.Color(0xc5ae86);
+ if(kind==='card')return new THREE.Color(0x9b9786);
+ if(kind==='mat')return new THREE.Color(0x252c29);
+ try{
+  const p=image.getContext('2d')?.getImageData(Math.floor(image.width*.20),Math.floor(image.height*.32),1,1).data;
+  if(p&&p[3]>0)return new THREE.Color().setRGB(p[0]/255,p[1]/255,p[2]/255,THREE.SRGBColorSpace);
+ }catch{}
+ return new THREE.Color(0x594b3b);
+}
+function shown(n:Container){for(let p:Container|null=n;p;p=p.parent)if(!p.visible||!p.renderable||p.destroyed||p.alpha<=0)return false;return true;}
+function planes(mask:Container|undefined,h:number,sx:number,sy:number){
+ if(!mask||mask.destroyed)return [];
+ const b=mask.getLocalBounds().rectangle;
+ const ps=[[b.x,b.y],[b.x+b.width,b.y],[b.x+b.width,b.y+b.height],[b.x,b.y+b.height]].map(([x,y])=>{const p=mask.toGlobal({x,y});return new THREE.Vector3(p.x*sx,h-p.y*sy,0);});
+ const center=ps.reduce((a,b)=>a.add(b),new THREE.Vector3()).multiplyScalar(.25);
+ return ps.map((a,i)=>{const b=ps[(i+1)%4],normal=new THREE.Vector3(-(b.y-a.y),b.x-a.x,0).normalize();if(normal.dot(center.clone().sub(a))<0)normal.negate();return new THREE.Plane().setFromNormalAndCoplanarPoint(normal,a);});
+}
+function dispose(r:MeshRecord){
+ r.generation++;if(r.image){delete r.image.dataset.nativeArt;delete r.image.dataset.nativeHeight;}
+ r.group.removeFromParent();
+ for(const mesh of [r.face,r.side,r.art]){mesh.geometry.dispose();mesh.material.map?.dispose();mesh.material.dispose();}
+}
+function surfaceUV(surface:Surface,x:number,y:number){
+ const dx=x-surface.origin.x,dy=y-surface.origin.y,det=surface.right.x*surface.down.y-surface.right.y*surface.down.x;
+ return [(dx*surface.down.y-dy*surface.down.x)/det/surface.tileWidth,1-(surface.right.x*dy-surface.right.y*dx)/det/surface.tileHeight];
+}
+function polygonGeometry(points:readonly CameraPoint[],height:number,z:number,surface:Surface,outer=1,inner=0){
+ const p:number[]=[],uv:number[]=[],center=points.reduce((a,b)=>({x:a.x+b.x/points.length,y:a.y+b.y/points.length}),{x:0,y:0});
+ const at=(a:CameraPoint,k:number)=>({x:center.x+(a.x-center.x)*k,y:center.y+(a.y-center.y)*k});
+ const add=(a:CameraPoint)=>{p.push(a.x,height-a.y,z);uv.push(...surfaceUV(surface,a.x,a.y));};
+ for(let i=0;i<points.length;i++){
+  const a=points[i],b=points[(i+1)%points.length];
+  if(inner>0){for(const q of [at(a,outer),at(b,outer),at(b,inner),at(a,outer),at(b,inner),at(a,inner)])add(q);}
+  else{add(center);add(at(a,outer));add(at(b,outer));}
+ }
+ return geometry(p,uv);
+}
+export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
+ const root=new THREE.Group();root.name='Native tabletop simulation';root.visible=false;scene.add(root);
+ const room=new THREE.Group();room.name='Room';root.add(room);
+ const table=new THREE.Group();table.name='Physical table';root.add(table);
+ const objects=new THREE.Group();objects.name='Individual tabletop assets';root.add(objects);
+ const records=new Map<string,MeshRecord>();
+ const makeSurface=(name:string,parent:THREE.Group,color=0xffffff)=>{
+  const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,toneMapped:false}));
+  m.name=name;m.frustumCulled=false;parent.add(m);return m;
+ };
+ const floor=makeSurface('Floor',room),felt=makeSurface('Felt inset',table),rim=makeSurface('Wooden rim',table),edge=makeSurface('Timber edge',table,0x342b23);
+ const inlay=makeSurface('Brass inlay',table,0xd6b681);
+ const shadow=makeSurface('Table cast shadow',room);shadow.material.transparent=true;shadow.material.depthWrite=false;shadow.renderOrder=-100;
+ const timberMaterial=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+ const apron=new THREE.Mesh(new THREE.BufferGeometry(),timberMaterial);apron.name='Wooden apron';apron.frustumCulled=false;table.add(apron);
+ const legs=new THREE.Group();legs.name='Separate timber supports';table.add(legs);
+ let floorSource:unknown,rimSource:unknown,feltSource:unknown,shadowSource:unknown,roomKey='',tableKey='',shadowKey='',stopped=false;
+ const setMap=(m:THREE.MeshBasicMaterial,source:FloorSource,repeat=true)=>{m.map?.dispose();m.map=texture(source,repeat);m.needsUpdate=true;};
+ const syncRoom=(projection:TableProjection)=>{
+  const f=getTableFloor(host),s=getTableSolid(host);if(!f||!s||!s.felt||!s.rim)return false;
+  const {width:w,height:h}=projection.pose;
+  if(floorSource!==f.texture){floorSource=f.texture;setMap(floor.material,f.texture);}
+  if(rimSource!==s.rim.texture){rimSource=s.rim.texture;setMap(rim.material,s.rim.texture);setMap(timberMaterial,s.rim.texture);}
+  if(feltSource!==s.felt.texture){feltSource=s.felt.texture;setMap(felt.material,s.felt.texture);}
+  const corners=[[0,0],[w,0],[w,h],[0,h]].map(([x,y])=>unprojectTableHeight(projection,x,y,-f.depth));
+  if(corners.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return false;
+  const l=Math.min(...corners.map(p=>p.x))-100,r=Math.max(...corners.map(p=>p.x))+100,t=Math.min(...corners.map(p=>p.y))-100,b=Math.max(...corners.map(p=>p.y))+100;
+  const key=JSON.stringify([l,r,t,b,f.origin,f.right,f.down,f.tileWidth,f.tileHeight,f.depth,h]);
+  if(key!==roomKey){
+   roomKey=key;const p:number[]=[],uv:number[]=[];
+   for(const [x,y] of [[l,t],[r,t],[r,b],[l,t],[r,b],[l,b]]){p.push(x,h-y,-f.depth);uv.push(...surfaceUV(f,x,y));}
+   replaceGeometry(floor,geometry(p,uv));
+  }
+  shadow.visible=!!f.shadow;
+  if(f.shadow){
+   const a=f.shadow;if(shadowSource!==a.texture){shadowSource=a.texture;setMap(shadow.material,a.texture,false);}
+   const x=a.origin.x+f.depth*.08,y=a.origin.y+f.depth*.10;
+   const key=JSON.stringify([x,y,a.width,a.height,f.right,f.down,f.depth,h]);
+   if(key!==shadowKey){
+    shadowKey=key;const p:number[]=[],uv:number[]=[];
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){p.push(x+f.right.x*u*a.width+f.down.x*v*a.height,h-y-f.right.y*u*a.width-f.down.y*v*a.height,-f.depth+.01);uv.push(u,1-v);}
+    replaceGeometry(shadow,geometry(p,uv));
+   }
+  }
+  const tableSignature=JSON.stringify([s.points,s.depth,s.floorDepth,s.tilePixels,s.rim.origin,s.rim.right,s.rim.down,s.rim.tileWidth,s.felt.tileWidth,h]);
+  if(tableSignature!==tableKey){
+   tableKey=tableSignature;
+   replaceGeometry(edge,polygonGeometry(s.points,h,0,s.rim,1,.991));
+   replaceGeometry(rim,polygonGeometry(s.points,h,.015,s.rim,.991,.972));
+   replaceGeometry(felt,polygonGeometry(s.points,h,.008,s.felt,.972));
+   replaceGeometry(inlay,polygonGeometry(s.points,h,.04,s.rim,.973,.9715));
+   const data=buildNativeTableGeometry(s.points,h,s.depth,s.floorDepth,s.tilePixels);
+   const apronVertices=s.points.length*5*6,legVertices=3*4*6;
+   const segment=(start:number,count:number)=>geometry(data.positions.slice(start*3,(start+count)*3),data.uv.slice(start*2,(start+count)*2),data.colors.slice(start*3,(start+count)*3));
+   replaceGeometry(apron,segment(0,apronVertices));
+   for(const child of [...legs.children]){(child as THREE.Mesh).geometry.dispose();child.removeFromParent();}
+   for(let i=0;i<data.legs;i++){const leg=new THREE.Mesh(segment(apronVertices+i*legVertices,legVertices),timberMaterial);leg.name='Timber support '+(i+1);leg.frustumCulled=false;legs.add(leg);}
+  }
+  return true;
+ };
+ const capture=(source:AssetSource,a:NativeAsset):MeshRecord|null=>{
+  const n=a.node,mask=n.mask;
+  // Local capture is from one asset only. For external drawer clipping
+  // use real clipping planes below, never bake a changing viewport crop.
+  if(mask instanceof Container)n.mask=null;
+  let output:HTMLCanvasElement,frame:Rectangle;
+  try{
+   const b=n.getLocalBounds().rectangle;
+   if(!Number.isFinite(b.x+b.y+b.width+b.height)||b.width<.5||b.height<.5)return null;
+   frame=new Rectangle(Math.floor(b.x)-1,Math.floor(b.y)-1,Math.ceil(b.width)+3,Math.ceil(b.height)+3);
+   const resolution=Math.min(a.kind==='mat'?3:4,2048/Math.max(frame.width,frame.height));
+   const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
+   if(!(result instanceof HTMLCanvasElement))return null;output=result;
+  }finally{if(mask instanceof Container)n.mask=mask;}
+  const map=texture(output);
+  const face=new THREE.Mesh(localQuad(frame,a.base+a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));
+  const footprint=a.footprint??new Rectangle(frame.x+2,frame.y+2,Math.max(1,frame.width-4),Math.max(1,frame.height-4));
+  const side=new THREE.Mesh(physicalSides(footprint,a.kind,a.base,a.depth),new THREE.MeshBasicMaterial({color:sideColor(output,a.kind),vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+  side.visible=a.depth>0;
+  const art=new THREE.Mesh(localQuad(new Rectangle(-31,-44,62,88),a.base+a.depth+.035),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false}));
+  art.visible=false;const group=new THREE.Group();group.name=a.kind+':'+a.key;group.matrixAutoUpdate=false;group.add(side,face,art);objects.add(group);
+  return {group,face,side,art,revision:a.revision,frame,url:'',generation:0};
+ };
+ const updateArtwork=(r:MeshRecord,a:NativeAsset)=>{
+  const image=a.art,url=image?.currentSrc||image?.src||'';
+  if(r.image&&r.image!==image){delete r.image.dataset.nativeArt;delete r.image.dataset.nativeHeight;}
+  r.image=image;
+  if(url===r.url){if(image&&r.art.visible)image.dataset.nativeArt='true';return;}
+  r.generation++;r.url=url;r.art.visible=false;r.art.material.map?.dispose();r.art.material.map=null;if(image)delete image.dataset.nativeArt;
+  if(!image||!url)return;
+  const generation=r.generation,loader=new Image();loader.crossOrigin='anonymous';loader.decoding='async';
+  loader.onload=()=>{if(stopped||r.generation!==generation)return;r.art.material.map=texture(loader);r.art.material.needsUpdate=true;r.art.visible=true;if(r.image)r.image.dataset.nativeArt='true';};
+  loader.onerror=()=>{/* Keep the exact original CORS-restricted image as an individual object-local artwork overlay. */};loader.src=url;
+ };
+ const clear=()=>{
+  for(const r of records.values())dispose(r);records.clear();root.visible=false;
+  delete host.dataset.nativeScene;delete host.dataset.nativeFloor;delete host.dataset.nativeAssets;delete host.dataset.nativeArtworks;
+ };
+ const sync=(projection:TableProjection)=>{
+  const source=sources.get(host);
+  if(!source||!syncRoom(projection)){clear();host.dataset.nativeScene='unavailable';return false;}
+  const assets=source.assets().filter(a=>shown(a.node));
+  const keep=new Set(assets.map(a=>a.key));
+  for(const [key,r] of records)if(!keep.has(key)){dispose(r);records.delete(key);}
+  const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
+  let budget=5,missing=0,mats=0,cards=0;
+  const counts:Record<string,number>={};
+  for(const a of assets){
+   counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card')cards++;
+   let r=records.get(a.key);
+   if((!r||r.revision!==a.revision)&&budget>0){
+    budget--;
+    try{const next=capture(source,a);if(next){if(r)dispose(r);records.set(a.key,next);r=next;}}catch(error){host.dataset.nativeSceneError=String(error);}
+   }
+   if(!r){missing++;continue;}
+   const p=a.node.toGlobal({x:0,y:0}),x=a.node.toGlobal({x:1,y:0}),y=a.node.toGlobal({x:0,y:1});
+   const ax=(x.x-p.x)*sx,ay=(x.y-p.y)*sy,bx=(y.x-p.x)*sx,by=(y.y-p.y)*sy,z=Math.sqrt(Math.max(1e-12,Math.hypot(ax,ay)*Math.hypot(bx,by)));
+   r.group.matrix.set(ax,bx,0,p.x*sx,-ay,-by,0,h-p.y*sy,0,0,z,0,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
+   const clip=planes(a.clip,h,sx,sy);
+   for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
+   r.side.material.transparent=a.node.alpha<.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
+   updateArtwork(r,a);if(a.art)a.art.dataset.nativeHeight=String((a.base+a.depth+.035)*z);
+  }
+  const ready=missing===0&&mats>=source.expectedMats;
+  root.visible=ready;
+  host.dataset.nativeScene=ready?'ready':'building';
+  if(ready){host.dataset.nativeFloor='true';delete host.dataset.nativeSceneError;}else delete host.dataset.nativeFloor;
+  host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,cards});
+  host.dataset.nativeArtworks=String([...records.values()].filter(r=>r.art.visible).length);
+  return ready;
+ };
+ return {sync,clear,destroy:()=>{stopped=true;clear();for(const m of [floor,felt,rim,edge,inlay,shadow]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}apron.geometry.dispose();for(const leg of legs.children)(leg as THREE.Mesh).geometry.dispose();timberMaterial.map?.dispose();timberMaterial.dispose();root.removeFromParent();}};
+}
