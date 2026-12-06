@@ -1,11 +1,10 @@
 import {useEffect,useRef} from 'react';
-import {createNativeTableFloor} from '../lib/nativeTableFloor';
-import {makeTableProjection,projectTablePoint3D,setTableProjection,activeTableProjection,type CameraMode} from '../lib/tableCameraProjection';
+import {makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
-/** The original Pixi scene, DOM card art, actual dice/coin renderers and
- * medallions remain live. Only their common presentation plane changes.
- * Screen-space hand, hover previews, dock and dialogs stay untouched. */
-const WORLD_NODES='canvas:not(.seneternal-static-dice-3d),img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw';
+/** Native 3D owns the room and physical objects. The original Pixi
+ * canvas stays untransformed as the input surface. This small DOM layer
+ * contains only interactive labels and CORS-safe per-card art fallbacks. */
+const WORLD_NODES='img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw';
 export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
  const marker=useRef<HTMLDivElement>(null);
  const frameCount=useRef(0);
@@ -24,9 +23,8 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   surface.style.setProperty('transition-delay','0s','important');
   surface.style.setProperty('animation','none','important');
   host.prepend(surface);
-  const floor=createNativeTableFloor(host,surface);
-  const refreshFloor=()=>{const p=activeTableProjection(host);if(p)floor.sync(p);};
-  host.addEventListener('seneternal-floor-refresh',refreshFloor);
+  surface.style.setProperty('transform-style','preserve-3d');
+  surface.style.setProperty('z-index','90');
   let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI/4,yaw=0;
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
@@ -58,7 +56,6 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    node.dataset.cameraProjection=applied;
    delete node.dataset.cameraError;
    setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
-   floor.sync(p);
    host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frameCount.current);
   };
   const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(apply);};
@@ -95,10 +92,9 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    window.removeEventListener('contextmenu',context,true);window.removeEventListener('keydown',key);
    if(orbit){try{if(host.hasPointerCapture(orbit.id))host.releasePointerCapture(orbit.id);}catch{}}
    delete node.dataset.cameraFrames;delete node.dataset.cameraProjection;delete node.dataset.cameraError;delete node.dataset.cameraOrbit;
-   host.removeEventListener('seneternal-floor-refresh',refreshFloor);floor.destroy();
    setTableProjection(host,null);delete host.dataset.projectedCamera;host.style.removeProperty('--table-camera-projection');
-   // Return precisely the same nodes to the original host. No canvas
-   // recreation, texture reload or gameplay state mutation.
+   // The original canvas was never moved or transformed. Restore only
+   // the DOM overlays to their original parent.
    while(surface.firstChild)host.insertBefore(surface.firstChild,surface);
    surface.remove();
   };
