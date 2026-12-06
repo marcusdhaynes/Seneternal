@@ -605,7 +605,13 @@ try{
    throw Error('Card has no exposed pointer target');
   });
   const previous=await coveredCard.getAttribute('data-hand-anchor');
-  await flightPage.mouse.move(point.x,point.y);await flightPage.mouse.down();await flightPage.mouse.move(x,y,{steps:8});await flightPage.mouse.up();
+  await flightPage.mouse.move(point.x,point.y);
+  await flightPage.waitForFunction(p=>document.elementFromPoint(p.x,p.y)?.closest('.seneternal-held-card')?.dataset.gameCardId==='flight-2',point);
+  await flightPage.mouse.down();
+  await flightPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.handPointer==='flight-2');
+  await flightPage.mouse.move(x,y,{steps:8});
+  await flightPage.waitForFunction(()=>document.querySelector('.seneternal-held-card[data-game-card-id="flight-2"]')?.classList.contains('is-dragging')&&document.querySelector('.pixi-host')?.classList.contains('is-hand-drop-target'));
+  await flightPage.mouse.up();
   // Wait for the actual committed anchor, not a transient dragged-card box.
   await flightPage.waitForFunction(({previous})=>{const card=document.querySelector('.seneternal-held-card[data-game-card-id="flight-2"]');return card&&card.dataset.handAnchor!==previous&&!card.classList.contains('is-dragging');},{previous});
  };
@@ -613,7 +619,17 @@ try{
  await flightPage.waitForFunction(()=>document.querySelector('.seneternal-hand-lock')?.dataset.covered==='true');
  assert.equal(await lock.isVisible(),false,'One card must completely conceal the hand lock');
  const rail=await flightPage.locator('.seneternal-hand-drop-rail').boundingBox();assert.ok(rail);
- const away={x:rail.x+rail.width*.67,y:rail.y+rail.height*.75};
+ const away=await flightPage.evaluate(()=>{
+   const r=document.querySelector('.seneternal-hand-drop-rail').getBoundingClientRect();
+   const lock=document.querySelector('.seneternal-hand-lock').getBoundingClientRect();
+   // Choose a real exposed rail point, not a point behind a screen-space
+   // dock or another overlay. Keep the test over 200px away from the lock.
+   for(const fraction of [.67,.60,.72,.50]){
+    const x=r.left+r.width*fraction,y=r.bottom-8,hit=document.elementFromPoint(x,y);
+    if(Math.abs(x-lock.left)>220&&hit&&!hit.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop,.seneternal-full-card-peek'))return {x,y};
+   }
+   throw Error('No exposed hand rail destination');
+ });
  assert.ok(Math.abs(away.x-(lockBox.x+lockBox.width/2))>200,'Test requires clear space away from the lock');
  try{await dragHeldTo(away.x,away.y);await lock.waitFor({state:'visible'});}catch(error){
   const diagnostic=await flightPage.evaluate(()=>({lock:document.querySelector('.seneternal-hand-lock')?.outerHTML,cards:[...document.querySelectorAll('.seneternal-held-card')].map(n=>({id:n.dataset.gameCardId,anchor:n.dataset.handAnchor,rect:n.getBoundingClientRect().toJSON(),class:n.className})),rail:document.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect().toJSON(),dock:document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect().toJSON()}));
@@ -739,11 +755,19 @@ try{
  const before=await state();
  await toggle.click();
  await stage.waitFor({state:'visible'});
- await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);
+ try{await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);}
+ catch(error){const info=await stage.evaluate(n=>({projection:n.dataset.cameraProjection,error:n.dataset.cameraError,host:document.querySelector('.pixi-host')?.getBoundingClientRect().toJSON(),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style')}));await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-projection.json',JSON.stringify(info,null,2));console.error('Camera diagnostics:',info);throw error;}
  assert.equal(await stage.getAttribute('data-camera-mode'),'tcg');
  await page.waitForFunction(()=>document.querySelector('.seneternal-camera-surface>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
- assert.ok(await page.locator('.seneternal-camera-surface').evaluate(n=>getComputedStyle(n).transform.startsWith('matrix3d(')));
+ const projection=await page.locator('.seneternal-camera-surface').evaluate(n=>{
+   const style=getComputedStyle(n),matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
+   const host=n.closest('.pixi-host'),w=host.clientWidth,h=host.clientHeight;
+   const p=matrix.transformPoint(new DOMPoint(w/2,h/2)),q=matrix.transformPoint(new DOMPoint(w/2,h/2+100));
+   const a=matrix.transformPoint(new DOMPoint(w/2+100,h/2));
+   return {applied:style.transform,inline:n.style.transform,is2D:matrix.is2D,perspective:Math.abs(matrix.m14)+Math.abs(matrix.m24),centerError:Math.hypot(p.x/p.w-w/2,p.y/p.w-h/2),vertical:Math.abs(q.y/q.w-p.y/p.w),horizontal:Math.abs(a.x/a.w-p.x/p.w)};
+ });
+ assert.ok(!projection.is2D&&projection.perspective>0&&projection.centerError<1&&projection.vertical>90&&projection.horizontal>100,'Camera projection/scale mismatch: '+JSON.stringify(projection));
  await page.waitForTimeout(500);
  const idle=await stage.getAttribute('data-camera-frames');
  await page.waitForTimeout(500);

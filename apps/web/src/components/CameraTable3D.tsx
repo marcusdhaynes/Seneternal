@@ -1,5 +1,5 @@
 import {useEffect,useRef} from 'react';
-import {makeTableProjection,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
+import {makeTableProjection,projectTablePoint,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** The original Pixi scene, DOM card art, actual dice/coin renderers and
  * medallions remain live. Only their common presentation plane changes.
@@ -18,9 +18,27 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   };
   const apply=()=>{
    frame=0;if(disposed)return;adopt();
-   const p=makeTableProjection(host.clientWidth,host.clientHeight,tilt,yaw);
-   setTableProjection(host,p);
-   surface.style.transform=p.css;host.style.setProperty('--table-camera-projection',p.css);
+   const width=host.clientWidth,height=host.clientHeight;
+   if(width<=0||height<=0)return;
+   const p=makeTableProjection(width,height,tilt,yaw);
+   // Use an explicit inline transform even when a host stylesheet or
+   // reduced-motion rule supplies a transform. Publish readiness only
+   // after the browser has accepted a non-affine perspective matrix.
+   const transform=new DOMMatrix(p.css);
+   surface.style.setProperty('transform',transform.toString(),'important');
+   surface.style.setProperty('transform-origin','0px 0px','important');
+   const applied=getComputedStyle(surface).transform;
+   const actual=new DOMMatrixReadOnly(applied==='none'?undefined:applied);
+   const reference=projectTablePoint(p,width*.25,height*.25);
+   const mapped=actual.transformPoint(new DOMPoint(width*.25,height*.25));
+   const error=Math.hypot(mapped.x/mapped.w-reference.x,mapped.y/mapped.w-reference.y);
+   node.dataset.cameraProjection=applied;
+   if(actual.is2D||!Number.isFinite(error)||error>1){
+     node.dataset.cameraError='Perspective transform not applied: '+applied;
+     return;
+   }
+   delete node.dataset.cameraError;
+   setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
    host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frames);
   };
   const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(apply);};

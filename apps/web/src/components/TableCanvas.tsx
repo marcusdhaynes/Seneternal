@@ -5853,7 +5853,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   // The hand is a projection of the same authoritative card objects, not
   // a second deck or an independent interaction system. The shared native
   // pointer router above owns move/release/cancel for both representations.
-  const beginHeldHandDrag=(event:ReactPointerEvent<HTMLButtonElement>,id:string)=>{
+  const beginHeldHandDrag=(event:PointerEvent,id:string)=>{
     if(event.button!==0||readonly||!session.current||heldPointer.current!==null)return;
     const object=currentState.current.objects.find(o=>o.id===id);
     if(!object||object.zone!=='HAND'||object.locked||
@@ -5862,6 +5862,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     handPointerCleanup.current();cancelActiveDrag.current();
     const pointerId=event.pointerId;
     claimCardPointer(pointerId);
+    if(mount.current)mount.current.dataset.handPointer=id;
     const startX=event.clientX,startY=event.clientY;
     let moved=false,inspecting=false,done=false;
     const timer=window.setTimeout(()=>{
@@ -5873,6 +5874,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       done=true;window.clearTimeout(timer);
       if(handGesture.current?.pointerId===pointerId)handGesture.current=null;
       releaseCardPointer(pointerId);
+      if(mount.current)delete mount.current.dataset.handPointer;
       handPointerCleanup.current=()=>{};
       mount.current?.classList.remove('is-hand-drop-target');
       setHeldHandDrag(null);clearPlacementGuide.current();
@@ -5890,9 +5892,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       }
       if(moved&&heldGhostNode.current){const p=heldGhostPoint.current;heldGhostNode.current.style.transform='translate3d('+p.x+'px,'+p.y+'px,0) translate(-50%,-50%)';}
       if(moved){
-        const deckTarget=deckDropAt(e.clientX,e.clientY,[id]);
-        if(deckTarget){mount.current?.classList.remove('is-hand-drop-target');clearPlacementGuide.current();paintDeckDrop(deckTarget);return;}
         const destination=cardDropDestination(e.clientX,e.clientY,'hand');
+        const deckTarget=destination?.kind==='hand'?null:deckDropAt(e.clientX,e.clientY,[id]);
+        if(deckTarget){mount.current?.classList.remove('is-hand-drop-target');clearPlacementGuide.current();paintDeckDrop(deckTarget);return;}
         mount.current?.classList.toggle('is-hand-drop-target',destination?.kind==='hand');
         const current=session.current;
         if(destination?.kind==='table'&&current)showPlacementGuide.current(id,destination.world.x,destination.world.y,duelLayers.current?.get(seatRef.current)??current.board);
@@ -5904,8 +5906,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       e.preventDefault();
       if(!moved&&Math.hypot(e.clientX-startX,e.clientY-startY)>2)move(e);
       if(moved){
-        const deckTarget=deckDropAt(e.clientX,e.clientY,[id]);
         const destination=cardDropDestination(e.clientX,e.clientY,'hand');
+        const deckTarget=destination?.kind==='hand'?null:deckDropAt(e.clientX,e.clientY,[id]);
         clear();
         if(deckTarget){callbacks.current.onMoveToDeck([id],deckTarget.bottom);updateSelection([]);callbacks.current.onSelect(null);return;}
         if(destination?.kind==='hand'){placeHeldCards([id],e.clientX);return;}
@@ -5927,6 +5929,21 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     handGesture.current={pointerId,move,finish,cancel:clear};
     handPointerCleanup.current=clear;
   };
+  // Native capture owns the complete hand gesture. React's delegated
+  // pointerdown can race a hover portal, a coverage update, or native
+  // pointer capture immediately following a previous card's release.
+  const handPressRef=useRef(beginHeldHandDrag);handPressRef.current=beginHeldHandDrag;
+  useEffect(()=>{
+    const host=mount.current;if(!host)return;
+    const press=(event:PointerEvent)=>{
+      const card=event.target instanceof Element?event.target.closest<HTMLElement>('.seneternal-held-card'):null;
+      if(!card||!host.contains(card)||handMicroRef.current||handFlightRunning.current)return;
+      const id=card.dataset.gameCardId;if(!id)return;
+      setHandHover(null);handPressRef.current(event,id);
+    };
+    host.addEventListener('pointerdown',press,true);
+    return()=>host.removeEventListener('pointerdown',press,true);
+  },[]);
   useEffect(()=>{handPointerCleanup.current();cancelActiveDrag.current();setRadialWheel(null);setGestureMenu(null);setCardPeek(null);cardPeekRef.current=null;setPeekIds([]);wheelPointer.current=null;lastTap.current=null;if(revealTarget.current.length){revealTarget.current=[];selectView({kind:'overview',opponent:null});}},[tableControlPrefs.controlMode]);
   useEffect(()=>{if(!ready||tableControlPrefs.controlMode!=='card'||!viewRequest)return;if(viewRequest.kind==='me'){selectView({kind:'self',opponent:null});requestAnimationFrame(()=>focusMyMat.current());}else if(viewRequest.kind==='single')eyeHoldHandler.current();else if(viewRef.current.kind!=='castle')castleTapHandler.current();else if(viewRef.current.castleMode!=='all')castleHoldHandler.current();},[viewRequest,ready,tableControlPrefs.controlMode]);
   useEffect(()=>{if(!handHoldView||readonly)handPointerCleanup.current();},[handHoldView,readonly]);
@@ -6200,7 +6217,6 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             onPointerLeave={()=>setHandHover(prior=>prior?.id===card.id?null:prior)}
             onFocus={e=>{if(e.currentTarget.matches(':focus-visible'))showHandHover(e.currentTarget,card.id);}}
             onBlur={()=>setHandHover(prior=>prior?.id===card.id?null:prior)}
-            onPointerDown={e=>{setHandHover(null);if(!microActive)beginHeldHandDrag(e,card.id);}}
             onAnimationEnd={e=>{if(e.target===e.currentTarget&&e.animationName==='seneternal-hand-arrival')setIncomingHandIds(ids=>ids.filter(id=>id!==card.id));}}
             onContextMenu={e=>e.preventDefault()}>
             {art?<img draggable={false} src={art} alt={card.name}/>:
