@@ -3825,6 +3825,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const sy=rect.height/session.current.app.screen.height;
       const cameraKey=[session.current.scene.x,session.current.scene.y,session.current.scene.scale.x,session.current.scene.scale.y,board.rotation,rect.width,rect.height].join('|');
       const cameraChanged=previousCamera!==cameraKey;previousCamera=cameraKey;
+      if(cameraChanged&&activeTableProjection(root))root.dispatchEvent(new Event('seneternal-floor-refresh'));
       const overlay=cardControlsNode.current;
       const activeId=selectedRef.current;const activePiece=activeId?visuals.current.get(activeId):undefined;
       if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix){overlay.style.transform=matrix;overlay.style.setProperty('--table-local-transform',matrix);}overlay.style.visibility='visible';}}
