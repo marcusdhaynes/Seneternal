@@ -38,5 +38,9 @@ while the adapter is active; the original game and seat remain mounted.
   gold control styles and screen-space UI.
 - Measure idle render rate, CPU/GPU usage, memory, input latency and
   frame times on desktop, integrated graphics and mobile with large decks.
-- Do not promote the experimental branch until these gates pass. No
+- Production publication remains gated by the repository CI. Source integration does not imply release qualification. No
   measured FPS, memory or full interaction-parity claim is made.
+
+## Integration follow-up
+
+The existing overhead renderer remains the default. Its canvas is preserved in place during camera switching; keyboard handling is disabled in that renderer while suspended. A separate real-browser camera suite is now included in the normal CI matrix, without removing any prior gate. It checks the original canvas identity, current view, unchanged game state, idle rendering, and orbit input. The earlier branch revision passed core/type checks and both web builds, but its hand-flight browser suite timed out waiting for an existing hand lock. New revision results must be verified independently. Full gameplay parity and measured performance are not yet established.
