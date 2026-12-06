@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {GameState,TableObject} from '@seneternal/core';
 import {BOARD_CENTER,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,tcgMatOrigin,tcgMatRegions,tcgDropZone} from '@seneternal/core';
 import * as THREE from 'three';
+import {choosePerspectiveOpponent,mapSeatPoint,perspectiveSeatPose} from '../lib/perspectiveLayout';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {CSS3DObject,CSS3DRenderer} from 'three/addons/renderers/CSS3DRenderer.js';
 
@@ -75,10 +76,13 @@ export default function CameraTable3D(props:Props){
     controls.addEventListener('change',invalidate);
     const resize=()=>{const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight);renderer.setSize(w,h,false);css.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();invalidate();};
     const observer=new ResizeObserver(resize);observer.observe(root);resize();
+    const displayPoint=(x:number,y:number,seat:number)=>{const p=latest.current;if(p.mode==='free')return coord(x,y);const point=mapSeatPoint({x,y},tcgMatOrigin(seat),perspectiveSeatPose(seat,p.seat,TCG_MAT_HEIGHT));return new THREE.Vector3(point.x,0,point.y);};
+    const displayAngle=(rotation:number,seat:number)=>latest.current.mode==='free'?rotation:rotation+perspectiveSeatPose(seat,latest.current.seat,TCG_MAT_HEIGHT).angle-tcgMatOrigin(seat).angle;
+    const canonicalPoint=(x:number,z:number,seat:number)=>latest.current.mode==='free'?{x:x+BOARD_CENTER,y:z+BOARD_CENTER}:mapSeatPoint({x,y:z},perspectiveSeatPose(seat,latest.current.seat,TCG_MAT_HEIGHT),tcgMatOrigin(seat));
     const resetMode=()=>{
-      const p=latest.current;const origin=tcgMatOrigin(p.seat);const target=p.mode==='tcg'?coord(origin.x,origin.y):new THREE.Vector3();
-      const outward=coord(origin.x,origin.y).normalize();
-      const distance=p.mode==='tcg'?Math.max(720,Math.max(TCG_MAT_WIDTH/camera.aspect,TCG_MAT_HEIGHT)*1.7):Math.min(8500,Math.max(4800,5000/camera.aspect));
+      const p=latest.current;const origin=tcgMatOrigin(p.seat);const target=new THREE.Vector3();
+      const outward=p.mode==='tcg'?new THREE.Vector3(0,0,1):coord(origin.x,origin.y).normalize();
+      const distance=p.mode==='tcg'?Math.max(1250,Math.max((TCG_MAT_WIDTH+80)/camera.aspect,TCG_MAT_HEIGHT*2+90)*1.65):Math.min(8500,Math.max(4800,5000/camera.aspect));
       const tilt=p.mode==='tcg'?Math.PI/6:Math.PI/4;
       controls.target.copy(target);
       camera.position.copy(target).addScaledVector(outward,Math.sin(tilt)*distance);camera.position.y=distance*Math.cos(tilt);
@@ -86,22 +90,24 @@ export default function CameraTable3D(props:Props){
     };
     const update=()=>{
       const p=latest.current;
-      const seats=p.state.kind==='tcg'?Array.from(new Set([p.seat,...p.state.players.map(a=>a.seat),...p.state.objects.filter(o=>o.matSeat!==undefined).map(o=>o.matSeat!)] )).filter(n=>Number.isInteger(n)&&n>=0&&n<12):[];
-      const key=p.state.kind+':'+seats.join(',')+':'+(p.state.centerMerges??[]).join(',');
+      const occupied=p.state.objects.flatMap(o=>o.matSeat===undefined?[]:[o.matSeat]);
+      const opponent=choosePerspectiveOpponent(p.seat,p.state.players.map(a=>a.seat),occupied);
+      const seats=p.mode==='tcg'?[p.seat,opponent]:Array.from({length:12},(_,i)=>i);
+      const key=p.mode+':'+p.seat+':'+p.state.kind+':'+seats.join(',')+':'+(p.state.centerMerges??[]).join(',');
       if(key!==layoutKey){
         layoutKey=key;table.clear();
-        const base=cylinder(1790,54,0x644529,12);base.position.y=-31;table.add(base);
-        const felt=cylinder(1650,8,0x214d3a,12);felt.position.y=-4;table.add(felt);
+        const base=p.mode==='tcg'?box(TCG_MAT_WIDTH+110,54,2*TCG_MAT_HEIGHT+126,0x644529):cylinder(1790,54,0x644529,12);base.position.y=-31;table.add(base);
+        const felt=p.mode==='tcg'?box(TCG_MAT_WIDTH+82,8,2*TCG_MAT_HEIGHT+100,0x214d3a):cylinder(1708,8,0x214d3a,12);felt.position.y=-4;table.add(felt);
         for(const seat of seats){
           const origin=tcgMatOrigin(seat);
-          const mat=box(TCG_MAT_WIDTH+10,3,TCG_MAT_HEIGHT+10,0x122a25);mat.position.copy(coord(origin.x,origin.y));mat.position.y=1.5;mat.rotation.y=-origin.angle;table.add(mat);
+          const mat=box(TCG_MAT_WIDTH+10,3,TCG_MAT_HEIGHT+10,0x122a25);mat.position.copy(displayPoint(origin.x,origin.y,seat));mat.position.y=1.5;mat.rotation.y=-displayAngle(origin.angle,seat);table.add(mat);
           for(const cell of tcgMatRegions(seat,p.state.centerMerges??[])){
             const tile=box(cell.width-2,1,cell.height-2,cell.column===1?0x315b4b:0x514b3a);
-            tile.position.copy(coord(cell.x,cell.y));tile.position.y=3.5;tile.rotation.y=-cell.angle;table.add(tile);
+            tile.position.copy(displayPoint(cell.x,cell.y,seat));tile.position.y=3.5;tile.rotation.y=-displayAngle(cell.angle,seat);table.add(tile);
           }
         }
       }
-      const visible=publicObjects(p.state,p.seat);
+      const visible=publicObjects(p.state,p.seat).filter(o=>p.mode==='free'||seats.includes(o.matSeat??p.seat));
       const ids=new Set(visible.map(o=>o.id));
       for(const [id,v] of visuals){if(!ids.has(id)){objects.remove(v.mesh);if(v.face){cssScene.remove(v.face);v.face.element.remove();}visuals.delete(id);}}
       const pileLevels=new Map<string,number>();
@@ -122,8 +128,8 @@ export default function CameraTable3D(props:Props){
           if(face){face.element.style.pointerEvents='none';cssScene.add(face);}
           v={mesh,face,object:o,depth};visuals.set(o.id,v);
         }
-        v.object=o;v.mesh.position.copy(coord(o.x,o.y));v.mesh.position.y=4+depth/2+level*(depth+.2);v.mesh.rotation.y=-angle(o);
-        if(v.face){v.face.position.copy(v.mesh.position);v.face.position.y+=depth/2+.3;v.face.rotation.set(-Math.PI/2,-angle(o),0,'YXZ');}
+        v.object=o;const ownerSeat=o.matSeat??p.seat;const orientation=displayAngle(angle(o),ownerSeat);v.mesh.position.copy(displayPoint(o.x,o.y,ownerSeat));v.mesh.position.y=4+depth/2+level*(depth+.2);v.mesh.rotation.y=-orientation;
+        if(v.face){v.face.position.copy(v.mesh.position);v.face.position.y+=depth/2+.3;v.face.rotation.set(-Math.PI/2,-orientation,0,'YXZ');}
       }
       if(lastSeat!==p.seat)resetMode();invalidate();
     };
@@ -152,7 +158,7 @@ export default function CameraTable3D(props:Props){
       if(canvas.hasPointerCapture(e.pointerId))canvas.releasePointerCapture(e.pointerId);
       const v=visuals.get(active.id),d=active.destination,p=latest.current;
       if(commit&&v&&eligible(v.object)&&d&&Math.hypot(e.clientX-active.startX,e.clientY-active.startY)>3){
-        const x=d.x+BOARD_CENTER,y=d.z+BOARD_CENTER;
+        const {x,y}=canonicalPoint(d.x,d.z,p.seat);
         // Only unambiguous public TABLE drops are supported in this first
         // adapter. Other pockets and stack gestures stay in the 2D renderer.
         if(tcgDropZone(x,y,p.seat)?.zone==='TABLE')p.onMove(active.id,x,y);
@@ -164,7 +170,7 @@ export default function CameraTable3D(props:Props){
     const visibility=()=>{if(document.hidden&&frame){cancelAnimationFrame(frame);frame=0;}else invalidate();};
     const lost=(e:Event)=>{e.preventDefault();setError('3D graphics context lost. Return to overhead view.');};
     canvas.addEventListener('webglcontextlost',lost);document.addEventListener('visibilitychange',visibility);
-    api.current={update,mode:resetMode};update();resetMode();
+    api.current={update,mode:()=>{update();resetMode();}};update();resetMode();
     return()=>{disposed=true;api.current=null;observer.disconnect();if(frame)cancelAnimationFrame(frame);
       document.removeEventListener('visibilitychange',visibility);canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('pointerdown',down,true);canvas.removeEventListener('pointermove',move,true);canvas.removeEventListener('pointerup',up,true);canvas.removeEventListener('pointercancel',cancel,true);canvas.removeEventListener('lostpointercapture',cancel,true);
