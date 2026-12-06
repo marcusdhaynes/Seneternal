@@ -1,3 +1,4 @@
+import {tableCanvasRect,activeTableProjection,projectTablePoint} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
  * during Cannon throws. Pixi owns hit testing; this canvas owns only visuals.
  * Keeping a single renderer prevents context churn and restores the die's
@@ -224,15 +225,17 @@ export function createStaticDice3D(
     // Source geometry is rendered on THIS Three.js canvas. Use its own
     // viewport rect rather than assuming the Pixi canvas shares identical
     // CSS containment/letterboxing at deep play-area camera zoom.
-    const rendered=renderer.domElement.getBoundingClientRect();
+    const projection=activeTableProjection(canvas);
+    const rendered=tableCanvasRect(canvas);
     const left=Number.isFinite(rendered.left)?rendered.left:rect.left;
     const top=Number.isFinite(rendered.top)?rendered.top:rect.top;
-    element.style.left=(left+target.x-diameter/2)+'px';
-    element.style.top=(top+target.y-diameter/2)+'px';
+    const center=projection?projectTablePoint(projection,target.x,target.y):{x:target.x,y:target.y};
+    element.style.left=(left+center.x-diameter/2)+'px';
+    element.style.top=(top+center.y-diameter/2)+'px';
     // Body-level dice hover artwork must not paint through the private
     // hand. Clip out overlapping card silhouettes in the canvas's own
     // pixel coordinates; keep the remainder of the die visible.
-    const ox=left+target.x-diameter/2,oy=top+target.y-diameter/2;
+    const ox=left+center.x-diameter/2,oy=top+center.y-diameter/2;
     const bounds=[...host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging),.seneternal-held-drag-ghost')].map(n=>n.getBoundingClientRect()).map(b=>({x:Math.max(0,b.left-ox),y:Math.max(0,b.top-oy),r:Math.min(diameter,b.right-ox),b:Math.min(diameter,b.bottom-oy)})).filter(b=>b.r>b.x&&b.b>b.y);
     // Clip the union of card bounds (including overlapping fan cards).
     if(bounds.length){
@@ -413,7 +416,7 @@ export function createStaticDice3D(
     const now=performance.now();
     if(!force&&now-lastFrame<14)return;
     lastFrame=now;
-    const rect=canvas.getBoundingClientRect();
+    const rect=tableCanvasRect(canvas);
     if(rect.width<=0||rect.height<=0)return;
     if(Math.abs(rect.width-w)>.2||Math.abs(rect.height-h)>.2){
       w=rect.width;h=rect.height;

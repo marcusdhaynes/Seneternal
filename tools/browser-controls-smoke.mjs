@@ -741,14 +741,16 @@ try{
  await stage.waitFor({state:'visible'});
  await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);
  assert.equal(await stage.getAttribute('data-camera-mode'),'tcg');
- await page.waitForFunction(()=>document.querySelector('.pixi-host')?.inert===true);
+ await page.waitForFunction(()=>document.querySelector('.seneternal-camera-surface>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
+ assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
+ assert.ok(await page.locator('.seneternal-camera-surface').evaluate(n=>getComputedStyle(n).transform.startsWith('matrix3d(')));
  await page.waitForTimeout(500);
  const idle=await stage.getAttribute('data-camera-frames');
  await page.waitForTimeout(500);
  assert.equal(await stage.getAttribute('data-camera-frames'),idle,'Idle perspective renderer continued drawing');
  await toggle.click();
  await page.waitForFunction(()=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraMode==='free');
- const canvas=stage.locator('canvas');
+ const canvas=page.locator('.seneternal-camera-surface>canvas').first();
  const b=await canvas.boundingBox();assert.ok(b);
  const old=Number(await stage.getAttribute('data-camera-frames'));
  await page.mouse.move(b.x+b.width*.5,b.y+b.height*.4);await page.mouse.down({button:'right'});
@@ -758,7 +760,7 @@ try{
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
  assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');
- console.log('PASS: fixed and free camera, idle rendering, orbit input, exact overhead canvas restoration, unchanged game state');
+ console.log('PASS: fixed and free shared-surface cameras, same live canvas, orbit input, exact overhead restoration, unchanged game state');
  await page.close();
  }
 }finally{await browser?.close();vite.kill();}

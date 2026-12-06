@@ -1295,10 +1295,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
    Never depend on a child's z-index escaping an ancestor's stacking context. */
 .table-world{isolation:isolate;z-index:0}
 .pixi-host{isolation:isolate}
-.pixi-host>canvas{position:relative;z-index:0}
-.pixi-host>.seneternal-player-tag-anchor{z-index:70}
-.pixi-host>.seneternal-radial-overlay{z-index:82}
-.pixi-host>.seneternal-player-tag-anchor:has(.player-hub.is-open){z-index:120}
+:is(.pixi-host,.seneternal-camera-surface)>canvas{position:relative;z-index:0}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor{z-index:70}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-radial-overlay{z-index:82}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor:has(.player-hub.is-open){z-index:120}
 body>.reader-backdrop{
  position:fixed;inset:0;z-index:10000;
  width:100vw;height:100dvh;
@@ -1306,18 +1306,18 @@ body>.reader-backdrop{
 
 /* Table-anchored player drawer. The tab remains the table's own size and
    position; only the shelf slides out from its outer edge. */
-.pixi-host>.seneternal-player-tag-anchor{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor{
  overflow:visible;pointer-events:none;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub{
  pointer-events:auto;touch-action:manipulation;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub-tab{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub-tab{
  pointer-events:auto;touch-action:manipulation;
  cursor:pointer;position:relative;z-index:1;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub .player-hub-content,
-.pixi-host>.seneternal-player-tag-anchor .player-hub.is-open .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub .player-hub-content,
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub.is-open .player-hub-content{
  box-sizing:border-box;
  width:var(--drawer-width,320px);
  max-width:none;
@@ -1325,34 +1325,34 @@ body>.reader-backdrop{
  opacity:0;visibility:hidden;
  transition:opacity .18s ease,clip-path .22s ease;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub.is-open .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub.is-open .player-hub-content{
  pointer-events:auto;opacity:1;visibility:visible;
 }
-.pixi-host>.seneternal-player-tag-anchor[data-outward="bottom"] .player-hub .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="bottom"] .player-hub .player-hub-content{
  clip-path:inset(0 0 100% 0);
  transform:translateX(-50%);transform-origin:top center;
 }
-.pixi-host>.seneternal-player-tag-anchor[data-outward="bottom"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
-.pixi-host>.seneternal-player-tag-anchor[data-outward="top"] .player-hub .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="bottom"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="top"] .player-hub .player-hub-content{
  clip-path:inset(100% 0 0 0);
  transform:translateX(-50%);transform-origin:bottom center;
 }
-.pixi-host>.seneternal-player-tag-anchor[data-outward="top"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
-.pixi-host>.seneternal-player-tag-anchor[data-outward="left"] .player-hub .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="top"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="left"] .player-hub .player-hub-content{
  clip-path:inset(0 0 0 100%);
  transform:translateY(-50%);transform-origin:center right;
 }
-.pixi-host>.seneternal-player-tag-anchor[data-outward="left"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
-.pixi-host>.seneternal-player-tag-anchor[data-outward="right"] .player-hub .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="left"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="right"] .player-hub .player-hub-content{
  clip-path:inset(0 100% 0 0);
  transform:translateY(-50%);transform-origin:center left;
 }
-.pixi-host>.seneternal-player-tag-anchor[data-outward="right"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor[data-outward="right"] .player-hub.is-open .player-hub-content{clip-path:inset(0)}
 
 /* The player-tag trigger must win hit-testing against the radial overlay.
    Neither the radial nor the tag changes its table-world coordinates. */
-.pixi-host>.seneternal-player-tag-anchor{z-index:90}
-.pixi-host>.seneternal-player-tag-anchor:has(.player-hub.is-open){z-index:120}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor{z-index:90}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor:has(.player-hub.is-open){z-index:120}
 
 /* The unified book is a single tabbed fantasy tome, not three separate covers. */
 .unified-tome{position:relative;border:7px ridge #8b693d;box-shadow:0 0 0 3px #211b19,0 28px 95px #000d,inset 0 0 32px #714b23}
@@ -1381,7 +1381,7 @@ body>.reader-backdrop{
 
 /* Physical token coins always appear above imported card imagery.
    Their Pixi counterparts still own pointer input, physics and hit tests. */
-.pixi-host>.seneternal-coin-above-card{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-coin-above-card{
   position:absolute;left:0;top:0;width:36px;height:36px;
   transform-origin:0 0;z-index:6;
   pointer-events:none;user-select:none;box-sizing:border-box;
@@ -1448,7 +1448,7 @@ body>.reader-backdrop{
 
 /* Physically thrown dice: the display-only overlay stays ABOVE CORS-loaded
    card images, while the underlying Pixi die retains pointer ownership. */
-.pixi-host>.seneternal-rolled-die-above-card{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-rolled-die-above-card{
   position:absolute;left:0;top:0;width:36px;height:36px;
   transform-origin:0 0;z-index:7;pointer-events:none;
   display:flex;align-items:center;justify-content:center;
@@ -1796,7 +1796,7 @@ body>.reader-backdrop{
 /* Coin geometry must NEVER stretch when a long signed/comma-formatted value
    is entered. Both the metal disk and inset dial have hard square bounds;
    only glyph size changes to fit the inscription. */
-.pixi-host>.seneternal-coin-above-card{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-coin-above-card{
   width:36px;height:36px;aspect-ratio:1 / 1;
 }
 .seneternal-coin-above-card-face{
@@ -1871,30 +1871,30 @@ body>.reader-backdrop{
 /* All twelve player captions now use the same Pixi text underneath
    tabletop accessories. The local HTML tag remains accessible and clickable,
    but no longer paints a gold plate or duplicates its text. */
-.pixi-host>.seneternal-player-tag-anchor .player-hub,
-.pixi-host>.seneternal-player-tag-anchor .player-hub.is-open{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub,
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub.is-open{
   background:transparent!important;border:0!important;
   box-shadow:none!important;border-radius:0!important;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub-tab{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub-tab{
   background:transparent!important;border:0!important;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub-number{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub-number{
   color:transparent!important;text-shadow:none!important;
   background:transparent!important;border:0!important;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub-tab:focus-visible{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub-tab:focus-visible{
   outline:2px dotted #f5deb5;outline-offset:2px;
 }
-.pixi-host>.seneternal-player-tag-anchor .player-hub.is-open .player-hub-content{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor .player-hub.is-open .player-hub-content{
   background:linear-gradient(165deg,#25493e,#172e29);
 }
 
 /* Object visuals are above HTML accessories (LCD and card-action radial).
    Browser image artwork, physical coin faces and WebGL dice must agree with
    Pixi's objects > buttons > mats > accessories > seat labels hierarchy. */
-.pixi-host>.seneternal-coin-above-card{z-index:86}
-.pixi-host>.seneternal-rolled-die-above-card{z-index:87}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-coin-above-card{z-index:86}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-rolled-die-above-card{z-index:87}
 
 
 /* Synchronized Pixi/HTML camera attachment: no React layout interpolation. */
@@ -1907,7 +1907,7 @@ body>.reader-backdrop{
   animation:none;transition:none!important;
 }
 .seneternal-action-lcd{transition:none!important;will-change:transform,left,top}
-.pixi-host>.seneternal-dice-source-count{z-index:90}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-dice-source-count{z-index:90}
 
 
 /* Hold-to-collapse must leave a visible, complete gold circle (or semicircle)
@@ -1922,7 +1922,7 @@ body>.reader-backdrop{
 .card-radial-wheel .seneternal-radial-center{cursor:pointer!important}
 .card-radial-wheel .seneternal-radial-center:active{cursor:pointer!important}
 /* The first white coin's number field must render ABOVE its DOM coin face. */
-.pixi-host>.seneternal-coin-editor{z-index:145}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-coin-editor{z-index:145}
 
 /* A subtle violet edge belongs to the wheel, not an unrelated gold halo. */
 .card-radial-wheel .seneternal-radial-center>circle{
@@ -2726,7 +2726,7 @@ body>.reader-backdrop{
 /* Drawer inscriptions ride within each source coin's *own* metal-art
    overlay. They share its transform, clipping and paint order rather than
    floating in Pixi's unrelated text layer. */
-.pixi-host>.seneternal-coin-above-card .seneternal-drawer-coin-caption{
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-coin-above-card .seneternal-drawer-coin-caption{
   position:absolute;
   /* Beneath the 36px face, never inside or behind its center number. */
   left:50%;top:44px;
@@ -4593,9 +4593,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .tcg-builder[data-game] .tcgb-split.tcgb-resizing :is(.tcgb-card-trace,.tcgb-card-smoke,.tcgb-card-quantity,.tcgb-notes-only){transition:none!important}
 .tcg-builder[data-game] .tcgb-split.tcgb-resizing .tcgb-card-gallery{overflow-anchor:none}
 
-.pixi-host>.seneternal-stack-count{transition:opacity .17s ease!important}
-.pixi-host>.seneternal-coin-above-card{transition:none!important}
-.pixi-host>.seneternal-player-tag-anchor{transition:none!important}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-stack-count{transition:opacity .17s ease!important}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-coin-above-card{transition:none!important}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-player-tag-anchor{transition:none!important}
 
 .seneternal-radial-social{position:absolute;right:12px;bottom:12px;z-index:160;width:min(320px,calc(100% - 24px));max-height:60%;overflow:auto;padding:12px;background:linear-gradient(145deg,#382a22,#171b19);border:2px solid #8b6e46;border-radius:10px;color:#f0dfb8;box-shadow:0 7px 25px #0009;pointer-events:auto}
 .seneternal-radial-social header,.seneternal-roster-row,.seneternal-radial-social form{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -5017,10 +5017,10 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* Draw controls must be painted above imported card art and retain their
    own pointer target regardless of the deck's texture or stack height. */
-.pixi-host>.seneternal-deck-draw{z-index:180;opacity:var(--draw-idle,.7);pointer-events:auto;transition:opacity .12s ease,filter .12s ease}
-.pixi-host>.seneternal-deck-draw:is(:hover,:focus-visible,:active){opacity:1;filter:brightness(1.2)}
-.pixi-host>.seneternal-deck-draw img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
-.pixi-host>.seneternal-deck-draw:is(:hover,:focus-visible,:active){filter:none}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-deck-draw{z-index:180;opacity:var(--draw-idle,.7);pointer-events:auto;transition:opacity .12s ease,filter .12s ease}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-deck-draw:is(:hover,:focus-visible,:active){opacity:1;filter:brightness(1.2)}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-deck-draw img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-deck-draw:is(:hover,:focus-visible,:active){filter:none}
 .seneternal-deck-drop-guide{
  position:absolute;left:0;top:0;z-index:1004;transform-origin:0 0;
  grid-template-rows:1fr 1fr;pointer-events:none!important;user-select:none;
@@ -5086,6 +5086,14 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* Both static and flying dice canvases are below the opaque hand. Keep
    the fixed gold dock and modal/zoom layers in their original order. */
-.pixi-host>.seneternal-held-hand{z-index:150}
-.pixi-host>.seneternal-held-drag-ghost{z-index:151}
-.pixi-host>.seneternal-deck-draw{min-width:var(--seneternal-control-size)!important;min-height:var(--seneternal-control-size)!important}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-held-hand{z-index:150}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-held-drag-ghost{z-index:151}
+:is(.pixi-host,.seneternal-camera-surface)>.seneternal-deck-draw{min-width:var(--seneternal-control-size)!important;min-height:var(--seneternal-control-size)!important}
+
+/* Project only the canonical live world layers. The untransformed host
+   still owns layout, pointer capture and the screen-space private hand. */
+.seneternal-camera-surface{position:absolute;inset:0;transform-origin:0 0;z-index:0;pointer-events:none;overflow:visible}
+.seneternal-camera-surface>canvas:first-of-type{pointer-events:auto;touch-action:none}
+.pixi-host[data-projected-camera] .seneternal-card-tabs,.pixi-host[data-projected-camera] .seneternal-deck-drop-guide{transform:var(--table-camera-projection) var(--table-local-transform,matrix(1,0,0,1,0,0))!important}
+.seneternal-perspective-stage{position:absolute;inset:0;pointer-events:none;z-index:140;overflow:hidden}
+.seneternal-perspective-stage>span{position:absolute;top:12px;left:50%;transform:translateX(-50%);max-width:85%;padding:5px 10px;background:#19201de8;border:1px solid #b49762;border-radius:6px;color:#f0d7a0;font-size:12px;text-align:center}
