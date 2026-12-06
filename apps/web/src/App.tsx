@@ -34,7 +34,7 @@ import {DICE_THEMES,DICE_SIDES,DEFAULT_DICE_APPEARANCE,
 import TcgDeckBuilder from './components/TcgDeckBuilder';
 import {SavedDeckbox} from './components/SavedDeckbox';
 import {currentDeckboxGame,rememberedDeckboxGame,rememberDeckboxGame} from './lib/deckboxContext';
-import type {SavedDeck} from './lib/deckWorkspace';
+import {readDecks,type SavedDeck} from './lib/deckWorkspace';
 import {runDeckLua,deckLuaContext} from './lib/deckRules';
 import {tcgCardBack,cachedTcgCatalog,type TcgId} from './lib/tcgCatalog';
 import PlaymatEditor from './components/PlaymatEditor';
@@ -952,7 +952,7 @@ export default function App(){
     // entries with blank artwork. Resolve images before building table pieces.
     const catalog=await cachedTcgCatalog(deck.game);
     if(deck.rulesLua?.trim()){
-      const result=await runDeckLua(deck.rulesLua,deckLuaContext(deck,catalog,false,'final'));
+      const result=await runDeckLua(deck.rulesLua,deckLuaContext(deck,catalog,catalog.length>0,'final'));
       if(result.status!=='valid'){
         const detail=result.error||result.notices.map(n=>n.message).join(' · ')||result.status;
         const message='Deck rules prevent loading: '+detail;inform(message);throw Error(message);
@@ -1213,7 +1213,7 @@ export default function App(){
         </footer>
       </section>
     </div>,document.body)}
-    {deckboxGame&&<SavedDeckbox game={deckboxGame} onClose={()=>setDeckboxGame(null)} onLoad={loadStudioDeck} onManage={()=>{setStudioInitialGame(deckboxGame);setStudioDeckId(undefined);setDeckboxGame(null);setTcgStudioOpen(true);}} onEdit={deck=>{setDeckboxGame(null);setStudioInitialGame(deck.game);setStudioDeckId(deck.id);setTcgStudioOpen(true);}}/>}
+    {deckboxGame&&<SavedDeckbox game={deckboxGame} onClose={()=>setDeckboxGame(null)} onLoad={loadStudioDeck} onManage={()=>{setStudioInitialGame(deckboxGame);setStudioDeckId(readDecks().find(d=>d.game===deckboxGame)?.id??'');setDeckboxGame(null);setTcgStudioOpen(true);}} onEdit={deck=>{setDeckboxGame(null);setStudioInitialGame(deck.game);setStudioDeckId(deck.id);setTcgStudioOpen(true);}}/>}
     {tcgStudioOpen&&<TcgDeckBuilder initialGame={studioInitialGame} initialDeckId={studioDeckId} onClose={()=>{setTcgStudioOpen(false);setStudioDeckId(undefined);}}
       onLoadOnTable={loadStudioDeck}
       snapMerged={playmat.snapMerged}

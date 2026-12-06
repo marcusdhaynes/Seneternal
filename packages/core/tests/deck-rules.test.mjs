@@ -26,3 +26,9 @@ test('Lua rules reject new errors while allowing an incomplete deck to be repair
  assert.equal(deckEditBlockReason(incomplete,valid),undefined);
  assert.match(deckEditBlockReason(valid,{status:'error',notices:[],error:'Syntax error'}),/Syntax error/);
 });
+
+test('explicit hard constraints block additions even in a deck with existing errors',()=>{
+ const before={status:'invalid',notices:[{severity:'error',message:'incomplete'}]};
+ const after={status:'invalid',notices:[{severity:'error',message:'copy limit',blocking:true}]};
+ assert.equal(deckEditBlockReason(before,after),'copy limit');
+});

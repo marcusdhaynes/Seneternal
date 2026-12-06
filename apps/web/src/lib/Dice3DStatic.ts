@@ -233,17 +233,9 @@ export function createStaticDice3D(
     // hand. Clip out overlapping card silhouettes in the canvas's own
     // pixel coordinates; keep the remainder of the die visible.
     const ox=left+target.x-diameter/2,oy=top+target.y-diameter/2;
-    const holes=[];
-    for(const card of host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging)')){
-      const b=card.getBoundingClientRect();
-      const x=Math.max(0,b.left-ox),y=Math.max(0,b.top-oy),r=Math.min(diameter,b.right-ox),bottom=Math.min(diameter,b.bottom-oy);
-      if(r>x&&bottom>y)holes.push(`M ${x} ${y} H ${r} V ${bottom} H ${x} Z`);
-    }
-    // Use a single outer rectangle minus the union of card bounds.
-    // Overlapping holes must not toggle pixels back on: use opposite
-    // winding and nonzero fill, with a scanline union of rectangles.
-    if(holes.length){
-      const bounds=[...host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging)')].map(n=>n.getBoundingClientRect()).map(b=>({x:Math.max(0,b.left-ox),y:Math.max(0,b.top-oy),r:Math.min(diameter,b.right-ox),b:Math.min(diameter,b.bottom-oy)})).filter(b=>b.r>b.x&&b.b>b.y);
+    const bounds=[...host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging),.seneternal-held-drag-ghost')].map(n=>n.getBoundingClientRect()).map(b=>({x:Math.max(0,b.left-ox),y:Math.max(0,b.top-oy),r:Math.min(diameter,b.right-ox),b:Math.min(diameter,b.bottom-oy)})).filter(b=>b.r>b.x&&b.b>b.y);
+    // Clip the union of card bounds (including overlapping fan cards).
+    if(bounds.length){
       const ys=[...new Set([0,diameter,...bounds.flatMap(b=>[b.y,b.b])])].sort((a,b)=>a-b);
       const paths:string[]=[];
       for(let i=1;i<ys.length;i++){

@@ -181,3 +181,6 @@
 .tcgb-lua-import{display:grid;gap:3px;min-width:0;padding:4px 0;border-bottom:1px solid var(--studio-outline,#b49a63)}
 .tcg-builder[data-game].tcg-builder .tcgb-lua-import>button{display:flex;align-items:center;justify-content:center;gap:5px;width:100%;min-width:0;box-sizing:border-box}
 .tcgb-lua-import>small{overflow-wrap:anywhere;min-width:0}
+
+.tcg-builder[data-game].tcg-builder .tcgb-compact-meta>.tcgb-custom-deck-tags{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px}
+.tcg-builder[data-game].tcg-builder .tcgb-compact-numbers>button{min-width:0;max-width:100%;font:inherit;white-space:normal;overflow-wrap:anywhere}

@@ -1,7 +1,7 @@
 import type {SavedDeck} from './deckWorkspace.ts';
 import type {CatalogCard} from './tcgCatalog.ts';
 export const MAX_DECK_LUA=30000;
-export type DeckRuleNotice={severity:'error'|'warning'|'notice';message:string};
+export type DeckRuleNotice={severity:'error'|'warning'|'notice';message:string;blocking?:boolean};
 export type LuaDeckResult={status:'empty'|'checking'|'valid'|'invalid'|'unverified'|'error';notices:DeckRuleNotice[];error?:string};
 export const emptyLuaResult:LuaDeckResult={status:'empty',notices:[]};
 export const cleanDeckLua=(value:unknown):string=>typeof value==='string'?value.slice(0,MAX_DECK_LUA):'';
@@ -60,10 +60,12 @@ export function runDeckLua(script:string,context:ReturnType<typeof deckLuaContex
 /** Reject newly introduced errors, but allow construction and repair of
  * incomplete decks. Final validation always requires a valid result. */
 export function deckEditBlockReason(before:LuaDeckResult,after:LuaDeckResult):string|undefined{
- if(after.status==='error')return after.error||'Lua rules could not execute.';
+ if(after.status==='error'||before.status==='error')return after.error||before.error||'Lua rules could not execute.';
  if(after.status!=='invalid')return undefined;
  const errors=after.notices.filter(n=>n.severity==='error');
  const prior=before.notices.filter(n=>n.severity==='error');
+ const hard=errors.filter(n=>n.blocking),priorHard=prior.filter(n=>n.blocking);
+ if(hard.length&&hard.length>=priorHard.length)return hard.map(n=>n.message).join(' · ');
  if(before.status!=='invalid'||errors.length>prior.length)return errors.map(n=>n.message).join(' · ')||'Deck rules rejected this addition.';
  return undefined;
 }

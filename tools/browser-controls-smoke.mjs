@@ -109,6 +109,12 @@ try{
  splitPage.on('console',m=>{if(m.type()==='error')console.error('Deckbuilder console:',m.text());});
  splitPage.on('requestfailed',req=>{if(req.url().includes('wasm')||req.url().includes('wasmoon')||req.url().includes('deckRules'))console.error('Lua resource failed:',req.url(),req.failure());});
  await splitPage.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:5173/')?route.continue():route.abort());
+ await splitPage.addInitScript(()=>{
+  if(localStorage.getItem('seneternal.deck-workspace.v1'))return;
+  const card={id:'lua-copy-test',game:'lorcana',name:'Lua Copy Test',set:'Fixture',number:'1',type:'Character',types:['Character'],colors:['Amber'],attributes:{},legalities:{},text:'',cost:'1',rarity:'Common',image:''};
+  localStorage.setItem('seneternal.deck-workspace.v1',JSON.stringify([{id:'lua-rule-fixture',game:'lorcana',name:'Lua rule fixture',format:'Core',description:'',tags:['Tournament'],updated:Date.now(),rulesLua:'',entries:[{card,quantity:1,section:'Main',owned:0,notes:'',tags:[]}]}]));
+  localStorage.setItem('seneternal.deck-active.v1','lua-rule-fixture');
+ });
  await splitPage.goto('http://127.0.0.1:5173/test-fixtures/deck-resize.html');
  const splitter=splitPage.getByRole('button',{name:'Resize Deck Panel'});
  await splitter.waitFor({state:'visible'});
@@ -158,6 +164,16 @@ try{
  assert.equal(await editor.inputValue(),valid);
  await waitLuaStatus('valid');
  console.log('PASS: actual Lua import, immediate validation, autosave and reload');
+ const copyRule='for _, e in ipairs(deck.entries) do if e.quantity > 1 then report("constraint","Maximum one copy") end end';
+ await splitPage.getByLabel('Import Lua file').setInputFiles({name:'copy-limit.lua',mimeType:'text/plain',buffer:Buffer.from(copyRule)});
+ await waitLuaStatus('valid');
+ await splitPage.getByRole('button',{name:'Close deck rules'}).click();
+ const cardArticle=splitPage.locator('.tcgb-owned-gallery article[aria-label="Lua Copy Test"]');
+ await cardArticle.hover();
+ await cardArticle.getByRole('button',{name:'Add one Lua Copy Test'}).click();
+ await splitPage.getByText('Rule blocked: Maximum one copy',{exact:true}).waitFor({timeout:30000});
+ assert.equal(await splitPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.deck-workspace.v1')).find(d=>d.id==='lua-rule-fixture').entries[0].quantity),1);
+ console.log('PASS: uploaded Lua copy limit rejects an actual addition and preserves the saved deck');
  await splitPage.close();
  }
  if(suite==='all'||suite==='table'){
