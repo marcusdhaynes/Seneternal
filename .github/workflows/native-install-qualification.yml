@@ -49,7 +49,7 @@ jobs:
           done
           echo 'Expected artifact did not become available within bounded wait' >&2
           exit 1
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: ${{ env.PACKAGE_NAME }}
           run-id: 47258052984
@@ -80,7 +80,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: bash tools/ci-native-install.sh macos
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
           name: native-install-evidence-${{ matrix.platform }}-${{ github.sha }}

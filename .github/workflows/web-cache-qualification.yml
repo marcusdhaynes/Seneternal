@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: '22.23.5'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: web-${{ matrix.target }}-c842b585335bf3315c90a40781370f77d70a85c9
           run-id: 47261464451
@@ -48,7 +48,7 @@ jobs:
           mkdir -p cache-fixtures
           mv apps/web/dist cache-fixtures/current
           rm -rf ci-artifact
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: web-${{ matrix.target }}-7592a9e56229534639bcdd72bc5303f1055187d1
           run-id: 47249198425
@@ -64,7 +64,7 @@ jobs:
         run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium --with-deps
       - name: Exercise actual service worker and application artifacts on isolated loopback
         run: node tools/ci-web-cache.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
           name: cache-evidence-${{ matrix.target }}-${{ github.sha }}

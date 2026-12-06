@@ -85,7 +85,7 @@ jobs:
             a.ok(Date.parse(j("production-second").started_at)>=Date.parse(j("production-first").completed_at),"production executions overlapped");
             a.ok(Date.parse(j("development-first").completed_at)-Date.parse(j("development-first").started_at)<100000,"development job was not interrupted during work");
             console.log("PASS: actual GitHub job timestamps prove production serialization and development cancellation");'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
           name: concurrency-evidence-${{ github.sha }}

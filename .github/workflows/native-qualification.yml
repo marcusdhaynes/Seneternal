@@ -110,7 +110,7 @@ jobs:
           # archive host. A relative output path is portable on all runners.
           tar -czf native-package.tar.gz -C apps/web/src-tauri/target/release/bundle .
           node -e "const fs=require('fs'),c=require('crypto');fs.writeFileSync('native-package.sha256',c.createHash('sha256').update(fs.readFileSync('native-package.tar.gz')).digest('hex')+'  native-package.tar.gz\\n')"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         with:
           name: native-qualification-${{ matrix.platform }}-${{ inputs.revision || github.sha }}
           path: |

@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: '22.23.5'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: web-pages-${{ github.sha }}
           path: ci-artifact
@@ -36,14 +36,14 @@ jobs:
         id: prior
         run: node tools/ci-pages-retain.mjs probe
       - if: steps.prior.outputs.bootstrap == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: github-pages
           run-id: 47302201347
           github-token: ${{ github.token }}
           path: retention-archives/current
       - if: steps.prior.outputs.bootstrap == 'true'
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: former-live-pages-ed3ae6da21566417f49c37d07727914d7931548d
           run-id: 47310010159

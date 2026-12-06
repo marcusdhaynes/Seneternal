@@ -15,19 +15,19 @@ jobs:
       group: seneternal-native-artifact-audit
       cancel-in-progress: false
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: native-qualification-windows-latest-7e7efa7b5f4627bf50766f50b2302f8b7ffb6f2d
           run-id: 47252754759
           github-token: ${{ github.token }}
           path: audit/windows
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: native-qualification-macos-latest-9bf9a5695dfdfb4c3387c0171ebb7cfd42275571
           run-id: 47251297194
           github-token: ${{ github.token }}
           path: audit/macos
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: native-qualification-ubuntu-22.04-9bf9a5695dfdfb4c3387c0171ebb7cfd42275571
           run-id: 47251297194
@@ -56,7 +56,7 @@ jobs:
           cmp evidence/windows-Cargo.lock evidence/macos-Cargo.lock
           cmp evidence/windows-Cargo.lock evidence/linux-Cargo.lock
           sha256sum evidence/*-Cargo.lock | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
           name: native-artifact-audit-${{ github.sha }}

@@ -2252,6 +2252,12 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   const cardDropDestination=(x:number,y:number,source:'hand'|'table')=>{
     const current=session.current,host=mount.current;
     if(!current||!host)return null;
+    // A hand-to-hand reposition is screen-space and must not depend on
+    // the current Pixi projection or camera settling. Deck drops are
+    // resolved separately by the caller before this classification.
+    const handRail=host.querySelector(handMicroRef.current?'.seneternal-micro-hand-trigger':'.seneternal-hand-drop-rail')?.getBoundingClientRect();
+    const uiBlocked=!!document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop');
+    if(source==='hand'&&handHoldViewRef.current&&!uiBlocked&&handRail&&x>=handRail.left&&x<=handRail.right&&y>=handRail.top&&y<=handRail.bottom)return {kind:'hand' as const};
     const rect=current.app.canvas.getBoundingClientRect();
     if(rect.width<=0||rect.height<=0||x<rect.left||x>rect.right||y<rect.top||y>rect.bottom)return null;
     const stage=new Point((x-rect.left)*current.app.screen.width/rect.width,(y-rect.top)*current.app.screen.height/rect.height);
@@ -5985,6 +5991,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     if(!lock||!hand)return;
     const box=lock.getBoundingClientRect();
     const covered=Array.from(hand.querySelectorAll<HTMLElement>('.seneternal-held-card')).some(card=>{
+      if(card.classList.contains('is-dragging'))return false;
       const b=card.getBoundingClientRect();
       return b.width>0&&b.height>0&&b.left<box.right&&b.right>box.left&&b.top<box.bottom&&b.bottom>box.top;
     });
@@ -6000,9 +6007,17 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     };
     // Also reconcile at the actual end of CSS transitions, even if a
     // slow renderer takes longer than the short projection-watch window.
+    // Reconcile committed inline anchor changes and completed drag releases,
+    // including a release under pointer capture. Never poll indefinitely.
+    let queued=0;
+    const reconcile=()=>{if(queued)return;queued=requestAnimationFrame(()=>{queued=0;syncHandLockCoverage();});};
+    const mutations=new MutationObserver(records=>{if(records.some(record=>record.type==='childList'||record.target instanceof HTMLElement&&record.target.matches('.seneternal-held-card,.seneternal-held-hand')))reconcile();});
+    mutations.observe(hand,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class','data-hand-anchor']});
+    const resize=new ResizeObserver(reconcile);resize.observe(hand);
+    window.addEventListener('pointerup',reconcile,true);window.addEventListener('pointercancel',reconcile,true);
     hand.addEventListener('transitionend',syncHandLockCoverage);
     hand.addEventListener('animationend',syncHandLockCoverage);
-    check();return()=>{cancelAnimationFrame(frame);hand.removeEventListener('transitionend',syncHandLockCoverage);hand.removeEventListener('animationend',syncHandLockCoverage);};
+    check();return()=>{cancelAnimationFrame(frame);if(queued)cancelAnimationFrame(queued);mutations.disconnect();resize.disconnect();window.removeEventListener('pointerup',reconcile,true);window.removeEventListener('pointercancel',reconcile,true);hand.removeEventListener('transitionend',syncHandLockCoverage);hand.removeEventListener('animationend',syncHandLockCoverage);};
   },[microEnabled,microActive,handPinned,handWidth,cardHeight,heldHandPrefs.idleDepth,heldHandPrefs.microSize,deepHandRevealed,heldHandDrag,resolvedHandAnchors.size,JSON.stringify([...resolvedHandAnchors])]);
   const hoverCard=handHover&&!microActive&&!heldHandDrag&&!cardPeek&&!remoteReveal&&!readonly&&handHoldView&&!handFlightRunning.current?localHeldCards.find(c=>c.id===handHover.id):undefined;
   const showHandHover=(node:HTMLButtonElement,id:string)=>{

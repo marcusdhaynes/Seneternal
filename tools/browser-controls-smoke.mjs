@@ -596,18 +596,29 @@ try{
  const dragHeldTo=async(x,y)=>{
   const point=await coveredCard.evaluate(n=>{
    const b=n.getBoundingClientRect();
-   for(let yy=Math.ceil(Math.max(0,b.top))+5;yy<Math.min(innerHeight,b.bottom);yy+=5)
-    for(let xx=Math.ceil(Math.max(0,b.left))+5;xx<Math.min(innerWidth,b.right);xx+=5)
-     if(document.elementFromPoint(xx,yy)?.closest('.seneternal-held-card')===n)return {x:xx,y:yy};
+   const left=Math.max(0,b.left),right=Math.min(innerWidth,b.right),top=Math.max(0,b.top),bottom=Math.min(innerHeight,b.bottom);
+   const points=[];
+   for(let yy=top+5;yy<bottom;yy+=5)for(let xx=left+5;xx<right;xx+=5)
+    if(document.elementFromPoint(xx,yy)?.closest('.seneternal-held-card')===n)points.push({x:xx,y:yy});
+   points.sort((a,b)=>Math.hypot(a.x-(left+right)/2,a.y-(top+bottom)/2)-Math.hypot(b.x-(left+right)/2,b.y-(top+bottom)/2));
+   if(points.length)return points[0];
    throw Error('Card has no exposed pointer target');
   });
+  const previous=await coveredCard.getAttribute('data-hand-anchor');
   await flightPage.mouse.move(point.x,point.y);await flightPage.mouse.down();await flightPage.mouse.move(x,y,{steps:8});await flightPage.mouse.up();
+  // Wait for the actual committed anchor, not a transient dragged-card box.
+  await flightPage.waitForFunction(({previous})=>{const card=document.querySelector('.seneternal-held-card[data-game-card-id="flight-2"]');return card&&card.dataset.handAnchor!==previous&&!card.classList.contains('is-dragging');},{previous});
  };
  await dragHeldTo(lockBox.x+lockBox.width/2,lockBox.y+lockBox.height/2);
  await flightPage.waitForFunction(()=>document.querySelector('.seneternal-hand-lock')?.dataset.covered==='true');
  assert.equal(await lock.isVisible(),false,'One card must completely conceal the hand lock');
- await dragHeldTo(840,lockBox.y+lockBox.height/2);
- await lock.waitFor({state:'visible'});
+ const rail=await flightPage.locator('.seneternal-hand-drop-rail').boundingBox();assert.ok(rail);
+ const away={x:rail.x+rail.width*.67,y:rail.y+rail.height*.75};
+ assert.ok(Math.abs(away.x-(lockBox.x+lockBox.width/2))>200,'Test requires clear space away from the lock');
+ try{await dragHeldTo(away.x,away.y);await lock.waitFor({state:'visible'});}catch(error){
+  const diagnostic=await flightPage.evaluate(()=>({lock:document.querySelector('.seneternal-hand-lock')?.outerHTML,cards:[...document.querySelectorAll('.seneternal-held-card')].map(n=>({id:n.dataset.gameCardId,anchor:n.dataset.handAnchor,rect:n.getBoundingClientRect().toJSON(),class:n.className})),rail:document.querySelector('.seneternal-hand-drop-rail')?.getBoundingClientRect().toJSON(),dock:document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect().toJSON()}));
+  await writeFile('ci-diagnostics/hand-lock-failure.json',JSON.stringify(diagnostic,null,2));console.error('Hand lock diagnostic',JSON.stringify(diagnostic));throw error;
+ }
  assert.equal(await lock.getAttribute('aria-pressed'),'true');
  await flightPage.mouse.move(640,180);
  await flightPage.waitForTimeout(2600);

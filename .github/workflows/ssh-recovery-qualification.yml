@@ -30,7 +30,7 @@ jobs:
           if GITHUB_SHA="$stale" bash tools/ci-revision-guard.sh > stale-result.txt 2>&1; then exit 1; fi
           grep -F "Superseded revision $stale" stale-result.txt
           echo 'PASS: actual GitHub API rejects old publication revision'
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: web-dreamhost-c842b585335bf3315c90a40781370f77d70a85c9
           run-id: 47261464451
@@ -44,7 +44,7 @@ jobs:
           mv apps/web/dist recovery-fixtures/prior
           mv stale-result.txt ssh-evidence/
           rm -rf ci-artifact
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: web-dreamhost-c216714d5f63f6cf38a09f60656f34662f91a0e0
           run-id: 47272625231
@@ -63,7 +63,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/ci-ssh-recovery.sh recovery-fixtures/prior recovery-fixtures/current ssh-evidence | tee ssh-evidence/results.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
           name: ssh-recovery-evidence-${{ github.sha }}

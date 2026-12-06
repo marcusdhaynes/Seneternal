@@ -27,7 +27,7 @@ jobs:
           bash tools/ci-revision-guard.sh
           mkdir -p staging
           printf '%s\n' "$GITHUB_SHA" > staging/published-revision
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         with:
           name: isolated-current-publication
           path: staging/published-revision
@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (Node 24)
         with:
           name: isolated-current-publication
           path: staging
@@ -85,7 +85,7 @@ jobs:
         run: |
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" > jobs.json
           node -e 'const a=require("node:assert/strict"),j=require("./jobs.json").jobs,n=j.find(x=>x.name==="newer"),o=j.find(x=>x.name==="late-older");a.equal(n.conclusion,"success");a.ok(Date.parse(o.started_at)>=Date.parse(n.completed_at));a.ok(Date.parse(o.created_at)<Date.parse(n.completed_at));console.log("PASS: actual queued late candidate serialized after newer publication")'
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
           name: stale-order-evidence
