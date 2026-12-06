@@ -5151,6 +5151,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 /* Switch visibility atomically, even under the global reduced-motion
  * transition-duration override. A stale ready flag cannot hide overhead. */
 .pixi-host>canvas{transition-property:none!important;transition-duration:0s!important;transition-delay:0s!important}
+.seneternal-camera-surface>canvas{transition-property:none!important;transition-duration:0s!important;transition-delay:0s!important}
 .pixi-host[data-projected-camera][data-native-scene="ready"]>canvas:not(.seneternal-static-dice-3d){opacity:0!important;transform:none!important}
 .pixi-host:not([data-projected-camera])>.seneternal-static-dice-3d[data-camera-space]{visibility:hidden!important}
 .pixi-host[data-projected-camera] .seneternal-camera-surface{z-index:90;transform-style:preserve-3d}
