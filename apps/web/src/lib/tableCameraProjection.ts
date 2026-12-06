@@ -44,7 +44,8 @@ export function projectTablePoint3D(p:TableProjection,x:number,y:number,z:number
  return {x:(m[0]*x+m[4]*y+m[8]*z+m[12])/w,y:(m[1]*x+m[5]*y+m[9]*z+m[13])/w};
 }
 export type FloorSource=HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas;
-export type TableFloorSnapshot={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number;depth:number;light?:{texture:FloorSource;origin:CameraPoint;width:number;height:number};shadow?:{texture:FloorSource;origin:CameraPoint;width:number;height:number}};
+export type TableMaterialSurface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
+export type TableFloorSnapshot=TableMaterialSurface&{depth:number;light?:{texture:FloorSource;origin:CameraPoint;width:number;height:number};shadow?:{texture:FloorSource;origin:CameraPoint;width:number;height:number}};
 type FloorProvider={read:()=>TableFloorSnapshot|null;active:(enabled:boolean)=>void};
 const floors=new WeakMap<Element,FloorProvider>();
 export function setTableFloorProvider(host:Element,provider:FloorProvider|null){if(provider)floors.set(host,provider);else floors.delete(host);}
@@ -54,7 +55,7 @@ export function unprojectTableHeight(p:TableProjection,x:number,y:number,z:numbe
  const m=p.matrix3D;
  return project(invert([m[0],m[4],m[12]+m[8]*z,m[1],m[5],m[13]+m[9]*z,m[3],m[7],m[15]+m[11]*z]),x,y);
 }
-export type TableSolidSnapshot={points:CameraPoint[];depth:number;floorDepth:number;tilePixels:number;texture:HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas};
+export type TableSolidSnapshot={points:CameraPoint[];depth:number;floorDepth:number;tilePixels:number;texture:FloorSource;rim:TableMaterialSurface;felt:TableMaterialSurface};
 const solids=new WeakMap<Element,()=>TableSolidSnapshot|null>();
 export function setTableSolidProvider(host:Element,provider:(()=>TableSolidSnapshot|null)|null){if(provider)solids.set(host,provider);else solids.delete(host);}
 export function getTableSolid(node:Element){return solids.get(node.closest('.pixi-host')??node)?.()??null;}
