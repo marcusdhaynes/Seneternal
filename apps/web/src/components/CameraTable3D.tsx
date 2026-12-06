@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 import {makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** Native 3D owns the room and physical objects. The original Pixi
@@ -8,7 +8,7 @@ const WORLD_NODES='img[data-game-card-id],.seneternal-stack-count,.seneternal-co
 export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
  const marker=useRef<HTMLDivElement>(null);
  const frameCount=useRef(0);
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const node=marker.current,host=node?.parentElement?.querySelector<HTMLElement>('.pixi-host');
   if(!node||!host)return;
   const surface=document.createElement('div');surface.className='seneternal-camera-surface';
@@ -97,6 +97,9 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    // the DOM overlays to their original parent.
    while(surface.firstChild)host.insertBefore(surface.firstChild,surface);
    surface.remove();
+   // The next render must not depend on a throttled Pixi ticker. The
+   // native renderer restores its orthographic pass in the same handoff.
+   host.dispatchEvent(new Event('seneternal-camera-exit'));
   };
  },[mode]);
  return <div ref={marker} className="seneternal-perspective-stage" data-camera-mode={mode} aria-label={mode==='tcg'?'Angled tabletop camera':'Free orbit tabletop camera'}>

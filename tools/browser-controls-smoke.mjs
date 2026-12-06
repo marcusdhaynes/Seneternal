@@ -845,7 +845,12 @@ try{
  await page.keyboard.press('Escape');
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace);
- assert.equal(await overhead.evaluate(n=>getComputedStyle(n).opacity),'1','Original overhead rendering must be restored');
+ const restored=await overhead.evaluate(n=>({opacity:getComputedStyle(n).opacity,transition:getComputedStyle(n).transitionProperty,projected:n.closest('.pixi-host').dataset.projectedCamera,native:n.closest('.pixi-host').dataset.nativeScene,overlay:n.closest('.pixi-host').querySelector('.seneternal-camera-surface')!==null}));
+ assert.equal(restored.opacity,'1','Original overhead rendering must be restored');
+ assert.equal(restored.transition,'none','Canvas visibility must never interpolate during camera handoff');
+ assert.equal(restored.projected,undefined,'Perspective input state must be cleared');
+ assert.equal(restored.native,undefined,'Native scene readiness must be cleared');
+ assert.equal(restored.overlay,false,'No projected overlays may remain in overhead');
  await page.screenshot({path:'ci-diagnostics/camera-overhead-restored.png'});
  assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
  assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');

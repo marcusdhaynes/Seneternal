@@ -576,14 +576,18 @@ export function createStaticDice3D(
       else renderer.render(scene,camera);
     }else{
       nativeScene.clear();
-      delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
       renderer.render(scene,camera);
+      // Publish overhead readiness only after the orthographic frame.
+      delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
     }
     drawHoverPreview(hoverTarget,rect);
     renderedRevision=entriesRevision;
   };
+  const onCameraExit=()=>sync(true);
+  host.addEventListener('seneternal-camera-exit',onCameraExit);
   const destroy=()=>{
     if(stopped)return;
+    host.removeEventListener('seneternal-camera-exit',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
     nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
