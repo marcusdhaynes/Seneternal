@@ -1,5 +1,6 @@
 import {useEffect,useRef} from 'react';
-import {makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
+import {createNativeTableFloor} from '../lib/nativeTableFloor';
+import {makeTableProjection,projectTablePoint3D,setTableProjection,activeTableProjection,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** The original Pixi scene, DOM card art, actual dice/coin renderers and
  * medallions remain live. Only their common presentation plane changes.
@@ -23,6 +24,9 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   surface.style.setProperty('transition-delay','0s','important');
   surface.style.setProperty('animation','none','important');
   host.prepend(surface);
+  const floor=createNativeTableFloor(host,surface);
+  const refreshFloor=()=>{const p=activeTableProjection(host);if(p)floor.sync(p);};
+  host.addEventListener('seneternal-floor-refresh',refreshFloor);
   let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI/4,yaw=0;
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
@@ -54,6 +58,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    node.dataset.cameraProjection=applied;
    delete node.dataset.cameraError;
    setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
+   floor.sync(p);
    host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frameCount.current);
   };
   const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(apply);};
@@ -90,6 +95,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    window.removeEventListener('contextmenu',context,true);window.removeEventListener('keydown',key);
    if(orbit){try{if(host.hasPointerCapture(orbit.id))host.releasePointerCapture(orbit.id);}catch{}}
    delete node.dataset.cameraFrames;delete node.dataset.cameraProjection;delete node.dataset.cameraError;delete node.dataset.cameraOrbit;
+   host.removeEventListener('seneternal-floor-refresh',refreshFloor);floor.destroy();
    setTableProjection(host,null);delete host.dataset.projectedCamera;host.style.removeProperty('--table-camera-projection');
    // Return precisely the same nodes to the original host. No canvas
    // recreation, texture reload or gameplay state mutation.
