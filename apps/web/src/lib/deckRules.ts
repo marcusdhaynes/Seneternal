@@ -1,7 +1,7 @@
 import type {SavedDeck} from './deckWorkspace.ts';
 import type {CatalogCard} from './tcgCatalog.ts';
 export const MAX_DECK_LUA=30000;
-export type DeckRuleNotice={severity:'warning'|'notice';message:string};
+export type DeckRuleNotice={severity:'error'|'warning'|'notice';message:string};
 export type LuaDeckResult={status:'empty'|'checking'|'valid'|'invalid'|'unverified'|'error';notices:DeckRuleNotice[];error?:string};
 export const emptyLuaResult:LuaDeckResult={status:'empty',notices:[]};
 export const cleanDeckLua=(value:unknown):string=>typeof value==='string'?value.slice(0,MAX_DECK_LUA):'';
@@ -18,10 +18,10 @@ export async function readDeckLuaFile(file:Pick<File,'name'|'size'|'arrayBuffer'
 }
 export const canonicalCardName=(name:string)=>name.normalize('NFKC').toLowerCase().replace(/[–—−]/g,'-').replace(/\s*-\s*/g,' - ').trim();
 const cardData=(c:CatalogCard)=>({id:c.id,name:c.name,full_name:canonicalCardName(c.name),game:c.game,set:c.set,set_code:c.attributes?.['Set Code']||'',release_date:c.attributes?.['Release Date']||'',number:c.number,type:c.type,types:c.types||[],colors:c.colors||[],classifications:(c.attributes?.Classifications||'').split('|').filter(Boolean),text:c.text||'',legalities:c.legalities||{},attributes:c.attributes||{}});
-export function deckLuaContext(deck:SavedDeck,catalog:CatalogCard[],catalogComplete:boolean){
+export function deckLuaContext(deck:SavedDeck,catalog:CatalogCard[],catalogComplete:boolean,phase:'edit'|'final'='final'){
  const wanted=new Set(deck.entries.map(e=>canonicalCardName(e.card.name)));
  const printings=catalog.filter(c=>c.game===deck.game&&wanted.has(canonicalCardName(c.name))).map(c=>({full_name:canonicalCardName(c.name),set:c.set,set_code:c.attributes?.['Set Code']||'',release_date:c.attributes?.['Release Date']||'',legalities:c.legalities||{}}));
- return {api_version:1,game:deck.game,name:deck.name,format:deck.format,entries:deck.entries.map(e=>({quantity:e.quantity,section:e.section,owned:e.owned,card:cardData(e.card)})),printings,catalog_complete:catalogComplete};
+ return {api_version:1,phase,game:deck.game,name:deck.name,format:deck.format,entries:deck.entries.map(e=>({quantity:e.quantity,section:e.section,owned:e.owned,card:cardData(e.card)})),printings,catalog_complete:catalogComplete};
 }
 // A data-only Lua literal. No user text can escape its quoted value.
 export function luaLiteral(value:unknown):string{
@@ -55,4 +55,15 @@ export function runDeckLua(script:string,context:ReturnType<typeof deckLuaContex
   signal?.addEventListener('abort',cancel,{once:true});
   worker.postMessage({script,context});
  });
+}
+
+/** Reject newly introduced errors, but allow construction and repair of
+ * incomplete decks. Final validation always requires a valid result. */
+export function deckEditBlockReason(before:LuaDeckResult,after:LuaDeckResult):string|undefined{
+ if(after.status==='error')return after.error||'Lua rules could not execute.';
+ if(after.status!=='invalid')return undefined;
+ const errors=after.notices.filter(n=>n.severity==='error');
+ const prior=before.notices.filter(n=>n.severity==='error');
+ if(before.status!=='invalid'||errors.length>prior.length)return errors.map(n=>n.message).join(' · ')||'Deck rules rejected this addition.';
+ return undefined;
 }

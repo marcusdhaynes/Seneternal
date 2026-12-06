@@ -5048,8 +5048,8 @@ body>.reader-backdrop.enlarged-book-backdrop{
  top:auto;bottom:calc(var(--card-half-height) - .5px);
  width:15px;height:11px;transform:none;border-radius:3px 3px 0 0;
 }
-.seneternal-card-tab.tab-bottom-right-edge{
- left:auto;right:calc(0px - var(--card-half-width) + 1px);
+.seneternal-card-tab.tab-bottom-left-edge{
+ right:auto;left:calc(0px - var(--card-half-width) + 1px);
  top:calc(var(--card-half-height) - .5px);bottom:auto;
  width:15px;height:11px;transform:none;border-radius:0 0 3px 3px;
 }
@@ -5083,3 +5083,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-held-hand.is-micro-hand .seneternal-hand-lock,
 .seneternal-held-hand.is-engine-hand-flight .seneternal-hand-lock,
 .seneternal-hand-lock[data-covered="true"]{visibility:hidden;pointer-events:none}
+
+/* Both static and flying dice canvases are below the opaque hand. Keep
+   the fixed gold dock and modal/zoom layers in their original order. */
+.pixi-host>.seneternal-held-hand{z-index:150}
+.pixi-host>.seneternal-held-drag-ghost{z-index:151}
+.pixi-host>.seneternal-deck-draw{min-width:var(--seneternal-control-size)!important;min-height:var(--seneternal-control-size)!important}

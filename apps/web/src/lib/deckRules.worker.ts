@@ -15,11 +15,17 @@ self.onmessage=async(event:MessageEvent<{script:string;context:unknown}>)=>{
     if(typeof severity!=='string'||!['error','warning','notice','unknown'].includes(severity)||typeof message!=='string')throw Error('report requires a severity and message string');
     if(severity==='error')invalid=true;if(severity==='unknown'||severity==='warning')unknown=true;
     if(notices.length>=200){omitted++;return;}
-    notices.push({severity:severity==='notice'?'notice':'warning',message:message.slice(0,2000)});
+    notices.push({severity:severity==='error'?'error':severity==='notice'?'notice':'warning',message:message.slice(0,2000)});
    });
    await engine.doString('deck='+luaLiteral(event.data.context));
    self.postMessage({status:'ready'});
-   await engine.doString(event.data.script);
+   // Accept both report-style scripts and conventional Lua modules
+   // returning a validator function/table or a boolean. Execute returned
+   // validators within Lua, not through arbitrary JavaScript proxies.
+   const wrapped='local function __seneternal_rules()\n'+event.data.script+'\nend\n'+
+     'local result,reason=__seneternal_rules(); if type(result)=="function" then result,reason=result(deck) elseif type(result)=="table" and type(result.validate)=="function" then result,reason=result.validate(deck) elseif result==nil and type(validate)=="function" then result,reason=validate(deck) end; '+
+     'if result==false then report("error",type(reason)=="string" and reason or "Lua validator rejected the deck") elseif type(result)=="table" and result.valid==false then report("error",type(result.message)=="string" and result.message or "Lua validator rejected the deck") end';
+   await engine.doString(wrapped);
    if(omitted)notices.push({severity:'notice',message:omitted+' additional messages omitted.'});
    const result:LuaDeckResult={status:invalid?'invalid':unknown?'unverified':'valid',notices};
    self.postMessage(result);

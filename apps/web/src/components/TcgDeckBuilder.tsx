@@ -3,12 +3,12 @@ import {createPortal} from 'react-dom';
 import {useDeferredValue,useEffect,useMemo,useRef,useState,type ChangeEvent} from 'react';
 import {BarChart3,Check,Copy,Download,FileInput,Layers,Plus,RefreshCw,ChevronDown,Settings2,Trash2,Upload,X} from 'lucide-react';
 import {bestCardImage,configFor,detailCard,loadTcgCatalog,TCGS,type CatalogCard,type CatalogUpdate,type TcgId} from '../lib/tcgCatalog';
-import {changeDeckEntry,deckQuantity,deckStats,duplicateDeck,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
+import {cleanDeckTags,changeDeckEntry,deckQuantity,deckStats,duplicateDeck,newDeck,patchDeckEntry,readDecks,saveDecks,toTextDeck,type SavedDeck} from '../lib/deckWorkspace';
 import {parseDeckImport,detectDeckGame,matchDeckImport,type ImportData,type ImportMatch,type Detection} from '../lib/universalDeckImport';
 import {DeckBrowseControls,makeFilterGroups} from './DeckBrowseControls';
 import {DeckTagSearch} from './DeckTagSearch';
 import {DeckRulesEditor} from './DeckRulesEditor';
-import {cleanDeckLua,deckLuaContext,runDeckLua,emptyLuaResult,type LuaDeckResult} from '../lib/deckRules';
+import {cleanDeckLua,deckLuaContext,runDeckLua,emptyLuaResult,deckEditBlockReason,type LuaDeckResult} from '../lib/deckRules';
 import {rememberDeckboxGame} from '../lib/deckboxContext';
 import './DeckBuilderSearch.css';
 import './LorcanaDeckStudio.css';
@@ -60,7 +60,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
  const [cardZoom,setCardZoom]=useState<CardZoomRequest|null>(null);
  const [view,setView]=useState<'cards'|'stats'|'import'>('cards');
- const [deckShare,setDeckShare]=useState(0);
+ const [deckShare,setDeckShare]=useState(initialDeckId?.length?.valueOf()?0.5:0);
  useEffect(()=>{if(initialDeckId)setDeckShare(.5);},[initialDeckId]);
  const txtUpload=useRef<HTMLInputElement>(null),jsonUpload=useRef<HTMLInputElement>(null);
  const splitRef=useRef<HTMLDivElement>(null);
@@ -164,8 +164,25 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  },[active,cards,loading,error]);
  const warnings=ruleResult.notices;
  const PAGE=80,pages=Math.max(1,Math.ceil(matches.length/PAGE));
+ const additionQueue=useRef<Promise<void>>(Promise.resolve());
  const add=(card:CatalogCard,step=1,to=section)=>{
-  edit(d=>changeDeckEntry(d,card,to,step));
+  const id=activeId;
+  const change=async()=>{
+   const base=decksRef.current.find(d=>d.id===id);
+   if(!base)return;
+   const candidate=changeDeckEntry(base,card,to,step);
+   if(candidate===base)return;
+   if(step>0&&base.rulesLua?.trim()){
+    const complete=!loading&&!error&&cards.length>0;
+    const [before,after]=await Promise.all([runDeckLua(base.rulesLua,deckLuaContext(base,cards,complete,'edit')),runDeckLua(base.rulesLua,deckLuaContext(candidate,cards,complete,'edit'))]);
+    const blocked=deckEditBlockReason(before,after);
+    if(blocked){message('Rule blocked: '+blocked);return;}
+   }
+   // Do not overwrite concurrent edits or apply a stale validation result.
+   if(decksRef.current.find(d=>d.id===id)!==base){message('Deck changed during rule check. Try the addition again.');return;}
+   updateDecks(old=>old.map(d=>d.id===id?candidate:d));
+  };
+  additionQueue.current=additionQueue.current.then(change,change).catch(e=>message('Rule check failed: '+String(e)));
  };
  const chooseCard=(c:CatalogCard)=>{
   setChosen(c);
@@ -203,7 +220,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
       // with full fidelity even if the provider API is temporarily offline.
       const copy:SavedDeck={...newDeck(raw.game),name:String(raw.name||'Imported deck').slice(0,90),
        format:String(raw.format||configFor(raw.game).formats[0]),
-       description:String(raw.description||'').slice(0,1000),rulesLua:cleanDeckLua(raw.rulesLua),
+       description:String(raw.description||'').slice(0,1000),tags:cleanDeckTags(raw.tags),rulesLua:cleanDeckLua(raw.rulesLua),
        entries:raw.entries.slice(0,1000).map(e=>({...e,quantity:Math.min(99,e.quantity)}))};
       if(!updateDecks(d=>[copy,...d]))throw Error('100 deck limit reached');pickGame(copy.game);setActiveId(copy.id);
       setImportStatus('Native Seneternal deck restored · '+copy.entries.length+' entries');
@@ -327,13 +344,13 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
     <div className="tcgb-deckhead"><div className="tcgb-saved-selector"><select aria-label="Select saved deck" value={activeId} onChange={e=>setActiveId(e.target.value)}>{decks.filter(d=>d.game===game).map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select><button title="Create new deck" aria-label="Create new deck" onClick={()=>create(game)}><Plus size={14}/></button><button type="button" title="Duplicate deck" aria-label="Duplicate deck" disabled={!active} onClick={duplicate}><Copy size={14}/></button><button type="button" disabled={!active} onClick={()=>setRulesOpen(true)}>Rules</button></div><div className="tcgb-deckmeta tcgb-compact-meta">
      <details className="tcgb-deck-view tcgb-view-anchor"><summary>View <ChevronDown size={11}/></summary><div className="tcgb-view-menu"><b>Layout</b><div><button aria-pressed={deckLayout==='grid'} onClick={()=>setDeckLayout('grid')}>Grid</button><button aria-pressed={deckLayout==='list'} onClick={()=>setDeckLayout('list')}>Detail</button></div><b>Cards Per Row</b><div><button aria-label="Fewer deck cards per row" onClick={()=>setDeckRows(v=>Math.max(1,v-1))}>−</button><span>{deckRows}</span><button aria-label="More deck cards per row" onClick={()=>setDeckRows(v=>Math.min(8,v+1))}>+</button></div><b>Sort By</b><select aria-label="Sort deck cards" value={deckSort} onChange={e=>setDeckSort(e.target.value)}>{['color','name','cost','set','rarity','type','price',...(game==='lorcana'?['Strength','Willpower','Lore','Movement']:[])].map(s=><option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select><button onClick={()=>setDeckDescending(v=>!v)}>{deckDescending?'Descending ↓':'Ascending ↑'}</button><button onClick={e=>e.currentTarget.closest('details')?.removeAttribute('open')}>Done</button></div></details>
      <label className="tcgb-deck-name">Deck Name<input maxLength={90} value={active?.name||''} onChange={e=>edit(d=>({...d,name:e.target.value,updated:Date.now()}))}/></label>
-     <label className="tcgb-deck-section">Section<select aria-label="Deck Section" value={section} onChange={e=>setSection(e.target.value)}>{config.sections.map(s=><option value={s} key={s}>{s==='Sideboard'?'Side':s==='Maybeboard'?'Maybe':s} · {active?deckQuantity(active,s):0}</option>)}</select></label>
+     <label className="tcgb-deck-name">Deck Tags<input aria-label="Custom deck tags" placeholder="Combo, casual, tournament…" defaultValue={active?.tags?.join(', ')||''} key={active?.id} onBlur={e=>edit(d=>({...d,tags:cleanDeckTags(e.target.value),updated:Date.now()}))}/></label><label className="tcgb-deck-section">Section<select aria-label="Deck Section" value={section} onChange={e=>setSection(e.target.value)}>{config.sections.map(s=><option value={s} key={s}>{s==='Sideboard'?'Side':s==='Maybeboard'?'Maybe':s} · {active?deckQuantity(active,s):0}</option>)}</select></label>
      <label className="tcgb-deck-format">Format<select value={active?.format||config.formats[0]} onChange={e=>edit(d=>({...d,format:e.target.value,updated:Date.now()}))}>
       {config.formats.map(f=><option key={f}>{f}</option>)}</select></label>
     </div>
     <div className="tcgb-numbers tcgb-compact-numbers">
      <span className="tcgb-save-status" role="status">{saved?'Saved':'Not saved to device'}</span><span>{active?deckQuantity(active):0} Cards</span><span>{stats?.unique||0} Uniques</span><span>{stats?.unknownPrices?'Price From $':'Price $'}{(stats?.price||0).toFixed(2)}</span>
-     <span className={['invalid','error','unverified'].includes(ruleResult.status)?'tcgb-alert':''}>Rules: {ruleResult.status} · {warnings.length}</span>
+     <button type="button" className={['invalid','error','unverified'].includes(ruleResult.status)?'tcgb-alert':''} onClick={()=>setRulesOpen(true)}>Rules: {ruleResult.status} · {warnings.length}</button>
     </div></div>
     <div className="tcgb-deckbody">
      {view==='cards'&&<div className={'tcgb-card-gallery tcgb-owned-gallery'+(deckLayout==='list'?' tcgb-list-layout':'')} style={{'--cards-per-row':deckRows} as React.CSSProperties}>

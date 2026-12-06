@@ -3719,7 +3719,12 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       for(const {piece,button} of drawButtons){
         if(piece.destroyed||!button.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
-        const diameter=controlReferencePixels.current??16;
+        // Match the gear's actual projected 34-unit medallion, including
+        // its native response to camera and playmat zoom. Do not modify gear.
+        const gear=mergeHitTargets.current.find(node=>node.label==='table-scale-control'&&!node.destroyed&&node.parent);
+        const reference=gear??piece;
+        const origin=reference.toGlobal(new Point(0,0)),edge=reference.toGlobal(new Point(VIEW_BUTTON_RADIUS*2+2,0));
+        const diameter=Math.hypot((edge.x-origin.x)*sx,(edge.y-origin.y)*sy);
         button.style.left=p.x*sx+'px';button.style.top=p.y*sy+'px';
         button.style.setProperty('--seneternal-control-size',diameter+'px');
       }
@@ -6131,7 +6136,7 @@ export default function TableCanvas({tableMaterials,textureQuality,customFloorPa
       const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';
       const fire=(action:RadialAction)=>{const ids=action==='shuffle'?[item.id,...stack.filter(o=>o.id!==item.id).map(o=>o.id)]:selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
       return <div key={item.id} data-card-id={item.id} ref={cardControlsNode} className="seneternal-card-tabs" style={{visibility:'hidden','--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerEnter={()=>restartSelectionIdle.current()} onPointerLeave={()=>restartSelectionIdle.current()} onPointerDown={e=>e.stopPropagation()}>
-        {([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-right-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
+        {([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&

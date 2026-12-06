@@ -229,6 +229,32 @@ export function createStaticDice3D(
     const top=Number.isFinite(rendered.top)?rendered.top:rect.top;
     element.style.left=(left+target.x-diameter/2)+'px';
     element.style.top=(top+target.y-diameter/2)+'px';
+    // Body-level dice hover artwork must not paint through the private
+    // hand. Clip out overlapping card silhouettes in the canvas's own
+    // pixel coordinates; keep the remainder of the die visible.
+    const ox=left+target.x-diameter/2,oy=top+target.y-diameter/2;
+    const holes=[];
+    for(const card of host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging)')){
+      const b=card.getBoundingClientRect();
+      const x=Math.max(0,b.left-ox),y=Math.max(0,b.top-oy),r=Math.min(diameter,b.right-ox),bottom=Math.min(diameter,b.bottom-oy);
+      if(r>x&&bottom>y)holes.push(`M ${x} ${y} H ${r} V ${bottom} H ${x} Z`);
+    }
+    // Use a single outer rectangle minus the union of card bounds.
+    // Overlapping holes must not toggle pixels back on: use opposite
+    // winding and nonzero fill, with a scanline union of rectangles.
+    if(holes.length){
+      const bounds=[...host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging)')].map(n=>n.getBoundingClientRect()).map(b=>({x:Math.max(0,b.left-ox),y:Math.max(0,b.top-oy),r:Math.min(diameter,b.right-ox),b:Math.min(diameter,b.bottom-oy)})).filter(b=>b.r>b.x&&b.b>b.y);
+      const ys=[...new Set([0,diameter,...bounds.flatMap(b=>[b.y,b.b])])].sort((a,b)=>a-b);
+      const paths:string[]=[];
+      for(let i=1;i<ys.length;i++){
+        const y=ys[i-1],b=ys[i];if(b<=y)continue;
+        const row=bounds.filter(q=>q.y<b&&q.b>y).sort((a,b)=>a.x-b.x);
+        let x=0;
+        for(const q of row){if(q.x>x)paths.push(`M ${x} ${y} H ${q.x} V ${b} H ${x} Z`);x=Math.max(x,q.r);}
+        if(x<diameter)paths.push(`M ${x} ${y} H ${diameter} V ${b} H ${x} Z`);
+      }
+      element.style.clipPath=paths.length?`path('${paths.join(' ')}')`:'inset(100%)';
+    }else element.style.clipPath='none';
     element.style.display='block';
     topRenderer.render(stage.scene,topCamera);
   };

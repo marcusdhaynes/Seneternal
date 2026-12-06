@@ -18,3 +18,11 @@
 .saved-deckbox-empty{display:grid;justify-items:center;text-align:center;gap:10px;padding:28px 6px;color:#d9c5e4}.saved-deckbox-empty strong{color:#ffe4b0}.saved-deckbox-empty span,.saved-deckbox footer{font-size:11px}.saved-deckbox footer{text-align:center;color:#e8cfa9;padding:9px 3px 1px}.saved-deckbox-error{color:#ffb3b3;font-size:12px}
 
 .saved-deckbox-stack{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+
+.saved-deckbox-tools{position:relative;display:flex;align-items:center;gap:6px;padding:4px 0 8px;flex-wrap:wrap}
+.saved-deckbox-search{display:flex;align-items:center;gap:4px;flex:1;min-width:150px;flex-wrap:wrap;padding:5px 7px;border:1px solid #b19a72;border-radius:7px;background:#21182c;color:#f7dca5}
+.saved-deckbox-search input{flex:1;min-width:70px;width:0;border:none;background:transparent;color:#fff4e5;outline:none;font:inherit;font-size:12px}
+.saved-deckbox-tools button{border:1px solid #9b8263;border-radius:5px;background:linear-gradient(#59446a,#30223e);color:#ffe4b0;padding:4px 6px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:11px}
+.saved-deckbox-tools .saved-deck-tag{background:#604c72;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.saved-deckbox-tools .saved-deck-manage{padding:8px;white-space:nowrap}
+.saved-deck-tag-menu{position:absolute;z-index:3;top:100%;left:0;right:0;background:#2d223c;border:1px solid #b19a72;border-radius:7px;padding:7px;display:flex;flex-wrap:wrap;gap:5px;max-height:160px;overflow:auto;box-shadow:0 8px 20px #0009}

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {cleanDeckLua,luaLiteral,canonicalCardName,deckLuaContext,readDeckLuaFile} from '../../../apps/web/src/lib/deckRules.ts';
+import {cleanDeckLua,luaLiteral,canonicalCardName,deckLuaContext,readDeckLuaFile,deckEditBlockReason} from '../../../apps/web/src/lib/deckRules.ts';
 import {newDeck,duplicateDeck} from '../../../apps/web/src/lib/deckWorkspace.ts';
 import {LuaFactory} from 'wasmoon';
 test('Lua only: blank new deck, source stored without parsing, independent duplicate',()=>{const d=newDeck('lorcana');assert.equal(d.rulesLua,'');d.rulesLua='report("error", "bad deck")';const copy=duplicateDeck(d);assert.notEqual(copy.id,d.id);assert.equal(copy.rulesLua,d.rulesLua);copy.rulesLua='';assert.notEqual(copy.rulesLua,d.rulesLua);assert.equal(cleanDeckLua({rules:[]}), '');});
@@ -16,4 +16,13 @@ test('Lua imports preserve source and reject non-Lua, malformed UTF-8, compiled 
 test('Lua reports work with restricted Wasmoon engine and deck data',async()=>{
  const vm=await new LuaFactory().createEngine({injectObjects:false,enableProxy:false});const reports=[];
  try{vm.global.set('report',(severity,message)=>reports.push([severity,message]));await vm.doString('deck={entries={{quantity=4}}}; os=nil; io=nil; package=nil; debug=nil; require=nil; if deck.entries[1].quantity>3 then report("error","too many copies") end');assert.deepEqual(reports,[['error','too many copies']]);}finally{vm.global.close();}
+});
+
+test('Lua rules reject new errors while allowing an incomplete deck to be repaired',()=>{
+ const valid={status:'valid',notices:[]},incomplete={status:'invalid',notices:[{severity:'error',message:'At least 60 cards'}]},extra={status:'invalid',notices:[...incomplete.notices,{severity:'error',message:'Too many copies'}]};
+ assert.match(deckEditBlockReason(valid,extra),/Too many copies/);
+ assert.match(deckEditBlockReason(incomplete,extra),/Too many copies/);
+ assert.equal(deckEditBlockReason(incomplete,incomplete),undefined);
+ assert.equal(deckEditBlockReason(incomplete,valid),undefined);
+ assert.match(deckEditBlockReason(valid,{status:'error',notices:[],error:'Syntax error'}),/Syntax error/);
 });

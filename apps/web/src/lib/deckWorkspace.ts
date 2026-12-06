@@ -3,12 +3,12 @@ import {rememberDeckDeletions} from './accountCloud.ts';
 import {configFor,type CatalogCard,type TcgId} from './tcgCatalog.ts';
 import {cleanDeckLua} from './deckRules.ts';
 export interface DeckEntry{card:CatalogCard;section:string;quantity:number;owned:number;notes:string;tags:string[]}
-export interface SavedDeck{id:string;game:TcgId;name:string;format:string;description:string;updated:number;entries:DeckEntry[];rulesLua?:string}
+export interface SavedDeck{id:string;game:TcgId;name:string;format:string;description:string;updated:number;entries:DeckEntry[];rulesLua?:string;tags?:string[]}
 const STORAGE='seneternal.deck-workspace.v1';
 export const newDeck=(game:TcgId):SavedDeck=>({
  id:'deck-'+Date.now()+'-'+Math.random().toString(36).slice(2,8),
  game,name:'Untitled deck',format:configFor(game).formats[0],
- description:'',updated:Date.now(),entries:[],rulesLua:''
+ description:'',updated:Date.now(),entries:[],rulesLua:'',tags:[]
 });
 export function duplicateDeck(deck:SavedDeck):SavedDeck{
  const copy=structuredClone(deck);
@@ -92,7 +92,7 @@ export function readDecks():SavedDeck[]{
   if(!Array.isArray(raw))return [];
   return raw.filter(d=>d&&typeof d.id==='string'&&Array.isArray(d.entries)&&
    configFor(d.game as TcgId)).slice(0,100).map(d=>({
-    ...d,rulesLua:cleanDeckLua(d.rulesLua),entries:d.entries.filter((e:DeckEntry)=>e?.card?.id&&e.quantity>0).slice(0,1000)
+    ...d,tags:cleanDeckTags(d.tags),rulesLua:cleanDeckLua(d.rulesLua),entries:d.entries.filter((e:DeckEntry)=>e?.card?.id&&e.quantity>0).slice(0,1000)
    }));
  }catch{return [];}
 }
@@ -148,4 +148,17 @@ export function deckStats(deck:SavedDeck){
   types:[...typeCount].sort((a,b)=>b[1]-a[1]),price:entries.reduce((total,e)=>
     total+(e.card.price??0)*e.quantity,0),
   unknownPrices:entries.some(e=>e.card.price===null)};
+}
+
+export function cleanDeckTags(value:unknown):string[]{
+ const tags=Array.isArray(value)?value:typeof value==='string'?value.split(','):[];
+ return [...new Set(tags.filter((t):t is string=>typeof t==='string').map(t=>t.trim().slice(0,60)).filter(Boolean))].slice(0,40);
+}
+export function deckSearchLabels(deck:SavedDeck):string[]{
+ return [...new Set([deck.format,...cleanDeckTags(deck.tags),...deck.entries.flatMap(e=>e.card.colors??[]),deck.rulesLua?.trim()?'Lua rules':'No Lua rules'].filter(Boolean))];
+}
+export function matchesSavedDeck(deck:SavedDeck,query:string,tags:readonly string[]):boolean{
+ const labels=deckSearchLabels(deck).map(s=>s.toLowerCase());
+ const hay=[deck.name,deck.format,deck.description,...labels].join(' ').toLowerCase();
+ return query.trim().toLowerCase().split(/\s+/).filter(Boolean).every(s=>hay.includes(s))&&tags.every(tag=>labels.includes(tag.toLowerCase()));
 }
