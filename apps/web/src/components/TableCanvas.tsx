@@ -1,4 +1,4 @@
-import {activeTableProjection,tableCanvasRect,tableLocalPointer} from '../lib/tableCameraProjection';
+import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
@@ -3218,6 +3218,31 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         return result;
       },intent=>deckboxCallback.current(intent),showOpponentDrawers,showOpponentDrawerContents);
     duelLayers.current=seatGroups;
+    // Expose the exact existing twelve-sided table footprint and original
+    // rim material to the native mesh renderer. No parallel game scene.
+    const solidHost=mount.current;
+    if(solidHost)setTableSolidProvider(solidHost,()=>{
+      if(board.destroyed||seatGroups||!activeTableProjection(solidHost))return null;
+      const rect=tableCanvasRect(app.canvas),sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
+      if(!(sx>0&&sy>0))return null;
+      const radius=TABLE_APOTHEM/Math.cos(Math.PI/12);
+      const points=Array.from({length:12},(_,i)=>{
+        const angle=i*Math.PI/6-Math.PI/2-Math.PI/12;
+        const p=board.toGlobal(new Point(BOARD_CENTER+radius*Math.cos(angle),BOARD_CENTER+radius*Math.sin(angle)));
+        return {x:p.x*sx,y:p.y*sy};
+      });
+      const o=board.toGlobal(new Point(0,0)),r=board.toGlobal(new Point(1,0));
+      const scale=Math.hypot((r.x-o.x)*sx,(r.y-o.y)*sy);
+      const id=tableMaterials.rim==='custom-pattern'?'slate':tableMaterials.rim;
+      const source=tableMaterialTexture(id,textureQuality).source.resource;
+      if(!(source instanceof HTMLCanvasElement||source instanceof HTMLImageElement||
+          typeof ImageBitmap!=='undefined'&&source instanceof ImageBitmap||
+          typeof OffscreenCanvas!=='undefined'&&source instanceof OffscreenCanvas))return null;
+      const tile=['walnut','oak','mahogany','wood'].some(wood=>id.includes(wood))?910:
+        id==='slate'||id==='marble'?1040:id.includes('slate')||id.includes('marble')?860:
+        id.startsWith('brushed-')?670:id.includes('felt')?240:720;
+      return {points,depth:32*scale,tilePixels:tile*scale,texture:source};
+    });
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera
     // projection or per-frame translated HTML coordinates.
@@ -4328,6 +4353,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
     return ()=>{
+      if(solidHost)setTableSolidProvider(solidHost,null);
       syncCameraArtwork.current=()=>{};
       session.current?.app.ticker.remove(syncCardArtwork);
       app.ticker.remove(motionTick);window.removeEventListener(MOTION_EVENT,receiveMotion);
