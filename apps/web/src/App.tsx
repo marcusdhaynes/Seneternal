@@ -1,7 +1,7 @@
 import {accountStorage as localStorage} from './lib/accountStorage';
 import {AccountCloud,readCloudRecords,recordKey,roomKey,setCloudResume,cloudResume,resumeKey,meaningfulGame,type CloudRecords,type CloudStatus} from './lib/accountCloud';
 import type {Account} from './lib/seneternalAccount.mjs';
-import {lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties} from 'react';
+import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
@@ -24,6 +24,11 @@ import TableCanvas from './components/TableCanvas';
 import type {CameraMode} from './components/CameraTable3D';
 const PerspectiveTable=lazy(()=>import('./components/CameraTable3D').catch(()=>({default:({onExit}:{onExit:()=>void})=><div role="alert" style={{position:'absolute',inset:0,zIndex:140,display:'grid',placeContent:'center',background:'#19201d',color:'#f0d7a0'}}>Camera failed to load.<button onClick={onExit}>Return to overhead</button></div>})));
 const CAMERA_LABELS:Record<CameraMode,string>={flat:'Overhead',tcg:'Angled TCG',free:'Free orbit'};
+class CameraBoundary extends Component<{children:ReactNode;onExit:()=>void},{failed:boolean}>{
+  state={failed:false};
+  static getDerivedStateFromError(){return {failed:true};}
+  render(){return this.state.failed?<div role="alert" style={{position:'absolute',inset:0,zIndex:140,display:'grid',placeContent:'center',background:'#19201d',color:'#f0d7a0'}}>Perspective renderer unavailable.<button onClick={this.props.onExit}>Return to overhead</button></div>:this.props.children;}
+}
 import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,materialFamily,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
 import {EMERALD_FELT_REFERENCE_URL} from './lib/emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './lib/grayFeltReference';
@@ -1147,7 +1152,7 @@ export default function App(){
             freePlacement:playmat.freePlacement,play00:handPlayMode});
           }
         }} readonly={replayAt!==null}/>
-      {cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'&&<Suspense fallback={<div role="status" style={{position:'absolute',inset:0,zIndex:140,display:'grid',placeContent:'center',background:'#19201d',color:'#f0d7a0'}}>Loading perspective camera…<button onClick={()=>setCameraMode('flat')}>Return to overhead</button></div>}><PerspectiveTable mode={cameraMode} state={viewedGame} seat={seat} actorId={actor} materials={tableMaterials} readonly={replayAt!==null||radialPaused} onDraw={()=>takeAction('DRAW',{matSeat:seat})} onCardAction={(id,action)=>{const card=current.current.objects.find(o=>o.id===id);if(!card)return;if(action==='flip')takeAction('FLIP',{id});else takeAction('ROTATE',{id,degrees:card.rotation%180>=90?-90:90});}} onSelect={setSelected} onExit={()=>setCameraMode('flat')} onMove={(id,x,y)=>{if(!radialPaused&&replayAt===null)takeAction('MOVE',{id,x,y,snapMerged:playmat.snapMerged,snapMergedSeat:seat,freePlacement:playmat.freePlacement,play00:handPlayMode});}}/></Suspense>}
+      {cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'&&<CameraBoundary onExit={()=>setCameraMode('flat')}><Suspense fallback={<div role="status" style={{position:'absolute',inset:0,zIndex:140,display:'grid',placeContent:'center',background:'#19201d',color:'#f0d7a0'}}>Loading perspective camera…<button onClick={()=>setCameraMode('flat')}>Return to overhead</button></div>}><PerspectiveTable mode={cameraMode} state={viewedGame} seat={seat} actorId={actor} materials={tableMaterials} readonly={replayAt!==null||radialPaused} onDraw={()=>takeAction('DRAW',{matSeat:seat})} onCardAction={(id,action)=>{const card=current.current.objects.find(o=>o.id===id);if(!card)return;if(action==='flip')takeAction('FLIP',{id});else takeAction('ROTATE',{id,degrees:card.rotation%180>=90?-90:90});}} onSelect={setSelected} onExit={()=>setCameraMode('flat')} onMove={(id,x,y)=>{if(!radialPaused&&replayAt===null)takeAction('MOVE',{id,x,y,snapMerged:playmat.snapMerged,snapMergedSeat:seat,freePlacement:playmat.freePlacement,play00:handPlayMode});}}/></Suspense></CameraBoundary>}
       {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
       {(tableControlPrefs.controlMode==='card'||chatOpen||rosterOpen)&&<section ref={chatPanel} className={'seneternal-radial-social'+(tableControlPrefs.controlMode==='card'?' seneternal-movable-chat seneternal-unified-dock'+(!chatOpen&&!rosterOpen&&!userMenu?' is-minimized':''):'')} style={{...(tableControlPrefs.controlMode==='card'&&chatPosition?{left:chatPosition.x,top:chatPosition.y,right:'auto',bottom:'auto'}:{}),'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} aria-label={tableControlPrefs.controlMode==='card'?'Table control dock':'Table communication'}>
         {tableControlPrefs.controlMode==='card'&&<div className="seneternal-card-mode-hud">
