@@ -1,5 +1,6 @@
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
-import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource} from '../lib/tableCameraProjection';
+import {setNativeAssetSource,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
+import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource,type TableMaterialSurface} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
@@ -669,7 +670,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     event.stopPropagation();activeBookPointer=event.pointerId;
     const stage=document.querySelector<HTMLCanvasElement>('.pixi-host canvas');
     if(!stage){activeBookPointer=null;return;}
-    const rect=stage.getBoundingClientRect();
+    const rect=tableCanvasRect(stage);
     const from=new Point(event.global.x,event.global.y);
     const origin=mat.toLocal(book.toGlobal(new Point(0,0)));
     let moved=false,dockCandidate=false,holdTimer:number|undefined;
@@ -688,7 +689,8 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     const move=(e:PointerEvent)=>{
       if(e.pointerId!==event.pointerId)return;
       e.stopPropagation();if(e.cancelable)e.preventDefault();
-      const global=new Point(from.x+(e.clientX-event.clientX)*stage.clientWidth/rect.width,
+      const projected=tableLocalPointer(stage,e.clientX,e.clientY);
+      const global=activeTableProjection(stage)?new Point(projected.x*stage.clientWidth/rect.width,projected.y*stage.clientHeight/rect.height):new Point(from.x+(e.clientX-event.clientX)*stage.clientWidth/rect.width,
         from.y+(e.clientY-event.clientY)*stage.clientHeight/rect.height);
       const start=mat.toLocal(from),target=mat.toLocal(global);
       const destination={x:origin.x+target.x-start.x,y:origin.y+target.y-start.y};
@@ -785,7 +787,7 @@ function drawTcgMats(
     parent.addChild(mat);
     // A transform-only mat owns separate painter surfaces. Its masked
     // drawers must not be nested inside the playmat's render layer.
-    const surface=new Container();
+    const surface=new Container();surface.label='canonical-playmat:'+seat;
     mat.addChild(surface);
     layers[playmatPaintLayer(castleActive,seat,viewerSeat)].attach(surface);
     if(castleActive&&seat!==viewerSeat){
@@ -859,7 +861,7 @@ function drawTcgMats(
         // High-resolution wood, hand-worked chamfers, brass corner pins,
         // recessed velvet, and stable baked light/shadow. The drawer remains
         // one Pixi object in the SAME tabletop coordinate system as cards.
-        const tray=createDrawerBody(cx,cy,trayW,trayH,woodFinish);
+        const tray=createDrawerBody(cx,cy,trayW,trayH,woodFinish);tray.label='canonical-drawer-body';
         const drawerGroup=new Container();
         drawerGroup.label=side===1?'seneternal-right-drawer':'seneternal-left-drawer';
         drawerGroup.eventMode='auto';
@@ -905,7 +907,7 @@ function drawTcgMats(
             ()=>onOpenDeckbuilder('tap'),(point,dock)=>{try{localStorage.setItem(key,JSON.stringify({dock,offset:point}));}catch{}},
             getSolidContacts,saved.dock,1,drawerGroup,true,()=>onOpenDeckbuilder('hold'));
         }
-        drawerGroup.addChild(wall);
+        wall.label='canonical-invisible-hit';drawerGroup.addChild(wall);
         if(seat===viewerSeat){
           // The tab overlaps the real wooden edge by its narrow mounting
           // root; the shaped grip extends out into free tabletop space.
@@ -1332,7 +1334,8 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     // Every finish is a real world-space repeating material, never a
     // single enlarged raster stretched over the entire octagonal table.
     const sprite=new TilingSprite({texture,width:BOARD_W,height:BOARD_W});
-    if(surface==='floor'){sprite.label='canonical-floor-texture';sprite.width=BOARD_W*2;sprite.height=BOARD_W*2;sprite.position.set(-BOARD_CENTER,-BOARD_CENTER);}
+    sprite.label='canonical-'+surface+'-texture';
+    if(surface==='floor'){sprite.width=BOARD_W*2;sprite.height=BOARD_W*2;sprite.position.set(-BOARD_CENTER,-BOARD_CENTER);}
     sprite.eventMode='none';
     const targetTileWidth=custom?Math.min(800,texture.width*.36):
       id==='gray-felt-tile'?240:
@@ -3225,6 +3228,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     // rim material to the native mesh renderer. No parallel game scene.
     const solidHost=mount.current;
     const floorSprite=board.children.find(n=>n.label==='canonical-floor-texture') as TilingSprite|undefined;
+    const rimSprite=board.children.find(n=>n.label==='canonical-rim-texture') as TilingSprite|undefined;
+    const feltSprite=board.children.find(n=>n.label==='canonical-table-texture') as TilingSprite|undefined;
     const floorLight=board.children.find(n=>n.label==='canonical-floor-light') as Sprite|undefined;
     const floorBackdrop=board.children.find(n=>n.label==='canonical-floor-backdrop');
     const roomShadow=board.children.find(n=>n.label==='canonical-room-shadow') as Sprite|undefined;
@@ -3234,6 +3239,14 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       return source instanceof HTMLCanvasElement||source instanceof HTMLImageElement||
         typeof ImageBitmap!=='undefined'&&source instanceof ImageBitmap||
         typeof OffscreenCanvas!=='undefined'&&source instanceof OffscreenCanvas?source:null;
+    };
+    const materialSurface=(sprite:TilingSprite|undefined,sx:number,sy:number):TableMaterialSurface|null=>{
+      if(!sprite||sprite.destroyed)return null;
+      const texture=sourceOf(sprite.texture);if(!texture)return null;
+      const point=(x:number,y:number)=>{const p=sprite.toGlobal(new Point(x,y));return {x:p.x*sx,y:p.y*sy};};
+      const origin=point(0,0),r=point(1,0),d=point(0,1),rs=Math.hypot(r.x-origin.x,r.y-origin.y),ds=Math.hypot(d.x-origin.x,d.y-origin.y);
+      if(!(rs>0&&ds>0))return null;
+      return {texture,origin,right:{x:(r.x-origin.x)/rs,y:(r.y-origin.y)/rs},down:{x:(d.x-origin.x)/ds,y:(d.y-origin.y)/ds},tileWidth:sprite.texture.width*sprite.tileScale.x*rs,tileHeight:sprite.texture.height*sprite.tileScale.y*ds};
     };
     let nativeFloorEnabled=false;
     const toggleFloor=(enabled:boolean)=>{
@@ -3285,7 +3298,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const tile=['walnut','oak','mahogany','wood'].some(wood=>id.includes(wood))?910:
         id==='slate'||id==='marble'?1040:id.includes('slate')||id.includes('marble')?860:
         id.startsWith('brushed-')?670:id.includes('felt')?240:720;
-      return {points,...tablePhysicalDimensions(scale),tilePixels:tile*scale,texture:source};
+      const rim=materialSurface(rimSprite,sx,sy),felt=materialSurface(feltSprite,sx,sy);
+      if(!rim||!felt)return null;
+      return {points,...tablePhysicalDimensions(scale),tilePixels:tile*scale,texture:source,rim,felt};
     });
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera
@@ -4333,6 +4348,66 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     // Castle opponents' playmat backings render BELOW every other layer.
     // Objects, controls, dice, book and our own mat remain above them.
     board.addChild(...TABLE_PAINT_ORDER.map(name=>paintLayers[name]));
+    // The canonical scene is only the source of object-local art and the
+    // authoritative transform graph. The native renderer builds each asset
+    // separately; the original screen-sized canvas is never a 3D texture.
+    if(solidHost)setNativeAssetSource(solidHost,{app,expectedMats:state.kind==='tcg'?12:0,assets:()=>{
+      if(board.destroyed||seatGroups)return [];
+      const items:NativeAsset[]=[];
+      const objectByPiece=new Map([...visuals.current].map(([id,piece])=>[piece,currentState.current.objects.find(o=>o.id===id)] as const));
+      const dice=new Set(staticDiceEntries.current.map(e=>e.piece));
+      const images=new Map(artLayers.map(a=>[a.piece,a.img] as const));
+      const seen=new Set<Container>();let order=0;
+      const textureSignature=(n:Container):string=>{
+        const item=n as Container&{texture?:{uid:number};text?:string};
+        return [item.texture?.uid??'',item.text??'',n.visible,n.renderable,n.children.map(textureSignature).join(',')].join(':');
+      };
+      const appearanceKey=JSON.stringify([playmat,labelScale,state.centerMerges,handPlayMode,state.appearances]);
+      const add=(node:Container,key:string,kind:NativeKind,depth:number,base:number,footprint?:Rectangle,clip?:Container,revision?:string)=>{
+        if(seen.has(node)||dice.has(node)||node.destroyed||node.label==='canonical-invisible-hit')return;
+        seen.add(node);items.push({key,kind,node,depth,base,order:order++,footprint,clip,art:images.get(node),revision:[revision??String(node.uid),depth,base,textureSignature(node)].join('|')});
+      };
+      const classify=(node:Container,key:string,clip?:Container)=>{
+        const obj=objectByPiece.get(node);
+        if(obj){
+          if(obj.throwDice||dice.has(node))return;
+          if(obj.kind==='card'||obj.kind==='deck'){
+            const count=obj.kind==='deck'?Math.max(1,renderable.filter(o=>o.zone==='DECK'&&pileKey(o)===pileKey(obj)).length):1;
+            const depth=Math.min(18,.85*count);
+            add(node,'object:'+obj.id,'card',depth,3.2+order*.002,new Rectangle(-31,-44,62,88),clip,JSON.stringify([obj.kind,obj.faceUp,obj.color,obj.name,obj.locked,obj.id===selected,selectedSet.current.has(obj.id),count]));
+          }else if(obj.tokenCoin){const r=solidRadius(node);add(node,'object:'+obj.id,'coin',2.8,4,new Rectangle(-r,-r,2*r,2*r),clip);}
+          else if(obj.kind==='deck-box')add(node,'object:'+obj.id,'deckbox',24,3,new Rectangle(-34,-47,68,95),clip);
+          else add(node,'object:'+obj.id,'piece',obj.kind==='board'?3:8,3,undefined,clip);
+          return;
+        }
+        if(node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox'){
+          const box=node.label==='seneternal-drawer-deckbox',bounds=bookSolidBounds.get(node);
+          add(node,key,box?'deckbox':'book',box?19:8,clip?2.2:3.3,bounds,clip);return;
+        }
+        if(node.label===DRAWER_COIN_LABEL){const r=solidRadius(node);add(node,key,'coin',2.5,2.4,new Rectangle(-r,-r,r*2,r*2),clip);return;}
+        if(node.label==='canonical-drawer-body'){
+          const scale=Math.max(.001,Math.abs(node.scale.x));
+          add(node,key,'drawer',11/scale,-5/scale,undefined,clip);return;
+        }
+        if(node.label==='seneternal-drawer-pull'){add(node,key,'control',6,0,undefined,clip);return;}
+        add(node,key,'control',1.8,3.1,undefined,clip);
+      };
+      for(const name of TABLE_PAINT_ORDER){
+        let index=0;
+        for(const node of paintLayers[name].renderLayerChildren){
+          const key=name+':'+index++;if(seen.has(node)||dice.has(node)||node.destroyed)continue;
+          if(node.label.startsWith('canonical-playmat:')){add(node,node.label,'mat',3,.08,undefined,undefined,appearanceKey);continue;}
+          if(node.label==='seneternal-right-drawer'||node.label==='seneternal-left-drawer'){
+            const clip=node.mask instanceof Container?node.mask:undefined;
+            node.children.forEach((child,i)=>classify(child,key+':'+i,clip));continue;
+          }
+          if(name==='labels'){add(node,key,'label',2,0);continue;}
+          if(node===snapOverlay){if(node.visible&&node.getLocalBounds().width>0)add(node,key,'effect',0,3.15);continue;}
+          classify(node,key);
+        }
+      }
+      return items;
+    }});
     // The rebuilt Pixi controls must be normalized BEFORE the first
     // visible render, not after the next wheel/zoom event.
     syncFixedControls.current();
@@ -4398,7 +4473,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
     return ()=>{
-      if(solidHost){toggleFloor(false);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
+      if(solidHost){toggleFloor(false);setNativeAssetSource(solidHost,null);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
       syncCameraArtwork.current=()=>{};
       session.current?.app.ticker.remove(syncCardArtwork);
       app.ticker.remove(motionTick);window.removeEventListener(MOTION_EVENT,receiveMotion);
