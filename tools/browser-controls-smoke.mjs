@@ -773,13 +773,39 @@ try{
  await page.waitForTimeout(500);
  assert.equal(await stage.getAttribute('data-camera-frames'),idle,'Idle perspective renderer continued drawing');
  await toggle.click();
- await page.waitForFunction(()=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraMode==='free');
- const canvas=page.locator('.seneternal-camera-surface>canvas').first();
- const b=await canvas.boundingBox();assert.ok(b);
- const old=Number(await stage.getAttribute('data-camera-frames'));
- await page.mouse.move(b.x+b.width*.5,b.y+b.height*.4);await page.mouse.down({button:'right'});
- await page.mouse.move(b.x+b.width*.6,b.y+b.height*.46,{steps:5});await page.mouse.up({button:'right'});
- await page.waitForFunction(n=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>n,old);
+ try{
+  // A React mode label can update before the effect has adopted the canvas
+  // and installed its new native pointer handlers. Wait for the applied mode.
+  await page.waitForFunction(()=>{
+   const stage=document.querySelector('.seneternal-perspective-stage'),host=document.querySelector('.pixi-host');
+   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.seneternal-camera-surface>canvas')===window.__originalTableCanvas;
+  });
+  const canvas=page.locator('.seneternal-camera-surface>canvas').first();
+  const p=await canvas.evaluate(n=>{
+   const b=n.getBoundingClientRect(),h=n.closest('.pixi-host').getBoundingClientRect();
+   const left=Math.max(0,b.left,h.left),right=Math.min(innerWidth,b.right,h.right),top=Math.max(0,b.top,h.top),bottom=Math.min(innerHeight,b.bottom,h.bottom);
+   for(const fy of [.4,.5,.3,.6,.2,.7])for(const fx of [.5,.4,.6,.3,.7]){
+    const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
+    if(document.elementFromPoint(x,y)===n&&x+65<right&&y+35<bottom)return {x,y};
+   }
+   throw Error('No exposed projected canvas point for a native orbit drag');
+  });
+  const prior=await stage.evaluate(n=>({frames:Number(n.dataset.cameraFrames),projection:n.dataset.cameraProjection}));
+  await page.mouse.move(p.x,p.y);await page.mouse.down({button:'right'});
+  try{
+   await page.waitForFunction(()=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraOrbit==='active');
+   await page.mouse.move(p.x+65,p.y+35,{steps:5});
+   await page.waitForFunction(prior=>{
+    const n=document.querySelector('.seneternal-perspective-stage');
+    return Number(n?.dataset.cameraFrames)>prior.frames&&n.dataset.cameraProjection!==prior.projection;
+   },prior);
+  }finally{await page.mouse.up({button:'right'});}
+  await page.waitForFunction(()=>!document.querySelector('.seneternal-perspective-stage')?.dataset.cameraOrbit);
+ }catch(error){
+  const info=await page.evaluate(()=>({stage:document.querySelector('.seneternal-perspective-stage')?.outerHTML,host:document.querySelector('.pixi-host')?.outerHTML.slice(0,1000),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style'),canvas:document.querySelector('.seneternal-camera-surface>canvas')?.getBoundingClientRect().toJSON()}));
+  await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-orbit-failure.json',JSON.stringify(info,null,2));
+  console.error('Camera orbit diagnostics:',info);try{await page.screenshot({path:'ci-diagnostics/camera-orbit-failure.png',timeout:15000});}catch{}throw error;
+ }
  await page.keyboard.press('Escape');
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
