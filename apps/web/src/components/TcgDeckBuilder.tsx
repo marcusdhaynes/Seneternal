@@ -60,7 +60,7 @@ export default function TcgDeckBuilder({onClose,onLoadOnTable,initialGame=TCGS[0
  const [chosen,setChosen]=useState<CatalogCard|null>(null);
  const [cardZoom,setCardZoom]=useState<CardZoomRequest|null>(null);
  const [view,setView]=useState<'cards'|'stats'|'import'>('cards');
- const [deckShare,setDeckShare]=useState(initialDeckId!==undefined ? .5 : 0);
+ const [deckShare,setDeckShare]=useState(0);
  useEffect(()=>{if(initialDeckId!==undefined)setDeckShare(.5);},[initialDeckId]);
  const txtUpload=useRef<HTMLInputElement>(null),jsonUpload=useRef<HTMLInputElement>(null);
  const splitRef=useRef<HTMLDivElement>(null);
