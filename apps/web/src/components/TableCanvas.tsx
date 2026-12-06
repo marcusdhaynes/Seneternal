@@ -4396,7 +4396,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         let index=0;
         for(const node of paintLayers[name].renderLayerChildren){
           const key=name+':'+index++;if(seen.has(node)||dice.has(node)||node.destroyed)continue;
-          if(node.label.startsWith('canonical-playmat:')){add(node,node.label,'mat',3,.08,undefined,undefined,appearanceKey);continue;}
+          if(node.label?.startsWith('canonical-playmat:')){add(node,node.label,'mat',3,.08,undefined,undefined,appearanceKey);continue;}
           if(node.label==='seneternal-right-drawer'||node.label==='seneternal-left-drawer'){
             const clip=node.mask instanceof Container?node.mask:undefined;
             node.children.forEach((child,i)=>classify(child,key+':'+i,clip));continue;
