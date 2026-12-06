@@ -5100,14 +5100,12 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* Projected world nodes inherit their original flat presentation rules. */
 .seneternal-camera-surface>canvas{position:relative;z-index:0}
-physics and hit tests. */
 .seneternal-camera-surface>.seneternal-coin-above-card{
   position:absolute;left:0;top:0;width:36px;height:36px;
   transform-origin:0 0;z-index:6;
   pointer-events:none;user-select:none;box-sizing:border-box;
   will-change:transform;contain:layout style;
 }
-while the underlying Pixi die retains pointer ownership. */
 .seneternal-camera-surface>.seneternal-rolled-die-above-card{
   position:absolute;left:0;top:0;width:36px;height:36px;
   transform-origin:0 0;z-index:7;pointer-events:none;
@@ -5119,19 +5117,12 @@ while the underlying Pixi die retains pointer ownership. */
   border:2px solid #ddd9c7;
   clip-path:polygon(50% 2%,95% 22%,95% 76%,50% 98%,5% 76%,5% 22%);
 }
-/* Coin geometry must NEVER stretch when a long signed/comma-formatted value
-   is entered. Both the metal disk and inset dial have hard square bounds;
-   only glyph size changes to fit the inscription. */
 .seneternal-camera-surface>.seneternal-coin-above-card{
   width:36px;height:36px;aspect-ratio:1 / 1;
 }
-physical coin faces and WebGL dice must agree with
-   Pixi's objects > buttons > mats > accessories > seat labels hierarchy. */
 .seneternal-camera-surface>.seneternal-coin-above-card{z-index:86}
 .seneternal-camera-surface>.seneternal-rolled-die-above-card{z-index:87}
 .seneternal-camera-surface>.seneternal-dice-source-count{z-index:90}
-clipping and paint order rather than
-   floating in Pixi's unrelated text layer. */
 .seneternal-camera-surface>.seneternal-coin-above-card .seneternal-drawer-coin-caption{
   position:absolute;
   /* Beneath the 36px face, never inside or behind its center number. */
@@ -5149,13 +5140,8 @@ clipping and paint order rather than
 }
 .seneternal-camera-surface>.seneternal-stack-count{transition:opacity .17s ease!important}
 .seneternal-camera-surface>.seneternal-coin-above-card{transition:none!important}
-/* Draw controls must be painted above imported card art and retain their
-   own pointer target regardless of the deck's texture or stack height. */
 .seneternal-camera-surface>.seneternal-deck-draw{z-index:180;opacity:var(--draw-idle,.7);pointer-events:auto;transition:opacity .12s ease,filter .12s ease}
-.seneternal-camera-surface>.seneternal-deck-draw:is(:hover{opacity:1;filter:brightness(1.2)}
+.seneternal-camera-surface>.seneternal-deck-draw:is(:hover,:focus-visible,:active){opacity:1;filter:brightness(1.2)}
 .seneternal-camera-surface>.seneternal-deck-draw img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
-.seneternal-camera-surface>.seneternal-deck-draw:is(:hover{filter:none}
-/* Both static and flying dice canvases are below the opaque hand. Keep
-   the fixed gold dock and modal/zoom layers in their original order. */
-.seneternal-camera-surface>.seneternal-held-hand{z-index:150}
+.seneternal-camera-surface>.seneternal-deck-draw:is(:hover,:focus-visible,:active){filter:none}
 .seneternal-camera-surface>.seneternal-deck-draw{min-width:var(--seneternal-control-size)!important;min-height:var(--seneternal-control-size)!important}

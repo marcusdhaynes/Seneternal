@@ -17,3 +17,17 @@ test('perspective pointer projection is invertible on desktop and mobile at all 
   }
  }
 });
+
+import {readFileSync} from 'node:fs';
+import postcss from 'postcss';
+test('tabletop styles parse and projected world rules retain the complete original selectors and declarations',()=>{
+ const source=readFileSync(new URL('../../../apps/web/src/styles.css',import.meta.url),'utf8');
+ const root=postcss.parse(source);
+ const flat=[],projected=[];
+ root.walkRules(rule=>{
+  if(/^\.pixi-host>(?:canvas|\.seneternal-(?:coin-above-card|rolled-die-above-card|dice-source-count|stack-count|deck-draw))(?=[\s:.>]|$)/.test(rule.selector))flat.push(rule);
+  if(rule.selector.startsWith('.seneternal-camera-surface>')&&!rule.selector.endsWith('canvas:first-of-type'))projected.push(rule);
+ });
+ assert.ok(flat.length>=15);
+ assert.deepEqual(projected.map(rule=>rule.toString()),flat.map(rule=>rule.toString().replaceAll('.pixi-host>','.seneternal-camera-surface>')));
+});
