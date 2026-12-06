@@ -1,10 +1,10 @@
 import {useEffect,useRef} from 'react';
-import {makeTableProjection,projectTablePoint,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
+import {makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** The original Pixi scene, DOM card art, actual dice/coin renderers and
  * medallions remain live. Only their common presentation plane changes.
  * Screen-space hand, hover previews, dock and dialogs stay untouched. */
-const WORLD_NODES='canvas,img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx';
+const WORLD_NODES='canvas:not(.seneternal-static-dice-3d),img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw';
 export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
  const marker=useRef<HTMLDivElement>(null);
  const frameCount=useRef(0);
@@ -40,8 +40,8 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    surface.style.setProperty('transform-origin','0px 0px','important');
    const applied=getComputedStyle(surface).transform;
    const actual=new DOMMatrixReadOnly(applied==='none'?undefined:applied);
-   const reference=projectTablePoint(p,width*.25,height*.25);
-   const mapped=actual.transformPoint(new DOMPoint(width*.25,height*.25));
+   const reference=projectTablePoint3D(p,width*.25,height*.25,15);
+   const mapped=actual.transformPoint(new DOMPoint(width*.25,height*.25,15));
    const error=Math.hypot(mapped.x/mapped.w-reference.x,mapped.y/mapped.w-reference.y);
    if(actual.is2D||!Number.isFinite(error)||error>1){
      node.dataset.cameraError='Perspective transform not applied (error '+error+'): '+applied;
