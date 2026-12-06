@@ -2,7 +2,17 @@
  * No game state, scene objects, materials or card assets are copied. */
 export type CameraMode='flat'|'tcg'|'free';
 export type CameraPoint={x:number;y:number};
-export type TableProjection={matrix:readonly number[];inverse:readonly number[];css:string};
+export type CameraPose={width:number;height:number;tilt:number;yaw:number;distance:number;zoom:number};
+export type TableProjection={matrix:readonly number[];inverse:readonly number[];matrix3D:readonly number[];css:string;pose:CameraPose};
+/** One physical pinhole camera in the existing Three renderer's y-up world. */
+export function perspectiveCameraPose(pose:CameraPose){
+ const {width,height,tilt,yaw,distance,zoom}=pose;
+ const c=Math.cos(yaw),s=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt);
+ const target:[number,number,number]=[width/2,height/2,0];
+ const position:[number,number,number]=[target[0]+distance*st*s,target[1]-distance*st*c,distance*ct];
+ const up:[number,number,number]=[-ct*s,ct*c,st];
+ return {target,position,up,fov:2*Math.atan(height/(2*distance*zoom))*180/Math.PI,aspect:width/height};
+}
 const project=(m:readonly number[],x:number,y:number):CameraPoint=>{
  const w=m[6]*x+m[7]*y+m[8];
  return {x:(m[0]*x+m[1]*y+m[2])/w,y:(m[3]*x+m[4]*y+m[5])/w};
@@ -18,14 +28,25 @@ export function makeTableProjection(width:number,height:number,tilt:number,yaw:n
  const ct=Math.cos(t),st=Math.sin(t),distance=Math.max(1,width,height)*2.4;
  // Compensate for foreshortening: center vertical card size equals the
  // original view; horizontal scale grows naturally instead of shrinking.
- const scale=1/ct;
+ const scale=Math.min(1.18,1/ct);
  const g=-st*s/distance,h=-st*c/distance,i=1-g*cx-h*cy;
  const a=scale*c+cx*g,b=-scale*s+cx*h,d=scale*ct*s+cy*g,e=scale*ct*c+cy*h;
  const m=[a,b,cx-a*cx-b*cy,d,e,cy-d*cx-e*cy,g,h,i];
- const css='matrix3d('+[m[0],m[3],0,m[6],m[1],m[4],0,m[7],0,0,1,0,m[2],m[5],0,m[8]].join(',')+')';
- return {matrix:m,inverse:invert(m),css};
+ const k=-ct/distance;
+ // Full 3D projection, including height, shared with the actual mesh camera.
+ const matrix3D=[m[0],m[3],st*s,m[6],m[1],m[4],st*c,m[7],cx*k,-scale*st+cy*k,ct,k,m[2],m[5],-st*(s*cx+c*cy),m[8]];
+ const css='matrix3d('+matrix3D.join(',')+')';
+ return {matrix:m,inverse:invert(m),matrix3D,css,pose:{width,height,tilt:t,yaw,distance,zoom:scale}};
 }
 export const projectTablePoint=(p:TableProjection,x:number,y:number)=>project(p.matrix,x,y);
+export function projectTablePoint3D(p:TableProjection,x:number,y:number,z:number):CameraPoint{
+ const m=p.matrix3D,w=m[3]*x+m[7]*y+m[11]*z+m[15];
+ return {x:(m[0]*x+m[4]*y+m[8]*z+m[12])/w,y:(m[1]*x+m[5]*y+m[9]*z+m[13])/w};
+}
+export type TableSolidSnapshot={points:CameraPoint[];depth:number;tilePixels:number;texture:HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas};
+const solids=new WeakMap<Element,()=>TableSolidSnapshot|null>();
+export function setTableSolidProvider(host:Element,provider:(()=>TableSolidSnapshot|null)|null){if(provider)solids.set(host,provider);else solids.delete(host);}
+export function getTableSolid(node:Element){return solids.get(node.closest('.pixi-host')??node)?.()??null;}
 export const unprojectTablePoint=(p:TableProjection,x:number,y:number)=>project(p.inverse,x,y);
 const active=new WeakMap<Element,TableProjection>();
 export function setTableProjection(host:Element,p:TableProjection|null){if(p)active.set(host,p);else active.delete(host);}
