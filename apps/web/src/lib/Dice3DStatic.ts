@@ -1,5 +1,5 @@
-import {buildNativeTableGeometry} from './tableSolidGeometry';
-import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose,getTableSolid} from './tableCameraProjection';
+import {createNativeTableScene} from './NativeTableScene';
+import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
  * during Cannon throws. Pixi owns hit testing; this canvas owns only visuals.
  * Keeping a single renderer prevents context churn and restores the die's
@@ -75,38 +75,7 @@ export function createStaticDice3D(
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,1800);
   camera.position.set(0,0,1100);
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
-  const tableWallGeometry=new THREE.BufferGeometry();
-  const tableTopGeometry=new THREE.BufferGeometry();
-  const tableWallMaterial=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0xffffff,vertexColors:true,toneMapped:false});
-  const tableTopMaterial=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:true,side:THREE.DoubleSide});
-  const tableWall=new THREE.Mesh(tableWallGeometry,tableWallMaterial);
-  const tableTopDepth=new THREE.Mesh(tableTopGeometry,tableTopMaterial);
-  tableTopDepth.renderOrder=-100;tableWall.renderOrder=-99;
-  tableWall.frustumCulled=false;tableTopDepth.frustumCulled=false;
-  tableWall.visible=false;tableTopDepth.visible=false;
-  scene.add(tableWall,tableTopDepth);
-  let wallTexture:THREE.Texture|null=null;
-  let wallSource:unknown=null,wallKey='';
-  const syncSolidTable=(height:number)=>{
-    const solid=getTableSolid(canvas);
-    tableWall.visible=tableTopDepth.visible=!!solid;
-    if(!solid)return;
-    if(wallSource!==solid.texture){
-      wallTexture?.dispose();wallSource=solid.texture;
-      wallTexture=new THREE.Texture(solid.texture);
-      wallTexture.colorSpace=THREE.SRGBColorSpace;
-      wallTexture.wrapS=wallTexture.wrapT=THREE.RepeatWrapping;
-      wallTexture.needsUpdate=true;tableWallMaterial.map=wallTexture;tableWallMaterial.needsUpdate=true;
-    }
-    const key=JSON.stringify([height,solid.points,solid.depth,solid.floorDepth,solid.tilePixels]);
-    if(key===wallKey)return;wallKey=key;
-    const geometry=buildNativeTableGeometry(solid.points,height,solid.depth,solid.floorDepth,solid.tilePixels);
-    tableWallGeometry.setAttribute('position',new THREE.Float32BufferAttribute(geometry.positions,3));
-    tableWallGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(geometry.uv,2));
-    tableWallGeometry.setAttribute('color',new THREE.Float32BufferAttribute(geometry.colors,3));
-    tableTopGeometry.setAttribute('position',new THREE.Float32BufferAttribute(geometry.top,3));
-    renderer.domElement.dataset.tableLegs=String(geometry.legs);
-  };
+  const nativeScene=createNativeTableScene(host,scene);
   const shadowCanvas=document.createElement('canvas');
   shadowCanvas.width=64;shadowCanvas.height=64;
   const ctx=shadowCanvas.getContext('2d');
@@ -470,6 +439,7 @@ export function createStaticDice3D(
     // underneath it to the body-level hover stage, even if Pixi still has
     // that die's pointer emphasis from a previous frame.
     const foregroundDialogOpen=!!document.querySelector('.reader-backdrop');
+    const projection=activeTableProjection(canvas);
     let hoverTarget:HoverTarget|null=null;
     for(let i=0;i<visuals.length;i++){
       const visual=visuals[i],entry=entries[i];
@@ -539,7 +509,8 @@ export function createStaticDice3D(
       // A die's resting height is the support point of its actual convex
       // hull, not its bounding-sphere radius. Keep the height sampled from
       // the final Cannon frame to prevent the last-frame vertical jump.
-      visual.group.position.set(x,h-y,altitude*sf);
+      const surfaceHeight=projection?(entry.source?2.5:3.2)*scale:0;
+      visual.group.position.set(x,h-y,altitude*sf+surfaceHeight);
       visual.group.scale.setScalar(sf);
       if(visual.caption){
         const captionAt=visual.piece.toGlobal({x:0,y:DICE_RACK_LABEL_OFFSET});
@@ -554,7 +525,7 @@ export function createStaticDice3D(
       visual.group.visible=opacity>0;
       if(visual.caption)visual.caption.visible=opacity>0;
       if(!foregroundDialogOpen&&entry.id===activeHoverId&&opacity>0&&exposed){
-        hoverTarget={visual,entry,x,y,scale:sf,altitude:altitude*sf};
+        hoverTarget={visual,entry,x,y,scale:sf,altitude:altitude*sf+surfaceHeight};
       }
       // Unlike hiding the whole canvas, material alpha fades only the
       // actual free die and preserves other dice and wooden drawer contents.
@@ -574,7 +545,7 @@ export function createStaticDice3D(
           }
         }
       });
-      visual.shadow.position.set(x,h-y,.4);
+      visual.shadow.position.set(x,h-y,.4+surfaceHeight);
       visual.shadow.scale.setScalar(sf);
       (visual.shadow.material as THREE.MeshBasicMaterial).opacity=.44*opacity;
       visual.shadow.visible=opacity>0;
@@ -591,7 +562,6 @@ export function createStaticDice3D(
         visual.result.style.fontSize=Math.max(10,Math.min(13,11*sf))+'px';
       }
     }
-    const projection=activeTableProjection(canvas);
     if(projection){
       const pose=perspectiveCameraPose(projection.pose);
       perspectiveCamera.fov=pose.fov;perspectiveCamera.aspect=pose.aspect;
@@ -599,12 +569,13 @@ export function createStaticDice3D(
       perspectiveCamera.up.set(...pose.up);
       perspectiveCamera.lookAt(...pose.target);
       perspectiveCamera.updateProjectionMatrix();perspectiveCamera.updateMatrixWorld(true);
-      syncSolidTable(h);
-      renderer.domElement.dataset.cameraSpace='native-perspective';
-      renderer.domElement.dataset.tableSolid=tableWall.visible?'true':'false';
-      renderer.render(scene,perspectiveCamera);
+      const ready=nativeScene.sync(projection);
+      renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
+      renderer.domElement.dataset.tableSolid=ready?'true':'false';
+      if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);}
+      else renderer.render(scene,camera);
     }else{
-      tableWall.visible=tableTopDepth.visible=false;
+      nativeScene.clear();
       delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
       renderer.render(scene,camera);
     }
@@ -614,7 +585,7 @@ export function createStaticDice3D(
   const destroy=()=>{
     if(stopped)return;
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
-    tableWallGeometry.dispose();tableTopGeometry.dispose();tableWallMaterial.dispose();tableTopMaterial.dispose();wallTexture?.dispose();
+    nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };
