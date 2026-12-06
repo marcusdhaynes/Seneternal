@@ -1794,6 +1794,7 @@ type EyeView={
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
 export default function TableCanvas({suspendRendering=false,tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,heldHandPrefs=DEFAULT_HELD_HAND_PREFS,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onMoveToDeck,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,onFocusChange,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
   const [ready,setReady]=useState(false);
+  const suspendedRef=useRef(suspendRendering);suspendedRef.current=suspendRendering;
   // Perspective mode owns presentation; preserve the existing overhead scene
   // and stop its regular ticker without changing game state or seat framing.
   useEffect(()=>{if(!ready||!suspendRendering)return;const active=session.current?.app;if(!active)return;active.ticker.stop();return()=>{if(session.current?.app===active){active.ticker.start();active.render();}};},[ready,suspendRendering]);
@@ -4307,7 +4308,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     syncCardArtwork();
     // Render the complete state (including vector fallback cards) before
     // making the canvas visible. No empty table followed by a card pop-in.
-    app.render();app.canvas.style.visibility='visible';
+    if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
     return ()=>{
       syncCameraArtwork.current=()=>{};
@@ -5779,6 +5780,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     };
     const reset=()=>{selectView({kind:'overview',opponent:null});resetCamera.current();};
     const key=(event:KeyboardEvent)=>{
+      if(suspendedRef.current)return;
       if(heldPointer.current!==null){if(event.key==='Escape'){handPointerCleanup.current();cancelActiveDrag.current();}return;}
       if(event.key==='Escape'){setCoinMenu(null);setCoinColorsOpen(false);setGestureMenu(null);setRadialWheel(null);setCardPeek(null);updateSelection([]);lastTap.current=null;}
       const target=event.target;
