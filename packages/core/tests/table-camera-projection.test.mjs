@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {makeTableProjection,projectTablePoint,unprojectTablePoint} from '../../../apps/web/src/lib/tableCameraProjection.ts';
+import {makeTableProjection,projectTablePoint,unprojectTablePoint,projectTablePoint3D,perspectiveCameraPose} from '../../../apps/web/src/lib/tableCameraProjection.ts';
 test('overhead projection has exact identity, angled projection has original center scale',()=>{
  const p=makeTableProjection(1280,900,0,0);assert.deepEqual(projectTablePoint(p,250,360),{x:250,y:360});
  const q=makeTableProjection(1280,900,Math.PI/6,0);
@@ -30,4 +30,28 @@ test('tabletop styles parse and projected world rules retain the complete origin
  });
  assert.ok(flat.length>=15);
  assert.deepEqual(projected.map(rule=>rule.toString()),flat.map(rule=>rule.toString().replaceAll('.pixi-host>','.seneternal-camera-surface>')));
+});
+
+import {PerspectiveCamera,Vector3} from 'three';
+test('native 3D camera and canonical tabletop agree at all tested elevations and orbit angles',()=>{
+ for(const [w,h] of [[1280,900],[390,844],[1920,1080]])for(const t of [0,Math.PI/6,Math.PI/3])for(const yaw of [0,.7,Math.PI,5.7]){
+  const p=makeTableProjection(w,h,t,yaw),pose=perspectiveCameraPose(p.pose);
+  const camera=new PerspectiveCamera(pose.fov,pose.aspect,.1,100000);
+  camera.position.set(...pose.position);camera.up.set(...pose.up);
+  camera.lookAt(...pose.target);camera.updateProjectionMatrix();camera.updateMatrixWorld(true);
+  for(const [x,y,z] of [[0,0,0],[w,h,0],[w*.37,h*.72,12],[w*.7,h*.3,-25],[w/2,h/2,100]]){
+   const expected=projectTablePoint3D(p,x,y,z);
+   const v=new Vector3(x,h-y,z).project(camera);
+   const actual={x:(v.x+1)*w/2,y:(1-v.y)*h/2};
+   assert.ok(Math.hypot(expected.x-actual.x,expected.y-actual.y)<1e-6,JSON.stringify({w,h,t,yaw,x,y,z,expected,actual}));
+   if(z===0)assert.deepEqual(expected,projectTablePoint(p,x,y));
+  }
+ }
+});
+test('real elevation creates parallax and overhead has no planar distortion',()=>{
+ const p=makeTableProjection(1280,900,Math.PI/4,.3);
+ const a=projectTablePoint3D(p,640,450,0),b=projectTablePoint3D(p,640,450,40);
+ assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>20);
+ const flat=makeTableProjection(1280,900,0,0);
+ assert.deepEqual(projectTablePoint(flat,440,300),{x:440,y:300});
 });
