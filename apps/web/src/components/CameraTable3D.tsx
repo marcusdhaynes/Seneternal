@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {materialPreviewColor,type TableMaterials} from '../lib/tableMaterials';
 import type {GameState,TableObject} from '@seneternal/core';
 import {BOARD_CENTER,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,tcgMatOrigin,tcgMatRegions,tcgDropZone} from '@seneternal/core';
 import * as THREE from 'three';
@@ -7,7 +8,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {CSS3DObject,CSS3DRenderer} from 'three/addons/renderers/CSS3DRenderer.js';
 
 export type CameraMode='flat'|'tcg'|'free';
-type Props={mode:Exclude<CameraMode,'flat'>;state:GameState;seat:number;actorId:string;readonly:boolean;onMove:(id:string,x:number,y:number)=>void;onSelect:(id:string|null)=>void;onExit:()=>void};
+type Props={mode:Exclude<CameraMode,'flat'>;state:GameState;seat:number;actorId:string;readonly:boolean;materials:TableMaterials;onMove:(id:string,x:number,y:number)=>void;onSelect:(id:string|null)=>void;onExit:()=>void;onDraw:()=>void;onCardAction:(id:string,action:'tap'|'flip')=>void};
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
 const coord=(x:number,y:number)=>new THREE.Vector3(x-BOARD_CENTER,0,y-BOARD_CENTER);
 const angle=(o:TableObject)=>o.rotation*Math.PI/180;
@@ -68,11 +69,11 @@ export default function CameraTable3D(props:Props){
     const table=new THREE.Group(),objects=new THREE.Group();scene.add(table,objects);
     const visuals=new Map<string,Visual>(),materials=new Map<string,THREE.MeshBasicMaterial>();
     const geometries=new Map<string,THREE.BufferGeometry>();
-    let frame=0,disposed=false,layoutKey='',lastSeat=-1;
+    let frame=0,disposed=false,layoutKey='',lastSeat=-1,selectedId:string|null=null,renderCount=0;
     const material=(color:string|number)=>{const key=String(color);let m=materials.get(key);if(!m){m=new THREE.MeshBasicMaterial({color});materials.set(key,m);}return m;};
     const box=(w:number,h:number,d:number,color:string|number)=>{const key=w+':'+h+':'+d;let g=geometries.get(key);if(!g){g=new THREE.BoxGeometry(w,h,d);geometries.set(key,g);}return new THREE.Mesh(g,material(color));};
     const cylinder=(r:number,h:number,color:string|number,sides=12)=>{const key='c:'+r+':'+h+':'+sides;let g=geometries.get(key);if(!g){g=new THREE.CylinderGeometry(r,r,h,sides);geometries.set(key,g);}return new THREE.Mesh(g,material(color));};
-    const invalidate=()=>{if(disposed||frame||document.hidden)return;frame=requestAnimationFrame(()=>{frame=0;if(disposed)return;renderer.render(scene,camera);css.render(cssScene,camera);});};
+    const invalidate=()=>{if(disposed||frame||document.hidden)return;frame=requestAnimationFrame(()=>{frame=0;if(disposed)return;renderer.render(scene,camera);css.render(cssScene,camera);root.dataset.cameraFrames=String(++renderCount);});};
     controls.addEventListener('change',invalidate);
     const resize=()=>{const w=Math.max(1,root.clientWidth),h=Math.max(1,root.clientHeight);renderer.setSize(w,h,false);css.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();invalidate();};
     const observer=new ResizeObserver(resize);observer.observe(root);resize();
@@ -93,11 +94,12 @@ export default function CameraTable3D(props:Props){
       const occupied=p.state.objects.flatMap(o=>o.matSeat===undefined?[]:[o.matSeat]);
       const opponent=choosePerspectiveOpponent(p.seat,p.state.players.map(a=>a.seat),occupied);
       const seats=p.mode==='tcg'?[p.seat,opponent]:Array.from({length:12},(_,i)=>i);
-      const key=p.mode+':'+p.seat+':'+p.state.kind+':'+seats.join(',')+':'+(p.state.centerMerges??[]).join(',');
+      const key=p.mode+':'+p.seat+':'+p.state.kind+':'+seats.join(',')+':'+(p.state.centerMerges??[]).join(',')+':'+Object.values(p.materials).join(',');
       if(key!==layoutKey){
-        layoutKey=key;table.clear();
-        const base=p.mode==='tcg'?box(TCG_MAT_WIDTH+110,54,2*TCG_MAT_HEIGHT+126,0x644529):cylinder(1790,54,0x644529,12);base.position.y=-31;table.add(base);
-        const felt=p.mode==='tcg'?box(TCG_MAT_WIDTH+82,8,2*TCG_MAT_HEIGHT+100,0x214d3a):cylinder(1708,8,0x214d3a,12);felt.position.y=-4;table.add(felt);
+        layoutKey=key;table.clear();scene.background=new THREE.Color(materialPreviewColor(p.materials.floor));
+        const rimColor=materialPreviewColor(p.materials.rim),feltColor=materialPreviewColor(p.materials.table);
+        const base=p.mode==='tcg'?box(TCG_MAT_WIDTH+110,54,2*TCG_MAT_HEIGHT+126,rimColor):cylinder(1790,54,rimColor,12);base.position.y=-31;table.add(base);
+        const felt=p.mode==='tcg'?box(TCG_MAT_WIDTH+82,8,2*TCG_MAT_HEIGHT+100,feltColor):cylinder(1708,8,feltColor,12);felt.position.y=-4;table.add(felt);
         for(const seat of seats){
           const origin=tcgMatOrigin(seat);
           const mat=box(TCG_MAT_WIDTH+10,3,TCG_MAT_HEIGHT+10,0x122a25);mat.position.copy(displayPoint(origin.x,origin.y,seat));mat.position.y=1.5;mat.rotation.y=-displayAngle(origin.angle,seat);table.add(mat);
@@ -134,17 +136,17 @@ export default function CameraTable3D(props:Props){
       if(lastSeat!==p.seat)resetMode();invalidate();
     };
     const ray=new THREE.Raycaster(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),-4);
-    const pointer=(e:PointerEvent)=>{const r=canvas.getBoundingClientRect();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);};
+    const pointer=(e:PointerEvent)=>{const r=canvas.getBoundingClientRect();camera.updateMatrixWorld();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);};
     let drag:{id:string;pointer:number;origin:THREE.Vector3;offset:THREE.Vector3;startX:number;startY:number;destination?:THREE.Vector3}|null=null;
     const eligible=(o:TableObject)=>!latest.current.readonly&&o.kind==='card'&&o.zone==='TABLE'&&!o.locked&&!o.carrierId&&(o.matSeat??latest.current.seat)===latest.current.seat&&(!o.owner||o.owner===latest.current.actorId||o.owner==='local');
     const down=(e:PointerEvent)=>{
       if(e.button!==0||e.pointerType==='touch'||drag)return;
-      pointer(e);const hit=ray.intersectObjects(objects.children,false)[0];const v=hit?visuals.get(String(hit.object.userData.id)):undefined;
-      if(!v||!eligible(v.object))return;
+      pointer(e);camera.updateMatrixWorld();scene.updateMatrixWorld(true);const hit=ray.intersectObjects(objects.children,false)[0];const v=hit?visuals.get(String(hit.object.userData.id)):undefined;
+      if(!v||!eligible(v.object)){selectedId=null;latest.current.onSelect(null);return;}
       const ground=ray.ray.intersectPlane(plane,new THREE.Vector3());if(!ground)return;
       e.stopImmediatePropagation();e.preventDefault();controls.enabled=false;
       drag={id:v.object.id,pointer:e.pointerId,origin:v.mesh.position.clone(),offset:v.mesh.position.clone().sub(ground),startX:e.clientX,startY:e.clientY};
-      canvas.setPointerCapture(e.pointerId);latest.current.onSelect(v.object.id);
+      canvas.setPointerCapture(e.pointerId);selectedId=v.object.id;latest.current.onSelect(v.object.id);
     };
     const move=(e:PointerEvent)=>{
       if(!drag||e.pointerId!==drag.pointer)return;e.stopImmediatePropagation();e.preventDefault();
@@ -168,19 +170,21 @@ export default function CameraTable3D(props:Props){
     const up=(e:PointerEvent)=>finish(e,true),cancel=(e:PointerEvent)=>finish(e,false);
     canvas.addEventListener('pointerdown',down,true);canvas.addEventListener('pointermove',move,true);canvas.addEventListener('pointerup',up,true);canvas.addEventListener('pointercancel',cancel,true);canvas.addEventListener('lostpointercapture',cancel,true);
     const visibility=()=>{if(document.hidden&&frame){cancelAnimationFrame(frame);frame=0;}else invalidate();};
+    const keydown=(e:KeyboardEvent)=>{if(e.ctrlKey||e.metaKey||e.altKey||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable=true]'))return;const key=e.key.toLowerCase();const p=latest.current;if(key==='0'){e.preventDefault();resetMode();return;}if(p.readonly||drag)return;if(key==='d'){e.preventDefault();p.onDraw();}else if(selectedId&&(key==='f'||key==='t')){const v=visuals.get(selectedId);if(v&&eligible(v.object)){e.preventDefault();p.onCardAction(selectedId,key==='f'?'flip':'tap');}}};
+    window.addEventListener('keydown',keydown);
     const lost=(e:Event)=>{e.preventDefault();setError('3D graphics context lost. Return to overhead view.');};
     canvas.addEventListener('webglcontextlost',lost);document.addEventListener('visibilitychange',visibility);
     api.current={update,mode:()=>{update();resetMode();}};update();resetMode();
     return()=>{disposed=true;api.current=null;observer.disconnect();if(frame)cancelAnimationFrame(frame);
-      document.removeEventListener('visibilitychange',visibility);canvas.removeEventListener('webglcontextlost',lost);
+      window.removeEventListener('keydown',keydown);document.removeEventListener('visibilitychange',visibility);canvas.removeEventListener('webglcontextlost',lost);
       canvas.removeEventListener('pointerdown',down,true);canvas.removeEventListener('pointermove',move,true);canvas.removeEventListener('pointerup',up,true);canvas.removeEventListener('pointercancel',cancel,true);canvas.removeEventListener('lostpointercapture',cancel,true);
       controls.dispose();for(const v of visuals.values())v.face?.element.remove();for(const g of geometries.values())g.dispose();for(const m of materials.values())m.dispose();renderer.dispose();canvas.remove();css.domElement.remove();};
   },[]);
-  useEffect(()=>{api.current?.update();},[props.state,props.seat,props.actorId,props.readonly]);
+  useEffect(()=>{api.current?.update();},[props.state,props.seat,props.actorId,props.readonly,props.materials]);
   useEffect(()=>{api.current?.mode();},[props.mode]);
-  return <div ref={host} className="seneternal-perspective-stage" aria-label={props.mode==='tcg'?'Angled tabletop camera':'Free orbit tabletop camera'} style={{position:'absolute',inset:0,zIndex:140,overflow:'hidden',background:'#171b1a',touchAction:'none'}} onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>e.preventDefault()} onWheel={e=>e.stopPropagation()}>
+  return <div ref={host} className="seneternal-perspective-stage" data-camera-mode={props.mode} aria-label={props.mode==='tcg'?'Angled tabletop camera':'Free orbit tabletop camera'} style={{position:'absolute',inset:0,zIndex:140,overflow:'hidden',background:'#171b1a',touchAction:'none'}} onPointerDown={e=>e.stopPropagation()} onContextMenu={e=>e.preventDefault()} onWheel={e=>e.stopPropagation()}>
     <div style={{position:'absolute',top:12,left:'50%',transform:'translateX(-50%)',zIndex:2,maxWidth:'85%',padding:'5px 10px',background:'#19201de8',border:'1px solid #b49762',borderRadius:6,color:'#f0d7a0',fontSize:12,textAlign:'center',pointerEvents:'none'}}>
-      {props.mode==='tcg'?'Angled · drag empty space to pan · scroll to zoom':'Free camera · right-drag to orbit · drag empty space to pan · scroll / pinch to zoom'} · Experimental
+      {props.mode==='tcg'?'Angled · drag empty space to pan · scroll to zoom':'Free camera · right-drag to orbit · drag empty space to pan · scroll / pinch to zoom'} · 0 resets camera · Esc returns overhead
     </div>
     {error&&<div role="alert" style={{position:'absolute',inset:0,zIndex:3,display:'grid',placeContent:'center',gap:12,textAlign:'center',background:'#19201d',color:'#f0d7a0'}}><span>{error}</span><button type="button" onClick={props.onExit}>Return to overhead</button></div>}
   </div>;
