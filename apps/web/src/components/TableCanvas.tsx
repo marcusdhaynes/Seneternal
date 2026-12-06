@@ -1,4 +1,4 @@
-import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider} from '../lib/tableCameraProjection';
+import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
@@ -1321,7 +1321,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
   onCastleReady:(button:Container)=>void,onMergeReady:(button:Container)=>void,handPlayMode:boolean,
   tableMaterials:TableMaterials,textureQuality:TextureQuality,customFloorPattern:string|null,getSolidContacts:BookSolidContacts,onOpenDeckbuilder:(intent:DeckboxIntent)=>void,showOpponentDrawers=false,showOpponentDrawerContents=false):Map<number,Container>|null{
   const backdrop=new Graphics().rect(0,0,BOARD_W,BOARD_W).fill(0x142723);
-  board.addChild(backdrop);
+  backdrop.label='canonical-floor-backdrop';board.addChild(backdrop);
   const overlay=(surface:keyof TableMaterials,polygon?:number[])=>{
     const selected=tableMaterials[surface];
     const custom=surface==='floor'&&selected==='custom-pattern'&&!!customFloorPattern;
@@ -1331,7 +1331,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     // Every finish is a real world-space repeating material, never a
     // single enlarged raster stretched over the entire octagonal table.
     const sprite=new TilingSprite({texture,width:BOARD_W,height:BOARD_W});
-    if(surface==='floor'){sprite.width=BOARD_W*2;sprite.height=BOARD_W*2;sprite.position.set(-BOARD_CENTER,-BOARD_CENTER);}
+    if(surface==='floor'){sprite.label='canonical-floor-texture';sprite.width=BOARD_W*2;sprite.height=BOARD_W*2;sprite.position.set(-BOARD_CENTER,-BOARD_CENTER);}
     sprite.eventMode='none';
     const targetTileWidth=custom?Math.min(800,texture.width*.36):
       id==='gray-felt-tile'?240:
@@ -1355,6 +1355,7 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
   const illuminate=(surface:'floor'|'felt'|'rim',polygon?:number[])=>{
     const texture=tabletopLight(surface);if(!texture)return;
     const light=new Sprite({texture});light.width=BOARD_W;light.height=BOARD_W;
+    if(surface==='floor')light.label='canonical-floor-light';
     light.eventMode='none';board.addChild(light);
     if(polygon){const mask=new Graphics().poly(polygon).fill(0xffffff);
       mask.eventMode='none';board.addChild(mask);light.mask=mask;}
@@ -2887,7 +2888,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       // Decode material/control assets and initialize the GPU in parallel.
       // The old serial chain started all image requests only after WebGL
       // and both control-reference decoders completed.
-      const rendererInit=app.init({width:Math.max(100,mount.current?.clientWidth??window.innerWidth),height:Math.max(100,mount.current?.clientHeight??window.innerHeight),backgroundColor:0x101e1d,antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),preference:'webgl',autoDensity:true});
+      const rendererInit=app.init({width:Math.max(100,mount.current?.clientWidth??window.innerWidth),height:Math.max(100,mount.current?.clientHeight??window.innerHeight),backgroundColor:0x101e1d,backgroundAlpha:0,antialias:true,resolution:Math.min(window.devicePixelRatio||1,2),preference:'webgl',autoDensity:true});
       const textureLoading=Promise.allSettled([
         preloadEmeraldFeltTexture(),preloadGrayFeltTexture(),
         preloadApprovedViewControl('castle'),preloadApprovedViewControl('eye'),
@@ -2897,6 +2898,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       for(const result of textureLoads)if(result.status==='rejected')
         console.warn('Bundled felt texture unavailable:',result.reason);
       if(disposed){app.destroy(true);return;}
+      app.renderer.background.alpha=1;
       const scene=new Container(),board=new Container();board.position.set(BOARD_CENTER,BOARD_CENTER);board.pivot.set(BOARD_CENTER,BOARD_CENTER);
       scene.addChild(board);app.stage.addChild(scene);
       // Never expose an empty renderer while React constructs its first scene.
@@ -3221,6 +3223,43 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     // Expose the exact existing twelve-sided table footprint and original
     // rim material to the native mesh renderer. No parallel game scene.
     const solidHost=mount.current;
+    const floorSprite=board.children.find(n=>n.label==='canonical-floor-texture') as TilingSprite|undefined;
+    const floorLight=board.children.find(n=>n.label==='canonical-floor-light') as Sprite|undefined;
+    const floorBackdrop=board.children.find(n=>n.label==='canonical-floor-backdrop');
+    const sourceOf=(texture:Texture):FloorSource|null=>{
+      const source=texture.source.resource;
+      return source instanceof HTMLCanvasElement||source instanceof HTMLImageElement||
+        typeof ImageBitmap!=='undefined'&&source instanceof ImageBitmap||
+        typeof OffscreenCanvas!=='undefined'&&source instanceof OffscreenCanvas?source:null;
+    };
+    let nativeFloorEnabled=false;
+    const toggleFloor=(enabled:boolean)=>{
+      if(nativeFloorEnabled===enabled)return;
+      nativeFloorEnabled=enabled;
+      for(const n of [floorSprite,floorLight,floorBackdrop])if(n&&!n.destroyed)n.renderable=!enabled;
+      app.renderer.background.alpha=enabled?0:1;
+    };
+    if(solidHost)setTableFloorProvider(solidHost,{
+      active:toggleFloor,
+      read:()=>{
+        if(!floorSprite||floorSprite.destroyed||seatGroups)return null;
+        const texture=sourceOf(floorSprite.texture);
+        if(!texture)return null;
+        // Host dimensions are the unprojected viewport, never the transformed
+        // canvas bounding rectangle. World coordinates come from Pixi itself.
+        const sx=solidHost.clientWidth/app.screen.width,sy=solidHost.clientHeight/app.screen.height;
+        const point=(n:Container,x:number,y:number)=>{const p=n.toGlobal(new Point(x,y));return {x:p.x*sx,y:p.y*sy};};
+        const origin=point(floorSprite,0,0),r=point(floorSprite,1,0),d=point(floorSprite,0,1);
+        const rs=Math.hypot(r.x-origin.x,r.y-origin.y),ds=Math.hypot(d.x-origin.x,d.y-origin.y);
+        if(!(rs>0&&ds>0))return null;
+        const lightTexture=floorLight&&!floorLight.destroyed?sourceOf(floorLight.texture):null;
+        return {texture,origin,right:{x:(r.x-origin.x)/rs,y:(r.y-origin.y)/rs},
+          down:{x:(d.x-origin.x)/ds,y:(d.y-origin.y)/ds},
+          tileWidth:floorSprite.texture.width*floorSprite.tileScale.x*rs,
+          tileHeight:floorSprite.texture.height*floorSprite.tileScale.y*ds,depth:32*rs,
+          light:lightTexture&&floorLight?{texture:lightTexture,origin:point(floorLight,0,0),width:BOARD_W*rs,height:BOARD_W*ds}:undefined};
+      }
+    });
     if(solidHost)setTableSolidProvider(solidHost,()=>{
       if(board.destroyed||seatGroups||!activeTableProjection(solidHost))return null;
       const rect=tableCanvasRect(app.canvas),sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
@@ -4353,7 +4392,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
     return ()=>{
-      if(solidHost)setTableSolidProvider(solidHost,null);
+      if(solidHost){toggleFloor(false);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
       syncCameraArtwork.current=()=>{};
       session.current?.app.ticker.remove(syncCardArtwork);
       app.ticker.remove(motionTick);window.removeEventListener(MOTION_EVENT,receiveMotion);
