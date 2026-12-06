@@ -743,7 +743,10 @@ try{
  page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.error('Native camera console:',m.text());});
  const game=createGame('tcg','local',false);
  const cells=tcgMatCells(0),cell=cells.find(c=>c.row===1&&c.column===1),other=cells.find(c=>c.row===2&&c.column===1);
- const image='http://127.0.0.1:5173/hand-smoke.svg';
+ // Serve actual deterministic image bytes, as the hand/flight suites do.
+ // A missing fixture cannot qualify native texture upload.
+ const image='http://127.0.0.1:5173/native-camera-art.svg';
+ await page.route('**/native-camera-art.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="248" height="352" viewBox="0 0 248 352"><rect width="248" height="352" rx="18" fill="#234c48"/><rect x="12" y="12" width="224" height="328" rx="12" fill="none" stroke="#d8b979" stroke-width="5"/><path d="M124 52L194 176L124 300L54 176Z" fill="#d8b979"/><circle cx="124" cy="176" r="38" fill="#326962"/></svg>'}));
  game.objects.push({id:'native-camera-card',kind:'card',name:'Native Camera Card',x:cell.x,y:cell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:1,matSeat:0,faceUrl:image,backUrl:image},{id:'native-camera-card-two',kind:'card',name:'Native Camera Card Two',x:other.x,y:other.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:2,matSeat:0,faceUrl:image,backUrl:image});
  await page.addInitScript(g=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-smoke',title:'Camera smoke',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
@@ -759,6 +762,7 @@ try{
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game);
  const before=await state();
  await mkdir('ci-diagnostics',{recursive:true});
+ await page.waitForFunction(()=>['native-camera-card','native-camera-card-two'].every(id=>{const img=document.querySelector('img[data-game-card-id="'+id+'"]');return img?.complete&&img.naturalWidth>0;}));
  await page.screenshot({path:'ci-diagnostics/camera-overhead-reference.png'});
  await toggle.click();
  await stage.waitFor({state:'visible'});
