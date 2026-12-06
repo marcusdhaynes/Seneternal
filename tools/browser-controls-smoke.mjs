@@ -753,6 +753,8 @@ try{
  const stage=page.locator('.seneternal-perspective-stage');
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game);
  const before=await state();
+ await mkdir('ci-diagnostics',{recursive:true});
+ await page.screenshot({path:'ci-diagnostics/camera-overhead-reference.png'});
  await toggle.click();
  await stage.waitFor({state:'visible'});
  try{await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);}
@@ -760,6 +762,10 @@ try{
  assert.equal(await stage.getAttribute('data-camera-mode'),'tcg');
  await page.waitForFunction(()=>document.querySelector('.seneternal-camera-surface>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
+ const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
+ await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
+ assert.equal(await native.evaluate(n=>getComputedStyle(n).transform),'none','Native solids must not be distorted by the planar compositor');
+ await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
  const projection=await page.locator('.seneternal-camera-surface').evaluate(n=>{
    const style=getComputedStyle(n),matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
    const host=n.closest('.pixi-host'),w=host.clientWidth,h=host.clientHeight;
@@ -806,8 +812,11 @@ try{
   await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-orbit-failure.json',JSON.stringify(info,null,2));
   console.error('Camera orbit diagnostics:',info);try{await page.screenshot({path:'ci-diagnostics/camera-orbit-failure.png',timeout:15000});}catch{}throw error;
  }
+ await page.screenshot({path:'ci-diagnostics/camera-native-orbit.png'});
  await page.keyboard.press('Escape');
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
+ await page.waitForFunction(()=>!document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace);
+ await page.screenshot({path:'ci-diagnostics/camera-overhead-restored.png'});
  assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
  assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');
  console.log('PASS: fixed and free shared-surface cameras, same live canvas, orbit input, exact overhead restoration, unchanged game state');
