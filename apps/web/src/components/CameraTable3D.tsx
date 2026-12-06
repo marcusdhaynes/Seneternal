@@ -78,7 +78,7 @@ export default function CameraTable3D(props:Props){
     const resetMode=()=>{
       const p=latest.current;const origin=tcgMatOrigin(p.seat);const target=p.mode==='tcg'?coord(origin.x,origin.y):new THREE.Vector3();
       const outward=coord(origin.x,origin.y).normalize();
-      const distance=p.mode==='tcg'?Math.max(720,Math.max(TCG_MAT_WIDTH/camera.aspect,TCG_MAT_HEIGHT)*1.55):4800;
+      const distance=p.mode==='tcg'?Math.max(720,Math.max(TCG_MAT_WIDTH/camera.aspect,TCG_MAT_HEIGHT)*1.7):Math.min(8500,Math.max(4800,5000/camera.aspect));
       const tilt=p.mode==='tcg'?Math.PI/6:Math.PI/4;
       controls.target.copy(target);
       camera.position.copy(target).addScaledVector(outward,Math.sin(tilt)*distance);camera.position.y=distance*Math.cos(tilt);
@@ -119,7 +119,7 @@ export default function CameraTable3D(props:Props){
           const mesh=isCard?box(width,depth,height,0xd8cfb5):o.kind==='die'?box(24*scale,depth,24*scale,o.color||'#e0d4b9'):cylinder(16*scale,depth,o.color||'#c6a66b',16);
           mesh.userData={id:o.id,signature};objects.add(mesh);
           const face=isCard?new CSS3DObject(faceElement(o,width,height)):undefined;
-          if(face)cssScene.add(face);
+          if(face){face.element.style.pointerEvents='none';cssScene.add(face);}
           v={mesh,face,object:o,depth};visuals.set(o.id,v);
         }
         v.object=o;v.mesh.position.copy(coord(o.x,o.y));v.mesh.position.y=4+depth/2+level*(depth+.2);v.mesh.rotation.y=-angle(o);
