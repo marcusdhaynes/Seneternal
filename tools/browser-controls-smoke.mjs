@@ -739,6 +739,8 @@ try{
  if(suite==='all'||suite==='camera'){
  const page=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
  page.setDefaultTimeout(60000);
+ page.on('pageerror',e=>console.error('Native camera browser error:',e));
+ page.on('console',m=>{if(m.type()==='error'||m.type()==='warning')console.error('Native camera console:',m.text());});
  const game=createGame('tcg','local',false);
  const cells=tcgMatCells(0),cell=cells.find(c=>c.row===1&&c.column===1),other=cells.find(c=>c.row===2&&c.column===1);
  const image='http://127.0.0.1:5173/hand-smoke.svg';
@@ -766,7 +768,11 @@ try{
  await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
  const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
- await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
+ try{ await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
+ }catch(error){
+  const details=await page.locator('.pixi-host').evaluate(n=>({dataset:{...n.dataset},native:n.querySelector('.seneternal-static-dice-3d')?.outerHTML,originalCanvas:window.__originalTableCanvas?.outerHTML.slice(0,800)}));
+  console.error('Native handoff failed',JSON.stringify(details));await writeFile('ci-diagnostics/native-handoff-failure.json',JSON.stringify(details,null,2));await page.screenshot({path:'ci-diagnostics/native-handoff-failure.png'}).catch(()=>{});throw error;
+ }
  assert.equal(await native.evaluate(n=>getComputedStyle(n).transform),'none','Native solids must not be distorted by the planar compositor');
  const assertFloor=async()=>{
   try{
