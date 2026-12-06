@@ -6,7 +6,7 @@ let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
 const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
 assert.ok([1,2].includes(tableDpr),'Unsupported tabletop benchmark DPR');
-assert.ok(['all','controls','table','flight','deck'].includes(suite),'Unknown browser suite');
+assert.ok(['all','controls','table','flight','deck','camera'].includes(suite),'Unknown browser suite');
 try{
  for(let i=0;i<80;i++){try{if((await fetch('http://127.0.0.1:5173/test-fixtures/controls.html')).ok)break;}catch{}await new Promise(r=>setTimeout(r,250));}
  browser=await chromium.launch({headless:process.env.SENETERNAL_HEADFUL!=='1',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
@@ -708,5 +708,46 @@ try{
   console.error('Deck drop diagnostics:',JSON.stringify(diagnostic));try{await deckPage.screenshot({path:'ci-diagnostics/deck-drop-failure.png',timeout:15000});}catch{}throw error;
  }
  await deckPage.close();
+ }
+ if(suite==='all'||suite==='camera'){
+ const page=await browser.newPage({viewport:{width:1280,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
+ page.setDefaultTimeout(60000);
+ const game=createGame('tcg','local',false);
+ await page.addInitScript(g=>{
+  localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-smoke',title:'Camera smoke',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
+  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
+ },game);
+ await page.goto('http://127.0.0.1:5173/');
+ const overhead=page.locator('.pixi-host>canvas').first();
+ await overhead.waitFor({state:'visible',timeout:120000});
+ const toggle=page.getByRole('button',{name:/Camera: .*Switch camera view/});
+ await toggle.waitFor({state:'visible'});
+ await page.evaluate(()=>{window.__originalTableCanvas=document.querySelector('.pixi-host>canvas');window.__originalTableView=document.querySelector('.pixi-host')?.dataset.tableView;});
+ const stage=page.locator('.seneternal-perspective-stage');
+ const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game);
+ const before=await state();
+ await toggle.click();
+ await stage.waitFor({state:'visible'});
+ await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);
+ assert.equal(await stage.getAttribute('data-camera-mode'),'tcg');
+ await page.waitForFunction(()=>document.querySelector('.pixi-host')?.inert===true);
+ await page.waitForTimeout(500);
+ const idle=await stage.getAttribute('data-camera-frames');
+ await page.waitForTimeout(500);
+ assert.equal(await stage.getAttribute('data-camera-frames'),idle,'Idle perspective renderer continued drawing');
+ await toggle.click();
+ await page.waitForFunction(()=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraMode==='free');
+ const canvas=stage.locator('canvas');
+ const b=await canvas.boundingBox();assert.ok(b);
+ const old=Number(await stage.getAttribute('data-camera-frames'));
+ await page.mouse.move(b.x+b.width*.5,b.y+b.height*.4);await page.mouse.down({button:'right'});
+ await page.mouse.move(b.x+b.width*.6,b.y+b.height*.46,{steps:5});await page.mouse.up({button:'right'});
+ await page.waitForFunction(n=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>n,old);
+ await page.keyboard.press('Escape');
+ await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
+ assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
+ assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');
+ console.log('PASS: fixed and free camera, idle rendering, orbit input, exact overhead canvas restoration, unchanged game state');
+ await page.close();
  }
 }finally{await browser?.close();vite.kill();}
