@@ -55,3 +55,16 @@ test('real elevation creates parallax and overhead has no planar distortion',()=
  const flat=makeTableProjection(1280,900,0,0);
  assert.deepEqual(projectTablePoint(flat,440,300),{x:440,y:300});
 });
+
+import {buildNativeTableGeometry,tablePhysicalDimensions} from '../../../apps/web/src/lib/tableSolidGeometry.ts';
+test('physical table retains exact overhead footprint and uses closed three-dimensional timber surfaces and six supports',()=>{
+ const points=Array.from({length:12},(_,i)=>({x:640+410*Math.cos(i*Math.PI/6),y:450+410*Math.sin(i*Math.PI/6)}));
+ const {depth,floorDepth}=tablePhysicalDimensions(.25);
+ const g=buildNativeTableGeometry(points,900,depth,floorDepth,190);
+ assert.equal(g.legs,6);assert.equal(g.positions.length/3,g.uv.length/2);assert.equal(g.positions.length,g.colors.length);
+ assert.equal(g.top.length,10*9);
+ assert.ok([...g.positions,...g.uv,...g.colors,...g.top].every(Number.isFinite));
+ assert.equal(Math.min(...g.positions.filter((_,i)=>i%3===2)),-floorDepth);
+ assert.equal(Math.max(...g.positions.filter((_,i)=>i%3===2)),0);
+ for(let i=0;i<g.top.length;i+=3){assert.equal(g.top[i+2],0);assert.ok(points.some(p=>Math.hypot(p.x-g.top[i],900-p.y-g.top[i+1])<1e-8));}
+});

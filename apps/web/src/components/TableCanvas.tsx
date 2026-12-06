@@ -1,3 +1,4 @@
+import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
 import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
@@ -1408,10 +1409,10 @@ function drawBackground(board:Container,layers:TablePaintLayers,state:GameState,
     // Broad soft cast shadow and tighter contact shadow give the table
     // believable elevation. The original twelve-sided footprint is intact.
     const shadow=roomShadowSprite(points);
-    if(shadow)board.addChild(shadow);
+    if(shadow){shadow.label='canonical-room-shadow';board.addChild(shadow);}
     const apron=points.flatMap(p=>[p.x+5,p.y+12]);
-    board.addChild(new Graphics().poly(apron).fill(0x17120e)
-      .stroke({color:0x080809,width:7}));
+    const flatApron=new Graphics().poly(apron).fill(0x17120e).stroke({color:0x080809,width:7});
+    flatApron.label='canonical-flat-apron';board.addChild(flatApron);
     board.addChild(new Graphics().poly(pts).fill(COLORS.woodDark)
       .stroke({color:0x110f0c,width:10}));
     board.addChild(new Graphics().poly(rimPts).fill(COLORS.wood));
@@ -3226,6 +3227,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     const floorSprite=board.children.find(n=>n.label==='canonical-floor-texture') as TilingSprite|undefined;
     const floorLight=board.children.find(n=>n.label==='canonical-floor-light') as Sprite|undefined;
     const floorBackdrop=board.children.find(n=>n.label==='canonical-floor-backdrop');
+    const roomShadow=board.children.find(n=>n.label==='canonical-room-shadow') as Sprite|undefined;
+    const flatApron=board.children.find(n=>n.label==='canonical-flat-apron');
     const sourceOf=(texture:Texture):FloorSource|null=>{
       const source=texture.source.resource;
       return source instanceof HTMLCanvasElement||source instanceof HTMLImageElement||
@@ -3236,7 +3239,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     const toggleFloor=(enabled:boolean)=>{
       if(nativeFloorEnabled===enabled)return;
       nativeFloorEnabled=enabled;
-      for(const n of [floorSprite,floorLight,floorBackdrop])if(n&&!n.destroyed)n.renderable=!enabled;
+      for(const n of [floorSprite,floorLight,floorBackdrop,roomShadow,flatApron])if(n&&!n.destroyed)n.renderable=!enabled;
       app.renderer.background.alpha=enabled?0:1;
     };
     if(solidHost)setTableFloorProvider(solidHost,{
@@ -3253,11 +3256,13 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         const rs=Math.hypot(r.x-origin.x,r.y-origin.y),ds=Math.hypot(d.x-origin.x,d.y-origin.y);
         if(!(rs>0&&ds>0))return null;
         const lightTexture=floorLight&&!floorLight.destroyed?sourceOf(floorLight.texture):null;
+        const shadowTexture=roomShadow&&!roomShadow.destroyed?sourceOf(roomShadow.texture):null;
         return {texture,origin,right:{x:(r.x-origin.x)/rs,y:(r.y-origin.y)/rs},
           down:{x:(d.x-origin.x)/ds,y:(d.y-origin.y)/ds},
           tileWidth:floorSprite.texture.width*floorSprite.tileScale.x*rs,
-          tileHeight:floorSprite.texture.height*floorSprite.tileScale.y*ds,depth:32*rs,
-          light:lightTexture&&floorLight?{texture:lightTexture,origin:point(floorLight,0,0),width:BOARD_W*rs,height:BOARD_W*ds}:undefined};
+          tileHeight:floorSprite.texture.height*floorSprite.tileScale.y*ds,depth:tablePhysicalDimensions(rs).floorDepth,
+          light:lightTexture&&floorLight?{texture:lightTexture,origin:point(floorLight,0,0),width:BOARD_W*rs,height:BOARD_W*ds}:undefined,
+          shadow:shadowTexture&&roomShadow?{texture:shadowTexture,origin:point(roomShadow,0,0),width:roomShadow.width*rs,height:roomShadow.height*ds}:undefined};
       }
     });
     if(solidHost)setTableSolidProvider(solidHost,()=>{
@@ -3280,7 +3285,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const tile=['walnut','oak','mahogany','wood'].some(wood=>id.includes(wood))?910:
         id==='slate'||id==='marble'?1040:id.includes('slate')||id.includes('marble')?860:
         id.startsWith('brushed-')?670:id.includes('felt')?240:720;
-      return {points,depth:32*scale,tilePixels:tile*scale,texture:source};
+      return {points,...tablePhysicalDimensions(scale),tilePixels:tile*scale,texture:source};
     });
     // Permanent native radial, parented to the player's seat/playmat.
     // Its transform is inherited directly from Pixi, without DOM camera

@@ -17,7 +17,13 @@ export function createNativeTableFloor(host:HTMLElement,before:HTMLElement){
  floor.style.cssText='position:absolute;left:0;top:0;z-index:0;pointer-events:none;transform-origin:0 0;transition:none!important;animation:none!important;display:none;background-repeat:repeat;';
  const light=document.createElement('img');light.draggable=false;light.alt='';
  light.style.cssText='position:absolute;pointer-events:none;max-width:none;max-height:none;display:none;transition:none!important;animation:none!important;';
- floor.appendChild(light);host.insertBefore(floor,before);
+ // The canonical overhead light map has opaque edges; in an oblique
+ // room view feather those edges instead of painting a floating rectangle.
+ light.style.maskImage='radial-gradient(ellipse at center,#000 0%,#000 48%,transparent 72%)';
+ light.style.webkitMaskImage=light.style.maskImage;
+ const shadow=document.createElement('img');shadow.draggable=false;shadow.alt='';
+ shadow.style.cssText='position:absolute;pointer-events:none;max-width:none;max-height:none;display:none;transition:none!important;animation:none!important;';
+ floor.append(light,shadow);host.insertBefore(floor,before);
  let key='';
  const sync=(projection:TableProjection)=>{
   try{
@@ -40,8 +46,8 @@ export function createNativeTableFloor(host:HTMLElement,before:HTMLElement){
    const x=origin.x+right.x*left+down.x*top,y=origin.y+right.y*left+down.y*top;
    const matrix=new DOMMatrix(projection.css).multiply(new DOMMatrix([
     right.x,right.y,0,0,down.x,down.y,0,0,0,0,1,0,x,y,-depth,1]));
-   const url=sourceUrl(snap.texture),lightUrl=snap.light?sourceUrl(snap.light.texture):'';
-   const next=[matrix.toString(),w,h,tileWidth,tileHeight,url,lightUrl,snap.light?.origin.x,snap.light?.origin.y,snap.light?.width,snap.light?.height].join('|');
+   const url=sourceUrl(snap.texture),lightUrl=snap.light?sourceUrl(snap.light.texture):'',shadowUrl=snap.shadow?sourceUrl(snap.shadow.texture):'';
+   const next=[matrix.toString(),w,h,tileWidth,tileHeight,url,lightUrl,snap.light?.origin.x,snap.light?.origin.y,snap.light?.width,snap.light?.height,shadowUrl,snap.shadow?.origin.x,snap.shadow?.origin.y,snap.shadow?.width,snap.shadow?.height].join('|');
    if(next!==key){
     key=next;floor.style.width=w+'px';floor.style.height=h+'px';
     floor.style.backgroundImage='url('+JSON.stringify(url)+')';
@@ -51,6 +57,9 @@ export function createNativeTableFloor(host:HTMLElement,before:HTMLElement){
      const at=local(snap.light.origin);light.src=lightUrl;light.style.left=(at.x-left)+'px';light.style.top=(at.y-top)+'px';
      light.style.width=snap.light.width+'px';light.style.height=snap.light.height+'px';light.style.display='block';
     }else light.style.display='none';
+    if(snap.shadow){
+     const at=local(snap.shadow.origin);shadow.src=shadowUrl;shadow.style.left=(at.x-left+depth*.10)+'px';shadow.style.top=(at.y-top+depth*.13)+'px';shadow.style.width=snap.shadow.width+'px';shadow.style.height=snap.shadow.height+'px';shadow.style.display='block';
+    }else shadow.style.display='none';
    }
    floor.style.display='block';enableNativeFloor(host,true);host.dataset.nativeFloor='true';
   }catch{

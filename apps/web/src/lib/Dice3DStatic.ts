@@ -1,3 +1,4 @@
+import {buildNativeTableGeometry} from './tableSolidGeometry';
 import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose,getTableSolid} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
  * during Cannon throws. Pixi owns hit testing; this canvas owns only visuals.
@@ -76,7 +77,7 @@ export function createStaticDice3D(
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
   const tableWallGeometry=new THREE.BufferGeometry();
   const tableTopGeometry=new THREE.BufferGeometry();
-  const tableWallMaterial=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0xd6c9ba,toneMapped:false});
+  const tableWallMaterial=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,color:0xffffff,vertexColors:true,toneMapped:false});
   const tableTopMaterial=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:true,side:THREE.DoubleSide});
   const tableWall=new THREE.Mesh(tableWallGeometry,tableWallMaterial);
   const tableTopDepth=new THREE.Mesh(tableTopGeometry,tableTopMaterial);
@@ -97,25 +98,14 @@ export function createStaticDice3D(
       wallTexture.wrapS=wallTexture.wrapT=THREE.RepeatWrapping;
       wallTexture.needsUpdate=true;tableWallMaterial.map=wallTexture;tableWallMaterial.needsUpdate=true;
     }
-    const key=JSON.stringify([height,solid.points,solid.depth,solid.tilePixels]);
+    const key=JSON.stringify([height,solid.points,solid.depth,solid.floorDepth,solid.tilePixels]);
     if(key===wallKey)return;wallKey=key;
-    const xyz:number[]=[],uv:number[]=[],top:number[]=[];
-    const tile=Math.max(.001,solid.tilePixels);
-    let run=0;
-    for(let i=0;i<solid.points.length;i++){
-      const a=solid.points[i],b=solid.points[(i+1)%solid.points.length];
-      const len=Math.hypot(b.x-a.x,b.y-a.y);
-      const A=[a.x,height-a.y,0],B=[b.x,height-b.y,0],C=[b.x,height-b.y,-solid.depth],D=[a.x,height-a.y,-solid.depth];
-      xyz.push(...A,...B,...C,...A,...C,...D);
-      const u=run/tile,v=(run+len)/tile,t=solid.depth/tile;
-      uv.push(u,0,v,0,v,t,u,0,v,t,u,t);run+=len;
-      if(i>0&&i<solid.points.length-1){
-        const p=solid.points[0];top.push(p.x,height-p.y,0,...A,...B);
-      }
-    }
-    tableWallGeometry.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-    tableWallGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    tableTopGeometry.setAttribute('position',new THREE.Float32BufferAttribute(top,3));
+    const geometry=buildNativeTableGeometry(solid.points,height,solid.depth,solid.floorDepth,solid.tilePixels);
+    tableWallGeometry.setAttribute('position',new THREE.Float32BufferAttribute(geometry.positions,3));
+    tableWallGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(geometry.uv,2));
+    tableWallGeometry.setAttribute('color',new THREE.Float32BufferAttribute(geometry.colors,3));
+    tableTopGeometry.setAttribute('position',new THREE.Float32BufferAttribute(geometry.top,3));
+    renderer.domElement.dataset.tableLegs=String(geometry.legs);
   };
   const shadowCanvas=document.createElement('canvas');
   shadowCanvas.width=64;shadowCanvas.height=64;
@@ -615,7 +605,7 @@ export function createStaticDice3D(
       renderer.render(scene,perspectiveCamera);
     }else{
       tableWall.visible=tableTopDepth.visible=false;
-      delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;
+      delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
       renderer.render(scene,camera);
     }
     drawHoverPreview(hoverTarget,rect);
