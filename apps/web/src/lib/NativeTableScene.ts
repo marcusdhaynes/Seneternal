@@ -73,7 +73,7 @@ function planes(mask:Container|undefined,h:number,sx:number,sy:number){
  return ps.map((a,i)=>{const b=ps[(i+1)%4],normal=new THREE.Vector3(-(b.y-a.y),b.x-a.x,0).normalize();if(normal.dot(center.clone().sub(a))<0)normal.negate();return new THREE.Plane().setFromNormalAndCoplanarPoint(normal,a);});
 }
 function dispose(r:MeshRecord){
- r.generation++;if(r.image){delete r.image.dataset.nativeArt;delete r.image.dataset.nativeHeight;}
+ r.generation++;if(r.image){delete r.image.dataset.nativeArt;delete r.image.dataset.nativeHeight;r.image.style.removeProperty('--native-art-height');}
  r.group.removeFromParent();
  for(const mesh of [r.face,r.side,r.art]){mesh.geometry.dispose();mesh.material.map?.dispose();mesh.material.dispose();}
 }
@@ -177,7 +177,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  };
  const updateArtwork=(r:MeshRecord,a:NativeAsset)=>{
   const image=a.art,url=image?.currentSrc||image?.src||'';
-  if(r.image&&r.image!==image){delete r.image.dataset.nativeArt;delete r.image.dataset.nativeHeight;}
+  if(r.image&&r.image!==image){delete r.image.dataset.nativeArt;delete r.image.dataset.nativeHeight;r.image.style.removeProperty('--native-art-height');}
   r.image=image;
   if(url===r.url){if(image&&r.art.visible)image.dataset.nativeArt='true';return;}
   r.generation++;r.url=url;r.art.visible=false;r.art.material.map?.dispose();r.art.material.map=null;if(image)delete image.dataset.nativeArt;
@@ -193,7 +193,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  const sync=(projection:TableProjection)=>{
   const source=sources.get(host);
   if(!source||!syncRoom(projection)){clear();host.dataset.nativeScene='unavailable';return false;}
-  const assets=source.assets().filter(a=>shown(a.node));
+  const assets=source.assets().filter(a=>{if(!shown(a.node))return false;const b=a.node.getLocalBounds();return Number.isFinite(b.width+b.height)&&b.width>=.5&&b.height>=.5;});
   const keep=new Set(assets.map(a=>a.key));
   for(const [key,r] of records)if(!keep.has(key)){dispose(r);records.delete(key);}
   const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
@@ -213,7 +213,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    const clip=planes(a.clip,h,sx,sy);
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
    r.side.material.transparent=a.node.alpha<.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
-   updateArtwork(r,a);if(a.art)a.art.dataset.nativeHeight=String((a.base+a.depth+.035)*z);
+   updateArtwork(r,a);if(a.art){const height=(a.base+a.depth+.035)*z;a.art.dataset.nativeHeight=String(height);a.art.style.setProperty('--native-art-height',height+'px');}
   }
   const ready=missing===0&&mats>=source.expectedMats;
   root.visible=ready;
