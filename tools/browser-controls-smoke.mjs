@@ -765,6 +765,18 @@ try{
  const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
  await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
  assert.equal(await native.evaluate(n=>getComputedStyle(n).transform),'none','Native solids must not be distorted by the planar compositor');
+ const assertFloor=async()=>{
+  await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.nativeFloor==='true');
+  const uncovered=await page.locator('.seneternal-native-floor').evaluate(n=>{
+   const w=n.clientWidth,h=n.clientHeight,host=n.closest('.pixi-host');
+   const m=new DOMMatrixReadOnly(getComputedStyle(n).transform);
+   const p=[[0,0],[w,0],[w,h],[0,h]].map(([x,y])=>{const q=m.transformPoint(new DOMPoint(x,y));return [q.x/q.w,q.y/q.w];});
+   const inside=(x,y)=>{const signs=p.map((a,i)=>{const b=p[(i+1)%p.length];return (b[0]-a[0])*(y-a[1])-(b[1]-a[1])*(x-a[0]);});return signs.every(v=>v>=-.01)||signs.every(v=>v<=.01);};
+   return [[0,0],[host.clientWidth,0],[host.clientWidth,host.clientHeight],[0,host.clientHeight]].filter(([x,y])=>!inside(x,y));
+  });
+  assert.deepEqual(uncovered,[],'Canonical floor must cover the complete viewport, not the rotated original canvas rectangle');
+ };
+ await assertFloor();
  await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
  const projection=await page.locator('.seneternal-camera-surface').evaluate(n=>{
    const style=getComputedStyle(n),matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
@@ -812,10 +824,12 @@ try{
   await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-orbit-failure.json',JSON.stringify(info,null,2));
   console.error('Camera orbit diagnostics:',info);try{await page.screenshot({path:'ci-diagnostics/camera-orbit-failure.png',timeout:15000});}catch{}throw error;
  }
+ await assertFloor();
  await page.screenshot({path:'ci-diagnostics/camera-native-orbit.png'});
  await page.keyboard.press('Escape');
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace);
+ assert.equal(await page.locator('.seneternal-native-floor').count(),0,'Native floor must be removed in overhead');
  await page.screenshot({path:'ci-diagnostics/camera-overhead-restored.png'});
  assert.ok(await page.evaluate(()=>document.querySelector('.pixi-host>canvas')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.tableView===window.__originalTableView&&!document.querySelector('.pixi-host')?.inert),'Overhead canvas or view was replaced');
  assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');
