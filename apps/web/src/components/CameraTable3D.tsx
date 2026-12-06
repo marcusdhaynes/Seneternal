@@ -12,6 +12,16 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   const node=marker.current,host=node?.parentElement?.querySelector<HTMLElement>('.pixi-host');
   if(!node||!host)return;
   const surface=document.createElement('div');surface.className='seneternal-camera-surface';
+  // The camera matrix and inverse pointer mapping must change atomically.
+  // In reduced-motion mode the global stylesheet gives every element a
+  // .01ms transition duration, which activates the default "all" property
+  // even on this otherwise unanimated surface. A transitioning transform
+  // overrides even an !important transform and returns an interpolated
+  // computed matrix. Disable interpolation on this plane only.
+  surface.style.setProperty('transition-property','none','important');
+  surface.style.setProperty('transition-duration','0s','important');
+  surface.style.setProperty('transition-delay','0s','important');
+  surface.style.setProperty('animation','none','important');
   host.prepend(surface);
   let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI/4,yaw=0;
   const adopt=()=>{
@@ -33,11 +43,15 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    const reference=projectTablePoint(p,width*.25,height*.25);
    const mapped=actual.transformPoint(new DOMPoint(width*.25,height*.25));
    const error=Math.hypot(mapped.x/mapped.w-reference.x,mapped.y/mapped.w-reference.y);
-   node.dataset.cameraProjection=applied;
    if(actual.is2D||!Number.isFinite(error)||error>1){
-     node.dataset.cameraError='Perspective transform not applied: '+applied;
+     node.dataset.cameraError='Perspective transform not applied (error '+error+'): '+applied;
+     // Do not leave an unaccepted visual transform paired with the previous
+     // inverse mapping. Restore the last verified presentation, if any.
+     const accepted=host.style.getPropertyValue('--table-camera-projection');
+     surface.style.setProperty('transform',accepted||'none','important');
      return;
    }
+   node.dataset.cameraProjection=applied;
    delete node.dataset.cameraError;
    setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
    host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frameCount.current);
