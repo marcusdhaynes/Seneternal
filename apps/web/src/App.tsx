@@ -22,7 +22,7 @@ import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expir
 import {runLua,SAMPLE_LUA} from '@seneternal/lua';
 import TableCanvas from './components/TableCanvas';
 import type {CameraMode} from './components/CameraTable3D';
-const PerspectiveTable=lazy(()=>import('./components/CameraTable3D').catch(()=>({default:({onExit}:{onExit:()=>void})=><div role="alert" style={{position:'absolute',inset:0,zIndex:140,display:'grid',placeContent:'center',background:'#19201d',color:'#f0d7a0'}}>Camera failed to load.<button onClick={onExit}>Return to overhead</button></div>})));
+const PerspectiveTable=lazy(()=>import('./components/CameraTable3D'));
 const CAMERA_LABELS:Record<CameraMode,string>={flat:'Overhead',tcg:'Angled TCG',free:'Free orbit'};
 class CameraBoundary extends Component<{children:ReactNode;onExit:()=>void},{failed:boolean}>{
   state={failed:false};

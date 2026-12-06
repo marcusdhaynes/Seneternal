@@ -3243,7 +3243,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             'Action radial',expanded?'Show actions':'Hide actions'),
           ()=>selectedSet.current.size?String(selectedSet.current.size):selectedRef.current?'1':'Actions',playmat.sideBoxStyle??'walnut',id=>{controlPointer.current=id;restartSelectionIdle.current();},{
           placement:saved,hubRadius:VIEW_BUTTON_RADIUS/(prefs.size/100),followViewport:prefs.lockSize||prefs.corner!=='none',positionLocked:prefs.corner!=='none',
-          screenToParent:(x,y)=>{const rect=tableCanvasRect(app.canvas);return parent.toLocal(tableStagePoint(app,x,y));},
+          screenToParent:(x,y)=>parent.toLocal(tableStagePoint(app,x,y)),
           drop:(x,y,collapsed)=>{const local=tcgMatLocal(x,y,seat);const p=snapRadial(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,collapsed,playmatRadialDockLine(TCG_MAT_HEIGHT));return {position:tcgMatWorld(p.x,p.y,seat),placement:p};},
           fit:(home,radius,docked,collapsed)=>{
             // Project the exact native local axes, not a guessed CSS zoom.
@@ -5389,7 +5389,6 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(heldPointer.current!==null||onCardMenu(event.target)||event.button!==0)return;
       const active=session.current,eye=eyeHitTarget.current;
       if(active&&eye&&!eye.destroyed&&eye.visible&&eye.eventMode!=='none'&&event.target===active.app.canvas){
-        const rect=tableCanvasRect(active.app.canvas);
         const point=eye.toLocal(tableStagePoint(active.app,event.clientX,event.clientY));
         if(eye.hitArea?.contains(point.x,point.y)){
           event.preventDefault();event.stopPropagation();event.stopImmediatePropagation();
