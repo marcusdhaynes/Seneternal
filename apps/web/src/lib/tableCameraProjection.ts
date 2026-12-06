@@ -70,5 +70,5 @@ export function tableCanvasRect(canvas:HTMLCanvasElement):DOMRect{
 export function tableLocalPointer(node:Element,x:number,y:number):CameraPoint{
  const host=node.closest('.pixi-host')??node;
  const p=active.get(host),r=host.getBoundingClientRect();
- return p?unprojectTablePoint(p,x-r.left,y-r.top):{x:x-r.left,y:y-r.top};
+ return p&&(host as HTMLElement).dataset.nativeScene==='ready'?unprojectTablePoint(p,x-r.left,y-r.top):{x:x-r.left,y:y-r.top};
 }
