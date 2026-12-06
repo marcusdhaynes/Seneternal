@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [controls, table, flight, deck]
+        suite: [controls, table, flight, deck, camera]
     concurrency:
       group: seneternal-browser-${{ matrix.suite }}-${{ github.ref }}
       cancel-in-progress: true
