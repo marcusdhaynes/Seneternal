@@ -5145,3 +5145,12 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-camera-surface>.seneternal-deck-draw img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none}
 .seneternal-camera-surface>.seneternal-deck-draw:is(:hover,:focus-visible,:active){filter:none}
 .seneternal-camera-surface>.seneternal-deck-draw{min-width:var(--seneternal-control-size)!important;min-height:var(--seneternal-control-size)!important}
+
+/* Native camera: the flat canvas is an input target only, never the visual
+ * source for the perspective renderer. Screen-space hand stays above it. */
+.pixi-host[data-native-scene="ready"]>canvas:not(.seneternal-static-dice-3d){opacity:0!important;transform:none!important}
+.pixi-host[data-projected-camera] .seneternal-camera-surface{z-index:90;transform-style:preserve-3d}
+.pixi-host[data-projected-camera]:not([data-native-scene="ready"]) .seneternal-camera-surface{visibility:hidden}
+.pixi-host[data-native-scene="ready"] .seneternal-camera-surface>img[data-native-art="true"],
+.pixi-host[data-native-scene="ready"] .seneternal-camera-surface>.seneternal-coin-above-card{visibility:hidden!important}
+.pixi-host[data-native-scene="ready"] .seneternal-camera-surface>img[data-game-card-id]{translate:0 0 var(--native-art-height,0px)}
