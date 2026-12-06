@@ -7,12 +7,13 @@ export type {CameraMode} from '../lib/tableCameraProjection';
 const WORLD_NODES='canvas,img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx';
 export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
  const marker=useRef<HTMLDivElement>(null);
+ const frameCount=useRef(0);
  useEffect(()=>{
   const node=marker.current,host=node?.parentElement?.querySelector<HTMLElement>('.pixi-host');
   if(!node||!host)return;
   const surface=document.createElement('div');surface.className='seneternal-camera-surface';
   host.prepend(surface);
-  let disposed=false,frame=0,frames=0,tilt=mode==='tcg'?Math.PI/6:Math.PI/4,yaw=0;
+  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI/4,yaw=0;
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
   };
@@ -39,7 +40,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    }
    delete node.dataset.cameraError;
    setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
-   host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frames);
+   host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frameCount.current);
   };
   const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(apply);};
   const observer=new MutationObserver(adopt);observer.observe(host,{childList:true});
@@ -49,6 +50,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    if(mode!=='free'||e.button!==2||!(e.target instanceof Element)||!host.contains(e.target))return;
    if(e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs'))return;
    e.preventDefault();e.stopImmediatePropagation();orbit={id:e.pointerId,x:e.clientX,y:e.clientY};
+   node.dataset.cameraOrbit='active';
    try{host.setPointerCapture(e.pointerId);}catch{}
   };
   const move=(e:PointerEvent)=>{
@@ -59,7 +61,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   };
   const up=(e:PointerEvent)=>{
    if(!orbit||orbit.id!==e.pointerId)return;
-   e.stopImmediatePropagation();orbit=null;
+   e.stopImmediatePropagation();orbit=null;delete node.dataset.cameraOrbit;
    try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}
   };
   const context=(e:MouseEvent)=>{if(mode==='free'&&e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
@@ -73,6 +75,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
    window.removeEventListener('contextmenu',context,true);window.removeEventListener('keydown',key);
    if(orbit){try{if(host.hasPointerCapture(orbit.id))host.releasePointerCapture(orbit.id);}catch{}}
+   delete node.dataset.cameraFrames;delete node.dataset.cameraProjection;delete node.dataset.cameraError;delete node.dataset.cameraOrbit;
    setTableProjection(host,null);delete host.dataset.projectedCamera;host.style.removeProperty('--table-camera-projection');
    // Return precisely the same nodes to the original host. No canvas
    // recreation, texture reload or gameplay state mutation.
