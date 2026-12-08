@@ -25,7 +25,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   host.prepend(surface);
   surface.style.setProperty('transform-style','preserve-3d');
   surface.style.setProperty('z-index','90');
-  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI/4,yaw=0;
+  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18,yaw=0;
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
   };
@@ -81,7 +81,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}
   };
   const context=(e:MouseEvent)=>{if(mode==='free'&&e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
-  const key=(e:KeyboardEvent)=>{if(e.key==='0'){yaw=0;tilt=mode==='tcg'?Math.PI/6:Math.PI/4;schedule();}};
+  const key=(e:KeyboardEvent)=>{if(e.key==='0'){yaw=0;tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18;schedule();}};
   window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);
   window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
   window.addEventListener('contextmenu',context,true);window.addEventListener('keydown',key);

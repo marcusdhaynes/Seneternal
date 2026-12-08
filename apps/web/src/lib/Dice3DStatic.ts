@@ -565,6 +565,11 @@ export function createStaticDice3D(
     if(projection){
       const pose=perspectiveCameraPose(projection.pose);
       perspectiveCamera.fov=pose.fov;perspectiveCamera.aspect=pose.aspect;
+      // Fit the depth buffer to the physical room. A .1 near plane at a
+      // 3000px camera distance quantizes thin mats and floor shadows into
+      // alternating strips. This preserves actual geometric separation.
+      perspectiveCamera.near=Math.max(1,projection.pose.distance/8);
+      perspectiveCamera.far=projection.pose.distance*16;
       perspectiveCamera.position.set(...pose.position);
       perspectiveCamera.up.set(...pose.up);
       perspectiveCamera.lookAt(...pose.target);

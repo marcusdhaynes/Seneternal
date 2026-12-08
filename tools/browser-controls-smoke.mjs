@@ -781,7 +781,8 @@ try{
  const assertFloor=async()=>{
   try{
    await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.nativeScene==='ready'&&Number(document.querySelector('.pixi-host')?.dataset.nativeArtworks)>=2);
-   const result=await page.locator('.pixi-host').evaluate(n=>({counts:JSON.parse(n.dataset.nativeAssets),canvasOpacity:getComputedStyle(window.__originalTableCanvas).opacity,canvasTransform:getComputedStyle(window.__originalTableCanvas).transform,projectedCanvases:n.querySelectorAll('.seneternal-camera-surface canvas').length,cssFloor:n.querySelectorAll('.seneternal-native-floor').length}));
+   const result=await page.locator('.pixi-host').evaluate(n=>({counts:JSON.parse(n.dataset.nativeAssets),topology:JSON.parse(n.dataset.nativeTopology),canvasOpacity:getComputedStyle(window.__originalTableCanvas).opacity,canvasTransform:getComputedStyle(window.__originalTableCanvas).transform,projectedCanvases:n.querySelectorAll('.seneternal-camera-surface canvas').length,cssFloor:n.querySelectorAll('.seneternal-native-floor').length}));
+   assert.equal(result.topology.independent,true,'Floor and physical table must be sibling objects with an independent table pivot');assert.equal(result.topology.feet,6);assert.ok(result.topology.tableDepth>0&&result.topology.tableBottom>result.topology.floorZ,'Table body must be raised above the floor');assert.ok(result.topology.footError<.01,'Every support must contact the independent floor');
    assert.equal(result.counts.floor,1);assert.equal(result.counts.felt,1);assert.equal(result.counts.rim,1);assert.equal(result.counts.supports,6);
    assert.equal(result.counts.mat,12);assert.ok(result.counts.cards>=2);assert.ok(result.counts.drawer>=2);assert.ok(result.counts.book>=1);
    assert.equal(result.counts.missing,0);assert.equal(result.canvasOpacity,'0');assert.equal(result.canvasTransform,'none');

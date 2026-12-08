@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {Container,Rectangle,type Application} from 'pixi.js';
-import {getTableFloor,getTableSolid,unprojectTableHeight,type TableProjection,type FloorSource,type CameraPoint} from './tableCameraProjection';
+import {getTableFloor,getTableSolid,type TableProjection,type FloorSource,type CameraPoint} from './tableCameraProjection';
 import {buildNativeTableGeometry} from './tableSolidGeometry';
 
 /** Each item is a distinct physical asset, not a region of a viewport
@@ -96,7 +96,10 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  const root=new THREE.Group();root.name='Native tabletop simulation';root.visible=false;scene.add(root);
  const room=new THREE.Group();room.name='Room';root.add(room);
  const table=new THREE.Group();table.name='Physical table';root.add(table);
- const objects=new THREE.Group();objects.name='Individual tabletop assets';root.add(objects);
+ const objects=new THREE.Group();objects.name='Individual tabletop assets';table.add(objects);
+ // All tabletop components share a real, independent table-local pivot.
+ // The floor remains in the sibling room group and cannot inherit this transform.
+ const tableOrigin=new THREE.Vector3();
  const records=new Map<string,MeshRecord>();
  const makeSurface=(name:string,parent:THREE.Group,color=0xffffff)=>{
   const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,toneMapped:false}));
@@ -104,10 +107,17 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  };
  const floor=makeSurface('Floor',room),felt=makeSurface('Felt inset',table),rim=makeSurface('Wooden rim',table),edge=makeSurface('Timber edge',table,0x342b23);
  const inlay=makeSurface('Brass inlay',table,0xd6b681);
- const shadow=makeSurface('Table cast shadow',room);shadow.material.transparent=true;shadow.material.depthWrite=false;shadow.renderOrder=-100;
- const timberMaterial=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,toneMapped:false});
+ const shadow=makeSurface('Table cast shadow',room);shadow.material.transparent=true;shadow.material.depthWrite=false;shadow.material.opacity=.42;shadow.material.polygonOffset=true;shadow.material.polygonOffsetFactor=-1;shadow.material.polygonOffsetUnits=-2;shadow.renderOrder=-100;
+ const timberMaterial=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2});
  const apron=new THREE.Mesh(new THREE.BufferGeometry(),timberMaterial);apron.name='Wooden apron';apron.frustumCulled=false;table.add(apron);
  const legs=new THREE.Group();legs.name='Separate timber supports';table.add(legs);
+ const contacts=new THREE.Group();contacts.name='Floor contact shadows';room.add(contacts);
+ const contactCanvas=document.createElement('canvas');contactCanvas.width=contactCanvas.height=64;
+ const ctx=contactCanvas.getContext('2d')!;
+ const gradient=ctx.createRadialGradient(32,32,4,32,32,32);gradient.addColorStop(0,'rgba(0,0,0,.65)');gradient.addColorStop(.4,'rgba(0,0,0,.38)');gradient.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=gradient;ctx.fillRect(0,0,64,64);
+ const contactMaterial=new THREE.MeshBasicMaterial({map:texture(contactCanvas),transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-4});
+ const tableLocal=(g:THREE.BufferGeometry)=>g.translate(-tableOrigin.x,-tableOrigin.y,0);
+ const topology=()=>{root.updateMatrixWorld(true);const floorBounds=new THREE.Box3().setFromObject(floor),tableBounds=new THREE.Box3().setFromObject(apron);const feet=legs.children.map(leg=>new THREE.Box3().setFromObject(leg).min.z);return {independent:floor.parent===room&&table.parent===root&&room.parent===root&&objects.parent===table,closed:legs.children.length===6,tableDepth:tableBounds.max.z-tableBounds.min.z,tableBottom:tableBounds.min.z,floorZ:floorBounds.min.z,footError:Math.max(...feet.map(z=>Math.abs(z-floorBounds.min.z))),feet:feet.length};};
  let floorSource:unknown,rimSource:unknown,feltSource:unknown,shadowSource:unknown,roomKey='',tableKey='',shadowKey='',stopped=false;
  const setMap=(m:THREE.MeshBasicMaterial,source:FloorSource,repeat=true)=>{m.map?.dispose();m.map=texture(source,repeat);m.needsUpdate=true;};
  const syncRoom=(projection:TableProjection)=>{
@@ -116,9 +126,10 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   if(floorSource!==f.texture){floorSource=f.texture;setMap(floor.material,f.texture);}
   if(rimSource!==s.rim.texture){rimSource=s.rim.texture;setMap(rim.material,s.rim.texture);setMap(timberMaterial,s.rim.texture);}
   if(feltSource!==s.felt.texture){feltSource=s.felt.texture;setMap(felt.material,s.felt.texture);}
-  const corners=[[0,0],[w,0],[w,h],[0,h]].map(([x,y])=>unprojectTableHeight(projection,x,y,-f.depth));
-  if(corners.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return false;
-  const l=Math.min(...corners.map(p=>p.x))-100,r=Math.max(...corners.map(p=>p.x))+100,t=Math.min(...corners.map(p=>p.y))-100,b=Math.max(...corners.map(p=>p.y))+100;
+  // Stationary room geometry: the same floor stays beneath the table as
+  // the camera orbits. Give it sufficient extent for all supported angles.
+  const extent=Math.max(w,h,f.depth)*8;
+  const l=w/2-extent,r=w/2+extent,t=h/2-extent,b=h/2+extent;
   const key=JSON.stringify([l,r,t,b,f.origin,f.right,f.down,f.tileWidth,f.tileHeight,f.depth,h]);
   if(key!==roomKey){
    roomKey=key;const p:number[]=[],uv:number[]=[];
@@ -132,23 +143,33 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    const key=JSON.stringify([x,y,a.width,a.height,f.right,f.down,f.depth,h]);
    if(key!==shadowKey){
     shadowKey=key;const p:number[]=[],uv:number[]=[];
-    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){p.push(x+f.right.x*u*a.width+f.down.x*v*a.height,h-y-f.right.y*u*a.width-f.down.y*v*a.height,-f.depth+.01);uv.push(u,1-v);}
+    for(const [u,v] of [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]){p.push(x+f.right.x*u*a.width+f.down.x*v*a.height,h-y-f.right.y*u*a.width-f.down.y*v*a.height,-f.depth+.08);uv.push(u,1-v);}
     replaceGeometry(shadow,geometry(p,uv));
    }
   }
-  const tableSignature=JSON.stringify([s.points,s.depth,s.floorDepth,s.tilePixels,s.rim.origin,s.rim.right,s.rim.down,s.rim.tileWidth,s.felt.tileWidth,h]);
+  const tableSignature=JSON.stringify([s.points,s.depth,f.depth,s.tilePixels,s.rim.origin,s.rim.right,s.rim.down,s.rim.tileWidth,s.felt.tileWidth,h]);
   if(tableSignature!==tableKey){
    tableKey=tableSignature;
-   replaceGeometry(edge,polygonGeometry(s.points,h,0,s.rim,1,.991));
-   replaceGeometry(rim,polygonGeometry(s.points,h,.015,s.rim,.991,.972));
-   replaceGeometry(felt,polygonGeometry(s.points,h,.008,s.felt,.972));
-   replaceGeometry(inlay,polygonGeometry(s.points,h,.04,s.rim,.973,.9715));
-   const data=buildNativeTableGeometry(s.points,h,s.depth,s.floorDepth,s.tilePixels);
-   const apronVertices=s.points.length*5*6,legVertices=3*4*6;
-   const segment=(start:number,count:number)=>geometry(data.positions.slice(start*3,(start+count)*3),data.uv.slice(start*2,(start+count)*2),data.colors.slice(start*3,(start+count)*3));
-   replaceGeometry(apron,segment(0,apronVertices));
-   for(const child of [...legs.children]){(child as THREE.Mesh).geometry.dispose();child.removeFromParent();}
-   for(let i=0;i<data.legs;i++){const leg=new THREE.Mesh(segment(apronVertices+i*legVertices,legVertices),timberMaterial);leg.name='Timber support '+(i+1);leg.frustumCulled=false;legs.add(leg);}
+   const center=s.points.reduce((p,v)=>({x:p.x+v.x/s.points.length,y:p.y+v.y/s.points.length}),{x:0,y:0});
+   tableOrigin.set(center.x,h-center.y,0);table.position.copy(tableOrigin);
+   const topOffset=Math.max(.035,s.depth*.001);
+   replaceGeometry(edge,tableLocal(polygonGeometry(s.points,h,topOffset,s.rim,1,.991)));
+   replaceGeometry(rim,tableLocal(polygonGeometry(s.points,h,topOffset*2,s.rim,.991,.972)));
+   replaceGeometry(felt,tableLocal(polygonGeometry(s.points,h,topOffset,s.felt,.972)));
+   replaceGeometry(inlay,tableLocal(polygonGeometry(s.points,h,topOffset*3,s.rim,.973,.9715)));
+   const data=buildNativeTableGeometry(s.points,h,s.depth,f.depth,s.tilePixels);
+   const segment=({start,count}:{start:number;count:number})=>tableLocal(geometry(data.positions.slice(start*3,(start+count)*3),data.uv.slice(start*2,(start+count)*2),data.colors.slice(start*3,(start+count)*3)));
+   replaceGeometry(apron,segment(data.apron));
+   for(const child of [...legs.children,...contacts.children]){(child as THREE.Mesh).geometry.dispose();child.removeFromParent();}
+   data.supports.forEach((part,i)=>{
+    const leg=new THREE.Mesh(segment(part),timberMaterial);leg.name='Timber support '+(i+1);leg.frustumCulled=false;legs.add(leg);
+    leg.geometry.computeBoundingBox();const bounds=leg.geometry.boundingBox!;
+    const size=Math.max(bounds.max.x-bounds.min.x,bounds.max.y-bounds.min.y)*1.55;
+    const contact=new THREE.Mesh(new THREE.PlaneGeometry(size,size),contactMaterial);contact.name='Foot contact '+(i+1);
+    contact.position.set(tableOrigin.x+(bounds.min.x+bounds.max.x)/2,tableOrigin.y+(bounds.min.y+bounds.max.y)/2,-f.depth+.13);
+    contacts.add(contact);
+   });
+   host.dataset.nativeTopology=JSON.stringify(topology());
   }
   return true;
  };
@@ -188,7 +209,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  };
  const clear=()=>{
   for(const r of records.values())dispose(r);records.clear();root.visible=false;
-  delete host.dataset.nativeScene;delete host.dataset.nativeFloor;delete host.dataset.nativeAssets;delete host.dataset.nativeArtworks;
+  delete host.dataset.nativeScene;delete host.dataset.nativeFloor;delete host.dataset.nativeAssets;delete host.dataset.nativeArtworks;delete host.dataset.nativeTopology;
  };
  const sync=(projection:TableProjection)=>{
   const source=sources.get(host);
@@ -209,7 +230,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    if(!r){missing++;continue;}
    const p=a.node.toGlobal({x:0,y:0}),x=a.node.toGlobal({x:1,y:0}),y=a.node.toGlobal({x:0,y:1});
    const ax=(x.x-p.x)*sx,ay=(x.y-p.y)*sy,bx=(y.x-p.x)*sx,by=(y.y-p.y)*sy,z=Math.sqrt(Math.max(1e-12,Math.hypot(ax,ay)*Math.hypot(bx,by)));
-   r.group.matrix.set(ax,bx,0,p.x*sx,-ay,-by,0,h-p.y*sy,0,0,z,0,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
+   r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,0,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
    const clip=planes(a.clip,h,sx,sy);
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
    r.side.material.transparent=a.node.alpha<.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
@@ -218,10 +239,10 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const ready=missing===0&&mats>=source.expectedMats;
   root.visible=ready;
   host.dataset.nativeScene=ready?'ready':'building';
-  if(ready){host.dataset.nativeFloor='true';delete host.dataset.nativeSceneError;}else delete host.dataset.nativeFloor;
+  if(ready){host.dataset.nativeFloor='true';if(!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());delete host.dataset.nativeSceneError;}else delete host.dataset.nativeFloor;
   host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,cards});
   host.dataset.nativeArtworks=String([...records.values()].filter(r=>r.art.visible).length);
   return ready;
  };
- return {sync,clear,destroy:()=>{stopped=true;clear();for(const m of [floor,felt,rim,edge,inlay,shadow]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}apron.geometry.dispose();for(const leg of legs.children)(leg as THREE.Mesh).geometry.dispose();timberMaterial.map?.dispose();timberMaterial.dispose();root.removeFromParent();}};
+ return {sync,clear,destroy:()=>{stopped=true;clear();for(const m of [floor,felt,rim,edge,inlay,shadow]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}apron.geometry.dispose();for(const leg of legs.children)(leg as THREE.Mesh).geometry.dispose();timberMaterial.map?.dispose();timberMaterial.dispose();for(const c of contacts.children)(c as THREE.Mesh).geometry.dispose();contactMaterial.map?.dispose();contactMaterial.dispose();root.removeFromParent();}};
 }

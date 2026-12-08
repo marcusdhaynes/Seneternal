@@ -68,3 +68,24 @@ test('physical table retains exact overhead footprint and uses closed three-dime
  assert.equal(Math.max(...g.positions.filter((_,i)=>i%3===2)),0);
  for(let i=0;i<g.top.length;i+=3){assert.equal(g.top[i+2],0);assert.ok(points.some(p=>Math.hypot(p.x-g.top[i],900-p.y-g.top[i+1])<1e-8));}
 });
+
+
+test('each structural timber object is independently closed and all six feet meet the independent floor',()=>{
+ const points=Array.from({length:12},(_,i)=>({x:640+410*Math.cos(i*Math.PI/6),y:450+410*Math.sin(i*Math.PI/6)}));
+ const {depth,floorDepth}=tablePhysicalDimensions(.25);
+ const g=buildNativeTableGeometry(points,900,depth,floorDepth,190);
+ assert.equal(g.supports.length,6);
+ const parts=[g.apron,...g.supports];
+ assert.equal(parts.reduce((n,p)=>n+p.count,0),g.positions.length/3);
+ for(const [i,part] of parts.entries()){
+  const xyz=g.positions.slice(part.start*3,(part.start+part.count)*3),edges=new Map();
+  const key=v=>v.map(n=>n.toFixed(6)).join(',');
+  for(let j=0;j<xyz.length;j+=9){
+   const tri=[key(xyz.slice(j,j+3)),key(xyz.slice(j+3,j+6)),key(xyz.slice(j+6,j+9))];
+   for(let k=0;k<3;k++){const e=[tri[k],tri[(k+1)%3]].sort().join('|');edges.set(e,(edges.get(e)||0)+1);}
+  }
+  assert.ok([...edges.values()].every(n=>n===2),'Closed physical mesh '+i);
+  const z=xyz.filter((_,j)=>j%3===2);
+  assert.equal(Math.min(...z),i===0?-depth:-floorDepth);
+ }
+});

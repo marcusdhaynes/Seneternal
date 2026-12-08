@@ -1,5 +1,6 @@
-/** Project the canonical, already textured tabletop as one live plane.
- * No game state, scene objects, materials or card assets are copied. */
+/** Shared physical camera and inverse tabletop input projection. The native
+ * renderer owns independent room and table geometry; only object-local DOM
+ * fallbacks and controls use the matching CSS perspective. */
 export type CameraMode='flat'|'tcg'|'free';
 export type CameraPoint={x:number;y:number};
 export type CameraPose={width:number;height:number;tilt:number;yaw:number;distance:number;zoom:number};
