@@ -1,6 +1,8 @@
 /** Shared physical camera and inverse tabletop input projection. The native
  * renderer owns independent room and table geometry; only object-local DOM
  * fallbacks and controls use the matching CSS perspective. */
+/** Tilt is measured from overhead; 85° leaves a 5° elevation above the tabletop. */
+export const MAX_TABLE_CAMERA_TILT=85*Math.PI/180;
 export type CameraMode='flat'|'tcg'|'free';
 export type CameraPoint={x:number;y:number};
 export type CameraPose={width:number;height:number;tilt:number;yaw:number;distance:number;zoom:number};
@@ -25,7 +27,7 @@ function invert(m:readonly number[]):number[]{
 }
 export function makeTableProjection(width:number,height:number,tilt:number,yaw:number):TableProjection{
  const cx=width/2,cy=height/2;
- const t=Math.max(0,Math.min(Math.PI/3,tilt)),c=Math.cos(yaw),s=Math.sin(yaw);
+ const t=Math.max(0,Math.min(MAX_TABLE_CAMERA_TILT,tilt)),c=Math.cos(yaw),s=Math.sin(yaw);
  const ct=Math.cos(t),st=Math.sin(t),distance=Math.max(1,width,height)*2.4;
  // Compensate for foreshortening: center vertical card size equals the
  // original view; horizontal scale grows naturally instead of shrinking.

@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {makeTableProjection,projectTablePoint,unprojectTablePoint,projectTablePoint3D,perspectiveCameraPose} from '../../../apps/web/src/lib/tableCameraProjection.ts';
+import {MAX_TABLE_CAMERA_TILT,makeTableProjection,projectTablePoint,unprojectTablePoint,projectTablePoint3D,perspectiveCameraPose} from '../../../apps/web/src/lib/tableCameraProjection.ts';
 test('overhead projection has exact identity, angled projection has original center scale',()=>{
  const p=makeTableProjection(1280,900,0,0);assert.deepEqual(projectTablePoint(p,250,360),{x:250,y:360});
  const q=makeTableProjection(1280,900,Math.PI/6,0);
@@ -9,7 +9,7 @@ test('overhead projection has exact identity, angled projection has original cen
  assert.ok(projectTablePoint(q,641,450).x-center.x>1);
 });
 test('perspective pointer projection is invertible on desktop and mobile at all orbit angles',()=>{
- for(const [w,h] of [[1280,900],[390,844],[1920,1080]])for(const t of [.1,Math.PI/6,Math.PI/3])for(const y of [0,.7,Math.PI,5.7]){
+ for(const [w,h] of [[1280,900],[390,844],[1920,1080]])for(const t of [.1,Math.PI/6,Math.PI/3,Math.PI*4/9,MAX_TABLE_CAMERA_TILT])for(const y of [0,.7,Math.PI,5.7]){
   const p=makeTableProjection(w,h,t,y);
   for(const [x,z] of [[0,0],[w,h],[w*.37,h*.72],[w/2,h/2]]){
    const s=projectTablePoint(p,x,z),r=unprojectTablePoint(p,s.x,s.y);
@@ -34,7 +34,7 @@ test('tabletop styles parse and projected world rules retain the complete origin
 
 import {PerspectiveCamera,Vector3} from 'three';
 test('native 3D camera and canonical tabletop agree at all tested elevations and orbit angles',()=>{
- for(const [w,h] of [[1280,900],[390,844],[1920,1080]])for(const t of [0,Math.PI/6,Math.PI/3])for(const yaw of [0,.7,Math.PI,5.7]){
+ for(const [w,h] of [[1280,900],[390,844],[1920,1080]])for(const t of [0,Math.PI/6,Math.PI/3,Math.PI*4/9,MAX_TABLE_CAMERA_TILT])for(const yaw of [0,.7,Math.PI,5.7]){
   const p=makeTableProjection(w,h,t,yaw),pose=perspectiveCameraPose(p.pose);
   const camera=new PerspectiveCamera(pose.fov,pose.aspect,.1,100000);
   camera.position.set(...pose.position);camera.up.set(...pose.up);
@@ -89,3 +89,13 @@ test('each structural timber object is independently closed and all six feet mee
   assert.equal(Math.min(...z),i===0?-depth:-floorDepth);
  }
 });
+
+ test('free orbit reaches five degrees above the tabletop without crossing the surface',()=>{
+ const p=makeTableProjection(1280,900,Math.PI/2,0);
+ assert.equal(p.pose.tilt,MAX_TABLE_CAMERA_TILT);
+ const pose=perspectiveCameraPose(p.pose);
+ assert.ok(pose.position[2]>0);
+ assert.ok(Math.abs(Math.atan2(pose.position[2],Math.hypot(pose.position[0]-pose.target[0],pose.position[1]-pose.target[1]))-5*Math.PI/180)<1e-10);
+ const foot=projectTablePoint3D(p,640,450,-170),top=projectTablePoint3D(p,640,450,0);
+ assert.ok(foot.y-top.y>150,'Low orbit must reveal the vertical table structure');
+ });

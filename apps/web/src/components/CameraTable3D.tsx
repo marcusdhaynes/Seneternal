@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from 'react';
-import {makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
+import {MAX_TABLE_CAMERA_TILT,makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** Native 3D owns the room and physical objects. The original Pixi
  * canvas stays untransformed as the input surface. This small DOM layer
@@ -72,7 +72,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   const move=(e:PointerEvent)=>{
    if(!orbit||orbit.id!==e.pointerId)return;
    e.preventDefault();e.stopImmediatePropagation();
-   yaw+=(e.clientX-orbit.x)*.006;tilt=Math.max(.10,Math.min(Math.PI/3,tilt+(e.clientY-orbit.y)*.004));
+   yaw+=(e.clientX-orbit.x)*.006;tilt=Math.max(.10,Math.min(MAX_TABLE_CAMERA_TILT,tilt+(e.clientY-orbit.y)*.004));
    orbit.x=e.clientX;orbit.y=e.clientY;schedule();
   };
   const up=(e:PointerEvent)=>{
