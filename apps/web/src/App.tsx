@@ -262,7 +262,6 @@ export default function App(){
   const [tableControlPrefs,setTableControlPrefs]=useState<TableControlPrefs>(()=>{try{return normalizeTableControlPrefs(JSON.parse(localStorage.getItem('seneternal.table-control-prefs.v1')||'null'));}catch{return {...DEFAULT_TABLE_CONTROL_PREFS};}});
   useEffect(()=>{const node=chatPanel.current;if(!node||!chatPosition||!node.classList.contains('seneternal-unified-dock'))return;const fit=()=>{const root=node.parentElement;if(!root)return;node.style.left=Math.max(0,Math.min(chatPosition.x,root.clientWidth-node.offsetWidth))+'px';node.style.top=Math.max(0,Math.min(chatPosition.y,root.clientHeight-node.offsetHeight))+'px';};fit();const observer=new ResizeObserver(fit);observer.observe(node);if(node.parentElement)observer.observe(node.parentElement);return()=>observer.disconnect();},[chatPosition,chatOpen,rosterOpen,userMenu,tableControlPrefs.controlMode]);
   useEffect(()=>{try{localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify(tableControlPrefs));}catch{}},[tableControlPrefs]);
-  useEffect(()=>{if(cameraMode==='flat')return;const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();setCameraMode('flat');}};window.addEventListener('keydown',escape,true);return()=>window.removeEventListener('keydown',escape,true);},[cameraMode]);
   const changeControlMode=(mode:'card'|'radial')=>{setCameraMode('flat');setTableControlPrefs(p=>({...p,controlMode:mode}));setUserMenu(false);setChatOpen(false);setRosterOpen(false);setViewRequest(undefined);setFocusExpanded(false);};
   const [showOpponentDrawers,setShowOpponentDrawers]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawers.v1')==='true';}catch{return false;}});
   const [showOpponentDrawerContents,setShowOpponentDrawerContents]=useState(()=>{try{return localStorage.getItem('seneternal.show-opponent-drawer-content.v1')==='true';}catch{return false;}});
@@ -1155,7 +1154,7 @@ export default function App(){
             freePlacement:playmat.freePlacement,play00:handPlayMode});
           }
         }} readonly={replayAt!==null}/>
-      {cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'&&<CameraBoundary onExit={()=>setCameraMode('flat')}><Suspense fallback={null}><PerspectiveTable mode={cameraMode}/></Suspense></CameraBoundary>}
+      {cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'&&<CameraBoundary onExit={()=>setCameraMode('flat')}><Suspense fallback={null}><PerspectiveTable mode={cameraMode} zoomSpeed={tableControlPrefs.cameraZoomSpeed??25}/></Suspense></CameraBoundary>}
       {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
       {(tableControlPrefs.controlMode==='card'||chatOpen||rosterOpen)&&<section ref={chatPanel} className={'seneternal-radial-social'+(tableControlPrefs.controlMode==='card'?' seneternal-movable-chat seneternal-unified-dock'+(!chatOpen&&!rosterOpen&&!userMenu?' is-minimized':''):'')} style={{...(tableControlPrefs.controlMode==='card'&&chatPosition?{left:chatPosition.x,top:chatPosition.y,right:'auto',bottom:'auto'}:{}),'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} aria-label={tableControlPrefs.controlMode==='card'?'Table control dock':'Table communication'}>
         {tableControlPrefs.controlMode==='card'&&<div className="seneternal-card-mode-hud">
@@ -1476,7 +1475,8 @@ export default function App(){
             </>}
             {settingsPage==='general'&&<>
               <div className="reader-block"><h3>Table Controls</h3><div className="seneternal-control-style" role="radiogroup" aria-label="Control Style">{(['radial','card'] as const).map(mode=><button type="button" key={mode} role="radio" aria-checked={tableControlPrefs.controlMode===mode} className={tableControlPrefs.controlMode===mode?'highlight':''} onClick={()=>changeControlMode(mode)}>{mode==='radial'?'Radial Controls':'Card Controls'}</button>)}</div>
-                <label>Control Transparency — {tableControlPrefs.controlTransparency}%<input type="range" min={0} max={95} value={tableControlPrefs.controlTransparency} onChange={e=>setTableControlPrefs(p=>({...p,controlTransparency:Number(e.target.value)}))}/></label>
+                <label>Camera Zoom Speed — {tableControlPrefs.cameraZoomSpeed??25}%<input aria-label="Camera zoom speed" type="range" min={5} max={100} step={5} value={tableControlPrefs.cameraZoomSpeed??25} onChange={e=>setTableControlPrefs(p=>({...p,cameraZoomSpeed:Number(e.target.value)}))}/></label>
+              <label>Control Transparency — {tableControlPrefs.controlTransparency}%<input type="range" min={0} max={95} value={tableControlPrefs.controlTransparency} onChange={e=>setTableControlPrefs(p=>({...p,controlTransparency:Number(e.target.value)}))}/></label>
 
                 {tableControlPrefs.controlMode==='radial'&&<>
                 <h3>Action Radial</h3>

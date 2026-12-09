@@ -892,6 +892,8 @@ try{
  await page.screenshot({path:'ci-diagnostics/camera-native-orbit.png'});
  await verifyNativeThrow();
  await page.keyboard.press('Escape');
+ assert.equal(await stage.getAttribute('data-camera-mode'),'free','Escape must not leave a perspective view');
+ await toggle.click();
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace);
  const restored=await overhead.evaluate(n=>({opacity:getComputedStyle(n).opacity,transition:getComputedStyle(n).transitionProperty,projected:n.closest('.pixi-host').dataset.projectedCamera,native:n.closest('.pixi-host').dataset.nativeScene,overlay:n.closest('.pixi-host').querySelector('.seneternal-camera-surface')!==null}));

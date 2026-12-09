@@ -1,3 +1,4 @@
+import {containProjectedFlight,flightProjection,flightViewport} from './flightContainment.ts';
 import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
@@ -187,11 +188,8 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         shape:new CANNON.Box(new CANNON.Vec3(dx/2,dy/2,dz/2))});
       body.position.set(x,y,z);world.addBody(body);
     }
-    const wall=28,tall=900;
-    barrier(-wall/2,height/2,tall/2,wall,height+wall*2,tall);
-    barrier(width+wall/2,height/2,tall/2,wall,height+wall*2,tall);
-    barrier(width/2,-wall/2,tall/2,width+wall*2,wall,tall);
-    barrier(width/2,height+wall/2,tall/2,width+wall*2,wall,tall);
+    // Screen edges are enforced using current clipped viewport and camera
+    // frustum after integration, not fixed overhead-space walls.
     for(const book of opt.books){
       const w=book.right-book.left,h=book.bottom-book.top;
       const thickness=Math.max(1,book.height??36);
@@ -217,14 +215,12 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       angularDamping:.11,allowSleep:true,sleepSpeedLimit:.55,sleepTimeLimit:.72});
     body.addShape(new CANNON.Cylinder(radius,radius,thickness,40),undefined,
       new CANNON.Quaternion().setFromAxisAngle(new CANNON.Vec3(1,0,0),Math.PI/2));
-    body.position.set(clamp(opt.x,0,width),
-      height-clamp(opt.y,0,height),Math.max(radius*.85,22));
+    body.position.set(flightProjection(host)?opt.x:clamp(opt.x,0,width),
+      height-(flightProjection(host)?opt.y:clamp(opt.y,0,height)),Math.max(radius*.85,22));
     body.quaternion.setFromEuler((Math.random()-.5)*.2,
       (Math.random()-.5)*.2,Math.random()*Math.PI*2);
-    const bounds=screenPolygon({left:0,right:width,top:0,bottom:height});
-    const initialExtent=coinContactExtent(radius,thickness,body.quaternion);
-    softTableBoundary(body,bounds,initialExtent,height,0,true,.35);
-    softTableBoundary(body,opt.tableEdge,initialExtent,height,0,true);
+    const contain=(dt:number)=>{const p=flightProjection(host);containProjectedFlight(body,p,flightViewport(host,width,height),opt.tableEdge,coinContactExtent(radius,thickness,body.quaternion),Math.hypot(radius,thickness/2),height,p?3.2*radius/10.3:0,dt,.35);};
+    contain(0);
     const duration=clamp(opt.durationMs/1000,.025,.22);
     const vx=clamp(opt.deltaX/duration*.52,-660,660),
       vy=clamp(-opt.deltaY/duration*.52,-660,660);
@@ -242,9 +238,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     let previous=performance.now(),elapsed=0,settledAt=0,finished=false;
     const complete=()=>{
       if(finished||ended)return;finished=true;
-      const extent=coinContactExtent(radius,thickness,body.quaternion);
-      softTableBoundary(body,bounds,extent,height,0,true,.35);
-      softTableBoundary(body,opt.tableEdge,extent,height,0,true);
+      contain(0);
       const normal=body.quaternion.vmult(new CANNON.Vec3(0,0,1));
       const q=body.quaternion;
       const rotation=Math.atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z));
@@ -267,9 +261,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       try{
         const dt=Math.max(0,Math.min(.1,(now-previous)/1000));previous=now;
         elapsed+=advanceFlightPhysics(world,dt);
-        const extent=coinContactExtent(radius,thickness,body.quaternion);
-        softTableBoundary(body,bounds,extent,height,dt,false,.35);
-        softTableBoundary(body,opt.tableEdge,extent,height,dt);
+        contain(dt);
         // With an overhead orthographic camera, pure Z motion is hidden.
         // Apply the camera's shallow-pitch projection so the real altitude
         // is visibly separated from its ground contact shadow.

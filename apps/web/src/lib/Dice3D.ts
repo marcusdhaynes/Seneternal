@@ -1,3 +1,4 @@
+import {containProjectedFlight,flightProjection} from './flightContainment.ts';
 import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
  * only while dice are airborne; the rest of Seneternal remains Pixi-based. */
@@ -194,6 +195,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     }
   };
   let currentScreenBounds=visibleViewport();
+  const contain=(body:CANNON.Body,vertices:readonly {x:number;y:number;z:number}[],scale:number,dt:number)=>{const projection=flightProjection(host),extent=rotatedContactExtent(vertices,body.quaternion),radius=Math.max(1,...vertices.map(v=>Math.hypot(v.x,v.y,v.z)));containProjectedFlight(body,projection,currentScreenBounds,opts.tableEdge,extent,radius,h,projection?3.2*scale:0,dt,.48);};
   moveScreenWalls(currentScreenBounds);
   // A hardcover is a solid raised obstacle, not a decorative overlay.
   // Rigid boxes prevent dice (including D02 flipcoins) from ghosting through
@@ -252,7 +254,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       linearDamping:.13,angularDamping:.14,
       allowSleep:true,sleepSpeedLimit:.22,sleepTimeLimit:.7});
     body.addShape(side===2?
-      new CANNON.Cylinder(r,r,4,32):convexShape(geom),
+      new CANNON.Cylinder(r,r,4*factor,32):convexShape(geom),
       undefined,side===2?new CANNON.Quaternion().setFromAxisAngle(
         new CANNON.Vec3(1,0,0),Math.PI/2):undefined);
     geom.dispose();
@@ -271,8 +273,8 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     }
     // Release directly from the die's actual position. Invisible drawer
     // walls can no longer teleport the die or reverse its throw direction.
-    body.position.set(THREE.MathUtils.clamp(startX,0,w),h-
-      THREE.MathUtils.clamp(startY,0,h),
+    body.position.set(flightProjection(host)?startX:THREE.MathUtils.clamp(startX,0,w),h-
+      (flightProjection(host)?startY:THREE.MathUtils.clamp(startY,0,h)),
       Math.max(r+6,(gentleDrop?65:48)*(source.scale??1))+i*7);
     if(source.quaternion)body.quaternion.set(...source.quaternion);
     else if(opts.heldRelease)body.quaternion.setFromEuler(0,0,0,'XYZ');
@@ -283,9 +285,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     // reflected an outward-pointing velocity at time zero, making some
     // dice launch in precisely the OPPOSITE direction to the hand.
     body.velocity.set(0,0,0);
-    const extent=rotatedContactExtent(vertices,body.quaternion);
-    softTableBoundary(body,screenPolygon(currentScreenBounds),extent,h,0,true,.63);
-    softTableBoundary(body,opts.tableEdge,extent,h,0,true);
+    contain(body,vertices,source.scale??1,0);
     // No random linear-vector rotation; tiny speed variance cannot change
     // its sign. Spin/tumbling are independent of the launch heading.
     const spread=.97+Math.random()*.06;
@@ -296,7 +296,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       launch.spinY+(Math.random()-.5)*2,
       gentleDrop?(Math.random()-.5)*.8:(Math.random()-.5)*8);
     world.addBody(body);flightGroup.add(mesh);
-    const shadow=new THREE.Mesh(new THREE.CircleGeometry(32,48),
+    const shadow=new THREE.Mesh(new THREE.CircleGeometry(r*1.45,48),
       new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.44,depthWrite:false}));
     shadow.position.z=.4;flightGroup.add(shadow);
     objects.push({sides:side,quantity:source.quantity,scale:source.scale??1,
@@ -331,9 +331,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
         winning.value;
       const rolls=Array.from({length:obj.quantity},(_,i)=>i===0?visible:rand(obj.sides));
       // Clamp once more before saving, with the full model's footprint.
-      const extent=rotatedContactExtent(obj.vertices,obj.body.quaternion);
-      softTableBoundary(obj.body,screenPolygon(currentScreenBounds),extent,h,0,true,.63);
-      softTableBoundary(obj.body,opts.tableEdge,extent,h,0,true);
+      contain(obj.body,obj.vertices,obj.scale,0);
       return {sides:obj.sides,rolls,
         x:obj.body.position.x,
         y:h-obj.body.position.y,
@@ -366,6 +364,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       previous=now;
       currentScreenBounds=visibleViewport();
       moveScreenWalls(currentScreenBounds);
+      const projected=!!flightProjection(host);for(const wall of screenWalls)wall.collisionResponse=!projected;
       elapsed+=advanceFlightPhysics(world,dt);
       const native=presentNativeFlight(host,flightGroup,scene,canvas);
       for(const obj of objects){
@@ -373,9 +372,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
         const lift=native?3.2*obj.scale:0;
         // Apply to every integration, BEFORE painting; at no point can the
         // die's full visible geometry escape any edge of the player's screen.
-        const extent=rotatedContactExtent(obj.vertices,b.quaternion);
-        softTableBoundary(b,screenPolygon(currentScreenBounds),extent,h,dt,false,.63);
-        softTableBoundary(b,opts.tableEdge,extent,h,dt);
+        contain(b,obj.vertices,obj.scale,dt);
         m.position.set(b.position.x,b.position.y,b.position.z+lift);
         m.quaternion.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
         obj.shadow.position.set(b.position.x,b.position.y,.4+lift);

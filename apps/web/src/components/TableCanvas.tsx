@@ -1,3 +1,5 @@
+import {physicalFlick} from '../lib/flightContainment';
+import {projectTablePoint3D} from '../lib/tableCameraProjection';
 import {nativeCardDepth} from '../lib/nativeCardDepth';
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
 import {setNativeAssetSource,getNativeAssetHeight,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
@@ -3612,7 +3614,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         source.eventMode='static';source.cursor='grab';
         // Click diameter agrees with larger 3D die while remaining clear
         // of its adjacent column's click target.
-        source.hitArea=new Circle(0,0,13*DICE_SOURCE_RACK_SCALE+2);
+        source.hitArea=new Circle(0,0,13*DICE_SOURCE_RACK_SCALE+6);
         source.on('pointerover',()=>{
           source.cursor='grab';if(tablePrefsRef.current.hoverZoom)staticDice3D.current?.setEmphasis('source-'+sides,true);
         });
@@ -3703,7 +3705,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         // must use that same clamp so small custom sizes remain clickable.
         const visibleSize=Math.max(.75,Math.min(1.3,coinAppearance.size));
         const sourceRadius=solidRadius(source);
-        source.hitArea=new Circle(0,0,sourceRadius);
+        source.hitArea=new Circle(0,0,sourceRadius+4);
         const sideAt=(global:Point):1|-1|0=>{
           const here=source.toLocal(global);
           if(Math.hypot(here.x,here.y)<=Math.max(5,10.3*visibleSize*1.08*sourceScale))return 0;
@@ -4402,9 +4404,13 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         if(node.label===DRAWER_COIN_LABEL){const r=solidRadius(node);add(node,key,'coin',2.5,2.4,new Rectangle(-r,-r,r*2,r*2),clip);for(const child of node.children)if(child.label==='native-drawer-caption')add(child,key+':caption','effect',0,.4,undefined,clip);return;}
         if(node.label==='canonical-drawer-body'){
           const scale=Math.max(.001,Math.abs(node.scale.x));
-          add(node,key,'drawer',10/scale,-10/scale,undefined,clip);return;
+          // Original painted timber and felt must sit above the tabletop,
+          // not inside its opaque wooden mesh. Preserve the original art.
+          const b=node.getLocalBounds().rectangle;
+          const insetX=b.width*.025,insetY=b.height*.02;
+          add(node,key,'drawer',1.1/scale,.2/scale,new Rectangle(b.x+insetX,b.y+insetY,b.width-2*insetX,b.height-2*insetY),clip);return;
         }
-        if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',6,0,undefined,clip);return;}
+        if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',2.4,.35,undefined,clip);return;}
         add(node,key,'control',1.8,3.1,undefined,clip);
       };
       for(const name of TABLE_PAINT_ORDER){
@@ -4578,7 +4584,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(controlPointer.current===e.pointerId)controlPointer.current=null;
       if(!commit){clearHeld();return;}
       const current=session.current;
-      if(current&&!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,e)){clearHeld();return;}
+      // A throw released past a boundary rebounds rather than disappearing.
       const dx=e.clientX-d.startX,dy=e.clientY-d.startY;
       const everMoved=d.history.some(p=>Math.hypot(p.x-d.startX,p.y-d.startY)>3);
       if(d.held&&!everMoved&&!gesture.flick&&Math.hypot(dx,dy)<=3){
@@ -4599,7 +4605,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const flick=gesture.flick;
       const canvasRect=(session.current?tableCanvasRect(session.current.app.canvas):undefined);
       if(!canvasRect){clearHeld();return;}
-      throwDiceNow.current(d.sides,flick?gesture.dx:0,flick?gesture.dy:0,
+      const direction=physicalFlick(activeTableProjection(session.current!.app.canvas),e.clientX-canvasRect.left,e.clientY-canvasRect.top,gesture.dx,gesture.dy);
+      throwDiceNow.current(d.sides,flick?direction.dx:0,flick?direction.dy:0,
         flick?gesture.durationMs:120,
         actual&&session.current?{x:actual.x*canvasRect.width/session.current.app.screen.width,y:actual.y*canvasRect.height/session.current.app.screen.height}:
           tableLocalPointer(session.current!.app.canvas,e.clientX,e.clientY),
@@ -4622,7 +4629,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;
       const start=d.ghost.toGlobal(new Point(0,0));
       const obstacles=solidDragObstacles(session.current.board,visuals.current,sx,sy,projectedRadius(d.ghost,sx,sy));
-      const safe=slideDrag({x:start.x*sx,y:start.y*sy},{x:point.x*sx,y:point.y*sy},obstacles);
+      const target={x:point.x*sx,y:point.y*sy};const edge=projectedTableEdge(session.current.board,sx,sy);
+      const bounded=isBattleView(viewRef.current.kind)?target:containTablePoint(target,edge,projectedRadius(d.ghost,sx,sy));
+      const safe=slideDrag({x:start.x*sx,y:start.y*sy},bounded,obstacles);
       d.ghost.position.copyFrom(session.current.board.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage));
       if(paint)staticDice3D.current?.sync();
     };
@@ -4682,7 +4691,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         // airborne renderer takes ownership. Restoring the old position
         // here caused the very visible jerk before each reroll.
         const current=session.current;
-        const outside=!!current&&!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,e);
+        const outside=false; // The physical engine contains releases beyond the table.
         if(!active.held||e.type!=='pointerup'||outside)active.piece.position.set(active.oldX,active.oldY);
         if(outside||e.type!=='pointerup'){staticDice3D.current?.setEmphasis(active.id,false);staticDice3D.current?.sync();return;}
       }
@@ -4696,8 +4705,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const actual=active.piece.toGlobal(new Point(0,0));
       const releaseX=app&&rect?rect.left+actual.x*rect.width/app.screen.width:e.clientX;
       const releaseY=app&&rect?rect.top+actual.y*rect.height/app.screen.height:e.clientY;
+      const direction=physicalFlick(app?activeTableProjection(app.canvas):undefined,e.clientX-(rect?.left??0),e.clientY-(rect?.top??0),gesture.dx,gesture.dy);
       rerollDieNow.current(active.id,releaseX,releaseY,
-        gesture.flick?gesture.dx:0,gesture.flick?gesture.dy:0,
+        gesture.flick?direction.dx:0,gesture.flick?direction.dy:0,
         gesture.flick?gesture.durationMs:120);
     };
     window.addEventListener('pointermove',move);
@@ -4830,7 +4840,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           host,width:rect.width,height:rect.height,x:px,y:py,
           radius,value:d.coinText??d.value,color:d.color,
           appearance:coinAppearance,
-          deltaX:release.dx,deltaY:release.dy,durationMs:release.durationMs,
+          ...(()=>{const v=physicalFlick(activeTableProjection(current.app.canvas),event.clientX-rect.left,event.clientY-rect.top,release.dx,release.dy);return {deltaX:v.dx,deltaY:v.dy};})(),durationMs:release.durationMs,
           books,solids,tableEdge,onLand:land,onError:fallback
         });
         coinFlights.current.add(stopFlight);
@@ -5549,6 +5559,30 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     const selectOpponent=(event:PointerEvent)=>{
       if(heldPointer.current!==null||onCardMenu(event.target)||event.button!==0)return;
       const active=session.current,eye=eyeHitTarget.current;
+      // Hit the visible physical die/coin, not its flattened ground point.
+      // Claim the gesture before Pixi's empty-space camera route runs.
+      const perspective=activeTableProjection(host);
+      if(active&&perspective&&host.dataset.nativeScene==='ready'&&event.target===active.app.canvas&&viewRef.current.kind!=='targeting'){
+        const rect=tableCanvasRect(active.app.canvas),sx=rect.width/active.app.screen.width,sy=rect.height/active.app.screen.height;
+        let best:{piece:Container;score:number;point:Point}|undefined;
+        const hit=(piece:Container,z:number,radius:number,source=false)=>{
+          if(piece.destroyed||piece.eventMode==='none'||piece.eventMode==='auto')return;
+          for(let p:Container|null=piece;p;p=p.parent)if(!p.visible||p.destroyed)return;
+          if(source){const mat=piece.parent?.parent;if(!mat)return;const local=mat.toLocal(piece.toGlobal(new Point(0,0)));if(local.x<TCG_MAT_WIDTH/2+3)return;}
+          const center=piece.toGlobal(new Point(0,0)),x=center.x*sx,y=center.y*sy,m=perspective.matrix3D;
+          const w=m[3]*x+m[7]*y+m[11]*z+m[15];if(w<=.001)return;
+          const p=projectTablePoint3D(perspective,x,y,z);if(!Number.isFinite(p.x+p.y))return;
+          const pr=Math.max(...[[radius,0,0],[-radius,0,0],[0,radius,0],[0,-radius,0],[0,0,radius],[0,0,-radius]].map(([dx,dy,dz])=>{const q=projectTablePoint3D(perspective,x+dx,y+dy,z+dz);return Math.hypot(q.x-p.x,q.y-p.y);}));
+          const distance=Math.hypot(event.clientX-rect.left-p.x,event.clientY-rect.top-p.y),reach=Math.max(event.pointerType==='touch'?23:14,Math.min(90,pr+8));
+          if(distance>reach)return;
+          const score=distance/reach;if(!best||score<best.score)best={piece,score,point:center};
+        };
+        for(const entry of staticDiceEntries.current){const piece=entry.piece;if(entry.drawerClosed||entry.live)continue;const center=piece.toGlobal(new Point(0,0)),edge=piece.toGlobal(new Point(1,0)),scale=Math.hypot((edge.x-center.x)*sx,(edge.y-center.y)*sy),r=dieContactRadius(entry.sides)*(entry.source?DICE_SOURCE_RACK_SCALE:1)*scale;
+          hit(piece,(entry.altitude??dieContactRadius(entry.sides))*(entry.source?DICE_SOURCE_RACK_SCALE:1)*scale+(entry.source?2.5:3.2)*scale,r,!!entry.source);}
+        for(const [id,piece] of visuals.current){const obj=currentState.current.objects.find(o=>o.id===id);if(obj?.tokenCoin)hit(piece,getNativeAssetHeight(piece),projectedRadius(piece,sx,sy));}
+        for(const piece of drawerCoinNodes(active.board))hit(piece,getNativeAssetHeight(piece),projectedRadius(piece,sx,sy),true);
+        if(best){cancelMatSettle();interruptFocus();panPointer.current=null;host.classList.remove('is-panning');event.preventDefault();event.stopImmediatePropagation();const {piece,point}=best;piece.emit('pointerdown',{button:event.button,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,timeStamp:event.timeStamp,global:point,stopPropagation:()=>{}});controlPointer.current=event.pointerId;return;}
+      }
       if(active&&eye&&!eye.destroyed&&eye.visible&&eye.eventMode!=='none'&&event.target===active.app.canvas){
         const point=eye.toLocal(tableStagePoint(active.app,event.clientX,event.clientY));
         if(eye.hitArea?.contains(point.x,point.y)){
@@ -5923,7 +5957,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       }
       const active=panPointer.current;
       if(!active||active.id!==event.pointerId)return;
-      if(drag.current?.pointerId===event.pointerId)return;
+      if(drag.current?.pointerId===event.pointerId||dicePointer.current?.pointerId===event.pointerId||rerollPointer.current?.pointerId===event.pointerId||tokenDrag.current?.pointerId===event.pointerId||controlPointer.current===event.pointerId)return;
       // Translation exactly follows the user's pointer in screen pixels.
       // Since it changes only the view transform, card positions are intact.
       const from=tableLocalPointer(host,active.x,active.y),to=tableLocalPointer(host,event.clientX,event.clientY);

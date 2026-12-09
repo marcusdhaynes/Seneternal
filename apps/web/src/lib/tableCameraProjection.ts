@@ -72,10 +72,10 @@ export function panFreeTableCamera(camera:FreeTableCamera,dx:number,dy:number):F
  const gain=camera.referenceDistance/camera.focalLength;
  return {...camera,eye:[camera.eye[0]+gain*(right[0]*dx-forward[0]*dy),camera.eye[1]+gain*(right[1]*dx-forward[1]*dy),camera.eye[2]]};
 }
-export function dollyFreeTableCamera(camera:FreeTableCamera,ratio:number):FreeTableCamera{
+export function dollyFreeTableCamera(camera:FreeTableCamera,ratio:number,speed=25):FreeTableCamera{
  if(!Number.isFinite(ratio)||ratio<=0)return camera;
  const {forward}=freeCameraBasis(camera.yaw,camera.tilt);
- let step=camera.referenceDistance*.55*Math.log(ratio);
+ let step=camera.referenceDistance*.55*Math.log(ratio)*Math.max(.05,Math.min(1,speed/100));
  // Bound travel on the very same ray, never by independently clamping XYZ.
  // Keep the eye above the tabletop so the planar input map stays invertible.
  const minHeight=8,maxHeight=camera.referenceDistance*8;
