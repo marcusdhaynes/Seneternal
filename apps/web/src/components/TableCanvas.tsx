@@ -751,6 +751,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     if(deckbox&&onHold)holdTimer=window.setTimeout(()=>{if(!moved&&!book.destroyed){cleanup();onHold();}},DECKBOX_HOLD_MS);
   });
 }
+const tableSettingsGears=new WeakSet<Container>();
 function drawTcgMats(
   board:Container,layers:TablePaintLayers,state:GameState,viewerSeat:number,readonly:boolean,
   opacity:number,hoverMs:number,playmat:PlaymatAppearance,labelScale:number,
@@ -1222,7 +1223,7 @@ function drawTcgMats(
       // It stays on the mat in every view, with the same 32-unit diameter
       // and 19-unit hit radius as Eye and Castle.
       const settings=new Container();
-      settings.label='table-scale-control';
+      settings.label='table-scale-control';tableSettingsGears.add(settings);
       const position=tcgSettingsButtonPosition();
       settings.position.set(position.x,position.y);
       settings.eventMode='static';
@@ -3364,7 +3365,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         paintLayers.buttons.attach(radial);
       }
     }
-    if(tableControlPrefs.controlMode==='card'){for(const node of [eyeHitTarget.current,castleHitTarget.current])if(node)waterButton(node,false,false);}
+    if(tableControlPrefs.controlMode==='card'){for(const node of [eyeHitTarget.current,castleHitTarget.current])if(node)waterButton(node,false,false);for(const node of mergeHitTargets.current)if(tableSettingsGears.has(node)){node.visible=false;node.renderable=false;node.eventMode='none';}}
     // The docked radial is rendered as a pointer-interactive HTML overlay.
     // Its geometry is synchronized to the actual mat every animation frame,
     // avoiding clipping and paint-layer invisibility of the Pixi fallback.

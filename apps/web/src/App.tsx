@@ -1163,6 +1163,7 @@ export default function App(){
           </div>
           {game.kind==='tcg'&&<button type="button" title={'Camera: '+CAMERA_LABELS[cameraMode]+' · click to switch'} aria-label={'Camera: '+CAMERA_LABELS[cameraMode]+'. Switch camera view'} aria-pressed={cameraMode!=='flat'} onClick={()=>{setFocusExpanded(false);setCameraMode(mode=>mode==='flat'?'tcg':mode==='tcg'?'free':'flat');}}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{cameraMode==='flat'?<><rect x="4" y="5" width="16" height="14" rx="1.8"/><path d="M4 12h16M12 5v14"/></>:cameraMode==='tcg'?<><path d="M6 5h12l4 14H2L6 5ZM4 12h16M12 5v14"/></>:<><path d="M12 2 21 7v10l-9 5-9-5V7l9-5ZM3 7l9 5 9-5M12 12v10"/></>}</svg></button>}
           <div className="seneternal-chat-toolstrip"><button type="button" title="Chat & Voice" aria-label="Chat and voice" aria-expanded={chatOpen} onClick={()=>{setChatOpen(v=>!v);setRosterOpen(false);setUserMenu(false);setFocusExpanded(false);}}><MessageCircle size={17}/>{!chatOpen&&chatMessages.some(m=>m.actor!==actor&&m.at>chatRead)&&<i className="seneternal-chat-unread"/>}</button></div>
+          <button type="button" className="seneternal-dock-settings" title="Settings" aria-label="Settings" onClick={()=>{setUserMenu(false);setRosterOpen(false);setChatOpen(false);setFocusExpanded(false);setSettingsPage('general');setBook('settings');}}><Settings2 size={17}/></button>
         </div>}
         {tableControlPrefs.controlMode==='radial'&&<header><strong>{rosterOpen?'Players':'Table Chat'}</strong><button aria-label="Close" onClick={()=>{setChatOpen(false);setRosterOpen(false);}}>×</button></header>}
         <div className="seneternal-dock-content" hidden={!chatOpen&&!rosterOpen&&!userMenu}>
@@ -1174,7 +1175,6 @@ export default function App(){
             <button type="button" onClick={()=>{setUserMenu(false);setRosterOpen(false);setShowAccountGames(true);setAccountOpen(true);}}><Layers size={15}/> Active Games {accountSignedIn&&<small style={{marginLeft:'auto'}}>{cloudStatus}</small>}</button>
             <button type="button" aria-expanded={rosterOpen} onClick={()=>setRosterOpen(v=>!v)}><UserRoundPlus size={15}/> Add / Remove Players</button>
             <button type="button" onClick={()=>setGamePaused(!radialPaused)}>{radialPaused?<Play size={15}/>:<Pause size={15}/>} {radialPaused?'Play':'Pause'}</button>
-            <button type="button" onClick={()=>{setUserMenu(false);setRosterOpen(false);setSettingsPage('general');setBook('settings');}}><Settings2 size={15}/> Settings</button>
             <button type="button" onClick={()=>{setUserMenu(false);setRosterOpen(false);radialTableAction('game-exit');}}><LogOut size={15}/> Exit Game</button>
           </div>}
         {chatOpen&&tableControlPrefs.controlMode==='card'&&<div className="seneternal-dock-section-title">Messages</div>}

@@ -52,11 +52,15 @@ test('held hand supports both drag directions without per-move React renders or 
  assert.match(css,/will-change:transform;transition:none/);
 });
 
-test('dock has exactly three primary controls and focus expands only on demand',()=>{
+test('dock places Settings after Chat and focus expands only on demand',()=>{
  const app=src('App.tsx'),css=src('styles.css');
  const strip=app.slice(app.indexOf('className="seneternal-card-mode-hud"'),app.indexOf("controlMode==='radial'&&<header>"));
  assert.ok(strip.indexOf('seneternal-dock-account')<strip.indexOf('seneternal-view-choice'));
  assert.ok(strip.indexOf('seneternal-view-choice')<strip.indexOf('seneternal-chat-toolstrip'));
+ assert.ok(strip.indexOf('seneternal-chat-toolstrip')<strip.indexOf('seneternal-dock-settings'));
+ assert.equal((strip.match(/className="seneternal-dock-settings"/g)||[]).length,1);
+ assert.match(strip,/seneternal-dock-settings[^\n]*setSettingsPage\('general'\);setBook\('settings'\)/);
+ assert.match(src('components/TableCanvas.tsx'),/if\(tableSettingsGears.has\(node\)\)\{node.visible=false;node.renderable=false;node.eventMode='none'/);
  assert.doesNotMatch(strip,/Add \/ Remove Players|Mute Audio|<RoomVoice/);
  assert.match(strip,/disabled=\{hidden\}/);
  assert.match(strip,/\(\['me','single','multiple'\] as const\)\.map\(kind=>/);

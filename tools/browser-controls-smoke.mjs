@@ -763,6 +763,9 @@ try{
  const stage=page.locator('.seneternal-perspective-stage');
  const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game);
  const before=await state();
+ const settingsGear=page.locator('.seneternal-card-mode-hud .seneternal-dock-settings');
+ assert.equal(await settingsGear.count(),1);
+ assert.ok(await settingsGear.evaluate(n=>n===n.parentElement.lastElementChild),'Settings must be the last segment of the gold dock');
  await mkdir('ci-diagnostics',{recursive:true});
  await page.waitForFunction(()=>['native-camera-card','native-camera-card-two'].every(id=>{const img=document.querySelector('img[data-game-card-id="'+id+'"]');return img?.complete&&img.naturalWidth>0;}));
  await page.screenshot({path:'ci-diagnostics/camera-overhead-reference.png'});
