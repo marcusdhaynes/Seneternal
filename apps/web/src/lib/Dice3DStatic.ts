@@ -46,7 +46,7 @@ interface DieVisual {
   shadow:THREE.Mesh;
   revealPlane?:THREE.Plane;
   result?:HTMLElement;
-  caption?:THREE.Sprite;
+  caption?:THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial>;
   hidden:{piece:Container;visible:boolean}[];
 }
 export interface StaticDice3DRenderer {
@@ -109,19 +109,19 @@ export function createStaticDice3D(
     }
     const texture=new THREE.CanvasTexture(text);
     texture.colorSpace=THREE.SRGBColorSpace;
-    const material=new THREE.SpriteMaterial({
-      map:texture,transparent:true,depthTest:false,depthWrite:false,
+    const material=new THREE.MeshBasicMaterial({
+      map:texture,transparent:true,alphaTest:.04,depthTest:true,depthWrite:false,side:THREE.DoubleSide,
       toneMapped:false
     });
-    const sprite=new THREE.Sprite(material);
+    const sprite=new THREE.Mesh(new THREE.PlaneGeometry(1,1),material);
     sprite.renderOrder=12;
     scene.add(sprite);
     return sprite;
   };
-  const disposeCaption=(sprite:THREE.Sprite|undefined)=>{
+  const disposeCaption=(sprite:THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial>|undefined)=>{
     if(!sprite)return;
     scene.remove(sprite);
-    const material=sprite.material as THREE.SpriteMaterial;
+    sprite.geometry.dispose();const material=sprite.material;
     material.map?.dispose();material.dispose();
   };
 
@@ -365,7 +365,7 @@ export function createStaticDice3D(
         (visual.shadow.material as THREE.Material).clippingPlanes=[plane];
         if(e.caption&&!visual.caption)visual.caption=makeCaption(e.caption);
         if(visual.caption){
-          (visual.caption.material as THREE.SpriteMaterial).clippingPlanes=[plane];
+          visual.caption.material.clippingPlanes=[plane];
         }
       }else{
         // The source die can now be borrowed during pickup. Clear every
@@ -516,10 +516,10 @@ export function createStaticDice3D(
       visual.group.scale.setScalar(sf);
       if(visual.caption){
         const captionAt=visual.piece.toGlobal({x:0,y:DICE_RACK_LABEL_OFFSET});
-        visual.caption.position.set(captionAt.x*xScale,h-captionAt.y*yScale,1.2);
+        visual.caption.position.set(captionAt.x*xScale,h-captionAt.y*yScale,projection?Math.max(.15,scale*2.65):1.2);
         // No hover zoom: the caption stays on its original drawer baseline.
         visual.caption.scale.set(42*scale,DICE_RACK_LABEL_HEIGHT*scale,1);
-        (visual.caption.material as THREE.SpriteMaterial).rotation=-ownerAngle;
+        visual.caption.rotation.z=-ownerAngle;
         visual.caption.visible=true;
       }
       const opacity=entry.source||replaying||entry.live?1:
@@ -592,9 +592,11 @@ export function createStaticDice3D(
   };
   const onCameraExit=()=>sync(true);
   host.addEventListener('seneternal-camera-exit',onCameraExit);
+  host.addEventListener('seneternal-camera-update',onCameraExit);
   const destroy=()=>{
     if(stopped)return;
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
+    host.removeEventListener('seneternal-camera-update',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
     unregisterFlightStage();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();

@@ -9,6 +9,6 @@ export function microHandGeometry(count:number,cardWidth:number,scale:number,rai
  const width=cardWidth*Math.max(0,Math.min(1,scale));
  const margin=8+12*scale;
  const available=Math.max(0,Math.min(100,railWidth-width-2*margin));
- const step=Math.min(width*.44,available/Math.max(1,count-1));
+ const step=Math.min(width*.24,available/Math.max(1,count-1));
  return {width:Math.max(44,width+step*Math.max(0,count-1)+2*margin),step,cardWidth:width,margin};
 }

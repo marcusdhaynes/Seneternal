@@ -6,7 +6,7 @@ import {buildNativeTableGeometry} from './tableSolidGeometry';
 /** Each item is a distinct physical asset, not a region of a viewport
  * screenshot. Pixi supplies the exact artwork and authoritative transforms;
  * the perspective renderer owns all visual geometry and depth. */
-export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect';
+export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect'|'pull';
 export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
 type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
 const sources=new WeakMap<HTMLElement,AssetSource>();
@@ -32,6 +32,7 @@ function localQuad(r:Rectangle,z:number){
 }
 function replaceGeometry(mesh:THREE.Mesh,g:THREE.BufferGeometry){mesh.geometry.dispose();mesh.geometry=g;}
 function roundedOutline(r:Rectangle,kind:NativeKind){
+ if(kind==='pull'){const {x,y,width:w,height:h}=r;return [[.03,.10],[.22,.10],[.49,.18],[.78,.22],[.89,.40],[.89,.60],[.78,.78],[.49,.82],[.22,.90],[.03,.90]].map(([u,v])=>({x:x+u*w,y:y+v*h}));}
  if(kind==='coin')return Array.from({length:48},(_,i)=>({x:r.x+r.width/2+Math.cos(i*Math.PI/24)*r.width/2,y:r.y+r.height/2+Math.sin(i*Math.PI/24)*r.height/2}));
  const radius=Math.min(r.width/2,r.height/2,kind==='card'?6:kind==='mat'?8:kind==='book'?4:kind==='deckbox'?7:5);
  const points:CameraPoint[]=[];
@@ -52,12 +53,16 @@ function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number,laye
   const shade=.60+.35*Math.max(0,Math.cos(i*2*Math.PI/pts.length+.8));
   for(let j=0;j<6;j++)colors.push(shade,shade,shade);
  }
+ // Close the actual bottom. The top remains the original textured face;
+ // drawer floors and deck sides can no longer be seen through.
+ if(depth>0){const cx=r.x+r.width/2,cy=r.y+r.height/2;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];p.push(cx,cy,base,b.x,b.y,base,a.x,a.y,base);uv.push(.5,.5,0,.5,1,.5);for(let j=0;j<3;j++)colors.push(.55,.55,.55);}}
  return geometry(p,uv,colors);
 }
 function sideColor(image:HTMLCanvasElement,kind:NativeKind){
  if(kind==='book')return new THREE.Color(0xc5ae86);
  if(kind==='card')return new THREE.Color(0xe2dac7);
  if(kind==='mat')return new THREE.Color(0x252c29);
+ if(kind==='drawer'||kind==='pull'||kind==='label')return new THREE.Color(0x65482d);
  try{
   const p=image.getContext('2d')?.getImageData(Math.floor(image.width*.20),Math.floor(image.height*.32),1,1).data;
   if(p&&p[3]>0)return new THREE.Color().setRGB(p[0]/255,p[1]/255,p[2]/255,THREE.SRGBColorSpace);
@@ -244,7 +249,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,a.base*z,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
    const clip=planes(a.clip,h,sx,sy);
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
-   r.side.material.transparent=a.node.alpha<.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
+   r.side.material.transparent=a.node.alpha<.999;r.side.material.depthWrite=a.node.alpha>=.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
    updateArtwork(r,a);if(a.art){const height=(a.base+a.depth+.035)*z;a.art.dataset.nativeHeight=String(height);a.art.style.setProperty('--native-art-height',height+'px');}
   }
   // Keep the physical scene visible during incremental asset updates.

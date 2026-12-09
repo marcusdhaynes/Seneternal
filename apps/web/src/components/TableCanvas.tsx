@@ -521,11 +521,12 @@ function deckboxDropAt(root:Container,point:Point):Container|null{
  };
  return visit(root);
 }
+const physicalPileColliders=new WeakSet<Container>();
 function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number}[]{
   const colliders:{left:number;top:number;right:number;bottom:number}[]=[];
   const visit=(node:Container)=>{
     if(!node.visible||node===exclude)return;
-    if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox')&&node.hitArea instanceof Rectangle){
+    if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox'||physicalPileColliders.has(node))&&node.hitArea instanceof Rectangle){
       const hit=bookSolidBounds.get(node)??node.hitArea;
       let left=hit.x,right=hit.x+hit.width;
       // A docked book is stencil-clipped when the drawer retracts.
@@ -592,7 +593,7 @@ function projectedSolid(piece:Container,sx:number,sy:number){
  const p=piece.toGlobal(new Point(0,0));return {x:p.x*sx,y:p.y*sy,radius:projectedRadius(piece,sx,sy)};
 }
 function solidDragObstacles(board:Container,pieces:ReadonlyMap<string,Container>,sx:number,sy:number,radius:number,exclude?:string,emerging?:Container){
- const result=visibleBookColliders(board,sx,sy).map(book=>dieAgainstBook(book,radius));
+ const result=visibleBookColliders(board,sx,sy,exclude?pieces.get(exclude):undefined).map(book=>dieAgainstBook(book,radius));
  const origin=emerging?sourceCoinOrigins.get(emerging):undefined;
  for(const source of drawerCoinNodes(board)){
   const other=projectedSolid(source,sx,sy);if(!other)continue;
@@ -3827,6 +3828,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       for(const {piece,button} of drawButtons){
         if(piece.destroyed||!button.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
+        const pileArt=Array.from(artLayers).filter(a=>{const q=a.piece.toGlobal(new Point(0,0));return Math.hypot(q.x-p.x,q.y-p.y)<2;});
+        const height=Math.max(0,...pileArt.map(a=>Number(a.img.dataset.nativeHeight)||0));
+        button.style.setProperty('--draw-native-height',(height+.5)+'px');
         // Match the gear's actual projected 34-unit medallion, including
         // its native response to camera and playmat zoom. Do not modify gear.
         const gear=mergeHitTargets.current.find(node=>node.label==='table-scale-control'&&!node.destroyed&&node.parent);
@@ -3851,7 +3855,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(cameraChanged&&activeTableProjection(root))root.dispatchEvent(new Event('seneternal-floor-refresh'));
       const overlay=cardControlsNode.current;
       const activeId=selectedRef.current;const activePiece=activeId?visuals.current.get(activeId):undefined;
-      if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix){overlay.style.transform=matrix;overlay.style.setProperty('--table-local-transform',matrix);}overlay.style.visibility='visible';}}
+      if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix){overlay.style.transform=matrix;overlay.style.setProperty('--table-local-transform',matrix);}const img=artLayers.find(a=>a.piece===activePiece)?.img;overlay.style.setProperty('--control-native-height',((Number(img?.dataset.nativeHeight)||0)+.5)+'px');overlay.style.visibility='visible';}}
       const eye=eyeHitTarget.current;
       const diameter=eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
       for(const {piece,el} of shuffleFx){
@@ -3969,6 +3973,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         ?{...obj,faceUp:false}:obj,
         obj.id===selected||selectedSet.current.has(obj.id),objectCoin,stackSelected);
       visuals.current.set(obj.id,piece);
+      if(obj.kind==='deck-box'||((obj.kind==='deck'||obj.kind==='card')&&(obj.zone==='DECK'||count>1)))physicalPileColliders.add(piece);
       if(drag.current?.id===obj.id){
         drag.current.visual=piece;
         if(drag.current.whole)markHeldStack(piece,drag.current.members.length);
@@ -4398,7 +4403,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           const scale=Math.max(.001,Math.abs(node.scale.x));
           add(node,key,'drawer',11/scale,-5/scale,undefined,clip);return;
         }
-        if(node.label==='seneternal-drawer-pull'){add(node,key,'control',6,0,undefined,clip);return;}
+        if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',6,0,undefined,clip);return;}
         add(node,key,'control',1.8,3.1,undefined,clip);
       };
       for(const name of TABLE_PAINT_ORDER){
@@ -4410,7 +4415,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             const clip=node.mask instanceof Container?node.mask:undefined;
             node.children.forEach((child,i)=>classify(child,key+':'+i,clip));continue;
           }
-          if(name==='labels'){add(node,key,'label',2,0);continue;}
+          if(name==='labels'){add(node,key,'label',7,0,new Rectangle(-78,-25,156,50));continue;}
           if(node===snapOverlay){if(node.visible&&node.getLocalBounds().width>0)add(node,key,'effect',0,3.15);continue;}
           classify(node,key);
         }
@@ -6342,7 +6347,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         {microEnabled&&<button ref={handLockNode} type="button" className="seneternal-hand-lock" data-pinned={handPinned} data-covered="false"
           aria-label={handPinned?'Unlock hand and minimize now':'Lock hand open'} aria-pressed={handPinned}
           title={handPinned?'Unlock hand and minimize':'Lock hand open'}
-          style={{right:Math.max(17,microGeometry.margin+microGeometry.cardWidth/2)+'px',bottom:Math.max(17,5+cardHeight*heldHandPrefs.microSize/200)+'px'} as React.CSSProperties}
+          style={{right:Math.max(17,microGeometry.margin+microGeometry.cardWidth/2)+'px',bottom:'calc((var(--seneternal-gold-control-size,34px) + 8px) / 2)'} as React.CSSProperties}
           onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();toggleHandPin();}}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             {handPinned?<path d="M7 10V6.5a5 5 0 0 1 10 0V10"/>:<path d="M7 10V6.5a5 5 0 0 1 9.5-2.2"/>}

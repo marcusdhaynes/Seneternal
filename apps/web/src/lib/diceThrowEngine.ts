@@ -101,9 +101,9 @@ export function dieLaunchVelocity(
   const still:DieLaunchVelocity={x:0,y:0,z:0,spinX:0,spinY:0,spinZ:0};
   const length=Math.hypot(aimX,aimY);
   if(gentleDrop||!finite(length)||length<.5)return still;
-  const speed=clamp(length/Math.max(.035,Math.min(.24,durationMs/1000))*1.08,180,1250);
+  const speed=clamp(length/Math.max(.035,Math.min(.24,durationMs/1000))*.68,110,790);
   const nx=aimX/length,ny=-aimY/length;
-  const spin=clamp(speed/46,7,25);
-  return {x:nx*speed,y:ny*speed,z:205+speed*.27,
+  const spin=clamp(speed/46,5,19);
+  return {x:nx*speed,y:ny*speed,z:135+speed*.22,
     spinX:ny*spin,spinY:-nx*spin,spinZ:0};
 }

@@ -225,10 +225,10 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     softTableBoundary(body,bounds,initialExtent,height,0,true,.35);
     softTableBoundary(body,opt.tableEdge,initialExtent,height,0,true);
     const duration=clamp(opt.durationMs/1000,.025,.22);
-    const vx=clamp(opt.deltaX/duration*.82,-1050,1050),
-      vy=clamp(-opt.deltaY/duration*.82,-1050,1050);
+    const vx=clamp(opt.deltaX/duration*.52,-660,660),
+      vy=clamp(-opt.deltaY/duration*.52,-660,660);
     const speed=Math.hypot(vx,vy);
-    body.velocity.set(vx,vy,clamp(145+speed*.20,170,410));
+    body.velocity.set(vx,vy,clamp(95+speed*.17,110,250));
     const forward=Math.max(1,speed),flips=clamp(10+speed*.022,12,39);
     body.angularVelocity.set(-vy/forward*flips,vx/forward*flips,(Math.random()-.5)*10);
     world.addBody(body);

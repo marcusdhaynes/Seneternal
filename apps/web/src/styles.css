@@ -5159,3 +5159,29 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .pixi-host[data-native-scene="ready"] .seneternal-camera-surface>img[data-native-art="true"],
 .pixi-host[data-native-scene="ready"] .seneternal-camera-surface>.seneternal-coin-above-card{visibility:hidden!important}
 .pixi-host[data-native-scene="ready"] .seneternal-camera-surface>img[data-game-card-id]{translate:0 0 var(--native-art-height,0px)}
+
+/* Use the actual painted bottom rail as the lock's vertical reference. */
+.seneternal-hand-lock{bottom:calc((var(--seneternal-gold-control-size) + 8px)/2)!important}
+.seneternal-unified-dock .seneternal-gold-size-popover{position:absolute;left:0;bottom:calc(100% + 4px);z-index:200;display:flex;flex-direction:column;align-items:center;padding:6px 4px;gap:3px;border:1px solid #ad8e57;border-radius:7px;background:linear-gradient(#58412b,#302318);box-shadow:0 4px 12px #0009;color:#efdbb7}
+.seneternal-gold-size-popover input[type=range]{writing-mode:vertical-lr;direction:rtl;appearance:auto;width:24px;height:112px;padding:0;accent-color:#d0ad70}
+.seneternal-gold-size-popover small{font-size:10px}
+.pixi-host[data-native-scene="ready"] .seneternal-camera-surface>.seneternal-deck-draw{translate:0 0 var(--draw-native-height,1px)}
+.pixi-host[data-native-scene="ready"] .seneternal-card-tabs{transform:var(--table-camera-projection) var(--table-local-transform) translateZ(var(--control-native-height,1px))!important}
+.reader-open-book.settings-workspace .reader-header{display:flex;align-items:center;gap:6px;padding:5px 7px 4px}
+.reader-open-book.settings-workspace .reader-header>.settings-search{flex:1;min-width:0;max-width:none;margin:0}
+.reader-open-book.settings-workspace .reader-header h1{margin:0;white-space:nowrap}
+.reader-open-book.settings-workspace .reader-left-content{padding:4px 6px 5px!important}
+.reader-open-book.settings-workspace .seneternal-settings-content{padding:5px 7px 6px!important}
+.reader-open-book.settings-workspace .reader-right-header{padding:5px 7px}
+.reader-open-book.settings-workspace .settings-navigation{max-width:none;width:100%;margin:0}
+.reader-open-book.settings-workspace .settings-nav-group{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.reader-open-book.settings-workspace .settings-nav-group button{min-width:0;min-height:46px;width:100%;font-size:14px;line-height:1.15;padding:5px 6px;gap:2px}
+.reader-open-book.settings-workspace .settings-nav-group button span{min-width:0;overflow-wrap:anywhere}
+.reader-open-book.settings-workspace .settings-nav-group button svg{width:12px;height:12px}
+.reader-open-book.settings-workspace .settings-nav-group h2{font-size:12px;padding:0 2px;margin:3px 0}
+.reader-open-book.settings-workspace .settings-nav-group button small{display:none}
+.reader-open-book.settings-workspace .settings-nav-group.has-search{max-height:none;overflow:visible}
+.reader-open-book.settings-workspace .reader-page-left :is(.reader-engraving,.reader-left-kicker,.reader-lead,.reader-printed-rule,.reader-seal){display:none}
+.reader-open-book.settings-workspace .settings-page-heading{margin-bottom:4px;gap:4px}
+.reader-open-book.settings-workspace .seneternal-settings-content :is(.seneternal-settings-fold-body,.settings-session,.tool-buttons){gap:4px;padding-inline:3px}
+@media(max-width:700px){.reader-open-book.settings-workspace .settings-nav-group:not(.has-search){display:none}.reader-open-book.settings-workspace .reader-header h1{font-size:20px}.reader-open-book.settings-workspace .settings-nav-group.has-search{grid-template-columns:repeat(3,minmax(0,1fr))}.reader-open-book.settings-workspace .settings-nav-group button{min-height:32px;font-size:11px}}
