@@ -1,3 +1,4 @@
+import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene';
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
 import * as THREE from 'three';
@@ -151,9 +152,10 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
   const renderer=acquireThrowRenderer();
   const resources:Resources={geometries:[],materials:[],textures:[]};
   let canvas:HTMLCanvasElement|null=null,frame=0,ended=false;
+  const flightGroup=new THREE.Group();flightGroup.name='Airborne physical coin';
   const cleanup=()=>{
     if(ended)return;
-    ended=true;if(frame)cancelAnimationFrame(frame);canvas?.remove();
+    ended=true;if(frame)cancelAnimationFrame(frame);releaseNativeFlight(host,flightGroup);canvas?.remove();
     for(const geometry of resources.geometries)geometry.dispose();
     for(const material of resources.materials)material.dispose();
     for(const texture of resources.textures)texture.dispose();
@@ -166,7 +168,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;'+
       'pointer-events:none;z-index:95;display:block;';
     host.appendChild(canvas);
-    const scene=new THREE.Scene();
+    const scene=new THREE.Scene();scene.add(flightGroup);
     installTabletopReflections(scene);
     const camera=new THREE.OrthographicCamera(-width/2,width/2,height/2,-height/2,.1,1800);
     camera.position.set(width/2,height/2,1100);camera.lookAt(width/2,height/2,0);
@@ -209,7 +211,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       world.addBody(fixed);
     }
     const radius=Math.max(.5,opt.radius),thickness=radius*.15;
-    const mesh=coinMesh(radius,thickness,opt,resources);scene.add(mesh);
+    const mesh=coinMesh(radius,thickness,opt,resources);flightGroup.add(mesh);
     const body=new CANNON.Body({mass:.042,material:metal,linearDamping:.09,
       angularDamping:.11,allowSleep:true,sleepSpeedLimit:.55,sleepTimeLimit:.72});
     body.addShape(new CANNON.Cylinder(radius,radius,thickness,40),undefined,
@@ -235,7 +237,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       depthWrite:false,opacity:.48});resources.materials.push(shadowMaterial);
     const shadowGeo=new THREE.CircleGeometry(radius*1.28,48);
     resources.geometries.push(shadowGeo);
-    const shadow=new THREE.Mesh(shadowGeo,shadowMaterial);scene.add(shadow);
+    const shadow=new THREE.Mesh(shadowGeo,shadowMaterial);flightGroup.add(shadow);
     let previous=performance.now(),started=previous,settledAt=0,finished=false;
     const complete=()=>{
       if(finished||ended)return;finished=true;
@@ -270,13 +272,15 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         // With an overhead orthographic camera, pure Z motion is hidden.
         // Apply the camera's shallow-pitch projection so the real altitude
         // is visibly separated from its ground contact shadow.
-        mesh.position.set(body.position.x,body.position.y,body.position.z);
+        const native=presentNativeFlight(host,flightGroup,scene,canvas!);
+        const lift=native?3.2*radius/10.3:0;
+        mesh.position.set(body.position.x,body.position.y,body.position.z+lift);
         mesh.quaternion.set(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
-        shadow.position.set(body.position.x,body.position.y,.18);
+        shadow.position.set(body.position.x,body.position.y,.18+lift);
         const altitude=Math.max(0,body.position.z-radius*.14);
         shadow.scale.setScalar(1+Math.min(1.4,altitude/190));
         shadowMaterial.opacity=Math.max(.08,.5-altitude*.0019);
-        renderer.render(scene,camera);
+        if(!native)renderer.render(scene,camera);
         const grounded=body.position.z<radius*.75&&body.velocity.length()<13&&
           body.angularVelocity.length()<2.5;
         if(grounded){if(!settledAt)settledAt=now;}else settledAt=0;

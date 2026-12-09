@@ -748,6 +748,8 @@ try{
  const image='http://127.0.0.1:5173/native-camera-art.svg';
  await page.route('**/native-camera-art.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="248" height="352" viewBox="0 0 248 352"><rect width="248" height="352" rx="18" fill="#234c48"/><rect x="12" y="12" width="224" height="328" rx="12" fill="none" stroke="#d8b979" stroke-width="5"/><path d="M124 52L194 176L124 300L54 176Z" fill="#d8b979"/><circle cx="124" cy="176" r="38" fill="#326962"/></svg>'}));
  game.objects.push({id:'native-camera-card',kind:'card',name:'Native Camera Card',x:cell.x,y:cell.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:1,matSeat:0,faceUrl:image,backUrl:image},{id:'native-camera-card-two',kind:'card',name:'Native Camera Card Two',x:other.x,y:other.y,rotation:0,faceUp:true,color:'#8fbdc1',zone:'TABLE',owner:'local',order:2,matSeat:0,faceUrl:image,backUrl:image});
+ const deckCell=cells.find(c=>c.row===1&&c.column===2);
+ for(let i=0;i<40;i++)game.objects.push({id:'native-deck-'+i,kind:'card',name:'Deck '+i,x:deckCell.x,y:deckCell.y,rotation:0,faceUp:false,color:'#8fbdc1',zone:'DECK',owner:'local',order:10+i,matSeat:0,faceUrl:image,backUrl:image});
  await page.addInitScript(g=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-smoke',title:'Camera smoke',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
@@ -785,7 +787,7 @@ try{
    assert.equal(result.topology.independent,true,'Floor and physical table must be sibling objects with an independent table pivot');assert.equal(result.topology.feet,6);assert.ok(result.topology.tableDepth>0&&result.topology.tableBottom>result.topology.floorZ,'Table body must be raised above the floor');assert.ok(result.topology.footError<.01,'Every support must contact the independent floor');
    assert.equal(result.counts.floor,1);assert.equal(result.counts.felt,1);assert.equal(result.counts.rim,1);assert.equal(result.counts.supports,6);
    assert.equal(result.counts.mat,12);assert.ok(result.counts.cards>=2);assert.ok(result.counts.drawer>=2);assert.ok(result.counts.book>=1);
-   assert.equal(result.counts.missing,0);assert.equal(result.canvasOpacity,'0');assert.equal(result.canvasTransform,'none');
+   assert.equal(result.counts.missing,0);assert.equal(result.counts.cardLayers,42,'Every deck card must contribute physical depth');assert.ok(result.counts.maxCardDepth>19,'A 40-card deck has real physical height');assert.equal(result.canvasOpacity,'0');assert.equal(result.canvasTransform,'none');
    assert.equal(result.projectedCanvases,0);assert.equal(result.cssFloor,0);
    await writeFile('ci-diagnostics/native-scene-assets.json',JSON.stringify(result,null,2));
   }catch(error){
@@ -795,6 +797,18 @@ try{
  };
  await assertFloor();
  await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
+ const verifyNativeThrow=async()=>{
+  await page.evaluate(async()=>{const {roll3DDice}=await import('/src/lib/Dice3D.ts');const host=document.querySelector('.pixi-host');window.__cameraFlight=[];window.__cameraFlightDone=false;const width=host.clientWidth,height=host.clientHeight;window.__cameraFlightStop=roll3DDice({host,width,height,sources:[{sides:6,quantity:1,x:width*.48,y:height*.48,scale:.6}],aimX:35,aimY:10,durationMs:120,trays:[],obstacles:[],onFlightFrame:(ms,frames)=>window.__cameraFlight.push({ms,frames}),done:()=>{window.__cameraFlightDone=true;},canHandoff:()=>true,onError:e=>{window.__cameraFlightError=String(e);}});});
+  try{
+   await page.waitForFunction(()=>Number(document.querySelector('.pixi-host')?.dataset.nativeFlightCount)>0&&document.querySelector('.seneternal-dice-3d-layer')?.dataset.flightSpace==='native-perspective');
+   const start=await page.locator('.pixi-host').getAttribute('data-native-flight-frames');
+   await page.waitForFunction(start=>Number(document.querySelector('.pixi-host')?.dataset.nativeFlightFrames)>Number(start)+3,start);
+   await page.waitForFunction(()=>window.__cameraFlight.length>=3&&window.__cameraFlight.some(f=>Math.abs(f.frames[0].x-window.__cameraFlight[0].frames[0].x)>1||Math.abs(f.frames[0].altitude-window.__cameraFlight[0].frames[0].altitude)>1));
+   await page.waitForFunction(()=>window.__cameraFlightDone===true);
+   await page.waitForFunction(()=>Number(document.querySelector('.pixi-host')?.dataset.nativeFlightCount)===0);
+  }finally{await page.evaluate(()=>window.__cameraFlightStop?.());}
+ };
+ await verifyNativeThrow();
  const projection=await page.locator('.seneternal-camera-surface').evaluate(n=>{
    const style=getComputedStyle(n),matrix=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
    const host=n.closest('.pixi-host'),w=host.clientWidth,h=host.clientHeight;
@@ -843,6 +857,7 @@ try{
  }
  await assertFloor();
  await page.screenshot({path:'ci-diagnostics/camera-native-orbit.png'});
+ await verifyNativeThrow();
  await page.keyboard.press('Escape');
  await stage.waitFor({state:'detached'});await overhead.waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace);

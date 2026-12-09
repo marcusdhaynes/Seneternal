@@ -1,3 +1,4 @@
+import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene';
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
  * only while dice are airborne; the rest of Seneternal remains Pixi-based. */
 import * as THREE from 'three';
@@ -136,7 +137,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     'position:absolute;left:0;top:0;width:100%;height:100%;'+
     'pointer-events:none;z-index:89;display:block';
   host.appendChild(canvas);
-  const scene=new THREE.Scene();
+  const scene=new THREE.Scene();const flightGroup=new THREE.Group();flightGroup.name='Airborne physical dice';scene.add(flightGroup);
   const camera=new THREE.OrthographicCamera(-w/2,w/2,h/2,-h/2,.1,1600);
   camera.position.set(w/2,h/2,1100);camera.lookAt(w/2,h/2,0);
   installDiceLighting(scene);
@@ -293,10 +294,10 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       gentleDrop?(Math.random()-.5)*1.2:
       launch.spinY+(Math.random()-.5)*2,
       gentleDrop?(Math.random()-.5)*.8:(Math.random()-.5)*8);
-    world.addBody(body);scene.add(mesh);
+    world.addBody(body);flightGroup.add(mesh);
     const shadow=new THREE.Mesh(new THREE.CircleGeometry(32,48),
       new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.44,depthWrite:false}));
-    shadow.position.z=.4;scene.add(shadow);
+    shadow.position.z=.4;flightGroup.add(shadow);
     objects.push({sides:side,quantity:source.quantity,scale:source.scale??1,
       mesh,body,faces,shadow,vertices});
   }
@@ -304,7 +305,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
   const cleanup=()=>{
     if(stopped)return;
     stopped=true;if(frame)cancelAnimationFrame(frame);
-    canvas.remove();
+    releaseNativeFlight(host,flightGroup);canvas.remove();
     for(const obj of objects){obj.shadow.geometry.dispose();(obj.shadow.material as THREE.Material).dispose();}
     releaseLeases();
     shadowTex.dispose();releaseThrowRenderer(renderer);
@@ -365,21 +366,23 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       currentScreenBounds=visibleViewport();
       moveScreenWalls(currentScreenBounds);
       world.step(1/240,dt,16);
+      const native=presentNativeFlight(host,flightGroup,scene,canvas);
       for(const obj of objects){
         const b=obj.body,m=obj.mesh;
+        const lift=native?3.2*obj.scale:0;
         // Apply to every integration, BEFORE painting; at no point can the
         // die's full visible geometry escape any edge of the player's screen.
         const extent=rotatedContactExtent(obj.vertices,b.quaternion);
         softTableBoundary(b,screenPolygon(currentScreenBounds),extent,h,dt,false,.63);
         softTableBoundary(b,opts.tableEdge,extent,h,dt);
-        m.position.set(b.position.x,b.position.y,b.position.z);
+        m.position.set(b.position.x,b.position.y,b.position.z+lift);
         m.quaternion.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
-        obj.shadow.position.set(b.position.x,b.position.y,.4);
+        obj.shadow.position.set(b.position.x,b.position.y,.4+lift);
         obj.shadow.scale.setScalar(1+Math.min(1,b.position.z/150));
         (obj.shadow.material as THREE.MeshBasicMaterial).opacity=
           Math.max(.1,.45-Math.max(0,b.position.z)*.002);
       }
-      renderer.render(scene,camera);
+      if(!native)renderer.render(scene,camera);
       sampleFlight(elapsed*1000);
       if(elapsed>1.5&&objects.every(o=>o.body.sleepState===CANNON.Body.SLEEPING||
         (o.body.velocity.length()<13&&o.body.angularVelocity.length()<.55&&o.body.position.z<32))||

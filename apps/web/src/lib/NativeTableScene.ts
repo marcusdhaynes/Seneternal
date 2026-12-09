@@ -7,13 +7,13 @@ import {buildNativeTableGeometry} from './tableSolidGeometry';
  * screenshot. Pixi supplies the exact artwork and authoritative transforms;
  * the perspective renderer owns all visual geometry and depth. */
 export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect';
-export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;order:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
+export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
 type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
 const sources=new WeakMap<HTMLElement,AssetSource>();
 export function setNativeAssetSource(host:HTMLElement,source:AssetSource|null){if(source)sources.set(host,source);else sources.delete(host);}
 
 type Surface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
-type MeshRecord={group:THREE.Group;face:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;side:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;art:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;revision:string;frame:Rectangle;image?:HTMLImageElement;url:string;generation:number};
+type MeshRecord={group:THREE.Group;face:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;side:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;art:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;revision:string;shape:string;frame:Rectangle;image?:HTMLImageElement;url:string;generation:number};
 function texture(source:FloorSource,repeat=false){
  const map=new THREE.Texture(source);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
  if(repeat)map.wrapS=map.wrapT=THREE.RepeatWrapping;
@@ -41,14 +41,14 @@ function roundedOutline(r:Rectangle,kind:NativeKind){
  }
  return points;
 }
-function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number){
+function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number,layers=1){
  const pts=roundedOutline(r,kind),p:number[]=[],uv:number[]=[],colors:number[]=[];
  let run=0;const lengths=pts.map((a,i)=>Math.hypot(pts[(i+1)%pts.length].x-a.x,pts[(i+1)%pts.length].y-a.y));
  const total=Math.max(1,lengths.reduce((a,b)=>a+b,0));
  for(let i=0;i<pts.length;i++){
   const a=pts[i],b=pts[(i+1)%pts.length],hi=base+depth;
   p.push(a.x,a.y,base,b.x,b.y,base,b.x,b.y,hi,a.x,a.y,base,b.x,b.y,hi,a.x,a.y,hi);
-  const l=run/total,h=(run+lengths[i])/total;uv.push(l,0,h,0,h,1,l,0,h,1,l,1);run+=lengths[i];
+  const l=run/total,h=(run+lengths[i])/total;uv.push(l,0,h,0,h,layers,l,0,h,layers,l,layers);run+=lengths[i];
   const shade=.60+.35*Math.max(0,Math.cos(i*2*Math.PI/pts.length+.8));
   for(let j=0;j<6;j++)colors.push(shade,shade,shade);
  }
@@ -56,7 +56,7 @@ function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number){
 }
 function sideColor(image:HTMLCanvasElement,kind:NativeKind){
  if(kind==='book')return new THREE.Color(0xc5ae86);
- if(kind==='card')return new THREE.Color(0x9b9786);
+ if(kind==='card')return new THREE.Color(0xe2dac7);
  if(kind==='mat')return new THREE.Color(0x252c29);
  try{
   const p=image.getContext('2d')?.getImageData(Math.floor(image.width*.20),Math.floor(image.height*.32),1,1).data;
@@ -101,6 +101,14 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  // The floor remains in the sibling room group and cannot inherit this transform.
  const tableOrigin=new THREE.Vector3();
  const records=new Map<string,MeshRecord>();
+ const paper=document.createElement('canvas');paper.width=4;paper.height=16;
+ const paperCtx=paper.getContext('2d')!;
+ paperCtx.fillStyle='#e5dec9';paperCtx.fillRect(0,0,4,16);
+ paperCtx.fillStyle='#fff5dc';paperCtx.fillRect(0,2,4,2);
+ paperCtx.fillStyle='#756e5c';paperCtx.fillRect(0,14,4,2);
+ let initialized=false;
+ const footprintFor=(a:NativeAsset,frame:Rectangle)=>a.footprint??new Rectangle(frame.x+2,frame.y+2,Math.max(1,frame.width-4),Math.max(1,frame.height-4));
+ const shapeFor=(a:NativeAsset,r:Rectangle)=>[a.depth,a.layers??1,r.x,r.y,r.width,r.height].join('|');
  const makeSurface=(name:string,parent:THREE.Group,color=0xffffff)=>{
   const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,toneMapped:false}));
   m.name=name;m.frustumCulled=false;parent.add(m);return m;
@@ -188,13 +196,13 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    if(!(result instanceof HTMLCanvasElement))return null;output=result;
   }finally{if(mask instanceof Container)n.mask=mask;}
   const map=texture(output);
-  const face=new THREE.Mesh(localQuad(frame,a.base+a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));
-  const footprint=a.footprint??new Rectangle(frame.x+2,frame.y+2,Math.max(1,frame.width-4),Math.max(1,frame.height-4));
-  const side=new THREE.Mesh(physicalSides(footprint,a.kind,a.base,a.depth),new THREE.MeshBasicMaterial({color:sideColor(output,a.kind),vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+  const face=new THREE.Mesh(localQuad(frame,a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));
+  const footprint=footprintFor(a,frame);
+  const side=new THREE.Mesh(physicalSides(footprint,a.kind,0,a.depth,a.layers),new THREE.MeshBasicMaterial({color:sideColor(output,a.kind),map:a.kind==='card'?texture(paper,true):null,vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
   side.visible=a.depth>0;
-  const art=new THREE.Mesh(localQuad(new Rectangle(-31,-44,62,88),a.base+a.depth+.035),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false}));
+  const art=new THREE.Mesh(localQuad(new Rectangle(-31,-44,62,88),a.depth+.035),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false}));
   art.visible=false;const group=new THREE.Group();group.name=a.kind+':'+a.key;group.matrixAutoUpdate=false;group.add(side,face,art);objects.add(group);
-  return {group,face,side,art,revision:a.revision,frame,url:'',generation:0};
+  return {group,face,side,art,revision:a.revision,shape:shapeFor(a,footprint),frame,url:'',generation:0};
  };
  const updateArtwork=(r:MeshRecord,a:NativeAsset)=>{
   const image=a.art,url=image?.currentSrc||image?.src||'';
@@ -208,7 +216,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   loader.onerror=()=>{/* Keep the exact original CORS-restricted image as an individual object-local artwork overlay. */};loader.src=url;
  };
  const clear=()=>{
-  for(const r of records.values())dispose(r);records.clear();root.visible=false;
+  for(const r of records.values())dispose(r);records.clear();root.visible=false;initialized=false;
   delete host.dataset.nativeScene;delete host.dataset.nativeFloor;delete host.dataset.nativeAssets;delete host.dataset.nativeArtworks;delete host.dataset.nativeTopology;
  };
  const sync=(projection:TableProjection)=>{
@@ -218,29 +226,34 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const keep=new Set(assets.map(a=>a.key));
   for(const [key,r] of records)if(!keep.has(key)){dispose(r);records.delete(key);}
   const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
-  let budget=5,missing=0,mats=0,cards=0;
+  let budget=5,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
   const counts:Record<string,number>={};
+  assets.sort((a,b)=>Number(b.kind==='card')-Number(a.kind==='card'));
   for(const a of assets){
-   counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card')cards++;
+   counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card'){cards++;cardLayers+=a.layers??1;maxCardDepth=Math.max(maxCardDepth,a.base+a.depth);}
    let r=records.get(a.key);
    if((!r||r.revision!==a.revision)&&budget>0){
     budget--;
-    try{const next=capture(source,a);if(next){if(r)dispose(r);records.set(a.key,next);r=next;}}catch(error){host.dataset.nativeSceneError=String(error);}
+    try{const next=capture(source,a);if(next){if(r){const url=a.art?.currentSrc||a.art?.src||'';if(url&&url===r.url&&r.art.visible){next.art.material.map=r.art.material.map;r.art.material.map=null;next.art.visible=true;next.url=url;next.image=a.art;}dispose(r);}records.set(a.key,next);r=next;}}catch(error){host.dataset.nativeSceneError=String(error);}
    }
    if(!r){missing++;continue;}
+   const footprint=footprintFor(a,r.frame),shape=shapeFor(a,footprint);
+   if(r.shape!==shape){replaceGeometry(r.face,localQuad(r.frame,a.depth));replaceGeometry(r.side,physicalSides(footprint,a.kind,0,a.depth,a.layers));replaceGeometry(r.art,localQuad(new Rectangle(-31,-44,62,88),a.depth+.035));r.side.visible=a.depth>0;r.shape=shape;}
    const p=a.node.toGlobal({x:0,y:0}),x=a.node.toGlobal({x:1,y:0}),y=a.node.toGlobal({x:0,y:1});
    const ax=(x.x-p.x)*sx,ay=(x.y-p.y)*sy,bx=(y.x-p.x)*sx,by=(y.y-p.y)*sy,z=Math.sqrt(Math.max(1e-12,Math.hypot(ax,ay)*Math.hypot(bx,by)));
-   r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,0,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
+   r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,a.base*z,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
    const clip=planes(a.clip,h,sx,sy);
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
    r.side.material.transparent=a.node.alpha<.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
    updateArtwork(r,a);if(a.art){const height=(a.base+a.depth+.035)*z;a.art.dataset.nativeHeight=String(height);a.art.style.setProperty('--native-art-height',height+'px');}
   }
-  const ready=missing===0&&mats>=source.expectedMats;
+  // Keep the physical scene visible during incremental asset updates.
+  if(missing===0&&mats>=source.expectedMats)initialized=true;
+  const ready=initialized;
   root.visible=ready;
   host.dataset.nativeScene=ready?'ready':'building';
   if(ready){host.dataset.nativeFloor='true';if(!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());delete host.dataset.nativeSceneError;}else delete host.dataset.nativeFloor;
-  host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,cards});
+  host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,cards,cardLayers,maxCardDepth});
   host.dataset.nativeArtworks=String([...records.values()].filter(r=>r.art.visible).length);
   return ready;
  };

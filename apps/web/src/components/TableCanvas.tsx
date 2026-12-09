@@ -1,3 +1,4 @@
+import {nativeCardDepth} from '../lib/nativeCardDepth';
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
 import {setNativeAssetSource,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
 import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource,type TableMaterialSurface} from '../lib/tableCameraProjection';
@@ -3394,8 +3395,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       'seat-'+String(o.matSeat??seat):o.id.split('-')[0];
     const deckTop=new Map<string,TableObject>();
     const deckUnderlay=new Map<string,TableObject>();
+    const deckCounts=new Map<string,number>();
     for(const o of state.objects.filter(o=>o.zone==='DECK').sort((a,b)=>a.order-b.order)){
-      const key=pileKey(o);
+      const key=pileKey(o);deckCounts.set(key,(deckCounts.get(key)??0)+1);
       if(!deckTop.has(key))deckTop.set(key,o);
       else if(!deckUnderlay.has(key))deckUnderlay.set(key,o);
     }
@@ -4354,7 +4356,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     if(solidHost)setNativeAssetSource(solidHost,{app,expectedMats:state.kind==='tcg'?12:0,assets:()=>{
       if(board.destroyed||seatGroups)return [];
       const items:NativeAsset[]=[];
-      const objectByPiece=new Map([...visuals.current].map(([id,piece])=>[piece,currentState.current.objects.find(o=>o.id===id)] as const));
+      const byObjectId=new Map(currentState.current.objects.map(o=>[o.id,o] as const));
+      const objectByPiece=new Map([...visuals.current].map(([id,piece])=>[piece,byObjectId.get(id)] as const));
       const dice=new Set(staticDiceEntries.current.map(e=>e.piece));
       const images=new Map(artLayers.map(a=>[a.piece,a.img] as const));
       const seen=new Set<Container>();let order=0;
@@ -4363,18 +4366,23 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         return [item.texture?.uid??'',item.text??'',n.visible,n.renderable,n.children.map(textureSignature).join(',')].join(':');
       };
       const appearanceKey=JSON.stringify([playmat,labelScale,state.centerMerges,handPlayMode,state.appearances]);
-      const add=(node:Container,key:string,kind:NativeKind,depth:number,base:number,footprint?:Rectangle,clip?:Container,revision?:string)=>{
+      const add=(node:Container,key:string,kind:NativeKind,depth:number,base:number,footprint?:Rectangle,clip?:Container,revision?:string,layers?:number)=>{
         if(seen.has(node)||dice.has(node)||node.destroyed||node.label==='canonical-invisible-hit')return;
-        seen.add(node);items.push({key,kind,node,depth,base,order:order++,footprint,clip,art:images.get(node),revision:[revision??String(node.uid),depth,base,textureSignature(node)].join('|')});
+        seen.add(node);items.push({key,kind,node,depth,base,layers,order:order++,footprint,clip,art:images.get(node),revision:revision!==undefined&&kind==='card'?revision:[revision??String(node.uid),textureSignature(node)].join('|')});
       };
       const classify=(node:Container,key:string,clip?:Container)=>{
         const obj=objectByPiece.get(node);
         if(obj){
           if(obj.throwDice||dice.has(node))return;
           if(obj.kind==='card'||obj.kind==='deck'){
-            const count=obj.kind==='deck'?Math.max(1,renderable.filter(o=>o.zone==='DECK'&&pileKey(o)===pileKey(obj)).length):1;
-            const depth=Math.min(18,.85*count);
-            add(node,'object:'+obj.id,'card',depth,3.2+order*.002,new Rectangle(-31,-44,62,88),clip,JSON.stringify([obj.kind,obj.faceUp,obj.color,obj.name,obj.locked,obj.id===selected,selectedSet.current.has(obj.id),count]));
+            const key=obj.zone==='DECK'?pileKey(obj):stackKey(obj);
+            const count=obj.zone==='DECK'?deckCounts.get(key)??1:stacks.get(key)?.length??1;
+            const top=obj.zone==='DECK'?deckTop.get(key)?.id===obj.id:topRenderedId.get(key)===obj.id;
+            const underlay=obj.zone==='DECK'?deckUnderlay.has(key):stackUnderlayId.has(key);
+            const {depth,base,layers}=nativeCardDepth(count,top,underlay);
+            const members=stacks.get(stackKey(obj))??[];
+            const stackSelected=members.length>1&&members.every(card=>selectedSet.current.has(card.id));
+            add(node,'object:'+obj.id,'card',depth,base,new Rectangle(-31,-44,62,88),clip,JSON.stringify([obj.kind,obj.faceUp,obj.color,obj.name,obj.locked,obj.id===selected,selectedSet.current.has(obj.id),stackSelected]),layers);
           }else if(obj.tokenCoin){const r=solidRadius(node);add(node,'object:'+obj.id,'coin',2.8,4,new Rectangle(-r,-r,2*r,2*r),clip);}
           else if(obj.kind==='deck-box')add(node,'object:'+obj.id,'deckbox',24,3,new Rectangle(-34,-47,68,95),clip);
           else add(node,'object:'+obj.id,'piece',obj.kind==='board'?3:8,3,undefined,clip);

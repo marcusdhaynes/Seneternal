@@ -1,3 +1,4 @@
+import {registerNativeFlightStage,noteNativeFlightFrame} from './nativeFlightScene';
 import {createNativeTableScene} from './NativeTableScene';
 import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
@@ -76,6 +77,7 @@ export function createStaticDice3D(
   camera.position.set(0,0,1100);
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
   const nativeScene=createNativeTableScene(host,scene);
+  const unregisterFlightStage=registerNativeFlightStage(host,scene);
   const shadowCanvas=document.createElement('canvas');
   shadowCanvas.width=64;shadowCanvas.height=64;
   const ctx=shadowCanvas.getContext('2d');
@@ -417,7 +419,7 @@ export function createStaticDice3D(
   const sync=(force=false)=>{
     if(stopped)return;
     const now=performance.now();
-    if(!force&&now-lastFrame<14)return;
+    if(!force&&now-lastFrame<(activeTableProjection(canvas)?5:14))return;
     lastFrame=now;
     const rect=tableCanvasRect(canvas);
     if(rect.width<=0||rect.height<=0)return;
@@ -577,7 +579,7 @@ export function createStaticDice3D(
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);}
+      if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);noteNativeFlightFrame(host);}
       else renderer.render(scene,camera);
     }else{
       nativeScene.clear();
@@ -594,7 +596,7 @@ export function createStaticDice3D(
     if(stopped)return;
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
-    nativeScene.destroy();
+    unregisterFlightStage();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };

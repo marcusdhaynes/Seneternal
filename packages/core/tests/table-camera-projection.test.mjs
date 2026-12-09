@@ -99,3 +99,14 @@ test('each structural timber object is independently closed and all six feet mee
  const foot=projectTablePoint3D(p,640,450,-170),top=projectTablePoint3D(p,640,450,0);
  assert.ok(foot.y-top.y>150,'Low orbit must reveal the vertical table structure');
  });
+
+import {nativeCardDepth,CARD_THICKNESS,CARD_SURFACE} from '../../../apps/web/src/lib/nativeCardDepth.ts';
+test('complete deck count produces one-card top and correctly layered underlay',()=>{
+ for(const n of [2,10,60,100,200]){
+ const top=nativeCardDepth(n,true,true),bottom=nativeCardDepth(n,false,true);
+ assert.equal(top.layers,1);assert.equal(bottom.layers,n-1);
+ assert.ok(Math.abs(top.base-(bottom.base+bottom.depth))<1e-8);
+ assert.ok(Math.abs(top.base+top.depth-CARD_SURFACE-Math.min(42,n*CARD_THICKNESS))<1e-8);
+ }
+ assert.deepEqual(nativeCardDepth(1,true,false),{base:CARD_SURFACE,depth:CARD_THICKNESS,layers:1});
+});
