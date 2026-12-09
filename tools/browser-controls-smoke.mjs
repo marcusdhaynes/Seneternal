@@ -862,7 +862,7 @@ try{
    }
    throw Error('No exposed projected canvas point for a native orbit drag');
   });
-  const prior=await stage.evaluate(n=>({frames:Number(n.dataset.cameraFrames),projection:n.dataset.cameraProjection}));
+  const prior=await stage.evaluate(n=>({frames:Number(n.dataset.cameraFrames),projection:n.dataset.cameraProjection,eye:JSON.parse(n.dataset.cameraEye),facing:JSON.parse(n.dataset.cameraFacing),lens:Number(n.dataset.cameraFocalLength)}));
   await page.mouse.move(p.x,p.y);await page.mouse.down({button:'right'});
   try{
    await page.waitForFunction(()=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraOrbit==='active');
@@ -873,6 +873,16 @@ try{
    },prior);
   }finally{await page.mouse.up({button:'right'});}
   await page.waitForFunction(()=>!document.querySelector('.seneternal-perspective-stage')?.dataset.cameraOrbit);
+  const looked=await stage.evaluate(n=>({eye:JSON.parse(n.dataset.cameraEye),facing:JSON.parse(n.dataset.cameraFacing),lens:Number(n.dataset.cameraFocalLength)}));
+  assert.deepEqual(looked.eye,prior.eye,'Rotating must not orbit or translate the camera');
+  assert.equal(looked.lens,prior.lens,'Rotating must not zoom the lens');
+  assert.ok(looked.facing[0]>prior.facing[0]&&looked.facing[2]<prior.facing[2],'Right/down drag must look right/down');
+  await page.evaluate(()=>document.querySelector('.pixi-host').dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio:1.12}})));
+  await page.waitForFunction(eye=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraEye!==JSON.stringify(eye),looked.eye);
+  const moved=await stage.evaluate(n=>({eye:JSON.parse(n.dataset.cameraEye),facing:JSON.parse(n.dataset.cameraFacing),lens:Number(n.dataset.cameraFocalLength)}));
+  assert.deepEqual(moved.facing,looked.facing);assert.equal(moved.lens,looked.lens);
+  const delta=moved.eye.map((v,i)=>v-looked.eye[i]),along=delta.reduce((sum,v,i)=>sum+v*looked.facing[i],0);
+  assert.ok(along>0&&Math.hypot(...delta.map((v,i)=>v-along*looked.facing[i]))<1e-6,'Zoom must be forward translation along the viewing ray');
  }catch(error){
   const info=await page.evaluate(()=>({stage:document.querySelector('.seneternal-perspective-stage')?.outerHTML,host:document.querySelector('.pixi-host')?.outerHTML.slice(0,1000),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style'),canvas:document.querySelector('.seneternal-camera-surface>canvas')?.getBoundingClientRect().toJSON()}));
   await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-orbit-failure.json',JSON.stringify(info,null,2));

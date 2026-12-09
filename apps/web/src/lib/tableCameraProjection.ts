@@ -5,16 +5,19 @@
 export const MAX_TABLE_CAMERA_TILT=85*Math.PI/180;
 export type CameraMode='flat'|'tcg'|'free';
 export type CameraPoint={x:number;y:number};
-export type CameraPose={width:number;height:number;tilt:number;yaw:number;distance:number;zoom:number;targetX?:number;targetY?:number};
+export type CameraVector=[number,number,number];
+export type FreeTableCamera={eye:CameraVector;yaw:number;tilt:number;focalLength:number;referenceDistance:number;width:number;height:number};
+export type CameraPose={width:number;height:number;tilt:number;yaw:number;distance:number;zoom:number;targetX?:number;targetY?:number;eye?:CameraVector;focalLength?:number};
 export type TableProjection={matrix:readonly number[];inverse:readonly number[];matrix3D:readonly number[];css:string;pose:CameraPose};
 /** One physical pinhole camera in the existing Three renderer's y-up world. */
 export function perspectiveCameraPose(pose:CameraPose){
  const {width,height,tilt,yaw,distance,zoom}=pose;
  const c=Math.cos(yaw),s=Math.sin(yaw),ct=Math.cos(tilt),st=Math.sin(tilt);
  const target:[number,number,number]=[pose.targetX??width/2,height-(pose.targetY??height/2),0];
- const position:[number,number,number]=[target[0]+distance*st*s,target[1]-distance*st*c,distance*ct];
+ const position:CameraVector=pose.eye?[...pose.eye]:[target[0]+distance*st*s,target[1]-distance*st*c,distance*ct];
+ if(pose.eye){target[0]=position[0]-distance*st*s;target[1]=position[1]+distance*st*c;target[2]=position[2]-distance*ct;}
  const up:[number,number,number]=[-ct*s,ct*c,st];
- return {target,position,up,fov:2*Math.atan(height/(2*distance*zoom))*180/Math.PI,aspect:width/height};
+ return {target,position,up,fov:2*Math.atan(height/(2*(pose.focalLength??distance*zoom)))*180/Math.PI,aspect:width/height};
 }
 const project=(m:readonly number[],x:number,y:number):CameraPoint=>{
  const w=m[6]*x+m[7]*y+m[8];
@@ -40,6 +43,63 @@ export function makeTableProjection(width:number,height:number,tilt:number,yaw:n
  const matrix3D=[m[0],m[3],st*s,m[6],m[1],m[4],st*c,m[7],cx*k,-scale*st+cy*k,ct,k,m[2],m[5],-st*(s*tx+c*ty),m[8]];
  const css='matrix3d('+matrix3D.join(',')+')';
  return {matrix:m,inverse:invert(m),matrix3D,css,pose:{width,height,tilt:t,yaw,distance,zoom:scale,targetX:tx,targetY:ty}};
+}
+/** A first-person camera stores its eye separately from its look direction.
+ * It never rotates around the tabletop or moves the game coordinate system. */
+export function freeCameraBasis(yaw:number,tilt:number){
+ const s=Math.sin(yaw),c=Math.cos(yaw),st=Math.sin(tilt),ct=Math.cos(tilt);
+ return {forward:[-st*s,st*c,-ct] as CameraVector,right:[c,s,0] as CameraVector,up:[-ct*s,ct*c,st] as CameraVector};
+}
+const dot=(a:CameraVector,b:CameraVector)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+export function createFreeTableCamera(width:number,height:number,tilt:number):FreeTableCamera{
+ const p=makeTableProjection(width,height,tilt,0).pose;
+ return {eye:perspectiveCameraPose(p).position,yaw:0,tilt:p.tilt,focalLength:p.distance*p.zoom,referenceDistance:p.distance,width,height};
+}
+export function resizeFreeTableCamera(camera:FreeTableCamera,width:number,height:number):FreeTableCamera{
+ const scale=Math.max(width,height)/Math.max(camera.width,camera.height,1);
+ return {...camera,width,height,eye:[width/2+(camera.eye[0]-camera.width/2)*scale,height/2+(camera.eye[1]-camera.height/2)*scale,camera.eye[2]*scale],focalLength:camera.focalLength*scale,referenceDistance:camera.referenceDistance*scale};
+}
+export function lookFreeTableCamera(camera:FreeTableCamera,dx:number,dy:number):FreeTableCamera{
+ if(!Number.isFinite(dx+dy))return camera;
+ // Positive screen X turns the VIEW toward its right; negative Y looks up.
+ // The eye and lens are untouched. Look above the horizon as well as down.
+ return {...camera,yaw:camera.yaw-dx*.006,tilt:Math.max(.025,Math.min(Math.PI-.025,camera.tilt-dy*.004))};
+}
+export function panFreeTableCamera(camera:FreeTableCamera,dx:number,dy:number):FreeTableCamera{
+ if(!Number.isFinite(dx+dy))return camera;
+ const {right}=freeCameraBasis(camera.yaw,camera.tilt);
+ const forward:CameraVector=[-Math.sin(camera.yaw),Math.cos(camera.yaw),0];
+ const gain=camera.referenceDistance/camera.focalLength;
+ return {...camera,eye:[camera.eye[0]+gain*(right[0]*dx-forward[0]*dy),camera.eye[1]+gain*(right[1]*dx-forward[1]*dy),camera.eye[2]]};
+}
+export function dollyFreeTableCamera(camera:FreeTableCamera,ratio:number):FreeTableCamera{
+ if(!Number.isFinite(ratio)||ratio<=0)return camera;
+ const {forward}=freeCameraBasis(camera.yaw,camera.tilt);
+ let step=camera.referenceDistance*.55*Math.log(ratio);
+ // Bound travel on the very same ray, never by independently clamping XYZ.
+ // Keep the eye above the tabletop so the planar input map stays invertible.
+ const minHeight=8,maxHeight=camera.referenceDistance*8;
+ if(forward[2]<-1e-8)step=Math.max((maxHeight-camera.eye[2])/forward[2],Math.min((minHeight-camera.eye[2])/forward[2],step));
+ else if(forward[2]>1e-8)step=Math.max((minHeight-camera.eye[2])/forward[2],Math.min((maxHeight-camera.eye[2])/forward[2],step));
+ return {...camera,eye:[camera.eye[0]+forward[0]*step,camera.eye[1]+forward[1]*step,camera.eye[2]+forward[2]*step]};
+}
+export function makeFreeTableProjection(camera:FreeTableCamera):TableProjection{
+ const {width,height,eye,yaw,tilt,focalLength,referenceDistance:distance}=camera;
+ const {forward,right,up}=freeCameraBasis(yaw,tilt),cx=width/2,cy=height/2;
+ // Convert the y-up physical view into CSS's y-down world. Both use this
+ // exact pinhole projection, including raised card faces and hit testing.
+ const cssEye:CameraVector=[eye[0],height-eye[1],eye[2]];
+ const f:CameraVector=[forward[0],-forward[1],forward[2]];
+ const r:CameraVector=[right[0],-right[1],right[2]];
+ const u:CameraVector=[up[0],-up[1],up[2]];
+ const w=[f[0]/distance,f[1]/distance,f[2]/distance,-dot(f,cssEye)/distance];
+ const horizontal=[...r,-dot(r,cssEye)],vertical=[...u,-dot(u,cssEye)];
+ const x=w.map((v,i)=>cx*v+focalLength/distance*horizontal[i]);
+ const y=w.map((v,i)=>cy*v-focalLength/distance*vertical[i]);
+ const z=w.map((v,i)=>-distance*v+(i===3?distance:0));
+ const matrix3D=Array.from({length:4},(_,i)=>[x[i],y[i],z[i],w[i]]).flat();
+ const matrix=[x[0],x[1],x[3],y[0],y[1],y[3],w[0],w[1],w[3]];
+ return {matrix,inverse:invert(matrix),matrix3D,css:'matrix3d('+matrix3D.join(',')+')',pose:{width,height,tilt,yaw,distance,zoom:focalLength/distance,eye:[...eye],focalLength}};
 }
 export const projectTablePoint=(p:TableProjection,x:number,y:number)=>project(p.matrix,x,y);
 export function projectTablePoint3D(p:TableProjection,x:number,y:number,z:number):CameraPoint{

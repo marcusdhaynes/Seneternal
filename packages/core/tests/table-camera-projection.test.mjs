@@ -129,3 +129,40 @@ test('two finger translation changes position without changing elevation, facing
  const center=projectTablePoint3D(b,770,410,0);assert.ok(Math.hypot(center.x-640,center.y-450)<1e-8);
  const top=projectTablePoint3D(b,820,490,12),point=unprojectTableHeight(b,top.x,top.y,12);assert.ok(Math.hypot(point.x-820,point.y-490)<1e-8);
 });
+
+import {createFreeTableCamera,lookFreeTableCamera,panFreeTableCamera,dollyFreeTableCamera,makeFreeTableProjection,freeCameraBasis} from '../../../apps/web/src/lib/tableCameraProjection.ts';
+test('first-person look turns in the requested direction without orbiting or changing the lens',()=>{
+ const start=createFreeTableCamera(1280,900,.8),basis=freeCameraBasis(start.yaw,start.tilt);
+ for(const [dx,dy,axis,sign] of [[55,0,'right',1],[-55,0,'right',-1],[0,-40,'up',1],[0,40,'up',-1]]){
+  const next=lookFreeTableCamera(start,dx,dy),f=freeCameraBasis(next.yaw,next.tilt).forward;
+  assert.deepEqual(next.eye,start.eye);assert.equal(next.focalLength,start.focalLength);
+  assert.ok(sign*f.reduce((sum,v,i)=>sum+v*basis[axis][i],0)>0,'Look direction: '+axis+' '+sign);
+ }
+ const up=lookFreeTableCamera(start,0,-500);
+ assert.ok(freeCameraBasis(up.yaw,up.tilt).forward[2]>0,'Can look above the horizon');
+});
+test('free camera forward and reverse move along precisely the same optical axis, with fixed focal length',()=>{
+ const start=lookFreeTableCamera(createFreeTableCamera(1280,900,.9),70,-25);
+ const f=freeCameraBasis(start.yaw,start.tilt).forward;
+ for(const ratio of [1.2,.8]){
+  const next=dollyFreeTableCamera(start,ratio),delta=next.eye.map((v,i)=>v-start.eye[i]),along=delta.reduce((sum,v,i)=>sum+v*f[i],0);
+  assert.ok(along*Math.log(ratio)>0);assert.ok(Math.hypot(...delta.map((v,i)=>v-along*f[i]))<1e-8);
+  assert.equal(next.yaw,start.yaw);assert.equal(next.tilt,start.tilt);assert.equal(next.focalLength,start.focalLength);
+ }
+ const panned=panFreeTableCamera(start,50,-30);assert.equal(panned.eye[2],start.eye[2]);assert.equal(panned.yaw,start.yaw);assert.equal(panned.tilt,start.tilt);assert.equal(panned.focalLength,start.focalLength);
+});
+test('first person Three camera, DOM projection and raised surface picking remain identical after movement',()=>{
+ const initial=createFreeTableCamera(1280,900,.8),legacy=makeTableProjection(1280,900,.8,0);
+ for(const [x,y,z] of [[640,450,0],[220,430,35],[890,660,-100]]){
+  const a=projectTablePoint3D(legacy,x,y,z),b=projectTablePoint3D(makeFreeTableProjection(initial),x,y,z);
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)<1e-8,'Initial appearance must remain identical');
+ }
+ const view=dollyFreeTableCamera(panFreeTableCamera(lookFreeTableCamera(initial,80,-45),100,-30),1.25);
+ const p=makeFreeTableProjection(view),pose=perspectiveCameraPose(p.pose);
+ const c=new PerspectiveCamera(pose.fov,pose.aspect,.1,100000);c.position.set(...pose.position);c.up.set(...pose.up);c.lookAt(...pose.target);c.updateProjectionMatrix();c.updateMatrixWorld(true);
+ for(const [x,y,z] of [[640,450,0],[220,430,35],[890,660,-100]]){
+  const actual=new Vector3(x,900-y,z).project(c),screen=projectTablePoint3D(p,x,y,z);
+  assert.ok(Math.hypot((actual.x+1)*640-screen.x,(1-actual.y)*450-screen.y)<1e-7);
+  const picked=unprojectTableHeight(p,screen.x,screen.y,z);assert.ok(Math.hypot(picked.x-x,picked.y-y)<1e-7);
+ }
+});

@@ -570,7 +570,7 @@ export function createStaticDice3D(
       // Fit the depth buffer to the physical room. A .1 near plane at a
       // 3000px camera distance quantizes thin mats and floor shadows into
       // alternating strips. This preserves actual geometric separation.
-      perspectiveCamera.near=Math.max(1,projection.pose.distance/8);
+      perspectiveCamera.near=projection.pose.eye?Math.max(1,Math.min(projection.pose.distance/8,pose.position[2]*.5)):Math.max(1,projection.pose.distance/8);
       perspectiveCamera.far=projection.pose.distance*16;
       perspectiveCamera.position.set(...pose.position);
       perspectiveCamera.up.set(...pose.up);

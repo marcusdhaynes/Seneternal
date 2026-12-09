@@ -5754,6 +5754,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const factor=event.deltaMode===1?16:event.deltaMode===2?host.clientHeight:1;
       lastWheelZoomIn=false;
       if(event.shiftKey&&!event.ctrlKey){
+        if(activeTableProjection(host)){host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{panX:-event.deltaX*factor,panY:-event.deltaY*factor}}));return;}
         pan(-event.deltaY*factor,-event.deltaX*factor);
       }else{
         // Standard mouse wheel, high-resolution touchpad two-finger scroll,
@@ -5950,7 +5951,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(panPointer.current?.id===event.pointerId){
         panPointer.current=null;
         host.classList.remove('is-panning');
-        if(requestedSeat===null&&pointers.current.size===0&&!ownMatZoomPending)maybeSettleToSight();
+        if(!activeTableProjection(host)&&requestedSeat===null&&pointers.current.size===0&&!ownMatZoomPending)maybeSettleToSight();
       }
       if(host.hasPointerCapture(event.pointerId)){
         try{host.releasePointerCapture(event.pointerId);}catch{/* Capture already released. */}
@@ -5993,6 +5994,10 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           zoomAt(host.clientWidth/2,host.clientHeight/2,1/1.25);
         }
         return;
+      }
+      if(activeTableProjection(host)){
+        if(event.key==='0'){event.preventDefault();return;}
+        if(event.key==='+'||event.key==='='||event.key==='-'){event.preventDefault();host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio:event.key==='-'?1/1.25:1.25}}));return;}
       }
       if(event.key==='0'){reset();}
       if(event.key==='+'||event.key==='='){event.preventDefault();zoomAt(host.clientWidth/2,host.clientHeight/2,1.25);}
