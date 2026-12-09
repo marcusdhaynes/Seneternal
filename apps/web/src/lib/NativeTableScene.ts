@@ -10,6 +10,8 @@ export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'
 export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
 type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
 const sources=new WeakMap<HTMLElement,AssetSource>();
+const nativeHeights=new WeakMap<Container,number>();
+export function getNativeAssetHeight(node:Container){return nativeHeights.get(node)??0;}
 export function setNativeAssetSource(host:HTMLElement,source:AssetSource|null){if(source)sources.set(host,source);else sources.delete(host);}
 
 type Surface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
@@ -191,6 +193,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   // Local capture is from one asset only. For external drawer clipping
   // use real clipping planes below, never bake a changing viewport crop.
   if(mask instanceof Container)n.mask=null;
+  const captions=n.children.filter(c=>c.label==='native-drawer-caption');const captionVisibility=captions.map(c=>c.renderable);for(const caption of captions)caption.renderable=false;
   let output:HTMLCanvasElement,frame:Rectangle;
   try{
    const b=n.getLocalBounds().rectangle;
@@ -199,7 +202,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    const resolution=Math.min(a.kind==='mat'?3:4,2048/Math.max(frame.width,frame.height));
    const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
    if(!(result instanceof HTMLCanvasElement))return null;output=result;
-  }finally{if(mask instanceof Container)n.mask=mask;}
+  }finally{if(mask instanceof Container)n.mask=mask;captions.forEach((c,i)=>{c.renderable=captionVisibility[i];});}
   const map=texture(output);
   const face=new THREE.Mesh(localQuad(frame,a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));
   const footprint=footprintFor(a,frame);
@@ -250,6 +253,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    const clip=planes(a.clip,h,sx,sy);
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
    r.side.material.transparent=a.node.alpha<.999;r.side.material.depthWrite=a.node.alpha>=.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
+   nativeHeights.set(a.node,(a.base+a.depth)*z);
    updateArtwork(r,a);if(a.art){const height=(a.base+a.depth+.035)*z;a.art.dataset.nativeHeight=String(height);a.art.style.setProperty('--native-art-height',height+'px');}
   }
   // Keep the physical scene visible during incremental asset updates.

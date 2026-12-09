@@ -25,7 +25,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   host.prepend(surface);
   surface.style.setProperty('transform-style','preserve-3d');
   surface.style.setProperty('z-index','90');
-  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18,yaw=0;
+  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18,yaw=0,dolly=1;
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
   };
@@ -33,7 +33,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    frame=0;if(disposed)return;adopt();
    const width=host.clientWidth,height=host.clientHeight;
    if(width<=0||height<=0)return;
-   const p=makeTableProjection(width,height,tilt,yaw);
+   const p=makeTableProjection(width,height,tilt,yaw,dolly);
    // Use an explicit inline transform even when a host stylesheet or
    // reduced-motion rule supplies a transform. Publish readiness only
    // after the browser has accepted a non-affine perspective matrix.
@@ -57,13 +57,14 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    delete node.dataset.cameraError;
    setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
    host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frameCount.current);
+   host.dispatchEvent(new Event('seneternal-camera-update'));
   };
   const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(apply);};
   const observer=new MutationObserver(adopt);observer.observe(host,{childList:true});
   const resize=new ResizeObserver(schedule);resize.observe(host);
   let orbit:{id:number;x:number;y:number}|null=null;
   const down=(e:PointerEvent)=>{
-   if(mode!=='free'||e.button!==2||!(e.target instanceof Element)||!host.contains(e.target))return;
+   if(e.button!==2||!(e.target instanceof Element)||!host.contains(e.target))return;
    if(e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs'))return;
    e.preventDefault();e.stopImmediatePropagation();orbit={id:e.pointerId,x:e.clientX,y:e.clientY};
    node.dataset.cameraOrbit='active';
@@ -80,13 +81,16 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    e.stopImmediatePropagation();orbit=null;delete node.dataset.cameraOrbit;
    try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}
   };
-  const context=(e:MouseEvent)=>{if(mode==='free'&&e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
-  const key=(e:KeyboardEvent)=>{if(e.key==='0'){yaw=0;tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18;schedule();}};
+  const context=(e:MouseEvent)=>{if(e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
+  const key=(e:KeyboardEvent)=>{if(e.key==='0'){yaw=0;dolly=1;tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18;schedule();}};
+  const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number}>).detail;if(!d)return;if(Number.isFinite(d.ratio)&&d.ratio!>0)dolly=Math.max(.65,Math.min(2.4,dolly*d.ratio!));if(Number.isFinite(d.dx))yaw+=d.dx!*.006;if(Number.isFinite(d.dy))tilt=Math.max(.10,Math.min(MAX_TABLE_CAMERA_TILT,tilt+d.dy!*.004));schedule();};
+  host.addEventListener('seneternal-perspective-gesture',gesture);
   window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);
   window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
   window.addEventListener('contextmenu',context,true);window.addEventListener('keydown',key);
   apply();
   return()=>{disposed=true;if(frame)cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();
+   host.removeEventListener('seneternal-perspective-gesture',gesture);
    window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);
    window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
    window.removeEventListener('contextmenu',context,true);window.removeEventListener('keydown',key);
@@ -103,6 +107,6 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   };
  },[mode]);
  return <div ref={marker} className="seneternal-perspective-stage" data-camera-mode={mode} aria-label={mode==='tcg'?'Angled tabletop camera':'Free orbit tabletop camera'}>
-  <span>{mode==='tcg'?'Angled tabletop':'Free orbit · right-drag to rotate'} · scroll to zoom · 0 resets · Esc overhead</span>
+  <span>{mode==='tcg'?'Angled tabletop':'Free orbit · drag empty space to rotate'} · two fingers pan · pinch/scroll to move forward or back · 0 resets · Esc overhead</span>
  </div>;
 }

@@ -110,3 +110,11 @@ test('complete deck count produces one-card top and correctly layered underlay',
  }
  assert.deepEqual(nativeCardDepth(1,true,false),{base:CARD_SURFACE,depth:CARD_THICKNESS,layers:1});
 });
+
+test('pinch dollies along the exact camera direction while keeping its facing and focal length',()=>{
+ const a=makeTableProjection(1280,900,Math.PI/3,.7),b=makeTableProjection(1280,900,Math.PI/3,.7,1.5);
+ const x=perspectiveCameraPose(a.pose),y=perspectiveCameraPose(b.pose);
+ assert.equal(a.pose.yaw,b.pose.yaw);assert.equal(a.pose.tilt,b.pose.tilt);
+ assert.ok(Math.abs(x.fov-y.fov)<1e-9);
+ for(let i=0;i<3;i++)assert.ok(Math.abs((x.position[i]-x.target[i])/1.5-(y.position[i]-y.target[i]))<1e-8);
+});

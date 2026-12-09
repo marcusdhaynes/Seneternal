@@ -25,13 +25,13 @@ function invert(m:readonly number[]):number[]{
  const adj=[e*i-f*h,c*h-b*i,b*f-c*e,f*g-d*i,a*i-c*g,c*d-a*f,d*h-e*g,b*g-a*h,a*e-b*d];
  const det=a*adj[0]+b*adj[3]+c*adj[6];return adj.map(v=>v/det);
 }
-export function makeTableProjection(width:number,height:number,tilt:number,yaw:number):TableProjection{
+export function makeTableProjection(width:number,height:number,tilt:number,yaw:number,dolly=1):TableProjection{
  const cx=width/2,cy=height/2;
  const t=Math.max(0,Math.min(MAX_TABLE_CAMERA_TILT,tilt)),c=Math.cos(yaw),s=Math.sin(yaw);
- const ct=Math.cos(t),st=Math.sin(t),distance=Math.max(1,width,height)*2.4;
+ const ct=Math.cos(t),st=Math.sin(t),distance=Math.max(1,width,height)*2.4/Math.max(.65,Math.min(2.4,dolly));
  // Compensate for foreshortening: center vertical card size equals the
  // original view; horizontal scale grows naturally instead of shrinking.
- const scale=Math.min(1.18,1/ct);
+ const scale=Math.min(1.18,1/ct)*Math.max(.65,Math.min(2.4,dolly));
  const g=-st*s/distance,h=-st*c/distance,i=1-g*cx-h*cy;
  const a=scale*c+cx*g,b=-scale*s+cx*h,d=scale*ct*s+cy*g,e=scale*ct*c+cy*h;
  const m=[a,b,cx-a*cx-b*cy,d,e,cy-d*cx-e*cy,g,h,i];

@@ -1,6 +1,6 @@
 import {nativeCardDepth} from '../lib/nativeCardDepth';
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
-import {setNativeAssetSource,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
+import {setNativeAssetSource,getNativeAssetHeight,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
 import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource,type TableMaterialSurface} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
@@ -964,7 +964,7 @@ function drawTcgMats(
             coin.scale.set(.68);source.addChild(coin);
             source.label=DRAWER_COIN_LABEL;physicalRadii.set(source,17*.68);
             const mark=drawerLabel(index===0?'∞':'∑',index===0?17.6:8.8);
-            mark.position.set(0,18);
+            mark.position.set(0,18);mark.label='native-drawer-caption';
             source.addChild(mark);
             drawerGroup.addChild(source);
           });
@@ -3684,7 +3684,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         source.addChild(face);
         // Both markings use exactly the dice-label font size and baseline.
         const symbol=drawerLabel(isEditable?'∞':'∑',isEditable?16:8.8);
-        symbol.position.set(0,18);symbol.eventMode='none';
+        symbol.position.set(0,18);symbol.eventMode='none';symbol.label='native-drawer-caption';
         // The working HTML metal face also owns its engraved label. Keep
         // this fallback as a child of the same source, not a separate layer.
         symbol.visible=true;
@@ -3828,8 +3828,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       for(const {piece,button} of drawButtons){
         if(piece.destroyed||!button.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
-        const pileArt=Array.from(artLayers).filter(a=>{const q=a.piece.toGlobal(new Point(0,0));return Math.hypot(q.x-p.x,q.y-p.y)<2;});
-        const height=Math.max(0,...pileArt.map(a=>Number(a.img.dataset.nativeHeight)||0));
+        const height=Math.max(0,...Array.from(visuals.current.values()).filter(a=>!a.destroyed&&a.visible).map(a=>{const q=a.toGlobal(new Point(0,0));return Math.hypot(q.x-p.x,q.y-p.y)<2?getNativeAssetHeight(a):0;}));
         button.style.setProperty('--draw-native-height',(height+.5)+'px');
         // Match the gear's actual projected 34-unit medallion, including
         // its native response to camera and playmat zoom. Do not modify gear.
@@ -3855,7 +3854,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(cameraChanged&&activeTableProjection(root))root.dispatchEvent(new Event('seneternal-floor-refresh'));
       const overlay=cardControlsNode.current;
       const activeId=selectedRef.current;const activePiece=activeId?visuals.current.get(activeId):undefined;
-      if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix){overlay.style.transform=matrix;overlay.style.setProperty('--table-local-transform',matrix);}const img=artLayers.find(a=>a.piece===activePiece)?.img;overlay.style.setProperty('--control-native-height',((Number(img?.dataset.nativeHeight)||0)+.5)+'px');overlay.style.visibility='visible';}}
+      if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix){overlay.style.transform=matrix;overlay.style.setProperty('--table-local-transform',matrix);}overlay.style.setProperty('--control-native-height',(getNativeAssetHeight(activePiece)+.5)+'px');overlay.style.visibility='visible';}}
       const eye=eyeHitTarget.current;
       const diameter=eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
       for(const {piece,el} of shuffleFx){
@@ -4398,10 +4397,10 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           const box=node.label==='seneternal-drawer-deckbox',bounds=bookSolidBounds.get(node);
           add(node,key,box?'deckbox':'book',box?19:8,clip?2.2:3.3,bounds,clip);return;
         }
-        if(node.label===DRAWER_COIN_LABEL){const r=solidRadius(node);add(node,key,'coin',2.5,2.4,new Rectangle(-r,-r,r*2,r*2),clip);return;}
+        if(node.label===DRAWER_COIN_LABEL){const r=solidRadius(node);add(node,key,'coin',2.5,2.4,new Rectangle(-r,-r,r*2,r*2),clip);for(const child of node.children)if(child.label==='native-drawer-caption')add(child,key+':caption','effect',0,.4,undefined,clip);return;}
         if(node.label==='canonical-drawer-body'){
           const scale=Math.max(.001,Math.abs(node.scale.x));
-          add(node,key,'drawer',11/scale,-5/scale,undefined,clip);return;
+          add(node,key,'drawer',10/scale,-10/scale,undefined,clip);return;
         }
         if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',6,0,undefined,clip);return;}
         add(node,key,'control',1.8,3.1,undefined,clip);
@@ -5745,7 +5744,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         // Standard mouse wheel, high-resolution touchpad two-finger scroll,
         // and browser touchpad pinch (ctrlKey wheel) use the same camera.
         lastWheelZoomIn=event.deltaY<0;
-        zoomAt(point.x,point.y,Math.exp(-event.deltaY*factor*(event.ctrlKey?.009:.0018)));
+        const ratio=Math.exp(-event.deltaY*factor*(event.ctrlKey?.009:.0018));
+        if(activeTableProjection(host)){cancelMatSettle();host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio}}));return;}
+        zoomAt(point.x,point.y,ratio);
       }
       // Wheel/trackpad have no pointer-up: settle only after input stops.
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
@@ -5898,7 +5899,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           const oldDistance=Math.hypot(a.x-b.x,a.y-b.y);
           const newDistance=Math.hypot(c.x-d.x,c.y-d.y);
           const target=coordinates({clientX:oldCenter.x,clientY:oldCenter.y});
-          if(oldDistance>5&&newDistance>5)zoomAt(target.x,target.y,newDistance/oldDistance);
+          if(oldDistance>5&&newDistance>5){const ratio=newDistance/oldDistance;if(activeTableProjection(host)){if(Math.abs(ratio-1)>.003)host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio}}));}else zoomAt(target.x,target.y,ratio);}
           const start=tableLocalPointer(host,oldCenter.x,oldCenter.y),end=tableLocalPointer(host,newCenter.x,newCenter.y);
           pan(end.x-start.x,end.y-start.y,true);
           return;
@@ -5911,8 +5912,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       // Since it changes only the view transform, card positions are intact.
       const from=tableLocalPointer(host,active.x,active.y),to=tableLocalPointer(host,event.clientX,event.clientY);
       const dx=to.x-from.x,dy=to.y-from.y;
+      const screenDx=event.clientX-active.x,screenDy=event.clientY-active.y;
       active.x=event.clientX;active.y=event.clientY;
-      if(dx||dy)pan(dx,dy);
+      if(activeTableProjection(host)){if(screenDx||screenDy)host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{dx:screenDx,dy:screenDy}}));}else if(dx||dy)pan(dx,dy);
     };
     const up=(event:PointerEvent)=>{
       let requestedSeat:number|null=null;
@@ -6318,6 +6320,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     for(const [id,x] of resolvedHandAnchors)if(!currentAnchors.has(id)){currentAnchors.set(id,x);changed=true;}
     if(changed)persistHandAnchors(currentAnchors);
   });
+  const cardTabsFor=(item:TableObject)=>{const stack=cardStackMembers(state,item.id);const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';return ([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]);};
   return <div ref={mount} className="pixi-host" inert={suspendRendering||undefined} style={suspendRendering?{visibility:"hidden",pointerEvents:"none"}:undefined} data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
     {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
@@ -6326,7 +6329,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const close=()=>{if(remoteReveal)onDismissReveal?.();else{setCardPeek(null);cardPeekRef.current=null;}};
       return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
         <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
-          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}</div>;})}
+          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');const own=!remoteReveal&&!readonly&&tableControlPrefs.controlMode==='card'?state.objects.find(o=>o.id===item.id&&(!o.owner||o.owner===actorId||o.owner==='local')):undefined;return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}{own&&<div className="seneternal-peek-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>{cardTabsFor(own).filter(([,action])=>action!=='reveal').map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} aria-label={title} title={title} onClick={e=>{e.stopPropagation();const ids=action==='shuffle'?[own.id,...cardStackMembers(state,own.id).filter(o=>o.id!==own.id).map(o=>o.id)]:[own.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}</div>}</div>;})}
           {tableControlPrefs.controlMode==='card'&&!remoteReveal&&onRevealCards&&<button className="seneternal-card-tab peek-reveal" aria-label="Reveal selected cards to an opponent" title="Reveal to opponent" onClick={e=>{e.stopPropagation();revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>}
         </div>
       </div>;
@@ -6334,10 +6337,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     {tableControlPrefs.controlMode==='card'&&!readonly&&selected&&(()=>{
       const item=state.objects.find(o=>o.id===selected);if(!item||!['card','deck'].includes(item.kind)||item.owner&&item.owner!==actorId&&item.owner!=='local')return null;
       const stack=cardStackMembers(state,item.id);
-      const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';
       const fire=(action:RadialAction)=>{const ids=action==='shuffle'?[item.id,...stack.filter(o=>o.id!==item.id).map(o=>o.id)]:selectedSet.current.has(item.id)?[...selectedSet.current]:[item.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();};
       return <div key={item.id} data-card-id={item.id} ref={cardControlsNode} className="seneternal-card-tabs" style={{visibility:'hidden','--control-idle':1-tableControlPrefs.controlTransparency/100,'--card-half-width':'31px','--card-half-height':'44px'} as React.CSSProperties} onPointerEnter={()=>restartSelectionIdle.current()} onPointerLeave={()=>restartSelectionIdle.current()} onPointerDown={e=>e.stopPropagation()}>
-        {([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
+        {cardTabsFor(item).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} title={title} aria-label={title} onClick={e=>{e.stopPropagation();fire(action);}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
       </div>;
     })()}
     {handHoldView&&state.kind==='tcg'&&!readonly&&

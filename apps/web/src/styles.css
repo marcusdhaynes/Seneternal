@@ -5185,3 +5185,16 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .reader-open-book.settings-workspace .settings-page-heading{margin-bottom:4px;gap:4px}
 .reader-open-book.settings-workspace .seneternal-settings-content :is(.seneternal-settings-fold-body,.settings-session,.tool-buttons){gap:4px;padding-inline:3px}
 @media(max-width:700px){.reader-open-book.settings-workspace .settings-nav-group:not(.has-search){display:none}.reader-open-book.settings-workspace .reader-header h1{font-size:20px}.reader-open-book.settings-workspace .settings-nav-group.has-search{grid-template-columns:repeat(3,minmax(0,1fr))}.reader-open-book.settings-workspace .settings-nav-group button{min-height:32px;font-size:11px}}
+
+/* The card controls sit on the same edges even in enlarged inspection. */
+.seneternal-peek-card{position:relative}
+.seneternal-peek-card-tabs{position:absolute;inset:0;pointer-events:none;--card-half-width:50%;--card-half-height:50%;z-index:20}
+.seneternal-peek-card-tabs .seneternal-card-tab{position:absolute;pointer-events:auto;transform:none;margin:0}
+.seneternal-peek-card-tabs .tab-right{left:100%;top:50%;transform:translateY(-50%)}
+.seneternal-peek-card-tabs .tab-left{right:100%;left:auto;top:50%;transform:translateY(-50%)}
+.seneternal-peek-card-tabs .tab-top{left:50%;bottom:100%;top:auto;transform:translateX(-50%)}
+.seneternal-peek-card-tabs .tab-bottom{left:50%;top:100%;bottom:auto;transform:translateX(-50%)}
+.seneternal-peek-card-tabs .tab-bottom-left-edge{left:0;right:auto;top:100%;bottom:auto}
+.seneternal-peek-card-tabs .tab-top-left{left:0;right:auto;bottom:100%;top:auto}
+.seneternal-peek-card-tabs .tab-shuffle-right{left:100%;right:auto;top:70%;bottom:auto}
+.pixi-host[data-native-scene="ready"] .seneternal-card-tabs{transform:var(--table-camera-projection) translateZ(var(--control-native-height,1px)) var(--table-local-transform)!important}
