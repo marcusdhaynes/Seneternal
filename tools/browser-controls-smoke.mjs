@@ -801,14 +801,34 @@ try{
  await assertFloor();
  await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
  const verifyNativeThrow=async()=>{
-  await page.evaluate(async()=>{const {roll3DDice}=await import('/src/lib/Dice3D.ts');const host=document.querySelector('.pixi-host');window.__cameraFlight=[];window.__cameraFlightDone=false;const width=host.clientWidth,height=host.clientHeight;window.__cameraFlightStop=roll3DDice({host,width,height,sources:[{sides:6,quantity:1,x:width*.48,y:height*.48,scale:.6}],aimX:35,aimY:10,durationMs:120,trays:[],obstacles:[],onFlightFrame:(ms,frames)=>window.__cameraFlight.push({ms,frames}),done:()=>{window.__cameraFlightDone=true;},canHandoff:()=>true,onError:e=>{window.__cameraFlightError=String(e);}});});
+  // Capture the baseline BEFORE launch. Preserve evidence of native scene
+  // membership and rendered frames even if a slow test driver misses the
+  // transient airborne state. Still require real motion and four native draws.
+  await page.evaluate(async()=>{
+   const {roll3DDice}=await import('/src/lib/Dice3D.ts');
+   const host=document.querySelector('.pixi-host'),width=host.clientWidth,height=host.clientHeight;
+   window.__cameraFlight=[];window.__cameraFlightDone=false;window.__cameraFlightError=null;
+   window.__cameraFlightBaseline=Number(host.dataset.nativeFlightFrames||0);
+   window.__cameraFlightNative=false;
+   window.__cameraFlightStop=roll3DDice({host,width,height,sources:[{sides:6,quantity:1,x:width*.48,y:height*.48,scale:.6}],aimX:35,aimY:10,durationMs:120,trays:[],obstacles:[],
+    onFlightFrame:(ms,frames)=>{window.__cameraFlight.push({ms,frames});if(Number(host.dataset.nativeFlightCount)>0&&host.querySelector('.seneternal-dice-3d-layer')?.dataset.flightSpace==='native-perspective')window.__cameraFlightNative=true;},
+    done:()=>{window.__cameraFlightDone=true;},canHandoff:()=>true,onError:e=>{window.__cameraFlightError=String(e);}});
+  });
+  const evidence=()=>page.evaluate(()=>{const h=document.querySelector('.pixi-host');return {native:window.__cameraFlightNative,baseline:window.__cameraFlightBaseline,draws:Number(h.dataset.nativeFlightFrames||0)-window.__cameraFlightBaseline,active:Number(h.dataset.nativeFlightCount||0),trace:window.__cameraFlight,done:window.__cameraFlightDone,error:window.__cameraFlightError,scene:h.dataset.nativeScene};});
   try{
-   await page.waitForFunction(()=>Number(document.querySelector('.pixi-host')?.dataset.nativeFlightCount)>0&&document.querySelector('.seneternal-dice-3d-layer')?.dataset.flightSpace==='native-perspective');
-   const start=await page.locator('.pixi-host').getAttribute('data-native-flight-frames');
-   await page.waitForFunction(start=>Number(document.querySelector('.pixi-host')?.dataset.nativeFlightFrames)>Number(start)+3,start);
-   await page.waitForFunction(()=>window.__cameraFlight.length>=3&&window.__cameraFlight.some(f=>Math.abs(f.frames[0].x-window.__cameraFlight[0].frames[0].x)>1||Math.abs(f.frames[0].altitude-window.__cameraFlight[0].frames[0].altitude)>1));
-   await page.waitForFunction(()=>window.__cameraFlightDone===true);
+   await page.waitForFunction(()=>window.__cameraFlightDone===true||window.__cameraFlightError!==null,null,{timeout:120000});
+   const result=await evidence();
+   assert.equal(result.error,null,'Real Cannon flight must not fail');
+   assert.equal(result.done,true);
+   assert.equal(result.native,true,'Airborne die must join the persistent perspective scene');
+   assert.ok(result.draws>=4,'At least four native render frames: '+JSON.stringify(result));
+   assert.ok(result.trace.length>=3&&result.trace.some(f=>Math.abs(f.frames[0].x-result.trace[0].frames[0].x)>1||Math.abs(f.frames[0].altitude-result.trace[0].frames[0].altitude)>1),'Real physics motion required');
    await page.waitForFunction(()=>Number(document.querySelector('.pixi-host')?.dataset.nativeFlightCount)===0);
+   await writeFile('ci-diagnostics/native-flight-'+await stage.getAttribute('data-camera-mode')+'.json',JSON.stringify(result,null,2));
+  }catch(error){
+   const result=await evidence();console.error('Native flight qualification:',JSON.stringify(result));
+   await writeFile('ci-diagnostics/native-flight-failure.json',JSON.stringify(result,null,2));
+   await page.screenshot({path:'ci-diagnostics/native-flight-failure.png',timeout:15000}).catch(()=>{});throw error;
   }finally{await page.evaluate(()=>window.__cameraFlightStop?.());}
  };
  await verifyNativeThrow();

@@ -4,7 +4,7 @@ import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 import * as THREE from 'three';
 import {acquireThrowRenderer,releaseThrowRenderer,withIdleThrowRenderer} from './throwRendererPool.ts';
 import {softTableBoundary,screenPolygon,rotatedContactExtent,type TablePoint} from './tableEdge.ts';
-import {initialFlightStep} from './throwStart.ts';
+import {initialFlightStep,advanceFlightPhysics} from './throwStart.ts';
 import {installDiceLighting} from './Dice3DLighting.ts';
 import {createDie3DModel,dieGeometry,radiusFor,type NumberedFace} from './Dice3DGeometry.ts';
 import {DEFAULT_DICE_THEME,type DiceThemeId} from './diceThemes.ts';
@@ -301,7 +301,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     objects.push({sides:side,quantity:source.quantity,scale:source.scale??1,
       mesh,body,faces,shadow,vertices});
   }
-  let stopped=false,frame=0,started=performance.now(),previous=started;
+  let stopped=false,frame=0,previous=performance.now(),elapsed=0;
   const cleanup=()=>{
     if(stopped)return;
     stopped=true;if(frame)cancelAnimationFrame(frame);
@@ -343,7 +343,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     });
     // Preserve the visible final frame until the static renderer has drawn
     // the exact recorded quaternion; otherwise a die visibly teleports.
-    sampleFlight(Math.min(6999,performance.now()-started),true);
+    sampleFlight(Math.min(6999,elapsed*1000),true);
     opts.done(result);
     // Never remove the animated mesh before the STATIC THREE renderer has
     // actually painted the exact final quaternion. The old fixed two-frame
@@ -361,11 +361,11 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
   const tick=(now:number)=>{
     if(stopped)return;
     try{
-      const elapsed=(now-started)/1000,dt=Math.min(.05,(now-previous)/1000);
+      const dt=Math.max(0,Math.min(.1,(now-previous)/1000));
       previous=now;
       currentScreenBounds=visibleViewport();
       moveScreenWalls(currentScreenBounds);
-      world.step(1/240,dt,16);
+      elapsed+=advanceFlightPhysics(world,dt);
       const native=presentNativeFlight(host,flightGroup,scene,canvas);
       for(const obj of objects){
         const b=obj.body,m=obj.mesh;
@@ -393,7 +393,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       opts.onError?.(error);
     }
   };
-  started=previous=performance.now()-initialFlightStep(releaseStarted,performance.now())*1000;
+  previous=performance.now()-initialFlightStep(releaseStarted,performance.now())*1000;
   tick(performance.now());
   return cleanup;
   }catch(error){

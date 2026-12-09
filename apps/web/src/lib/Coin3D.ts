@@ -4,7 +4,7 @@ import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 import * as THREE from 'three';
 import {acquireThrowRenderer,releaseThrowRenderer,withIdleThrowRenderer} from './throwRendererPool.ts';
 import {softTableBoundary,screenPolygon,coinContactExtent,type TablePoint} from './tableEdge.ts';
-import {initialFlightStep} from './throwStart.ts';
+import {initialFlightStep,advanceFlightPhysics} from './throwStart.ts';
 import {installTabletopReflections} from './Dice3DLighting.ts';
 import * as CANNON from 'cannon-es';
 import type {CoinAppearance} from '../components/CoinArt';
@@ -238,7 +238,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     const shadowGeo=new THREE.CircleGeometry(radius*1.28,48);
     resources.geometries.push(shadowGeo);
     const shadow=new THREE.Mesh(shadowGeo,shadowMaterial);flightGroup.add(shadow);
-    let previous=performance.now(),started=previous,settledAt=0,finished=false;
+    let previous=performance.now(),elapsed=0,settledAt=0,finished=false;
     const complete=()=>{
       if(finished||ended)return;finished=true;
       const extent=coinContactExtent(radius,thickness,body.quaternion);
@@ -264,8 +264,8 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     const tick=(now:number)=>{
       if(ended||finished)return;
       try{
-        const dt=Math.min(.05,(now-previous)/1000);previous=now;
-        world.step(1/240,dt,16);
+        const dt=Math.max(0,Math.min(.1,(now-previous)/1000));previous=now;
+        elapsed+=advanceFlightPhysics(world,dt);
         const extent=coinContactExtent(radius,thickness,body.quaternion);
         softTableBoundary(body,bounds,extent,height,dt,false,.35);
         softTableBoundary(body,opt.tableEdge,extent,height,dt);
@@ -283,13 +283,13 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         if(!native)renderer.render(scene,camera);
         const grounded=body.position.z<radius*.75&&body.velocity.length()<13&&
           body.angularVelocity.length()<2.5;
-        if(grounded){if(!settledAt)settledAt=now;}else settledAt=0;
+        if(grounded){if(!settledAt)settledAt=elapsed;}else settledAt=0;
         if(body.sleepState===CANNON.Body.SLEEPING||
-          (settledAt>0&&now-settledAt>420)||now-started>6500){complete();return;}
+          (settledAt>0&&elapsed-settledAt>.42)||elapsed>6.5){complete();return;}
         frame=requestAnimationFrame(tick);
       }catch(error){cleanup();opt.onError?.(error);}
     };
-    started=previous=performance.now()-initialFlightStep(releaseStarted,performance.now())*1000;
+    previous=performance.now()-initialFlightStep(releaseStarted,performance.now())*1000;
     tick(performance.now());return cleanup;
   }catch(error){cleanup();throw error;}
 }
