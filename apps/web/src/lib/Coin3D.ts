@@ -1,4 +1,4 @@
-import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene';
+import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
  * Three.js metal coin. The WebGL scene exists only for the airborne throw. */
 import * as THREE from 'three';

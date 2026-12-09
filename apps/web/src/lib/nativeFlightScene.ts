@@ -1,5 +1,5 @@
 import type {Group,Scene} from 'three';
-import {activeTableProjection} from './tableCameraProjection';
+import {activeTableProjection} from './tableCameraProjection.ts';
 type Stage={scene:Scene;groups:Set<Group>;frames:number};
 const stages=new WeakMap<HTMLElement,Stage>();
 /** Share the persistent room's depth buffer, camera and lights. Physics

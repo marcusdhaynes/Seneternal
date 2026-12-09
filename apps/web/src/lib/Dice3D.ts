@@ -1,4 +1,4 @@
-import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene';
+import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
  * only while dice are airborne; the rest of Seneternal remains Pixi-based. */
 import * as THREE from 'three';

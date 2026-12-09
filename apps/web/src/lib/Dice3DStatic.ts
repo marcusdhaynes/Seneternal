@@ -1,4 +1,4 @@
-import {registerNativeFlightStage,noteNativeFlightFrame} from './nativeFlightScene';
+import {registerNativeFlightStage,noteNativeFlightFrame} from './nativeFlightScene.ts';
 import {createNativeTableScene} from './NativeTableScene';
 import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
