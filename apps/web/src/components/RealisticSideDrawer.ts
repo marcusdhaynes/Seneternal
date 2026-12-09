@@ -57,94 +57,77 @@ function ringFastener(ctx:CanvasRenderingContext2D,x:number,y:number,light:strin
 export function createDrawerBody(
   centerX:number,centerY:number,width:number,height:number,finish:string
 ):Sprite{
-  const key=['drawer-body',finish,width.toFixed(2),height.toFixed(2)].join(':');
+  const key=['drawer-ornate-v1',finish,width.toFixed(2),height.toFixed(2)].join(':');
   let texture=textureCache.get(key);
   const W=width+24,H=height+24;
   if(!texture){
-    const palette=drawerPalette(finish),rand=rng(71243+finish.length*1343);
+    const rand=rng(71243);
     const canvas=canvasOf(W,H,ctx=>{
-      // Ambient-occlusion/cast shadow: the wooden tray rests on the mat.
-      ctx.shadowColor='#060b09c9';ctx.shadowBlur=8;
-      ctx.shadowOffsetX=2;ctx.shadowOffsetY=5;
-      fillRound(ctx,6,5,W-12,H-13,10,palette.deep);
-      ctx.shadowColor='transparent';ctx.shadowBlur=0;
-      ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
-      // Thick solid-wood sidewalls, each face shaded like an actual bevel.
-      const timber=ctx.createLinearGradient(5,0,W-5,0);
-      timber.addColorStop(0,palette.deep);
-      timber.addColorStop(.055,palette.highlight);
-      timber.addColorStop(.18,palette.base);
-      timber.addColorStop(.57,palette.base);
-      timber.addColorStop(.84,palette.deep);
-      timber.addColorStop(.94,palette.highlight);
-      timber.addColorStop(1,palette.deep);
-      fillRound(ctx,5,4,W-10,H-13,8,timber);
-      // Deterministic curved end-grain fibers. Never animate/reseed on
-      // selection or camera movement; the wood is one immutable object.
-      ctx.save();
-      path(ctx,6,5,W-12,H-16,8);ctx.clip();
-      for(let k=0;k<185;k++){
-        const x=5+rand()*(W-10),y0=rand()*H;
-        const len=18+rand()*116,bend=(rand()-.5)*3;
-        ctx.beginPath();ctx.moveTo(x,y0);
-        ctx.bezierCurveTo(x+bend,y0+len*.25,
-          x-bend*.5,y0+len*.70,x+(rand()-.5)*2,y0+len);
-        ctx.strokeStyle=k%4===0?'#fff0c619':palette.grain+'37';
-        ctx.lineWidth=k%11===0?1.45:.4+rand()*.4;
-        ctx.stroke();
-      }
-      // A faint organic knot in each panel, not repeating horizontal stripes.
-      for(const knot of [{x:8,y:H*.30},{x:W-8,y:H*.69}]){
-        for(let j=0;j<3;j++){
-          ctx.beginPath();ctx.ellipse(knot.x,knot.y,1.8+j*1.8,8+j*8,.05,0,Math.PI*2);
-          ctx.strokeStyle=palette.grain+'30';ctx.lineWidth=.6;ctx.stroke();
-        }
+      // Shared ornate mahogany face, independent of camera and drawer side.
+      const x=6,y=5,w=W-12,h=H-13;
+      ctx.shadowColor='#090402bb';ctx.shadowBlur=7;ctx.shadowOffsetY=4;
+      fillRound(ctx,x,y,w,h,7,'#241006');
+      ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+      const wood=ctx.createLinearGradient(x,y,x+w,y+h*.3);
+      wood.addColorStop(0,'#351509');wood.addColorStop(.32,'#82401e');wood.addColorStop(.58,'#5b2914');wood.addColorStop(1,'#2a1008');
+      fillRound(ctx,x+2,y+2,w-4,h-4,6,wood);
+      ctx.save();path(ctx,x+3,y+3,w-6,h-6,5);ctx.clip();
+      for(let k=0;k<5200;k++){
+        const gx=x+rand()*w,gy=y+rand()*h,len=3+rand()*h*.24;
+        ctx.beginPath();ctx.moveTo(gx,gy);ctx.bezierCurveTo(gx+3,gy+len*.3,gx-4,gy+len*.7,gx+1,gy+len);
+        ctx.strokeStyle=k%3===0?'#e8a05c18':'#1c080627';ctx.lineWidth=.15+rand()*.65;ctx.stroke();
       }
       ctx.restore();
-      // Warm beveled top and deep shadowed inner edge.
-      path(ctx,5.5,4.5,W-11,H-14,8);
-      ctx.strokeStyle='#fff3d067';ctx.lineWidth=1.7;ctx.stroke();
-      path(ctx,8,7,W-16,H-20,6);
-      ctx.strokeStyle=palette.deep;ctx.lineWidth=3;ctx.stroke();
-      const wellX=14,wellY=15,wellW=W-28,wellH=H-35;
-      fillRound(ctx,wellX-3,wellY-3,wellW+6,wellH+6,5,'#100e0d');
-      const cavity=ctx.createLinearGradient(wellX,wellY,wellX+wellW,wellY);
-      cavity.addColorStop(0,'#050807');
-      cavity.addColorStop(.08,palette.liner);
-      cavity.addColorStop(.5,palette.liner);
-      cavity.addColorStop(.92,palette.liner);
-      cavity.addColorStop(1,'#020706');
-      fillRound(ctx,wellX,wellY,wellW,wellH,4,cavity);
-      // Micro-fibered felt/suede liner, naturally darkened at the edges.
-      ctx.save();path(ctx,wellX,wellY,wellW,wellH,4);ctx.clip();
-      for(let j=0;j<1700;j++){
-        const x=wellX+rand()*wellW,y=wellY+rand()*wellH;
-        line(ctx,x,y,x+(rand()-.5)*1.1,y+rand()*1.2,
-          j%3===0?'#c2c1a91b':'#030a081a',.35);
+      const gold=ctx.createLinearGradient(x,y,x+w,y+h*.15);
+      gold.addColorStop(0,'#4a2109');gold.addColorStop(.19,'#f8d18a');gold.addColorStop(.39,'#a96828');gold.addColorStop(.65,'#f6c66e');gold.addColorStop(1,'#64300d');
+      for(const [inset,thickness] of [[2,2.8],[5,1.2],[8,2],[12,.75]]){
+        path(ctx,x+inset,y+inset,w-inset*2,h-inset*2,Math.max(2,7-inset*.35));
+        ctx.strokeStyle='#210c05';ctx.lineWidth=thickness+1.6;ctx.stroke();
+        ctx.strokeStyle=gold;ctx.lineWidth=thickness;ctx.stroke();
       }
-      const vignette=ctx.createLinearGradient(0,wellY,0,wellY+wellH);
-      vignette.addColorStop(0,'#00000082');
-      vignette.addColorStop(.13,'#00000018');
-      vignette.addColorStop(.84,'#00000011');
-      vignette.addColorStop(1,'#000000a0');
-      ctx.fillStyle=vignette;ctx.fillRect(wellX,wellY,wellW,wellH);
-      ctx.restore();
-      // Real inner wall with a light-catching lip and a dark cast shadow.
-      line(ctx,wellX,wellY,wellX+wellW,wellY,'#fff4d452',1.45);
-      line(ctx,wellX,wellY,wellX,wellY+wellH,'#dcb78545',1.15);
-      line(ctx,wellX+wellW,wellY,wellX+wellW,wellY+wellH,'#030909cc',2.5);
-      line(ctx,wellX,wellY+wellH,wellX+wellW,wellY+wellH,'#040708d5',2.4);
-      // Joinery and inset corner hardware — physically sized, not stickers.
-      for(const y of [11,H-20]){
-        for(const x of [10,W-10]){
-          ringFastener(ctx,x,y,palette.hardware,palette.hardwareDark,1.8);
+      // Symmetric hand-carved acanthus scrolls, engraved stems and leaf relief.
+      const corner=(cx:number,cy:number,sx:number,sy:number)=>{
+        ctx.save();ctx.translate(cx,cy);ctx.scale(sx,sy);
+        const unit=Math.min(w*.33,h*.14);
+        ctx.scale(unit/30,unit/30);
+        const curve=(d:number)=>{
+          ctx.beginPath();ctx.moveTo(0,25);ctx.bezierCurveTo(2,7,9,-2,25,1);
+          ctx.bezierCurveTo(36,3,25,15,17,10);ctx.bezierCurveTo(12,6,21,3,23,7);
+          ctx.strokeStyle=d===0?'#321506':'#e4ae57';ctx.lineWidth=d===0?3.3:1.35;ctx.stroke();
+        };curve(0);curve(1);
+        for(let i=0;i<6;i++){
+          const px=3+i*3,py=17-i*2.5;
+          ctx.beginPath();ctx.moveTo(px,py);ctx.quadraticCurveTo(px-5,py-9,px+5,py-7);ctx.quadraticCurveTo(px+7,py-1,px,py);
+          ctx.fillStyle=gold;ctx.fill();ctx.strokeStyle='#6a350f';ctx.lineWidth=.45;ctx.stroke();
+        }ctx.restore();
+      };
+      const l=x+14,r=x+w-14,t=y+15,b=y+h-16;
+      corner(l,t,1,1);corner(r,t,-1,1);corner(l,b,1,-1);corner(r,b,-1,-1);
+      const mx=x+w/2,my=y+h*.43,rad=Math.min(w*.23,h*.09);
+      line(ctx,mx,t,mx,b,'#2e1006',1.7);line(ctx,mx,t,mx,b,'#c58d45',.65);
+      for(const ratio of [.73,1]){
+        ctx.beginPath();ctx.arc(mx,my,rad*ratio,0,Math.PI*2);ctx.strokeStyle='#2c1006';ctx.lineWidth=2;ctx.stroke();ctx.strokeStyle=gold;ctx.lineWidth=.9;ctx.stroke();
+      }
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4-Math.PI/2,len=rad*(i%2===0?1.48:.92),q=rad*.21;
+        const tx=mx+Math.cos(a)*len,ty=my+Math.sin(a)*len;
+        const lx=mx+Math.cos(a-Math.PI/2)*q,ly=my+Math.sin(a-Math.PI/2)*q;
+        const rx=mx+Math.cos(a+Math.PI/2)*q,ry=my+Math.sin(a+Math.PI/2)*q;
+        for(const [px,py,color] of [[lx,ly,'#f6d58a'],[rx,ry,'#9e5d20']] as const){
+          ctx.beginPath();ctx.moveTo(mx,my);ctx.lineTo(tx,ty);ctx.lineTo(px,py);ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#502307';ctx.lineWidth=.45;ctx.stroke();
         }
       }
-      // Vertical brass pinstripe is nearly invisible until it catches light.
-      line(ctx,10.8,19,10.8,H-26,palette.hardware+'38',.7);
-      line(ctx,W-10.8,19,W-10.8,H-26,palette.hardware+'2c',.7);
+      const jewel=(jy:number,size:number,green:boolean)=>{
+        ctx.beginPath();ctx.moveTo(mx,jy-size);ctx.lineTo(mx+size*.72,jy);ctx.lineTo(mx,jy+size);ctx.lineTo(mx-size*.72,jy);ctx.closePath();ctx.fillStyle='#2b1007';ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=2;ctx.stroke();
+        ctx.beginPath();ctx.moveTo(mx,jy-size*.65);ctx.lineTo(mx+size*.43,jy);ctx.lineTo(mx,jy+size*.65);ctx.lineTo(mx-size*.43,jy);ctx.closePath();ctx.fillStyle=green?'#07543d':'#c18b40';ctx.fill();
+        line(ctx,mx-size*.38,jy,mx,jy-size*.58,green?'#9be3b1':'#ffe9ab',.8);
+      };
+      jewel(t+5,Math.min(w*.075,8),true);jewel(b-5,Math.min(w*.075,8),true);
+      jewel(y+h*.22,3,false);jewel(y+h*.64,3,false);
+
     });
     texture=Texture.from(canvas);
+    texture.source.autoGenerateMipmaps=true;texture.source.maxAnisotropy=8;
     textureCache.set(key,texture);
   }
   const sprite=new Sprite(texture);
