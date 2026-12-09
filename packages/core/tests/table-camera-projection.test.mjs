@@ -1,3 +1,4 @@
+import {unprojectTableHeight} from '../../../apps/web/src/lib/tableCameraProjection.ts';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {MAX_TABLE_CAMERA_TILT,makeTableProjection,projectTablePoint,unprojectTablePoint,projectTablePoint3D,perspectiveCameraPose} from '../../../apps/web/src/lib/tableCameraProjection.ts';
 test('overhead projection has exact identity, angled projection has original center scale',()=>{
@@ -117,4 +118,14 @@ test('pinch dollies along the exact camera direction while keeping its facing an
  assert.equal(a.pose.yaw,b.pose.yaw);assert.equal(a.pose.tilt,b.pose.tilt);
  assert.ok(Math.abs(x.fov-y.fov)<1e-9);
  for(let i=0;i<3;i++)assert.ok(Math.abs((x.position[i]-x.target[i])/1.5-(y.position[i]-y.target[i]))<1e-8);
+});
+
+test('two finger translation changes position without changing elevation, facing or focal length',()=>{
+ const a=makeTableProjection(1280,900,1.1,.8,1.2),b=makeTableProjection(1280,900,1.1,.8,1.2,130,-40);
+ const x=perspectiveCameraPose(a.pose),y=perspectiveCameraPose(b.pose);
+ assert.equal(x.position[2],y.position[2]);assert.equal(x.fov,y.fov);assert.deepEqual(x.up,y.up);
+ assert.ok(Math.abs(y.position[0]-x.position[0]-130)<1e-8);
+ assert.ok(Math.abs(y.position[1]-x.position[1]-40)<1e-8);
+ const center=projectTablePoint3D(b,770,410,0);assert.ok(Math.hypot(center.x-640,center.y-450)<1e-8);
+ const top=projectTablePoint3D(b,820,490,12),point=unprojectTableHeight(b,top.x,top.y,12);assert.ok(Math.hypot(point.x-820,point.y-490)<1e-8);
 });

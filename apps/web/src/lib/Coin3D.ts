@@ -10,7 +10,7 @@ import * as CANNON from 'cannon-es';
 import type {CoinAppearance} from '../components/CoinArt';
 
 export interface CoinTossObstacles {
-  books:readonly {left:number;top:number;right:number;bottom:number}[];
+  books:readonly {left:number;top:number;right:number;bottom:number;height?:number}[];
   solids:readonly {x:number;y:number;radius:number;kind:'die'|'coin'}[];
 }
 export interface CoinTossResult {x:number;y:number;heads:boolean;rotation:number}
@@ -194,8 +194,9 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     barrier(width/2,height+wall/2,tall/2,width+wall*2,wall,tall);
     for(const book of opt.books){
       const w=book.right-book.left,h=book.bottom-book.top;
+      const thickness=Math.max(1,book.height??36);
       if(w>1&&h>1&&[book.left,book.top,book.right,book.bottom].every(Number.isFinite))
-        barrier((book.left+book.right)/2,height-(book.top+book.bottom)/2,18,w,h,36);
+        barrier((book.left+book.right)/2,height-(book.top+book.bottom)/2,thickness/2,w,h,thickness);
     }
     for(const piece of opt.solids.slice(-100)){
       const radius=Math.max(.5,piece.radius);

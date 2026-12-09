@@ -50,7 +50,7 @@ export interface Dice3DOptions {
   heldRelease?:boolean;
   trays:Dice3DRect[];obstacles:{x:number;y:number;sides?:number;scale?:number;radius?:number;kind?:'die'|'coin'}[];
   /** Physical book footprint(s) in CSS pixels, supplied by the Pixi scene. */
-  books?:Dice3DRect[];
+  books?:(Dice3DRect&{height?:number})[];
   tableEdge?:readonly TablePoint[];
   done:(results:Dice3DResult[])=>void;
   /** A GPU/context/physics failure must never strand the roll in flight. */
@@ -202,8 +202,9 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     if(![book.left,book.top,book.right,book.bottom].every(Number.isFinite))continue;
     const width=book.right-book.left,height=book.bottom-book.top;
     if(width<2||height<2)continue;
+    const thickness=Math.max(1,book.height??36);
     boxAt(world,(book.left+book.right)/2,
-      h-(book.top+book.bottom)/2,18,width,height,36,wallMat);
+      h-(book.top+book.bottom)/2,thickness/2,width,height,thickness,wallMat);
   }
   // Previously settled dice are static contact bodies: new dice cannot
   // ghost through them, while their saved outcome remains authoritative.

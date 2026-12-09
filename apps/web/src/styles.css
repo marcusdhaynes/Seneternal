@@ -5198,3 +5198,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-peek-card-tabs .tab-top-left{left:0;right:auto;bottom:100%;top:auto}
 .seneternal-peek-card-tabs .tab-shuffle-right{left:100%;right:auto;top:70%;bottom:auto}
 .pixi-host[data-native-scene="ready"] .seneternal-card-tabs{transform:var(--table-camera-projection) translateZ(var(--control-native-height,1px)) var(--table-local-transform)!important}
+
+.seneternal-peek-card-tabs .tab-top-right-edge{right:0;left:auto;bottom:100%;top:auto}
+.seneternal-peek-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(100% + 11px)}
+.seneternal-peek-card-tabs .tab-shuffle-right{right:0;left:auto;bottom:100%;top:auto}

@@ -1,7 +1,7 @@
 import {nativeCardDepth} from '../lib/nativeCardDepth';
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
 import {setNativeAssetSource,getNativeAssetHeight,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
-import {activeTableProjection,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource,type TableMaterialSurface} from '../lib/tableCameraProjection';
+import {activeTableProjection,unprojectTableHeight,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource,type TableMaterialSurface} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
@@ -522,8 +522,8 @@ function deckboxDropAt(root:Container,point:Point):Container|null{
  return visit(root);
 }
 const physicalPileColliders=new WeakSet<Container>();
-function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number}[]{
-  const colliders:{left:number;top:number;right:number;bottom:number}[]=[];
+function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number;height?:number}[]{
+  const colliders:{left:number;top:number;right:number;bottom:number;height?:number}[]=[];
   const visit=(node:Container)=>{
     if(!node.visible||node===exclude)return;
     if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox'||physicalPileColliders.has(node))&&node.hitArea instanceof Rectangle){
@@ -540,7 +540,7 @@ function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Contai
         const corners=[[left,hit.y],[right,hit.y],[right,hit.y+hit.height],[left,hit.y+hit.height]]
           .map(([x,y])=>{const global=node.toGlobal(new Point(x,y));return relativeTo?relativeTo.toLocal(global):global;});
         colliders.push({left:Math.min(...corners.map(p=>p.x))*sx,right:Math.max(...corners.map(p=>p.x))*sx,
-          top:Math.min(...corners.map(p=>p.y))*sy,bottom:Math.max(...corners.map(p=>p.y))*sy});
+          top:Math.min(...corners.map(p=>p.y))*sy,bottom:Math.max(...corners.map(p=>p.y))*sy,...(physicalPileColliders.has(node)?{height:Math.max(1,getNativeAssetHeight(node)||8)}:{})});
       }
     }
     for(const child of node.children)if(child instanceof Container)visit(child);
@@ -552,8 +552,9 @@ function projectedTableEdge(board:Container,sx:number,sy:number):TablePoint[]{
   return worldTableEdge.map(p=>{const at=board.toGlobal(new Point(p.x,p.y));return {x:at.x*sx,y:at.y*sy};});
 }
 function isOutsideTablePoint(board:Container,point:Point){return !insideTable(board.toLocal(point),worldTableEdge);}
-function tableStagePoint(app:Application,x:number,y:number){
-  const rect=tableCanvasRect(app.canvas),p=tableLocalPointer(app.canvas,x,y);
+function tableStagePoint(app:Application,x:number,y:number,height=0){
+  const rect=tableCanvasRect(app.canvas),projection=activeTableProjection(app.canvas),host=app.canvas.closest<HTMLElement>('.pixi-host');
+  const p=projection&&host?.dataset.nativeScene==='ready'&&height>0?unprojectTableHeight(projection,x-rect.left,y-rect.top,height):tableLocalPointer(app.canvas,x,y);
   return new Point(p.x*app.screen.width/Math.max(1,rect.width),p.y*app.screen.height/Math.max(1,rect.height));
 }
 function pointerOutsideTable(board:Container,app:Application,event:{clientX:number;clientY:number}){
@@ -2463,7 +2464,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     whole:boolean;held:boolean;wheel:boolean;locked:boolean;selection:boolean;
     stackIds:string[];members:{id:string;x:number;y:number}[];
     coinCenter:boolean;coinAnchor:{x:number;y:number}|null;
-    timer:number|null;history:DiePointerSample[];
+    timer:number|null;history:DiePointerSample[];nativeHeight?:number;
   };
   const drag=useRef<ActiveDrag|null>(null);
   const visuals=useRef(new Map<string,Container>());
@@ -4204,6 +4205,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             members:group.map(card=>({id:card.id,x:card.x,y:card.y})),timer:null,
             history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}]
           };
+          active.nativeHeight=getNativeAssetHeight(piece);
           drag.current=active;
           if(obj.kind==='card'&&handHoldViewRef.current&&!active.locked)claimCardPointer(e.pointerId);
           if(mount.current)mount.current.dataset.draggingCardId=obj.id;
@@ -4236,7 +4238,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           callbacks.current.onSelect(obj.id);
         };
         piece.on('pointerdown',beginPiecePress);
-        if(obj.kind==='card'&&(!obj.owner||obj.owner===actorId||obj.owner==='local'&&!state.players.length))cardPressHandlers.current.set(pieceId,beginPiecePress);
+        if((obj.kind==='card'||obj.kind==='deck')&&(!obj.owner||obj.owner===actorId||obj.owner==='local'&&!state.players.length))cardPressHandlers.current.set(pieceId,beginPiecePress);
         piece.on('rightdown',e=>{
           e.stopPropagation();
           cancelActiveDrag.current();
@@ -5022,7 +5024,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       // Minimal deadzone for responsive, precise card movement.
       // Subtract that deadzone from pointer delta so cards NEVER jump.
       const rect=tableCanvasRect(current.app.canvas);
-      const coord=(clientX:number,clientY:number)=>tableStagePoint(current.app,clientX,clientY);
+      const coord=(clientX:number,clientY:number)=>tableStagePoint(current.app,clientX,clientY,d.nativeHeight??0);
       const parent=d.visual.parent??current.board;
       const origin=parent.toLocal(coord(d.startClientX,d.startClientY),current.app.stage);
       const point=parent.toLocal(coord(event.clientX,event.clientY),current.app.stage);
@@ -5560,14 +5562,27 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(viewRef.current.kind!=='targeting'){
         // Capture a visible table card before Pixi render-layer hit testing
         // or empty-space camera handling. Use the actual painted artwork.
-        if(!active||event.target!==active.app.canvas||!handHoldViewRef.current||currentKind.current!=='tcg')return;
+        if(!active||event.target!==active.app.canvas||(!handHoldViewRef.current&&!activeTableProjection(host))||currentKind.current!=='tcg')return;
         const rect=tableCanvasRect(active.app.canvas);
         if(rect.width<=0||rect.height<=0)return;
-        const point=tableStagePoint(active.app,event.clientX,event.clientY);
+        let point=tableStagePoint(active.app,event.clientX,event.clientY);
         let id:string|undefined;
+        const perspective=activeTableProjection(host);
+        if(perspective&&host.dataset.nativeScene==='ready'){
+         let nearest=Infinity;
+         for(const [candidate,piece] of visuals.current){
+          if(!cardPressHandlers.current.has(candidate)||piece.destroyed||!piece.visible||!piece.parent)continue;
+          const z=getNativeAssetHeight(piece),p=unprojectTableHeight(perspective,event.clientX-rect.left,event.clientY-rect.top,z);
+          if(!Number.isFinite(p.x+p.y))continue;
+          const stagePoint=new Point(p.x*active.app.screen.width/rect.width,p.y*active.app.screen.height/rect.height),local=piece.toLocal(stagePoint,active.app.stage),m=perspective.matrix3D;
+          const depth=m[3]*p.x+m[7]*p.y+m[11]*z+m[15];
+          if(Math.abs(local.x)<=31&&Math.abs(local.y)<=44&&depth>0&&depth<nearest){nearest=depth;id=candidate;point=stagePoint;}
+         }
+        }
         const images=Array.from(host.querySelectorAll<HTMLImageElement>('img[data-game-card-id]')).reverse();
         const localPointer=tableLocalPointer(host,event.clientX,event.clientY);
         for(const img of images){
+          if(id||perspective)break;
           const candidate=img.dataset.gameCardId;
           if(!candidate||img.style.display==='none'||!img.style.transform||!visuals.current.has(candidate))continue;
           const b=img.getBoundingClientRect();
@@ -5575,7 +5590,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           const local=new DOMMatrixReadOnly(img.style.transform).inverse().transformPoint(new DOMPoint(localPointer.x-img.offsetLeft,localPointer.y-img.offsetTop));
           if(local.x>=0&&local.y>=0&&local.x<=img.offsetWidth&&local.y<=img.offsetHeight){id=candidate;break;}
         }
-        if(!id){
+        if(!id&&!perspective){
           for(const [candidate,piece] of Array.from(visuals.current.entries()).reverse()){
             if(!cardPressHandlers.current.has(candidate)||piece.destroyed||!piece.visible||!piece.parent)continue;
             const local=piece.toLocal(point,active.app.stage);
@@ -5983,6 +5998,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(event.key==='+'||event.key==='='){event.preventDefault();zoomAt(host.clientWidth/2,host.clientHeight/2,1.25);}
       if(event.key==='-'){event.preventDefault();zoomAt(host.clientWidth/2,host.clientHeight/2,1/1.25);}
     };
+    const cancelCameraInput=()=>{cancelActiveDrag.current();handPointerCleanup.current();panPointer.current=null;pointers.current.clear();host.classList.remove('is-panning');cancelMatSettle();interruptFocus();};
+    host.addEventListener('seneternal-camera-cancel-input',cancelCameraInput);
     host.addEventListener('wheel',wheel,{passive:false});
     host.addEventListener('pointerdown',selectOpponent,true);
     window.addEventListener('pointermove',eyeMove,true);
@@ -6000,6 +6017,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     return()=>{
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
       cancelMatSettle();interruptFocus();focusMyMat.current=()=>{};focusOpponent.current=()=>{};resetCamera.current=()=>{};eyeTapHandler.current=()=>{};eyeHoldHandler.current=()=>{};castleTapHandler.current=()=>{};castleHoldHandler.current=()=>{};castleFocusHandler.current=()=>{};cycleOpponentHandler.current=()=>{};toggleRelationHandler.current=()=>{};
+      host.removeEventListener('seneternal-camera-cancel-input',cancelCameraInput);
       host.removeEventListener('wheel',wheel);
       host.removeEventListener('pointerdown',selectOpponent,true);
       cancelEyePress();window.removeEventListener('pointermove',eyeMove,true);window.removeEventListener('pointerup',eyeRelease,true);window.removeEventListener('pointercancel',eyeRelease,true);window.removeEventListener('blur',cancelEyePress);
@@ -6329,8 +6347,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const close=()=>{if(remoteReveal)onDismissReveal?.();else{setCardPeek(null);cardPeekRef.current=null;}};
       return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
         <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
-          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');const own=!remoteReveal&&!readonly&&tableControlPrefs.controlMode==='card'?state.objects.find(o=>o.id===item.id&&(!o.owner||o.owner===actorId||o.owner==='local')):undefined;return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}{own&&<div className="seneternal-peek-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>{cardTabsFor(own).filter(([,action])=>action!=='reveal').map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} aria-label={title} title={title} onClick={e=>{e.stopPropagation();const ids=action==='shuffle'?[own.id,...cardStackMembers(state,own.id).filter(o=>o.id!==own.id).map(o=>o.id)]:[own.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}</div>}</div>;})}
-          {tableControlPrefs.controlMode==='card'&&!remoteReveal&&onRevealCards&&<button className="seneternal-card-tab peek-reveal" aria-label="Reveal selected cards to an opponent" title="Reveal to opponent" onClick={e=>{e.stopPropagation();revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();}}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>}
+          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');const own=!remoteReveal&&!readonly&&tableControlPrefs.controlMode==='card'?state.objects.find(o=>o.id===item.id&&(!o.owner||o.owner===actorId||o.owner==='local')):undefined;return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}{own&&<div className="seneternal-peek-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>{cardTabsFor(own).filter(([,action])=>action!=='reveal'||!!onRevealCards).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} aria-label={title} title={title} onClick={e=>{e.stopPropagation();if(action==='reveal'){revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();return;}const ids=action==='shuffle'?[own.id,...cardStackMembers(state,own.id).filter(o=>o.id!==own.id).map(o=>o.id)]:[own.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}</div>}</div>;})}
         </div>
       </div>;
     })()}

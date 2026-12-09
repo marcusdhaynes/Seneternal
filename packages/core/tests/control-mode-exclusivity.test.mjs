@@ -10,7 +10,7 @@ test('card tabs, reveal eye and movable HUD cannot render in radial mode; every 
  assert.match(app,/controlMode==='card'&&<div className="seneternal-card-mode-hud"/);
  assert.match(app,/controlMode==='card'\?' seneternal-movable-chat seneternal-unified-dock'/);
  assert.match(canvas,/controlMode==='card'&&!readonly&&selected&&/);
- assert.match(canvas,/controlMode==='card'&&!remoteReveal&&onRevealCards&&<button/);
+ assert.match(canvas,/cardTabsFor\(own\)\.filter\(\(\[,action\]\)=>action!=='reveal'\|\|!!onRevealCards\)/);
  assert.match(canvas,/wheelMode==='docked'&&tableControlPrefs.controlMode==='radial'/);
  assert.match(canvas,/controlMode==='radial'&&state.kind==='tcg'&&!readonly&&seat>=0/);
  assert.match(canvas,/controlMode!=='radial'\|\|wheelMode!=='hold'/);

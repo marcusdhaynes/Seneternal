@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from 'react';
-import {MAX_TABLE_CAMERA_TILT,makeTableProjection,projectTablePoint3D,setTableProjection,type CameraMode} from '../lib/tableCameraProjection';
+import {MAX_TABLE_CAMERA_TILT,makeTableProjection,projectTablePoint3D,setTableProjection,activeTableProjection,unprojectTablePoint,type CameraMode} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** Native 3D owns the room and physical objects. The original Pixi
  * canvas stays untransformed as the input surface. This small DOM layer
@@ -25,7 +25,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   host.prepend(surface);
   surface.style.setProperty('transform-style','preserve-3d');
   surface.style.setProperty('z-index','90');
-  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18,yaw=0,dolly=1;
+  let disposed=false,frame=0,tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18,yaw=0,dolly=1,panX=0,panY=0;
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
   };
@@ -33,7 +33,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    frame=0;if(disposed)return;adopt();
    const width=host.clientWidth,height=host.clientHeight;
    if(width<=0||height<=0)return;
-   const p=makeTableProjection(width,height,tilt,yaw,dolly);
+   const p=makeTableProjection(width,height,tilt,yaw,dolly,panX,panY);
    // Use an explicit inline transform even when a host stylesheet or
    // reduced-motion rule supplies a transform. Publish readiness only
    // after the browser has accepted a non-affine perspective matrix.
@@ -63,7 +63,12 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
   const observer=new MutationObserver(adopt);observer.observe(host,{childList:true});
   const resize=new ResizeObserver(schedule);resize.observe(host);
   let orbit:{id:number;x:number;y:number}|null=null;
+  const touches=new Map<number,{x:number;y:number}>();let multiTouch=false;
   const down=(e:PointerEvent)=>{
+   if(e.pointerType==='touch'&&e.target instanceof Element&&host.contains(e.target)&&!e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs,.seneternal-stack-count')){
+    touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(touches.size>=2){multiTouch=true;host.dispatchEvent(new Event('seneternal-camera-cancel-input'));e.preventDefault();e.stopImmediatePropagation();node.dataset.cameraOrbit='multitouch';try{host.setPointerCapture(e.pointerId);}catch{}return;}
+   }
    if(e.button!==2||!(e.target instanceof Element)||!host.contains(e.target))return;
    if(e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs'))return;
    e.preventDefault();e.stopImmediatePropagation();orbit={id:e.pointerId,x:e.clientX,y:e.clientY};
@@ -71,18 +76,37 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    try{host.setPointerCapture(e.pointerId);}catch{}
   };
   const move=(e:PointerEvent)=>{
+   if(touches.has(e.pointerId)){
+    const prior=[...touches.values()];touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(multiTouch){
+     e.preventDefault();e.stopImmediatePropagation();
+     if(touches.size>=2&&prior.length>=2){
+      const [a,b]=prior,[c,d]=[...touches.values()];
+      const before=Math.hypot(a.x-b.x,a.y-b.y),after=Math.hypot(c.x-d.x,c.y-d.y);
+      const p=activeTableProjection(host),r=host.getBoundingClientRect();
+      if(p){const from=unprojectTablePoint(p,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top),to=unprojectTablePoint(p,(c.x+d.x)/2-r.left,(c.y+d.y)/2-r.top);
+       const dx=from.x-to.x,dy=from.y-to.y,limit=Math.max(r.width,r.height)*.12;
+       if(Number.isFinite(dx+dy)&&Math.hypot(dx,dy)<limit){panX+=dx;panY+=dy;}
+      }
+      if(before>6&&after>6)dolly=Math.max(.65,Math.min(2.4,dolly*after/before));
+      schedule();
+     }
+     return;
+    }
+   }
    if(!orbit||orbit.id!==e.pointerId)return;
    e.preventDefault();e.stopImmediatePropagation();
    yaw+=(e.clientX-orbit.x)*.006;tilt=Math.max(.10,Math.min(MAX_TABLE_CAMERA_TILT,tilt+(e.clientY-orbit.y)*.004));
    orbit.x=e.clientX;orbit.y=e.clientY;schedule();
   };
   const up=(e:PointerEvent)=>{
+   if(touches.delete(e.pointerId)&&multiTouch){e.stopImmediatePropagation();try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}if(!touches.size){multiTouch=false;delete node.dataset.cameraOrbit;}return;}
    if(!orbit||orbit.id!==e.pointerId)return;
    e.stopImmediatePropagation();orbit=null;delete node.dataset.cameraOrbit;
    try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}
   };
   const context=(e:MouseEvent)=>{if(e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
-  const key=(e:KeyboardEvent)=>{if(e.key==='0'){yaw=0;dolly=1;tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18;schedule();}};
+  const key=(e:KeyboardEvent)=>{if(e.key==='0'){yaw=0;dolly=1;panX=panY=0;tilt=mode==='tcg'?Math.PI/6:Math.PI*5/18;schedule();}};
   const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number}>).detail;if(!d)return;if(Number.isFinite(d.ratio)&&d.ratio!>0)dolly=Math.max(.65,Math.min(2.4,dolly*d.ratio!));if(Number.isFinite(d.dx))yaw+=d.dx!*.006;if(Number.isFinite(d.dy))tilt=Math.max(.10,Math.min(MAX_TABLE_CAMERA_TILT,tilt+d.dy!*.004));schedule();};
   host.addEventListener('seneternal-perspective-gesture',gesture);
   window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);
@@ -95,6 +119,7 @@ export default function CameraTable3D({mode}:{mode:Exclude<CameraMode,'flat'>}){
    window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
    window.removeEventListener('contextmenu',context,true);window.removeEventListener('keydown',key);
    if(orbit){try{if(host.hasPointerCapture(orbit.id))host.releasePointerCapture(orbit.id);}catch{}}
+   for(const id of touches.keys()){try{if(host.hasPointerCapture(id))host.releasePointerCapture(id);}catch{}}touches.clear();
    delete node.dataset.cameraFrames;delete node.dataset.cameraProjection;delete node.dataset.cameraError;delete node.dataset.cameraOrbit;
    setTableProjection(host,null);delete host.dataset.projectedCamera;host.style.removeProperty('--table-camera-projection');
    // The original canvas was never moved or transformed. Restore only
