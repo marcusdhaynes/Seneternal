@@ -2473,6 +2473,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   // Native and Pixi pointerdowns use the same card pickup routine.
   type PiecePress={button:number;pointerId:number;clientX:number;clientY:number;timeStamp:number;global:Point;stopPropagation:()=>void};
   const cardPressHandlers=useRef(new Map<string,(e:PiecePress)=>void>());
+  const physicalPressHandlers=useRef(new WeakMap<Container,(e:PiecePress)=>void>());
   const tokenDrag=useRef<{pointerId:number;value:number;sign:1|-1;
     coinText?:string;startX:number;startY:number;mat:Container;ghost:Container;
     ghostEl:HTMLDivElement;color:string;onCenterTap?:()=>void;history:DiePointerSample[]}|null>(null);
@@ -3183,7 +3184,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     eyeHitTarget.current=null;castleHitTarget.current=null;radialNode.current=null;
     drawControlRefs.current=[];
     mergeHitTargets.current=[];
-    visuals.current.clear();cardPressHandlers.current.clear();
+    visuals.current.clear();cardPressHandlers.current.clear();physicalPressHandlers.current=new WeakMap();
     snapHighlight.current=null;
     board.rotation=viewerTableRotation(seat);
     const paintLayers=createTablePaintLayers();
@@ -3623,7 +3624,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         });
         source.on('pointerupoutside',()=>staticDice3D.current?.setEmphasis('source-'+sides,false));
         source.on('pointercancel',()=>staticDice3D.current?.setEmphasis('source-'+sides,false));
-        source.on('pointerdown',e=>{
+        const beginSourcePress=(e:PiecePress)=>{
           if(e.button!==0)return;
           e.stopPropagation();
           controlPointer.current=e.pointerId;
@@ -3654,7 +3655,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           held.pickup=pickup;
           held.timer=window.setTimeout(pickup,120);
           dicePointer.current=held;
-        });
+        };
+        source.on('pointerdown',beginSourcePress);physicalPressHandlers.current.set(source,beginSourcePress);
       });
     }
     // Fixed, interactive source coins live inside the *local* right tray.
@@ -3729,7 +3731,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           clearCoinHover(source);
         });
         source.on('pointercancel',()=>clearCoinHover(source));
-        source.on('pointerdown',e=>{
+        const beginCoinPress=(e:PiecePress)=>{
           if(e.button!==0)return;
           e.stopPropagation();
           controlPointer.current=e.pointerId;
@@ -3764,7 +3766,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             ...(isEditable?{coinText:faces[index]}:{}),
             startX:e.clientX,startY:e.clientY,mat,ghost,ghostEl,color,onCenterTap,
              history:[{x:e.clientX,y:e.clientY,t:pointerSampleTime(e)}]};
-        });
+        };
+        source.on('pointerdown',beginCoinPress);physicalPressHandlers.current.set(source,beginCoinPress);
       });
     }
     // Newly built scene inherits the in-flight position before its first paint.
@@ -4240,6 +4243,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           callbacks.current.onSelect(obj.id);
         };
         piece.on('pointerdown',beginPiecePress);
+        if(obj.throwDice||obj.tokenCoin)physicalPressHandlers.current.set(piece,beginPiecePress);
         if((obj.kind==='card'||obj.kind==='deck')&&(!obj.owner||obj.owner===actorId||obj.owner==='local'&&!state.players.length))cardPressHandlers.current.set(pieceId,beginPiecePress);
         piece.on('rightdown',e=>{
           e.stopPropagation();
@@ -4747,7 +4751,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       };
       controlPointer.current=null;
       if(!commit||!current||!at){dispose();return;}
-      if(!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,event)){dispose();return;}
+      if(!isBattleView(viewRef.current.kind)&&pointerOutsideTable(current.board,current.app,event)&&traveled<3){dispose();return;}
       if(traveled<3){
         dispose();
         if(d.onCenterTap){d.onCenterTap();return;}
@@ -5566,7 +5570,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         const rect=tableCanvasRect(active.app.canvas),sx=rect.width/active.app.screen.width,sy=rect.height/active.app.screen.height;
         let best:{piece:Container;score:number;point:Point}|undefined;
         const hit=(piece:Container,z:number,radius:number,source=false)=>{
-          if(piece.destroyed||piece.eventMode==='none'||piece.eventMode==='auto')return;
+          if(piece.destroyed||!physicalPressHandlers.current.has(piece)||piece.eventMode==='none'||piece.eventMode==='auto')return;
           for(let p:Container|null=piece;p;p=p.parent)if(!p.visible||p.destroyed)return;
           if(source){const mat=piece.parent?.parent;if(!mat)return;const local=mat.toLocal(piece.toGlobal(new Point(0,0)));if(local.x<TCG_MAT_WIDTH/2+3)return;}
           const center=piece.toGlobal(new Point(0,0)),x=center.x*sx,y=center.y*sy,m=perspective.matrix3D;
@@ -5581,7 +5585,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           hit(piece,(entry.altitude??dieContactRadius(entry.sides))*(entry.source?DICE_SOURCE_RACK_SCALE:1)*scale+(entry.source?2.5:3.2)*scale,r,!!entry.source);}
         for(const [id,piece] of visuals.current){const obj=currentState.current.objects.find(o=>o.id===id);if(obj?.tokenCoin)hit(piece,getNativeAssetHeight(piece),projectedRadius(piece,sx,sy));}
         for(const piece of drawerCoinNodes(active.board))hit(piece,getNativeAssetHeight(piece),projectedRadius(piece,sx,sy),true);
-        if(best){cancelMatSettle();interruptFocus();panPointer.current=null;host.classList.remove('is-panning');event.preventDefault();event.stopImmediatePropagation();const {piece,point}=best;piece.emit('pointerdown',{button:event.button,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,timeStamp:event.timeStamp,global:point,stopPropagation:()=>{}});controlPointer.current=event.pointerId;return;}
+        if(best){cancelMatSettle();interruptFocus();panPointer.current=null;host.classList.remove('is-panning');event.preventDefault();event.stopImmediatePropagation();const {piece,point}=best;physicalPressHandlers.current.get(piece)?.({button:event.button,pointerId:event.pointerId,clientX:event.clientX,clientY:event.clientY,timeStamp:event.timeStamp,global:point,stopPropagation:()=>{}});controlPointer.current=event.pointerId;return;}
       }
       if(active&&eye&&!eye.destroyed&&eye.visible&&eye.eventMode!=='none'&&event.target===active.app.canvas){
         const point=eye.toLocal(tableStagePoint(active.app,event.clientX,event.clientY));
