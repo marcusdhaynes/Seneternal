@@ -57,14 +57,14 @@ function ringFastener(ctx:CanvasRenderingContext2D,x:number,y:number,light:strin
 export function createDrawerBody(
   centerX:number,centerY:number,width:number,height:number,finish:string
 ):Sprite{
-  const key=['drawer-ornate-v1',finish,width.toFixed(2),height.toFixed(2)].join(':');
+  const key=['drawer-ornate-v2',finish,width.toFixed(2),height.toFixed(2)].join(':');
   let texture=textureCache.get(key);
   const W=width+24,H=height+24;
   if(!texture){
     const rand=rng(71243);
     const canvas=canvasOf(W,H,ctx=>{
       // Shared ornate mahogany face, independent of camera and drawer side.
-      const x=6,y=5,w=W-12,h=H-13;
+      const x=6,y=6.5,w=W-12,h=H-13;
       ctx.shadowColor='#090402bb';ctx.shadowBlur=7;ctx.shadowOffsetY=4;
       fillRound(ctx,x,y,w,h,7,'#241006');
       ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;

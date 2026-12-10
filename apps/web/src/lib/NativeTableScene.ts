@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {Container,Rectangle,type Application} from 'pixi.js';
+import {Container,Rectangle,Sprite,type Application} from 'pixi.js';
 import {getTableFloor,getTableSolid,type TableProjection,type FloorSource,type CameraPoint} from './tableCameraProjection';
 import {buildNativeTableGeometry} from './tableSolidGeometry';
 
@@ -199,10 +199,20 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   try{
    const b=n.getLocalBounds().rectangle;
    if(!Number.isFinite(b.x+b.y+b.width+b.height)||b.width<.5||b.height<.5)return null;
-   frame=new Rectangle(Math.floor(b.x)-1,Math.floor(b.y)-1,Math.ceil(b.width)+3,Math.ceil(b.height)+3);
-   const resolution=Math.min(a.kind==='mat'?3:4,2048/Math.max(frame.width,frame.height));
-   const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
-   if(!(result instanceof HTMLCanvasElement))return null;output=result;
+   // The drawer is already a complete high-resolution, unmasked material
+   // canvas. Re-extraction through a masked RenderLayer can produce an
+   // empty face while the opaque timber sides still render. Use the exact
+   // same source pixels as overhead and keep clipping purely geometric.
+   const original=a.kind==='drawer'&&n instanceof Sprite?n.texture.source.resource:null;
+   if(original instanceof HTMLCanvasElement){
+    frame=new Rectangle(b.x,b.y,b.width,b.height);
+    output=original;
+   }else{
+    frame=new Rectangle(Math.floor(b.x)-1,Math.floor(b.y)-1,Math.ceil(b.width)+3,Math.ceil(b.height)+3);
+    const resolution=Math.min(a.kind==='mat'?3:4,2048/Math.max(frame.width,frame.height));
+    const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
+    if(!(result instanceof HTMLCanvasElement))return null;output=result;
+   }
   }finally{if(mask instanceof Container)n.mask=mask;captions.forEach((c,i)=>{c.renderable=captionVisibility[i];});}
   const map=texture(output);
   const face=new THREE.Mesh(localQuad(frame,a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));

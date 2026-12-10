@@ -166,3 +166,16 @@ test('first person Three camera, DOM projection and raised surface picking remai
   const picked=unprojectTableHeight(p,screen.x,screen.y,z);assert.ok(Math.hypot(picked.x-x,picked.y-y)<1e-7);
  }
 });
+
+import {createSeatedTableCamera,freeCameraBasis as seatedBasis} from '../../../apps/web/src/lib/tableCameraProjection.ts';
+test('seated camera is centered just beyond the actual near table edge and looks down',()=>{
+ for(const [width,height] of [[1280,900],[390,844],[1920,1080]]){
+  const x=width*.43,y=height*.46,r=Math.min(width,height)*.34;
+  const points=[{x:x-r,y:y-r},{x:x+r,y:y-r},{x:x+r,y:y+r},{x:x-r,y:y+r}];
+  const c=createSeatedTableCamera(width,height,points);
+  assert.ok(Math.abs(c.eye[0]-x)<1e-7);assert.ok(c.eye[1]<height-y-r);assert.ok(c.eye[2]>0);
+  const f=seatedBasis(c.yaw,c.tilt).forward;assert.ok(f[1]>0&&f[2]<0);
+  const p=makeFreeTableProjection(c);const s=projectTablePoint(p,x,y);const q=unprojectTablePoint(p,s.x,s.y);
+  assert.ok(Math.hypot(q.x-x,q.y-y)<1e-7);
+ }
+});

@@ -1,11 +1,11 @@
 import {useLayoutEffect,useRef} from 'react';
-import {createFreeTableCamera,resizeFreeTableCamera,makeFreeTableProjection,lookFreeTableCamera,panFreeTableCamera,dollyFreeTableCamera,freeCameraBasis,projectTablePoint3D,setTableProjection,type CameraMode,type FreeTableCamera} from '../lib/tableCameraProjection';
+import {createFreeTableCamera,createSeatedTableCamera,getTableSolid,resizeFreeTableCamera,makeFreeTableProjection,lookFreeTableCamera,panFreeTableCamera,dollyFreeTableCamera,freeCameraBasis,projectTablePoint3D,setTableProjection,type CameraMode,type FreeTableCamera} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** Native 3D owns the room and physical objects. The original Pixi
  * canvas stays untransformed as the input surface. This small DOM layer
  * contains only interactive labels and CORS-safe per-card art fallbacks. */
 const WORLD_NODES='img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw';
-export default function CameraTable3D({mode,zoomSpeed=25}:{mode:Exclude<CameraMode,'flat'>;zoomSpeed?:number}){
+export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:Exclude<CameraMode,'flat'>;zoomSpeed?:number;seatedRequest?:number}){
  const marker=useRef<HTMLDivElement>(null);
  const frameCount=useRef(0);const zoomSpeedRef=useRef(zoomSpeed);zoomSpeedRef.current=zoomSpeed;
  useLayoutEffect(()=>{
@@ -113,12 +113,21 @@ export default function CameraTable3D({mode,zoomSpeed=25}:{mode:Exclude<CameraMo
   const context=(e:MouseEvent)=>{if(e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
   const key=(e:KeyboardEvent)=>{if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='0'){camera=createFreeTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),defaultTilt);schedule();}};
   const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number;panX?:number;panY?:number}>).detail;if(!d)return;let view=ensureCamera();if(Number.isFinite(d.dx)||Number.isFinite(d.dy))view=lookFreeTableCamera(view,d.dx??0,d.dy??0);if(Number.isFinite(d.panX)||Number.isFinite(d.panY))view=panFreeTableCamera(view,d.panX??0,d.panY??0);if(Number.isFinite(d.ratio))view=dollyFreeTableCamera(view,d.ratio!,zoomSpeedRef.current);camera=view;schedule();};
+  const seated=()=>{
+   const solid=getTableSolid(host);
+   if(!solid)return;
+   camera=createSeatedTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),solid.points);
+   orbit=null;touches.clear();multiTouch=false;touchBaseline=null;delete node.dataset.cameraOrbit;
+   schedule();
+  };
+  host.addEventListener('seneternal-seat-camera',seated);
   host.addEventListener('seneternal-perspective-gesture',gesture);
   window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);
   window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
   window.addEventListener('contextmenu',context,true);window.addEventListener('keydown',key);
   apply();
   return()=>{disposed=true;if(frame)cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();
+   host.removeEventListener('seneternal-seat-camera',seated);
    host.removeEventListener('seneternal-perspective-gesture',gesture);
    window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);
    window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
@@ -136,6 +145,12 @@ export default function CameraTable3D({mode,zoomSpeed=25}:{mode:Exclude<CameraMo
    host.dispatchEvent(new Event('seneternal-camera-exit'));
   };
  },[mode]);
+ const lastSeatedRequest=useRef(seatedRequest);
+ useLayoutEffect(()=>{
+  if(seatedRequest===lastSeatedRequest.current)return;
+  lastSeatedRequest.current=seatedRequest;
+  marker.current?.parentElement?.querySelector('.pixi-host')?.dispatchEvent(new Event('seneternal-seat-camera'));
+ },[seatedRequest]);
  return <div ref={marker} className="seneternal-perspective-stage" data-camera-mode={mode} aria-label={mode==='tcg'?'Angled tabletop camera':'Free floating tabletop camera'}>
   <span>{mode==='tcg'?'Angled tabletop':'Free camera · drag empty space to look'} · two fingers pan · pinch/scroll to move forward or back · 0 resets · camera button changes view</span>
  </div>;

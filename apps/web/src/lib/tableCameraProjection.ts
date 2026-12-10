@@ -55,6 +55,24 @@ export function createFreeTableCamera(width:number,height:number,tilt:number):Fr
  const p=makeTableProjection(width,height,tilt,0).pose;
  return {eye:perspectiveCameraPose(p).position,yaw:0,tilt:p.tilt,focalLength:p.distance*p.zoom,referenceDistance:p.distance,width,height};
 }
+/** Reset to the viewer's actual seat at the near edge of the physical table.
+ * Geometry is in unprojected CSS coordinates; the eye is in y-up world space.
+ * A human-scale eye height and lens replace the distant overhead orbit pose. */
+export function createSeatedTableCamera(width:number,height:number,points:readonly CameraPoint[]):FreeTableCamera{
+ const fallbackRadius=Math.min(width,height)*.42;
+ const polygon=points.length>=3?points:[{x:width/2-fallbackRadius,y:height/2-fallbackRadius},{x:width/2+fallbackRadius,y:height/2-fallbackRadius},{x:width/2+fallbackRadius,y:height/2+fallbackRadius},{x:width/2-fallbackRadius,y:height/2+fallbackRadius}];
+ const center=polygon.reduce((a,b)=>({x:a.x+b.x/polygon.length,y:a.y+b.y/polygon.length}),{x:0,y:0});
+ const edge=polygon.map((a,i)=>{const b=polygon[(i+1)%polygon.length];return {x:(a.x+b.x)/2,y:(a.y+b.y)/2};}).sort((a,b)=>b.y-a.y||Math.abs(a.x-center.x)-Math.abs(b.x-center.x))[0];
+ const radius=Math.max(1,Math.hypot(edge.x-center.x,edge.y-center.y));
+ const nx=(edge.x-center.x)/radius,ny=(edge.y-center.y)/radius;
+ const eyeDistance=radius*1.10,eyeHeight=radius*.60,targetDistance=radius*.16;
+ const eye:CameraVector=[center.x+nx*eyeDistance,height-center.y-ny*eyeDistance,eyeHeight];
+ const yaw=Math.atan2(nx,ny),tilt=Math.atan2(eyeDistance-targetDistance,eyeHeight);
+ const referenceDistance=Math.hypot(eyeDistance-targetDistance,eyeHeight);
+ // Wide but not fisheye: preserve a realistic seat height on all displays.
+ const focalLength=Math.min(height/(2*Math.tan(Math.PI/6)),width/(2*Math.tan(Math.PI/5)));
+ return {eye,yaw,tilt,focalLength,referenceDistance,width,height};
+}
 export function resizeFreeTableCamera(camera:FreeTableCamera,width:number,height:number):FreeTableCamera{
  const scale=Math.max(width,height)/Math.max(camera.width,camera.height,1);
  return {...camera,width,height,eye:[width/2+(camera.eye[0]-camera.width/2)*scale,height/2+(camera.eye[1]-camera.height/2)*scale,camera.eye[2]*scale],focalLength:camera.focalLength*scale,referenceDistance:camera.referenceDistance*scale};
