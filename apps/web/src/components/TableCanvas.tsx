@@ -4442,6 +4442,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     // visible render, not after the next wheel/zoom event.
     syncFixedControls.current();
     app.renderer.render(app.stage);
+    if(solidHost)solidHost.dispatchEvent(new Event('seneternal-table-geometry-ready'));
     const baseDiceEntries=staticEntries.slice();
     const liveEntries=new Map<string,StaticDiePlacement>();
     const liveAnchors=new Map<string,Container>();

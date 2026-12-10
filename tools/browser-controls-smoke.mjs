@@ -203,7 +203,7 @@ try{
   // Legacy contradictory preferences must migrate automatically: held hand
   // alone enables Play 00. Do not pre-enable the obsolete separate switch.
   localStorage.setItem('seneternal.hand.play00','false');
-  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
+  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));
   localStorage.setItem('seneternal.selection.auto','false');
  },handGame);
  await handPage.goto('http://127.0.0.1:5173/');
@@ -505,6 +505,7 @@ try{
  flightGame.objects.push({...flightGame.objects[0],id:'flight-received',name:'Received card',zone:'DECK',faceUp:false,order:0,x:flightDeck.x,y:flightDeck.y,backUrl:'http://127.0.0.1:5173/hand-smoke.svg'});
  await flightPage.route('**/hand-smoke.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="124" height="176"><rect width="124" height="176" fill="#376653"/></svg>'}));
  await flightPage.addInitScript(game=>{
+  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'radial',startupCamera:'overhead'}));
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'flight-smoke',title:'Flight Hand',updated:Date.now(),initial:game,game,history:[],seat:0}));
   localStorage.setItem('seneternal.hand.hold.view','true');
   localStorage.setItem('seneternal.held-hand.prefs.v1',JSON.stringify({idleDepth:23,hoverSize:200,microHand:true,animateFlight:true,microSize:25,idleMs:2000}));
@@ -674,7 +675,7 @@ try{
  await deckPage.addInitScript(game=>{
    localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'deck-drop-smoke',title:'Deck drop',updated:Date.now(),initial:game,game,history:[],seat:0}));
    localStorage.setItem('seneternal.hand.hold.view','true');
-   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
+   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));
  },game);
  await deckPage.goto('http://127.0.0.1:5173/');
  const draw=deckPage.locator('[data-draw-pile="deck"]').first();
@@ -752,7 +753,7 @@ try{
  for(let i=0;i<40;i++)game.objects.push({id:'native-deck-'+i,kind:'card',name:'Deck '+i,x:deckCell.x,y:deckCell.y,rotation:0,faceUp:false,color:'#8fbdc1',zone:'DECK',owner:'local',order:10+i,matSeat:0,faceUrl:image,backUrl:image});
  await page.addInitScript(g=>{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-smoke',title:'Camera smoke',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
-  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card'}));
+  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));
  },game);
  await page.goto('http://127.0.0.1:5173/');
  const overhead=page.locator('.pixi-host>canvas').first();

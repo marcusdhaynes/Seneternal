@@ -248,13 +248,16 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const keep=new Set(assets.map(a=>a.key));
   for(const [key,r] of records)if(!keep.has(key)){dispose(r);records.delete(key);}
   const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
-  let budget=5,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
+  // Accelerate initial construction without reducing texture resolution.
+  // A bounded work window leaves the event loop responsive on slower GPUs.
+  let budget=initialized?5:18,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
+  const captureStarted=performance.now();
   const counts:Record<string,number>={};
-  assets.sort((a,b)=>Number(b.kind==='card')-Number(a.kind==='card'));
+  assets.sort((a,b)=>Number(!records.has(b.key))-Number(!records.has(a.key))||Number(b.kind==='card')-Number(a.kind==='card'));
   for(const a of assets){
    counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card'){cards++;cardLayers+=a.layers??1;maxCardDepth=Math.max(maxCardDepth,a.base+a.depth);}
    let r=records.get(a.key);
-   if((!r||r.revision!==a.revision)&&budget>0){
+   if((!r||r.revision!==a.revision)&&budget>0&&(initialized||budget===18||performance.now()-captureStarted<24)){
     budget--;
     try{const next=capture(source,a);if(next){if(r){const url=a.art?.currentSrc||a.art?.src||'';if(url&&url===r.url&&r.art.visible){next.art.material.map=r.art.material.map;r.art.material.map=null;next.art.visible=true;next.url=url;next.image=a.art;}dispose(r);}records.set(a.key,next);r=next;}}catch(error){host.dataset.nativeSceneError=String(error);}
    }

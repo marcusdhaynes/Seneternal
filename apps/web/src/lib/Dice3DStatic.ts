@@ -575,6 +575,9 @@ export function createStaticDice3D(
       perspectiveCamera.position.set(...pose.position);
       perspectiveCamera.up.set(...pose.up);
       perspectiveCamera.lookAt(...pose.target);
+      // The optical center is shared with the CSS input projection.
+      if(projection.pose.principalY!==undefined)perspectiveCamera.setViewOffset(projection.pose.width,projection.pose.height,0,projection.pose.height/2-projection.pose.principalY,projection.pose.width,projection.pose.height);
+      else perspectiveCamera.clearViewOffset();
       perspectiveCamera.updateProjectionMatrix();perspectiveCamera.updateMatrixWorld(true);
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';

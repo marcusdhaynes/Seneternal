@@ -5,7 +5,7 @@ export type {CameraMode} from '../lib/tableCameraProjection';
  * canvas stays untransformed as the input surface. This small DOM layer
  * contains only interactive labels and CORS-safe per-card art fallbacks. */
 const WORLD_NODES='img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw';
-export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:Exclude<CameraMode,'flat'>;zoomSpeed?:number;seatedRequest?:number}){
+export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initialSeated=false}:{mode:Exclude<CameraMode,'flat'>;zoomSpeed?:number;seatedRequest?:number;initialSeated?:boolean}){
  const marker=useRef<HTMLDivElement>(null);
  const frameCount=useRef(0);const zoomSpeedRef=useRef(zoomSpeed);zoomSpeedRef.current=zoomSpeed;
  useLayoutEffect(()=>{
@@ -28,6 +28,7 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
   let disposed=false,frame=0;
   const defaultTilt=mode==='tcg'?Math.PI/6:Math.PI*5/18;
   let camera:FreeTableCamera|null=null;
+  let seatedPending=initialSeated,seatedLocked=initialSeated;
   const ensureCamera=()=>camera??(camera=createFreeTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),defaultTilt));
   const adopt=()=>{
    for(const child of Array.from(host.children))if(child!==surface&&child.matches(WORLD_NODES))surface.appendChild(child);
@@ -37,7 +38,8 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
    const width=host.clientWidth,height=host.clientHeight;
    if(width<=0||height<=0)return;
    let view=ensureCamera();
-   if(view.width!==width||view.height!==height)view=camera=resizeFreeTableCamera(view,width,height);
+   if(view.width!==width||view.height!==height){if(seatedLocked)seatedPending=true;view=camera=resizeFreeTableCamera(view,width,height);}
+   if(seatedPending){const solid=getTableSolid(host);if(solid){view=camera=createSeatedTableCamera(width,height,solid.points,solid.depth);seatedPending=false;}}
    flushTouchGesture();view=ensureCamera();
    const p=makeFreeTableProjection(view);
    // Use an explicit inline transform even when a host stylesheet or
@@ -68,8 +70,13 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
    setTableProjection(host,p);host.style.setProperty('--table-camera-projection',transform.toString());
    host.dataset.projectedCamera=mode;node.dataset.cameraFrames=String(++frameCount.current);
    host.dispatchEvent(new Event('seneternal-camera-update'));
+   // The first projection enables the geometry provider; apply the seated
+   // pose before the next frame once the canonical table exists.
+   if(seatedPending&&getTableSolid(host))schedule();
   };
   const schedule=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(apply);};
+  const geometryReady=()=>{if(seatedPending||seatedLocked){seatedPending=true;schedule();}};
+  host.addEventListener('seneternal-table-geometry-ready',geometryReady);
   const observer=new MutationObserver(adopt);observer.observe(host,{childList:true});
   const resize=new ResizeObserver(schedule);resize.observe(host);
   let orbit:{id:number;x:number;y:number}|null=null;
@@ -79,8 +86,8 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
   function flushTouchGesture(){if(!multiTouch)return;const next=pair(),prior=touchBaseline;touchBaseline=next;if(!prior||!next)return;
    // Coalesce both fingers in one paint: a symmetric pinch does not pan.
    const dx=next.x-prior.x,dy=next.y-prior.y;
-   if(Math.hypot(dx,dy)>.1)camera=panFreeTableCamera(ensureCamera(),dx,dy);
-   if(prior.span>6&&next.span>6)camera=dollyFreeTableCamera(ensureCamera(),next.span/prior.span,zoomSpeedRef.current);
+   if(Math.hypot(dx,dy)>.1){seatedLocked=false;seatedPending=false;camera=panFreeTableCamera(ensureCamera(),dx,dy);}
+   if(prior.span>6&&next.span>6&&Math.abs(next.span-prior.span)>.1){seatedLocked=false;seatedPending=false;camera=dollyFreeTableCamera(ensureCamera(),next.span/prior.span,zoomSpeedRef.current);}
   }
   const down=(e:PointerEvent)=>{
    if(e.pointerType==='touch'&&e.target instanceof Element&&host.contains(e.target)&&!e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs,.seneternal-stack-count')){
@@ -100,6 +107,7 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
    }
    if(!orbit||orbit.id!==e.pointerId)return;
    e.preventDefault();e.stopImmediatePropagation();
+   seatedLocked=false;seatedPending=false;
    camera=lookFreeTableCamera(ensureCamera(),e.clientX-orbit.x,e.clientY-orbit.y);
    orbit.x=e.clientX;orbit.y=e.clientY;schedule();
   };
@@ -111,12 +119,12 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
    try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}
   };
   const context=(e:MouseEvent)=>{if(e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
-  const key=(e:KeyboardEvent)=>{if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='0'){camera=createFreeTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),defaultTilt);schedule();}};
-  const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number;panX?:number;panY?:number}>).detail;if(!d)return;let view=ensureCamera();if(Number.isFinite(d.dx)||Number.isFinite(d.dy))view=lookFreeTableCamera(view,d.dx??0,d.dy??0);if(Number.isFinite(d.panX)||Number.isFinite(d.panY))view=panFreeTableCamera(view,d.panX??0,d.panY??0);if(Number.isFinite(d.ratio))view=dollyFreeTableCamera(view,d.ratio!,zoomSpeedRef.current);camera=view;schedule();};
+  const key=(e:KeyboardEvent)=>{if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='0'){if(initialSeated||seatedLocked){seated();return;}camera=createFreeTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),defaultTilt);schedule();}};
+  const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number;panX?:number;panY?:number}>).detail;if(!d)return;seatedLocked=false;seatedPending=false;let view=ensureCamera();if(Number.isFinite(d.dx)||Number.isFinite(d.dy))view=lookFreeTableCamera(view,d.dx??0,d.dy??0);if(Number.isFinite(d.panX)||Number.isFinite(d.panY))view=panFreeTableCamera(view,d.panX??0,d.panY??0);if(Number.isFinite(d.ratio))view=dollyFreeTableCamera(view,d.ratio!,zoomSpeedRef.current);camera=view;schedule();};
   const seated=()=>{
    const solid=getTableSolid(host);
-   if(!solid)return;
-   camera=createSeatedTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),solid.points);
+   seatedLocked=true;seatedPending=!solid;
+   if(solid)camera=createSeatedTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),solid.points,solid.depth);
    orbit=null;touches.clear();multiTouch=false;touchBaseline=null;delete node.dataset.cameraOrbit;
    schedule();
   };
@@ -127,6 +135,7 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0}:{mode:
   window.addEventListener('contextmenu',context,true);window.addEventListener('keydown',key);
   apply();
   return()=>{disposed=true;if(frame)cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();
+   host.removeEventListener('seneternal-table-geometry-ready',geometryReady);
    host.removeEventListener('seneternal-seat-camera',seated);
    host.removeEventListener('seneternal-perspective-gesture',gesture);
    window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);

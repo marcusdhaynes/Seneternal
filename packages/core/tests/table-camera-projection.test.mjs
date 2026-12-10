@@ -188,26 +188,26 @@ test('seated camera frames the near edge of the play area inside the viewport',(
  }
 });
 
-// Reference composition: fit the seated player's mat while anchoring the
-// near rail to the bottom of the actual viewport, at any screen aspect.
-test('seated camera anchors the near rail at 97.5 percent and fits the entire player mat',()=>{
- for(const [w,h] of [[957,672],[1280,900],[390,844],[1920,1080],[844,390]]){
-  const r=Math.min(w,h)*.34,points=Array.from({length:12},(_,i)=>{
+// The lower apron, not the top rim, is the actual bottom of the table.
+test('seated camera anchors the lower apron to the viewport bottom and fits the player mat',()=>{
+ for(const [w,h] of [[957,672],[957,971],[1280,900],[390,844],[1920,1080],[844,390]]){
+  const r=Math.min(w,h)*.34,cx=w*.43,cy=h*.46,depth=r*104/1650,points=Array.from({length:12},(_,i)=>{
    const a=i*Math.PI/6-Math.PI/2-Math.PI/12;
-   return {x:w*.43+r/Math.cos(Math.PI/12)*Math.cos(a),y:h*.46+r/Math.cos(Math.PI/12)*Math.sin(a)};
+   return {x:cx+r/Math.cos(Math.PI/12)*Math.cos(a),y:cy+r/Math.cos(Math.PI/12)*Math.sin(a)};
   });
-  const p=makeFreeTableProjection(createSeatedTableCamera(w,h,points));
-  const rail=projectTablePoint(p,w*.43,h*.46+r);
-  assert.ok(Math.abs(rail.y/h-.975)<1e-8,JSON.stringify(rail));
-  assert.ok(Math.abs(rail.x/w-.5)<1e-8);
+  const p=makeFreeTableProjection(createSeatedTableCamera(w,h,points,depth));
+  const lower=projectTablePoint3D(p,cx,cy+r*.958,-depth);
+  assert.ok(Math.abs(lower.y-h)<1e-7,JSON.stringify(lower));
   const outer=1580/1650*r,inner=(1580-388)/1650*r,halfWidth=301/1650*r;
   for(const x of [-halfWidth,halfWidth])for(const y of [inner,outer]){
-   const q=projectTablePoint(p,w*.43+x,h*.46+y);
+   const q=projectTablePoint(p,cx+x,cy+y);
    assert.ok(q.x>0&&q.x<w&&q.y>0&&q.y<h,JSON.stringify(q));
   }
-  if(w===957){const near=projectTablePoint(p,w*.43,h*.46+outer),far=projectTablePoint(p,w*.43,h*.46+inner);
-   assert.ok(near.y/h>.84&&near.y/h<.92);
-   assert.ok(far.y/h>.37&&far.y/h<.48);
-  }
+  const pose=perspectiveCameraPose(p.pose),camera=new PerspectiveCamera(pose.fov,pose.aspect,.1,100000);
+  camera.position.set(...pose.position);camera.up.set(...pose.up);camera.lookAt(...pose.target);
+  camera.setViewOffset(w,h,0,h/2-p.pose.principalY,w,h);camera.updateMatrixWorld(true);
+  const v=new Vector3(cx,h-(cy+r*.958),-depth).project(camera);
+  assert.ok(Math.abs((1-v.y)*h/2-lower.y)<1e-7);
+  if(w===957&&h===672){const near=projectTablePoint(p,cx,cy+outer),far=projectTablePoint(p,cx,cy+inner);assert.ok(near.y/h>.87&&near.y/h<.95);assert.ok(far.y/h>.40&&far.y/h<.47);}
  }
 });
