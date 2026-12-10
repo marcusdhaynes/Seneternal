@@ -187,3 +187,27 @@ test('seated camera frames the near edge of the play area inside the viewport',(
   assert.ok(near.y>0&&near.y<h,JSON.stringify(near));
  }
 });
+
+// Reference composition: fit the seated player's mat while anchoring the
+// near rail to the bottom of the actual viewport, at any screen aspect.
+test('seated camera anchors the near rail at 97.5 percent and fits the entire player mat',()=>{
+ for(const [w,h] of [[957,672],[1280,900],[390,844],[1920,1080],[844,390]]){
+  const r=Math.min(w,h)*.34,points=Array.from({length:12},(_,i)=>{
+   const a=i*Math.PI/6-Math.PI/2-Math.PI/12;
+   return {x:w*.43+r/Math.cos(Math.PI/12)*Math.cos(a),y:h*.46+r/Math.cos(Math.PI/12)*Math.sin(a)};
+  });
+  const p=makeFreeTableProjection(createSeatedTableCamera(w,h,points));
+  const rail=projectTablePoint(p,w*.43,h*.46+r);
+  assert.ok(Math.abs(rail.y/h-.975)<1e-8,JSON.stringify(rail));
+  assert.ok(Math.abs(rail.x/w-.5)<1e-8);
+  const outer=1580/1650*r,inner=(1580-388)/1650*r,halfWidth=301/1650*r;
+  for(const x of [-halfWidth,halfWidth])for(const y of [inner,outer]){
+   const q=projectTablePoint(p,w*.43+x,h*.46+y);
+   assert.ok(q.x>0&&q.x<w&&q.y>0&&q.y<h,JSON.stringify(q));
+  }
+  if(w===957){const near=projectTablePoint(p,w*.43,h*.46+outer),far=projectTablePoint(p,w*.43,h*.46+inner);
+   assert.ok(near.y/h>.84&&near.y/h<.92);
+   assert.ok(far.y/h>.37&&far.y/h<.48);
+  }
+ }
+});
