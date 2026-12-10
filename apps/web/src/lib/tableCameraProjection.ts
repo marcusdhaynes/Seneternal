@@ -69,10 +69,11 @@ export function createSeatedTableCamera(width:number,height:number,points:readon
  // Keep the physical lens fixed relative to the reference viewport. A
  // vertical lens shift crops the composition without pitching or moving
  // the table, so taller windows never expose a strip beneath the apron.
- const eyeDistance=radius*1.338,eyeHeight=radius*.732;
+ // The inset lower apron must project below the top rail, not behind it.
+ const eyeDistance=radius*1.65,eyeHeight=radius*.82;
  const eye:CameraVector=[center.x+nx*eyeDistance,height-center.y-ny*eyeDistance,eyeHeight];
- const yaw=Math.atan2(nx,ny),tilt=1.21;
- const focalLength=Math.min(width*954/957,height*954/672);
+ const yaw=Math.atan2(nx,ny),tilt=1.48;
+ const focalLength=Math.min(width*1160/957,height*1160/672);
  const depth=tableDepth??radius*104/1650;
  // The lower wooden molding uses the .958 inset in tableSolidGeometry.
  // Project that exact point at z=-depth; its center meets the bottom.

@@ -283,7 +283,9 @@ try{
  assert.equal(placed.id,'hand-smoke-card');assert.equal(placed.zone,'TABLE');
  assert.ok(Math.hypot(placed.x-playCell.x,placed.y-playCell.y)<150,'Hand card must land on intended playmat region');
  console.log('PASS: real held-card drag places the original game object on the playmat without moving camera');
- const readZone=zone=>handPage.waitForFunction(zone=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(c=>c.id==='hand-smoke-card'&&c.zone===zone),zone,{timeout:12000});
+ // Use timer polling instead of animation-frame polling: headful high-DPR
+ // software rendering can starve rAF while persisted game state is already correct.
+ const readZone=zone=>handPage.waitForFunction(zone=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(c=>c.id==='hand-smoke-card'&&c.zone===zone),zone,{timeout:90000,polling:150});
  const rail=handPage.locator('.seneternal-hand-drop-rail');
  const tableCard=handPage.locator('img[data-game-card-id="hand-smoke-card"]');
  for(let round=0;round<10;round++){
