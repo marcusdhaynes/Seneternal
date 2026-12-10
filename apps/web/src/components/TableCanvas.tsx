@@ -1083,7 +1083,7 @@ function drawTcgMats(
         };
         const arm=()=>{
           fadeControl(marker,1);
-          if(timer!==null)window.clearTimeout(timer);
+          if(timer!==null){window.clearTimeout(timer);hoverTimers.delete(timer);}
           timer=window.setTimeout(()=>{
             if(marker.destroyed)return;
             hoverTimers.delete(timer!);timer=null;armed=true;
@@ -1093,6 +1093,8 @@ function drawTcgMats(
         };
         marker.on('pointerover',arm);
         marker.on('pointerout',disarm);
+        marker.on('pointercancel',disarm);
+        marker.on('pointerupoutside',disarm);
         marker.on('pointerdown',e=>{
           if(!armed)return;
           e.stopPropagation();onControlDown(e.pointerId);
@@ -2550,7 +2552,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       stopFlight=tossCoin3D({
         host,width:rect.width,height:rect.height,
         x:center.x*sx,y:center.y*sy,radius,
-        deltaX:gesture.dx,deltaY:gesture.dy,durationMs:gesture.durationMs,
+        deltaX:gesture.dx,deltaY:gesture.dy,durationMs:gesture.durationMs,throwDistance:tableControlPrefs.throwDistance??100,
         value:object.coinText??object.value??1,
         color:object.color??'#d8b979',appearance:coinAppearance,
         books,solids,tableEdge,onLand:land,onError:fallback
@@ -2725,7 +2727,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         const beforePaint=staticDice3D.current?.getRenderedRevision()??0;
         const d=roll3DDice({host,width:rect.width,height:rect.height,
           canHandoff:()=> (staticDice3D.current?.getRenderedRevision()??0)>beforePaint,
-          sources:physicalSources,aimX,aimY,durationMs:elapsed,trays,obstacles,books,tableEdge,
+          sources:physicalSources,aimX,aimY,durationMs:elapsed,throwDistance:tableControlPrefs.throwDistance??100,trays,obstacles,books,tableEdge,
           gentleDrop,heldRelease:!!release,onFlightFrame:recordFlight,
           done:commitResults,onError:recoverThrow});
         dice3DStop.current=d;
@@ -2822,7 +2824,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           canHandoff:()=> (staticDice3D.current?.getRenderedRevision()??0)>beforePaint,
           sources:[{sides:die.sides??6,quantity:die.throwQuantity??1,
             themeId:resolveDiceTheme(diceAppearance,die.sides??6),scale,quaternion:die.throwQuaternion,...start}],
-          aimX:dx,aimY:dy,durationMs:elapsed,
+          aimX:dx,aimY:dy,durationMs:elapsed,throwDistance:tableControlPrefs.throwDistance??100,
           reroll:true,gentleDrop:Math.hypot(dx,dy)<1,trays,obstacles,books,tableEdge,
           onFlightFrame:recordFlight,done:commitReroll,onError:recoverReroll});
         dice3DStop.current=stop;
@@ -4415,7 +4417,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           add(node,key,'drawer',1.1/scale,.2/scale,new Rectangle(b.x+insetX,b.y+insetY,b.width-2*insetX,b.height-2*insetY),clip);return;
         }
         if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',2.4,.35,undefined,clip);return;}
-        add(node,key,'control',1.8,3.1,undefined,clip);
+        add(node,key,'control',node.label==='table-scale-control'?0:1.8,3.1,undefined,clip);
       };
       for(const name of TABLE_PAINT_ORDER){
         let index=0;
@@ -4533,7 +4535,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     const warmTimer=window.setTimeout(()=>{
       const rect=(session.current?tableCanvasRect(session.current.app.canvas):undefined);
       if(rect&&!dicePointer.current&&!rerollPointer.current&&!tokenDrag.current&&!drag.current)warmThrowRenderer(rect.width,rect.height);
-    },300);
+    },0);
     import('../lib/Dice3DStatic').then(({createStaticDice3D})=>{
       if(cancelled||!session.current||!mount.current)return;
       try{
@@ -4565,9 +4567,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){timer=window.setTimeout(run,150);return;}
       const rect=(session.current?tableCanvasRect(session.current.app.canvas):undefined);
       if(rect){const sides=queue.shift()!;try{warmThrowRenderer(rect.width,rect.height);prepareDiceFlight(sides,resolveDiceTheme(diceAppearance,sides));}catch{/* Existing fallback remains. */}}
-      if(queue.length)timer=window.setTimeout(run,90);
+      if(queue.length)timer=window.setTimeout(run,30);
     };
-    timer=window.setTimeout(run,450);
+    timer=window.setTimeout(run,30);
     return()=>{if(timer!==undefined)window.clearTimeout(timer);};
   },[ready,state.kind,diceAppearance]);
 
@@ -4844,7 +4846,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           host,width:rect.width,height:rect.height,x:px,y:py,
           radius,value:d.coinText??d.value,color:d.color,
           appearance:coinAppearance,
-          ...(()=>{const v=physicalFlick(activeTableProjection(current.app.canvas),event.clientX-rect.left,event.clientY-rect.top,release.dx,release.dy);return {deltaX:v.dx,deltaY:v.dy};})(),durationMs:release.durationMs,
+          ...(()=>{const v=physicalFlick(activeTableProjection(current.app.canvas),event.clientX-rect.left,event.clientY-rect.top,release.dx,release.dy);return {deltaX:v.dx,deltaY:v.dy};})(),durationMs:release.durationMs,throwDistance:tableControlPrefs.throwDistance??100,
           books,solids,tableEdge,onLand:land,onError:fallback
         });
         coinFlights.current.add(stopFlight);

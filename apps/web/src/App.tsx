@@ -1525,6 +1525,8 @@ export default function App(){
                   <input type="range" min={100} max={1000} step={50} value={diceHoldMs}
                     onChange={e=>setDiceHoldMs(Number(e.target.value))}/>
                 </label>
+                <label>Throw Distance — {tableControlPrefs.throwDistance??100}%<input aria-label="Throw distance" type="range" min={25} max={200} step={5} value={tableControlPrefs.throwDistance??100} onChange={e=>setTableControlPrefs(p=>({...p,throwDistance:Number(e.target.value)}))}/></label>
+                <button type="button" className="reader-secondary" onClick={()=>setTableControlPrefs(p=>({...p,throwDistance:100}))}>Reset Throw Distance</button>
                 <p><strong>Loose die &amp; flipcoin lifetime:</strong> 10 seconds.
                   The result fades near the end, then is permanently removed.
                   Use Undo or return it to the drawer before the deadline to

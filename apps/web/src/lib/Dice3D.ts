@@ -42,7 +42,7 @@ export interface Dice3DResult {sides:number;rolls:number[];x:number;y:number;rot
 export interface Dice3DOptions {
   onFlightFrame?:(elapsedMs:number,frames:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]}[])=>void;
   host:HTMLElement;width:number;height:number;
-  sources:Dice3DSource[];aimX:number;aimY:number;durationMs:number;
+  sources:Dice3DSource[];aimX:number;aimY:number;durationMs:number;throwDistance?:number;
   /** A picked-up die must launch at the pointer, not be pushed out of a source tray. */
   reroll?:boolean;
   /** Released gently from a held position: gravity only, no forced throw. */
@@ -130,8 +130,9 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
   const leases:FlightTemplate[]=[];
   const releaseLeases=()=>{for(const t of leases)t.users--;leases.length=0;trimFlightTemplates();};
   try{
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-  renderer.setSize(w,h,false);
+  const pixelRatio=Math.min(window.devicePixelRatio||1,2);
+  if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
+  if(renderer.domElement.width!==Math.floor(w*pixelRatio)||renderer.domElement.height!==Math.floor(h*pixelRatio))renderer.setSize(w,h,false);
   renderer.setClearColor(0x000000,0);
   const canvas=renderer.domElement;
   canvas.className='seneternal-dice-3d-layer';canvas.style.cssText=
@@ -226,7 +227,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
   // All dice launch using the same measured screen-space gesture. Physics
   // receives Y-up coordinates, but the direction is never randomized.
   const gentleDrop=opts.gentleDrop===true;
-  const launch=dieLaunchVelocity(opts.aimX,opts.aimY,opts.durationMs,gentleDrop);
+  const launch=dieLaunchVelocity(opts.aimX,opts.aimY,opts.durationMs,gentleDrop,opts.throwDistance);
   const objects:{sides:number;quantity:number;scale:number;mesh:THREE.Group;
     body:CANNON.Body;faces:NumberedFace[];shadow:THREE.Mesh;vertices:{x:number;y:number;z:number}[]}[]=[];
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=64;shadowCanvas.height=64;

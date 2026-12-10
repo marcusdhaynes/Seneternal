@@ -179,3 +179,11 @@ test('seated camera is centered just beyond the actual near table edge and looks
   assert.ok(Math.hypot(q.x-x,q.y-y)<1e-7);
  }
 });
+
+test('seated camera frames the near edge of the play area inside the viewport',()=>{
+ for(const [w,h] of [[1280,900],[390,844],[1920,1080]]){
+  const r=Math.min(w,h)*.34,points=[{x:w/2-r,y:h/2-r},{x:w/2+r,y:h/2-r},{x:w/2+r,y:h/2+r},{x:w/2-r,y:h/2+r}];
+  const p=makeFreeTableProjection(createSeatedTableCamera(w,h,points)),near=projectTablePoint(p,w/2,h/2+r);
+  assert.ok(near.y>0&&near.y<h,JSON.stringify(near));
+ }
+});

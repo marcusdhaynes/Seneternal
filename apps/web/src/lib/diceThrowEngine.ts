@@ -96,12 +96,13 @@ export interface DieLaunchVelocity {
  * Random die orientation and collision responses happen AFTER launch, not
  * inside its direction vector. Gentle drops have no horizontal impulse. */
 export function dieLaunchVelocity(
-  aimX:number,aimY:number,durationMs:number,gentleDrop:boolean
+  aimX:number,aimY:number,durationMs:number,gentleDrop:boolean,throwDistance=100
 ):DieLaunchVelocity{
   const still:DieLaunchVelocity={x:0,y:0,z:0,spinX:0,spinY:0,spinZ:0};
   const length=Math.hypot(aimX,aimY);
   if(gentleDrop||!finite(length)||length<.5)return still;
-  const speed=clamp(length/Math.max(.035,Math.min(.24,durationMs/1000))*.68,110,790);
+  const distanceScale=Number.isFinite(throwDistance)?clamp(throwDistance,25,200)/100:1;
+  const speed=clamp(length/Math.max(.035,Math.min(.24,durationMs/1000))*.68,110,790)*distanceScale;
   const nx=aimX/length,ny=-aimY/length;
   const spin=clamp(speed/46,5,19);
   return {x:nx*speed,y:ny*speed,z:135+speed*.22,

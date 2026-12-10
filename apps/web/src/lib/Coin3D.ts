@@ -17,7 +17,7 @@ export interface CoinTossObstacles {
 export interface CoinTossResult {x:number;y:number;heads:boolean;rotation:number}
 export interface CoinTossOptions extends CoinTossObstacles {
   host:HTMLElement;width:number;height:number;
-  x:number;y:number;deltaX:number;deltaY:number;durationMs:number;
+  x:number;y:number;deltaX:number;deltaY:number;durationMs:number;throwDistance?:number;
   radius:number;value:number|string;color:string;appearance:CoinAppearance;
   tableEdge?:readonly TablePoint[];
   onLand:(result:CoinTossResult)=>void;onError?:(error:unknown)=>void;
@@ -222,8 +222,9 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     const contain=(dt:number)=>{const p=flightProjection(host);containProjectedFlight(body,p,flightViewport(host,width,height),opt.tableEdge,coinContactExtent(radius,thickness,body.quaternion),Math.hypot(radius,thickness/2),height,p?3.2*radius/10.3:0,dt,.35);};
     contain(0);
     const duration=clamp(opt.durationMs/1000,.025,.22);
-    const vx=clamp(opt.deltaX/duration*.52,-660,660),
-      vy=clamp(-opt.deltaY/duration*.52,-660,660);
+    const distanceScale=clamp(opt.throwDistance??100,25,200)/100;
+    const vx=clamp(opt.deltaX/duration*.52,-660,660)*distanceScale,
+      vy=clamp(-opt.deltaY/duration*.52,-660,660)*distanceScale;
     const speed=Math.hypot(vx,vy);
     body.velocity.set(vx,vy,clamp(95+speed*.17,110,250));
     const forward=Math.max(1,speed),flips=clamp(10+speed*.022,12,39);

@@ -81,3 +81,8 @@ test('slow touch event delivery still yields a forward launch for a deliberate f
  const g=measureDieRelease([{x:0,y:0,t:0},{x:12,y:0,t:60},{x:38,y:0,t:150}],{x:47,y:0},185);
  assert.ok(g.flick);assert.ok(dieLaunchVelocity(g.dx,g.dy,g.durationMs,false).x>0);
 });
+
+test('throw distance scales horizontal launch without changing the default or gentle drop',()=>{
+ const a=dieLaunchVelocity(35,20,50,false),b=dieLaunchVelocity(35,20,50,false,100),short=dieLaunchVelocity(35,20,50,false,50),long=dieLaunchVelocity(35,20,50,false,150);
+ assert.deepEqual(a,b);assert.ok(Math.abs(short.x-a.x*.5)<1e-8);assert.ok(Math.abs(long.y-a.y*1.5)<1e-8);assert.equal(dieLaunchVelocity(35,20,50,true,200).x,0);
+});

@@ -36,5 +36,6 @@ export function diceRackLocations(
 export function looseDieOpacity(elapsedMs:number,fadeAfterMs:number):number {
   if(fadeAfterMs<=0)return 1;
   if(elapsedMs<=fadeAfterMs)return 1;
-  return Math.max(0,Math.min(1,1-(elapsedMs-fadeAfterMs)/850));
+  const t=Math.max(0,Math.min(1,(elapsedMs-fadeAfterMs)/850));
+   return 1-t*t*(3-2*t);
 }

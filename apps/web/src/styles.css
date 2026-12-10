@@ -5202,3 +5202,10 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-peek-card-tabs .tab-top-right-edge{right:0;left:auto;bottom:100%;top:auto}
 .seneternal-peek-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(100% + 11px)}
 .seneternal-peek-card-tabs .tab-shuffle-right{right:0;left:auto;bottom:100%;top:auto}
+
+/* Inspection actions stay large, readable and easy to target, independent of tabletop zoom. */
+.seneternal-peek-card-tabs .seneternal-card-tab{width:clamp(36px,5vw,54px);height:clamp(36px,5vw,54px);min-width:36px;min-height:36px;opacity:1;border-width:1.5px;border-radius:8px;--control-idle:1}
+.seneternal-peek-card-tabs .seneternal-card-tab svg{width:72%;height:72%;stroke-width:2}
+.seneternal-peek-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(100% + clamp(38px,5vw,56px))}
+.seneternal-group-peek .seneternal-peek-card img{max-height:calc(100dvh - 184px);max-width:calc((100vw - 124px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
+.seneternal-group-peek .seneternal-full-card-fallback{max-height:calc(100dvh - 184px);max-width:calc((100vw - 124px - 8px * (var(--peek-count) - 1))/var(--peek-count))}

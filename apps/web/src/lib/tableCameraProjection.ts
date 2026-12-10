@@ -67,10 +67,14 @@ export function createSeatedTableCamera(width:number,height:number,points:readon
  const nx=(edge.x-center.x)/radius,ny=(edge.y-center.y)/radius;
  const eyeDistance=radius*1.10,eyeHeight=radius*.60,targetDistance=radius*.16;
  const eye:CameraVector=[center.x+nx*eyeDistance,height-center.y-ny*eyeDistance,eyeHeight];
- const yaw=Math.atan2(nx,ny),tilt=Math.atan2(eyeDistance-targetDistance,eyeHeight);
+ const yaw=Math.atan2(nx,ny),naturalTilt=Math.atan2(eyeDistance-targetDistance,eyeHeight);
  const referenceDistance=Math.hypot(eyeDistance-targetDistance,eyeHeight);
  // Wide but not fisheye: preserve a realistic seat height on all displays.
  const focalLength=Math.min(height/(2*Math.tan(Math.PI/6)),width/(2*Math.tan(Math.PI/5)));
+ // Pitch toward the near rim, leaving a margin for the player's PLAY 00 edge.
+ const nearRimTilt=Math.atan2(eyeDistance-radius,eyeHeight);
+ const verticalHalfFov=Math.atan(height/(2*focalLength));
+ const tilt=Math.min(naturalTilt-.09,nearRimTilt+verticalHalfFov*.83);
  return {eye,yaw,tilt,focalLength,referenceDistance,width,height};
 }
 export function resizeFreeTableCamera(camera:FreeTableCamera,width:number,height:number):FreeTableCamera{

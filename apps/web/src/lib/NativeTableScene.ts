@@ -190,10 +190,12 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   return true;
  };
  const capture=(source:AssetSource,a:NativeAsset):MeshRecord|null=>{
-  const n=a.node,mask=n.mask;
+  const n=a.node,mask=n.mask,originalAlpha=n.alpha;
   // Local capture is from one asset only. For external drawer clipping
   // use real clipping planes below, never bake a changing viewport crop.
   if(mask instanceof Container)n.mask=null;
+  // Bake material pixels at full alpha, then animate mesh opacity independently.
+  n.alpha=1;
   const captions=n.children.filter(c=>c.label==='native-drawer-caption');const captionVisibility=captions.map(c=>c.renderable);for(const caption of captions)caption.renderable=false;
   let output:HTMLCanvasElement,frame:Rectangle;
   try{
@@ -203,7 +205,8 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    // canvas. Re-extraction through a masked RenderLayer can produce an
    // empty face while the opaque timber sides still render. Use the exact
    // same source pixels as overhead and keep clipping purely geometric.
-   const original=a.kind==='drawer'&&n instanceof Sprite?n.texture.source.resource:null;
+   const sprite=a.kind==='drawer'&&n instanceof Sprite?n:a.kind==='control'&&n.children.length===1&&n.children[0] instanceof Sprite?n.children[0]:null;
+   const original=sprite?.texture.source.resource;
    if(original instanceof HTMLCanvasElement){
     frame=new Rectangle(b.x,b.y,b.width,b.height);
     output=original;
@@ -213,7 +216,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
     const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
     if(!(result instanceof HTMLCanvasElement))return null;output=result;
    }
-  }finally{if(mask instanceof Container)n.mask=mask;captions.forEach((c,i)=>{c.renderable=captionVisibility[i];});}
+  }finally{n.alpha=originalAlpha;if(mask instanceof Container)n.mask=mask;captions.forEach((c,i)=>{c.renderable=captionVisibility[i];});}
   const map=texture(output);
   const face=new THREE.Mesh(localQuad(frame,a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));
   const footprint=footprintFor(a,frame);
@@ -263,7 +266,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,a.base*z,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
    const clip=planes(a.clip,h,sx,sy);
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
-   r.side.material.transparent=a.node.alpha<.999;r.side.material.depthWrite=a.node.alpha>=.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
+   r.side.material.transparent=a.node.alpha<.999;r.side.material.depthWrite=a.node.alpha>=.999;r.face.material.depthWrite=a.node.alpha>=.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
    nativeHeights.set(a.node,(a.base+a.depth)*z);
    updateArtwork(r,a);if(a.art){const height=(a.base+a.depth+.035)*z;a.art.dataset.nativeHeight=String(height);a.art.style.setProperty('--native-art-height',height+'px');}
   }
