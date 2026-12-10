@@ -30,7 +30,7 @@ function shades(color:string){
 }
 const coinFaces=new Map<string,HTMLCanvasElement>();
 const coinTextures=new Map<string,THREE.CanvasTexture>();
-export function clearPreparedCoinFlights(){for(const t of coinTextures.values())t.dispose();coinTextures.clear();coinFaces.clear();}
+
 function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppearance){
   const key=JSON.stringify([value,color,heads,appearance.finish]);
   const saved=coinTextures.get(key);if(saved)return saved;
@@ -76,7 +76,7 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
     }
   }
   coinFaces.set(key,canvas);
-  while(coinFaces.size>6){const first=coinFaces.keys().next();if(first.done)break;coinFaces.delete(first.value);coinTextures.get(first.value)?.dispose();coinTextures.delete(first.value);}
+
   }
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
@@ -86,12 +86,9 @@ function faceTexture(value:string,color:string,heads:boolean,appearance:CoinAppe
   texture.anisotropy=16;coinTextures.set(key,texture);
   return texture;
 }
-/** Prepare both faces outside the pointer gesture; only GPU upload remains. */
-export function prepareCoinArtwork(value:string|number,color:string,appearance:CoinAppearance){
- for(const heads of [true,false]){const texture=faceTexture(String(value),color,heads,appearance);withIdleThrowRenderer(renderer=>renderer.initTexture(texture));}
-}
+type CoinMaterial=Pick<CoinTossOptions,'value'|'color'|'appearance'>;
 type Resources={geometries:THREE.BufferGeometry[];materials:THREE.Material[];textures:THREE.Texture[]};
-function coinMesh(radius:number,thickness:number,opt:CoinTossOptions,resources:Resources){
+function coinMesh(radius:number,thickness:number,opt:CoinMaterial,resources:Resources){
   const color=shades(opt.color),finish=opt.appearance.finish;
   const metalness=finish==='enamel'?.25:finish==='matte'?.32:.87;
   const roughness=finish==='matte'?.82:finish==='brushed'?.46:.23;
@@ -144,6 +141,56 @@ function shadowTexture(){
   }
   return new THREE.CanvasTexture(canvas);
 }
+// Retain exact high-resolution coin meshes and shader programs, just as
+// for dice. Unit geometry is shared; a flight clones only the transform
+// tree and scales it to the released coin's physical radius.
+type CoinTemplate={group:THREE.Group;resources:Resources;users:number;material:CoinMaterial;warmed:WeakSet<THREE.WebGLRenderer>};
+const coinTemplates=new Map<string,CoinTemplate>();
+const templateRadius=16;
+function templateKey(opt:CoinMaterial){return JSON.stringify([String(opt.value),opt.color,opt.appearance.finish]);}
+function coinTemplate(opt:CoinMaterial){
+ const key=templateKey(opt);let entry=coinTemplates.get(key);
+ if(entry){coinTemplates.delete(key);coinTemplates.set(key,entry);return entry;}
+ const resources:Resources={geometries:[],materials:[],textures:[]};
+ entry={group:coinMesh(templateRadius,templateRadius*.15,opt,resources),resources,users:0,material:{...opt},warmed:new WeakSet()};
+ coinTemplates.set(key,entry);return entry;
+}
+function disposeCoinTemplate(key:string,entry:CoinTemplate){
+ for(const g of entry.resources.geometries)g.dispose();
+ for(const m of entry.resources.materials)m.dispose();
+ for(const heads of [true,false]){
+  const k=JSON.stringify([String(entry.material.value),entry.material.color,heads,entry.material.appearance.finish]);
+  coinTextures.get(k)?.dispose();coinTextures.delete(k);coinFaces.delete(k);
+ }
+ coinTemplates.delete(key);
+}
+function trimCoinTemplates(limit=12){
+ for(const [key,entry] of coinTemplates){if(coinTemplates.size<=limit)break;if(!entry.users)disposeCoinTemplate(key,entry);}
+}
+export function clearPreparedCoinFlights(){trimCoinTemplates(0);}
+function installCoinLighting(scene:THREE.Scene){
+ installTabletopReflections(scene);
+ scene.add(new THREE.HemisphereLight(0xfff1df,0x293b47,1.15));
+ const key=new THREE.DirectionalLight(0xffead0,2.5);key.position.set(-230,310,750);scene.add(key);
+ const rim=new THREE.DirectionalLight(0xb9dcf0,.8);rim.position.set(260,-240,520);scene.add(rim);
+}
+/** Create the stamped faces, geometry and actual flight shaders before
+ * pointer release; retain materials so Three's programs stay resident. */
+export function prepareCoinArtwork(value:string|number,color:string,appearance:CoinAppearance){
+ const entry=coinTemplate({value,color,appearance});
+ withIdleThrowRenderer(renderer=>{
+  if(entry.warmed.has(renderer))return;
+  const scene=new THREE.Scene();installCoinLighting(scene);
+  const camera=new THREE.OrthographicCamera(-40,40,40,-40,.1,1800);camera.position.z=100;
+  const mesh=entry.group.clone(true);scene.add(mesh);
+  const shadow=shadowTexture(),geo=new THREE.CircleGeometry(templateRadius*1.28,48);
+  const mat=new THREE.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false,opacity:.48});
+  scene.add(new THREE.Mesh(geo,mat));
+  try{renderer.compile(scene,camera);renderer.render(scene,camera);entry.warmed.add(renderer);}
+  finally{geo.dispose();mat.dispose();shadow.dispose();}
+ });
+ trimCoinTemplates();
+}
 /** The returned stop function cancels a midflight throw and frees all GPU
  * allocations; caller must dispose on unmount. */
 export function tossCoin3D(opt:CoinTossOptions):()=>void{
@@ -152,7 +199,7 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
   if(width<=0||height<=0)throw Error('Invalid coin toss viewport');
   const renderer=acquireThrowRenderer();
   const resources:Resources={geometries:[],materials:[],textures:[]};
-  let canvas:HTMLCanvasElement|null=null,frame=0,ended=false;
+  let canvas:HTMLCanvasElement|null=null,frame=0,ended=false,template:CoinTemplate|undefined;
   const flightGroup=new THREE.Group();flightGroup.name='Airborne physical coin';
   const cleanup=()=>{
     if(ended)return;
@@ -160,22 +207,22 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
     for(const geometry of resources.geometries)geometry.dispose();
     for(const material of resources.materials)material.dispose();
     for(const texture of resources.textures)texture.dispose();
+    if(template){template.users--;template=undefined;trimCoinTemplates();}
     releaseThrowRenderer(renderer);
   };
   try{
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
-    renderer.setSize(width,height,false);renderer.setClearColor(0x000000,0);
+    const pixelRatio=Math.min(window.devicePixelRatio||1,2);
+    if(renderer.getPixelRatio()!==pixelRatio)renderer.setPixelRatio(pixelRatio);
+    if(renderer.domElement.width!==Math.floor(width*pixelRatio)||renderer.domElement.height!==Math.floor(height*pixelRatio))renderer.setSize(width,height,false);
+    renderer.setClearColor(0x000000,0);
     canvas=renderer.domElement;canvas.className='seneternal-coin-3d-layer';
     canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;'+
       'pointer-events:none;z-index:95;display:block;';
     host.appendChild(canvas);
     const scene=new THREE.Scene();scene.add(flightGroup);
-    installTabletopReflections(scene);
+    installCoinLighting(scene);
     const camera=new THREE.OrthographicCamera(-width/2,width/2,height/2,-height/2,.1,1800);
     camera.position.set(width/2,height/2,1100);camera.lookAt(width/2,height/2,0);
-    scene.add(new THREE.HemisphereLight(0xfff1df,0x293b47,1.15));
-    const key=new THREE.DirectionalLight(0xffead0,2.5);key.position.set(-230,310,750);scene.add(key);
-    const rim=new THREE.DirectionalLight(0xb9dcf0,.8);rim.position.set(260,-240,520);scene.add(rim);
     const world=new CANNON.World({gravity:new CANNON.Vec3(0,0,-1040)});
     world.allowSleep=true;(world.solver as CANNON.GSSolver).iterations=18;
     const metal=new CANNON.Material('coin-metal'),felt=new CANNON.Material('felt'),
@@ -210,7 +257,8 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       world.addBody(fixed);
     }
     const radius=Math.max(.5,opt.radius),thickness=radius*.15;
-    const mesh=coinMesh(radius,thickness,opt,resources);flightGroup.add(mesh);
+    template=coinTemplate(opt);template.users++;
+    const mesh=template.group.clone(true);mesh.scale.setScalar(radius/templateRadius);flightGroup.add(mesh);
     const body=new CANNON.Body({mass:.042,material:metal,linearDamping:.09,
       angularDamping:.11,allowSleep:true,sleepSpeedLimit:.55,sleepTimeLimit:.72});
     body.addShape(new CANNON.Cylinder(radius,radius,thickness,40),undefined,

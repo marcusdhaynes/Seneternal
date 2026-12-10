@@ -2315,23 +2315,25 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   // the pickup/release handlers. Cancel if the user starts interacting.
   useEffect(()=>{
     if(!ready||state.kind!=='tcg')return;
-    const tasks=[
+    const candidates=[
       {value:customCoinText,color:coinSources.colors[1]??'#c4d8d9'},
-      {value:coinSources.values[0]??10,color:coinSources.colors[0]??'#d8b979'}
+      {value:coinSources.values[0]??10,color:coinSources.colors[0]??'#d8b979'},
+      ...state.objects.filter(o=>o.tokenCoin).map(o=>({value:o.coinText??o.value??1,color:o.color??'#d8b979'}))
     ];
+    const tasks=[...new Map(candidates.map(t=>[JSON.stringify([String(t.value),t.color]),t])).values()].slice(0,12);
     let timer:number|undefined;
     const run=()=>{
       if(!tasks.length)return;
-      if(dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current){
-        timer=window.setTimeout(run,350);return;
+      if(dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){
+        timer=window.setTimeout(run,150);return;
       }
       const next=tasks.shift()!;
-      try{prepareCoinArtwork(next.value,next.color,coinAppearance);}catch{/* Existing rendering fallback remains. */}
+      try{const app=session.current?.app;if(app){const rect=tableCanvasRect(app.canvas);warmThrowRenderer(rect.width,rect.height);}prepareCoinArtwork(next.value,next.color,coinAppearance);}catch{/* Existing rendering fallback remains. */}
       if(tasks.length)timer=window.setTimeout(run,150);
     };
-    timer=window.setTimeout(run,900);
+    timer=window.setTimeout(run,100);
     return()=>{if(timer!==undefined)window.clearTimeout(timer);};
-  },[ready,state.kind,coinSources,customCoinText,coinAppearance]);
+  },[ready,state.kind,coinSources,customCoinText,coinAppearance,state.objects]);
   const [coinMenu,setCoinMenu]=useState<{type:'source'|'copy';index?:number;id?:string;x:number;y:number}|null>(null);
   const [coinColorsOpen,setCoinColorsOpen]=useState(false);
   const radialCenterHold=useRef<number|null>(null);
@@ -2563,6 +2565,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     return true;
   };
 
+  const coinThrowPrefs=useRef({appearance:coinAppearance,distance:tableControlPrefs.throwDistance??100});coinThrowPrefs.current={appearance:coinAppearance,distance:tableControlPrefs.throwDistance??100};
   const playmatRef=useRef(playmat);playmatRef.current=playmat;
   showRollBubble.current=(id,explicit)=>{
     const host=mount.current;
@@ -4845,8 +4848,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         stopFlight=tossCoin3D({
           host,width:rect.width,height:rect.height,x:px,y:py,
           radius,value:d.coinText??d.value,color:d.color,
-          appearance:coinAppearance,
-          ...(()=>{const v=physicalFlick(activeTableProjection(current.app.canvas),event.clientX-rect.left,event.clientY-rect.top,release.dx,release.dy);return {deltaX:v.dx,deltaY:v.dy};})(),durationMs:release.durationMs,throwDistance:tableControlPrefs.throwDistance??100,
+          appearance:coinThrowPrefs.current.appearance,
+          ...(()=>{const v=physicalFlick(activeTableProjection(current.app.canvas),event.clientX-rect.left,event.clientY-rect.top,release.dx,release.dy);return {deltaX:v.dx,deltaY:v.dy};})(),durationMs:release.durationMs,throwDistance:coinThrowPrefs.current.distance,
           books,solids,tableEdge,onLand:land,onError:fallback
         });
         coinFlights.current.add(stopFlight);
