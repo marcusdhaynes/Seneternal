@@ -1141,6 +1141,27 @@ export function cardContainsPoint(card:TableObject,x:number,y:number,fallbackSea
   const scale=card.scale??1;
   return Math.abs(lx)<=31*scale+1e-8&&Math.abs(ly)<=44*scale+1e-8;
 }
+export function resolveCardStackLanding(objects:readonly TableObject[],moving:TableObject,x:number,y:number,exclude:ReadonlySet<string>){
+    if(!['card','deck'].includes(moving.kind))return null;
+    const target=[...objects].reverse().find(card=>{
+      if(exclude.has(card.id)||card.zone!=='TABLE'||
+        !['card','deck'].includes(card.kind)||
+        (card.scale??1)+1e-6<(moving.scale??1))return false;
+      return cardContainsPoint(card,x,y,moving.matSeat??0);
+    });
+    if(!target)return null;
+    const half=(moving.scale??1)<=.500001&&(target.scale??1)>=.999999;
+    if(!half)return {x:target.x,y:target.y,seat:target.matSeat,carrierId:target.id};
+    const angle=playerSeatRotation(target.matSeat??0)+target.rotation*Math.PI/180;
+    const dx=x-target.x,dy=y-target.y;
+    const lx=dx*Math.cos(angle)+dy*Math.sin(angle);
+    const ly=-dx*Math.sin(angle)+dy*Math.cos(angle);
+    const qx=lx<0?-1:1,qy=ly<0?-1:1;
+    const xx=qx*15.5*(target.scale??1),yy=qy*22*(target.scale??1);
+    return {x:target.x+xx*Math.cos(angle)-yy*Math.sin(angle),
+      y:target.y+xx*Math.sin(angle)+yy*Math.cos(angle),
+      seat:target.matSeat,carrierId:target.id};
+}
 export function cardAtPoint(objects:readonly TableObject[],x:number,y:number,
   fallbackSeat=0,excludingId?:string,preferredId?:string):TableObject|undefined {
   const eligible=(o:TableObject)=>o.id!==excludingId&&
@@ -1453,27 +1474,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
   // Respect the actual landing card rather than letting the grid magnet
   // place a dropped card beside/through an occupied card. Half-size cards
   // can occupy four independent quadrants of a full-size card.
-  const stackLanding=(moving:TableObject,x:number,y:number,exclude:Set<string>)=>{
-    if(state.kind!=='tcg'||!['card','deck'].includes(moving.kind))return null;
-    const target=[...objects].reverse().find(card=>{
-      if(exclude.has(card.id)||card.zone!=='TABLE'||
-        !['card','deck'].includes(card.kind)||
-        (card.scale??1)+1e-6<(moving.scale??1))return false;
-      return cardContainsPoint(card,x,y,moving.matSeat??0);
-    });
-    if(!target)return null;
-    const half=(moving.scale??1)<=.500001&&(target.scale??1)>=.999999;
-    if(!half)return {x:target.x,y:target.y,seat:target.matSeat,carrierId:target.id};
-    const angle=playerSeatRotation(target.matSeat??0)+target.rotation*Math.PI/180;
-    const dx=x-target.x,dy=y-target.y;
-    const lx=dx*Math.cos(angle)+dy*Math.sin(angle);
-    const ly=-dx*Math.sin(angle)+dy*Math.cos(angle);
-    const qx=lx<0?-1:1,qy=ly<0?-1:1;
-    const xx=qx*15.5*(target.scale??1),yy=qy*22*(target.scale??1);
-    return {x:target.x+xx*Math.cos(angle)-yy*Math.sin(angle),
-      y:target.y+xx*Math.sin(angle)+yy*Math.cos(angle),
-      seat:target.matSeat,carrierId:target.id};
-  };
+  const stackLanding=(moving:TableObject,x:number,y:number,exclude:Set<string>)=>state.kind==='tcg'?resolveCardStackLanding(objects,moving,x,y,exclude):null;
   // All physical card drops share the same destination rules, whether
   // one card, one stack or a multi-selection is dragged. Deck order and
   // orientation change atomically in the same replayable command.

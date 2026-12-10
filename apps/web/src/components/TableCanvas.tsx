@@ -15,6 +15,7 @@ import {fadeControl,waterButton} from './TableControlMotion';
 import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableControlPrefs} from '../lib/tableControlPrefs';
 import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
+import {cardInspectionGeometry} from '../lib/cardInspectionGeometry';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
 import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth,snapHandAnchor} from '../lib/heldHandLayout';
@@ -141,7 +142,7 @@ import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
-import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
+import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
 /** Position and size the action LCD in REAL CSS pixels. Scaling a tiny
  * rasterized DOM layer was the cause of blurry glyphs and SVG controls.
  * Snapping the edges to device pixels avoids half-pixel composites. */
@@ -4432,7 +4433,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             node.children.forEach((child,i)=>classify(child,key+':'+i,clip));continue;
           }
           if(name==='labels'){add(node,key,'label',7,0,new Rectangle(-78,-25,156,50));continue;}
-          if(node===snapOverlay){if(node.visible&&node.getLocalBounds().width>0)add(node,key,'effect',0,3.15);continue;}
+          if(node===snapOverlay){if(node.visible&&node.getLocalBounds().width>0)add(node,'placement-preview','effect',0,3.15,undefined,undefined,node.label);continue;}
           classify(node,key);
         }
       }
@@ -4922,70 +4923,68 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     showPlacementGuide.current=(id,x,y,parent)=>{
       clearDeckDropGuide();
       const hint=snapHighlight.current;
-      if(hint&&!hint.destroyed){
-        if(lastSnapNode!==hint){lastSnapNode=hint;lastSnapPreview='';}
-        if(hint.parent!==parent)parent.addChild(hint);
-        const cardScale=currentState.current.objects.find(o=>o.id===id)?.scale??1;
-        const dragged=currentState.current.objects.find(o=>o.id===id);
-        const magnetic=dragged&&['card','deck','tile'].includes(dragged.kind);
-        const cell=magnetic&&currentKind.current==='tcg'?tcgPlacementPoint(
-          x,y,currentState.current.centerMerges,
-          playmatRef.current.snapMerged,seatRef.current,cardScale,
-          playmatRef.current.freePlacement,dragged?.rotation??0):null;
-        // Pointer position changes every event, but snap artwork only changes
-        // when the hovered cell or top/bottom drop target changes.
-        const pocket=cell?tcgDropZone(x,y,cell.seat,handPlayModeRef.current&&cell.seat===seatRef.current):null;
-        const signature=cell
-          ?[id,cell.seat,cell.row,cell.column,cell.slot,cell.freePlacement?'free':cell.x,cell.freePlacement?'free':cell.y,
-             pocket?.zone,pocket?.deckBottom,isTcgRemoveDrop(x,y,seatRef.current),cardScale].join('|')
-          :'';
-        if(signature!==lastSnapPreview){
-          lastSnapPreview=signature;
-          hint.clear();hint.removeChildren().forEach(child=>child.destroy());
-        if(cell){
-          const zone=tcgMatRegions(cell.seat,currentState.current.centerMerges).find(c=>c.row===cell.row&&c.column===cell.column)!;
-          const remove=isTcgRemoveDrop(x,y,seatRef.current);
-          const deckPocket=tcgDropZone(x,y,cell.seat,handPlayModeRef.current&&cell.seat===seatRef.current);
-          const deckDrop=deckPocket?.zone==='DECK';
-          hint.position.set(zone.x,zone.y);hint.rotation=zone.angle;
-          if(deckDrop){
-            // Show the target on the ACTUAL DECK CARD only while a card
-            // is being dragged over it. No always-on top/bottom labels.
-            const deckCell=tcgMatCells(cell.seat).find(c=>c.row===1&&c.column===2)!;
-            hint.position.set(deckCell.x,deckCell.y);hint.rotation=deckCell.angle;
-            const bottom=!!deckPocket?.deckBottom;
-            const tint=bottom?0xffc16e:0x82ffcf;
-            const width=TCG_MAT.cardWidth,height=TCG_MAT.cardHeight;
-            for(const lower of [false,true]){
-              const active=lower===bottom;
-              hint.rect(-width/2,lower?0:-height/2,width,height/2)
-                .fill({color:active?tint:0x102322,alpha:active?.48:.65})
-                .stroke({color:active?tint:0xd6b681,width:active?2.5:1,alpha:1});
-              const marker=label(lower?'BOTTOM':'TOP',9,active?tint:0xffebc4,'bold');
-              marker.position.set(0,lower?height/4:-height/4);marker.eventMode='none';hint.addChild(marker);
-            }
-          }else{
-            hint.roundRect(-zone.width/2+3,-zone.height/2+3,zone.width-6,zone.height-6,5)
-              .fill({color:remove?0xff3b30:0xc7d8ac,alpha:.13})
-              .stroke({color:remove?0xff3b30:0xf6daa2,width:1.5,alpha:.75});
-          }
-          if(remove){
-            const text=label('RELEASE TO REMOVE',7,0xff6b61,'bold');
-            text.rotation=-Math.PI/2;hint.addChild(text);
-          }else if(deckPocket?.zone!=='DECK'&&!cell.freePlacement){
-            // Show the precise snapped CARD SLOT in addition to the zone,
-            // so each unmerged row previews exactly where the card will land.
-            const dx=cell.x-zone.x,dy=cell.y-zone.y;
-            const cos=Math.cos(zone.angle),sin=Math.sin(zone.angle);
-            const sx=dx*cos+dy*sin,sy=-dx*sin+dy*cos;
-            hint.roundRect(sx-TCG_MAT.cardWidth*cardScale/2,
-              sy-TCG_MAT.cardHeight*cardScale/2,
-              TCG_MAT.cardWidth*cardScale,TCG_MAT.cardHeight*cardScale,4)
-              .fill({color:0x83dfe7,alpha:.19})
-              .stroke({color:0xbafaff,width:2,alpha:.96});
-          }
+      if(!hint||hint.destroyed)return;
+      if(lastSnapNode!==hint){lastSnapNode=hint;lastSnapPreview='';}
+      if(hint.parent!==parent)parent.addChild(hint);
+      const game=currentState.current,dragged=game.objects.find(o=>o.id===id);
+      if(!dragged||!['card','deck','tile'].includes(dragged.kind)||game.kind!=='tcg'){
+        hint.clear();hint.removeChildren().forEach(child=>child.destroy());lastSnapPreview='';return;
+      }
+      const seat=seatRef.current,scale=dragged.scale??1,rotation=dragged.rotation??0;
+      const active=drag.current;
+      const movingIds=active?.id===id&&(active.selection||active.whole)&&active.members.length
+        ?active.members.map(m=>m.id):[id];
+      const excluded=new Set(movingIds);
+      const held=handPlayModeRef.current;
+      const ownerSeat=game.players.find(p=>p.id===actorId)?.seat??seat;
+      const intended=tcgDropZone(x,y,ownerSeat,held&&ownerSeat===seat);
+      let cell=tcgPlacementPoint(x,y,game.centerMerges,playmatRef.current.snapMerged,seat,scale,playmatRef.current.freePlacement,rotation);
+      if(dragged.zone==='HAND'&&cell&&tcgDropZone(cell.x,cell.y,cell.seat,held&&cell.seat===seat)?.zone==='HAND'&&intended?.zone!=='HAND')cell=null;
+      const landingSeat=active?.id===id&&(active.selection||active.whole)?seat:dragged.matSeat??seat;
+      const landing=tcgDropZone(x,y,landingSeat,held&&landingSeat===seat)?.zone==='TABLE'
+        ?resolveCardStackLanding(game.objects,dragged,x,y,excluded):null;
+      let px=landing?.x??cell?.x??x,py=landing?.y??cell?.y??y;
+      if(active?.id===id&&active.selection&&active.members.length){
+        const members=active.members;
+        const minX=Math.min(...members.map(m=>m.x)),maxX=Math.max(...members.map(m=>m.x));
+        const minY=Math.min(...members.map(m=>m.y)),maxY=Math.max(...members.map(m=>m.y));
+        px=dragged.x+Math.max(-minX,Math.min(BOARD_W-maxX,px-dragged.x));
+        py=dragged.y+Math.max(-minY,Math.min(BOARD_W-maxY,py-dragged.y));
+      }
+      const remove=isTcgRemoveDrop(x,y,seat);
+      const pocket=cell?tcgDropZone(x,y,cell.seat,held&&cell.seat===seat):null;
+      // Preview the actual destination of the moving card, even when the
+      // center pocket is merged, free placement is enabled, or another
+      // card receives a half-size quadrant. Update its transform every
+      // pointer event without re-extracting its texture in native 3D.
+      const angle=playerSeatRotation(landing?.seat??cell?.seat??seat)+rotation*Math.PI/180;
+      const deckDrop=pocket?.zone==='DECK';
+      const signature=[scale,remove,deckDrop,deckDrop&&pocket?.deckBottom].join('|');
+      hint.position.set(px,py);hint.rotation=angle;
+      if(deckDrop&&cell){
+        const deckCell=tcgMatCells(cell.seat).find(c=>c.row===1&&c.column===2)!;
+        hint.position.set(deckCell.x,deckCell.y);hint.rotation=deckCell.angle;
+      }
+      if(signature===lastSnapPreview)return;
+      lastSnapPreview=signature;
+      hint.clear();hint.removeChildren().forEach(child=>child.destroy());
+      // Native capture uses this label as its geometry revision.
+      hint.label='placement-preview:'+signature;
+      if(deckDrop){
+        const bottom=!!pocket?.deckBottom,tint=bottom?0xffc16e:0x82ffcf;
+        for(const lower of [false,true]){
+          const active=lower===bottom;
+          hint.rect(-TCG_MAT.cardWidth/2,lower?0:-TCG_MAT.cardHeight/2,TCG_MAT.cardWidth,TCG_MAT.cardHeight/2)
+            .fill({color:active?tint:0x102322,alpha:active?.48:.65})
+            .stroke({color:active?tint:0xd6b681,width:active?2.5:1,alpha:1});
+          const marker=label(lower?'BOTTOM':'TOP',9,active?tint:0xffebc4,'bold');
+          marker.position.set(0,lower?TCG_MAT.cardHeight/4:-TCG_MAT.cardHeight/4);marker.eventMode='none';hint.addChild(marker);
         }
-        }
+      }else{
+        const w=TCG_MAT.cardWidth*scale,h=TCG_MAT.cardHeight*scale;
+        hint.roundRect(-w/2,-h/2,w,h,4).fill({color:remove?0xff3b30:0x83dfe7,alpha:.16})
+          .stroke({color:remove?0xff6b61:0xbafaff,width:2,alpha:.96});
+        if(remove){const caption=label('RELEASE TO REMOVE',7,0xff6b61,'bold');hint.addChild(caption);}
       }
     };
     const discard=(restore=true)=>{
@@ -6391,12 +6390,12 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   return <div ref={mount} className="pixi-host" inert={suspendRendering||undefined} style={suspendRendering?{visibility:"hidden",pointerEvents:"none"}:undefined} data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
     {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
-      const items:SharedCardPreview[]=remoteReveal?remoteReveal.cards:(peekIds.length?peekIds:[cardPeek!]).map(id=>state.objects.find(o=>o.id===id)).filter((o):o is TableObject=>!!o&&['card','deck'].includes(o.kind));
+      const items:SharedCardPreview[]=remoteReveal?remoteReveal.cards:(peekIds.length?peekIds:[cardPeek!]).map(id=>state.objects.find(o=>o.id===id)).filter((o):o is TableObject=>!!o&&['card','deck'].includes(o.kind)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
       if(!items.length)return null;
       const close=()=>{if(remoteReveal)onDismissReveal?.();else{setCardPeek(null);cardPeekRef.current=null;}};
       return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
         <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
-          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');const own=!remoteReveal&&!readonly&&tableControlPrefs.controlMode==='card'?state.objects.find(o=>o.id===item.id&&(!o.owner||o.owner===actorId||o.owner==='local')):undefined;return <div className="seneternal-peek-card" key={item.id}>{url?<img src={url} alt={item.name}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}{own&&<div className="seneternal-peek-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>{cardTabsFor(own).filter(([,action])=>action!=='reveal'||!!onRevealCards).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} aria-label={title} title={title} onClick={e=>{e.stopPropagation();if(action==='reveal'){revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();return;}const ids=action==='shuffle'?[own.id,...cardStackMembers(state,own.id).filter(o=>o.id!==own.id).map(o=>o.id)]:[own.id];callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}</div>}</div>;})}
+          {items.map(item=>{const url=bestCardImage(item.faceUp?item.faceUrl||'':item.backUrl||'');const own=!remoteReveal&&!readonly&&tableControlPrefs.controlMode==='card'?state.objects.find(o=>o.id===item.id&&(!o.owner||o.owner===actorId||o.owner==='local')):undefined;const geometry=own?cardInspectionGeometry(own.rotation,own.scale??1):null;return <div className={'seneternal-peek-card'+(geometry?' has-live-inspection':'')} key={item.id} data-card-id={item.id} data-card-rotation={own?.rotation} data-card-scale={own?.scale??(own?1:undefined)} data-card-face-up={String(item.faceUp)} style={geometry?{'--inspection-fit':geometry.fit,'--inspection-width':geometry.width,'--inspection-height':geometry.height,'--inspection-rotation':geometry.rotation+'deg'} as React.CSSProperties:undefined}><div className={geometry?'seneternal-live-inspection-art':'seneternal-static-inspection-art'}>{url?<img src={url} alt={item.faceUp?item.name:'Card back'}/>:<div className="seneternal-full-card-fallback">{item.faceUp?item.name:'Card back'}</div>}</div>{own&&<div className="seneternal-peek-card-tabs" style={{'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>{cardTabsFor(own).filter(([,action])=>action!=='reveal'||!!onRevealCards).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} aria-label={title} title={title} onClick={e=>{e.stopPropagation();if(action==='reveal'){revealTarget.current=items.map(o=>o.id);close();eyeHoldHandler.current();return;}const ids=action==='shuffle'?[own.id,...cardStackMembers(state,own.id).filter(o=>o.id!==own.id).map(o=>o.id)]:[own.id];if(action==='shuffle'&&ids.length>1)setPeekIds(previous=>[...new Set([...previous,...ids])]);callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}</div>}</div>;})}
         </div>
       </div>;
     })()}

@@ -5209,3 +5209,10 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-peek-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(100% + clamp(38px,5vw,56px))}
 .seneternal-group-peek .seneternal-peek-card img{max-height:calc(100dvh - 184px);max-width:calc((100vw - 124px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
 .seneternal-group-peek .seneternal-full-card-fallback{max-height:calc(100dvh - 184px);max-width:calc((100vw - 124px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
+
+/* Live inspection uses the authoritative card angle and scale, with controls
+ * kept upright and accessible outside the rotated artwork. */
+.seneternal-group-peek .has-live-inspection{--inspection-unit:calc(min((100vw - 124px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / var(--inspection-width), (100dvh - 184px) / var(--inspection-height)) * var(--inspection-fit));width:calc(var(--inspection-unit) * var(--inspection-width));height:calc(var(--inspection-unit) * var(--inspection-height));flex:none;transition:width 140ms ease,height 140ms ease}
+.seneternal-live-inspection-art{position:absolute;left:50%;top:50%;width:calc(var(--inspection-unit) * 62);height:calc(var(--inspection-unit) * 88);transform:translate(-50%,-50%) rotate(var(--inspection-rotation));transform-origin:center;transition:transform 140ms ease,width 140ms ease,height 140ms ease;pointer-events:none}
+.seneternal-group-peek .seneternal-live-inspection-art img,.seneternal-group-peek .seneternal-live-inspection-art .seneternal-full-card-fallback{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
+.seneternal-static-inspection-art{display:grid;place-items:center;min-width:0}
