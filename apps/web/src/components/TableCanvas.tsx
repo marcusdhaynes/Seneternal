@@ -5270,7 +5270,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       interruptFocus();
       // Respect the platform's reduced-motion preference and finish focus
       // atomically instead of leaving a pending camera animation.
-      if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+      if(isBattleView(viewRef.current.kind)||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
         Object.assign(camera.current,{zoom:targetZoom,panX:bounded.panX,panY:bounded.panY});
         updateView.current();return;
       }

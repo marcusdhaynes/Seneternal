@@ -467,6 +467,19 @@ try{
  await handPage.locator('.focus-current').click();
  await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
  await settleCamera('self');await overview();
+ // Exercise real keyboard resizing through the six-dot grip and confirm
+ // the receipt is a distinct screen-space sibling of the control dock.
+ const grip=handPage.getByRole('button',{name:'Resize or move gold controls'});
+ await grip.focus();await handPage.keyboard.press('Enter');
+ const sizeSlider=handPage.getByRole('slider',{name:'Gold controls size'});
+ await sizeSlider.waitFor({state:'visible'});
+ const sliderBefore=Number(await sizeSlider.inputValue());
+ await sizeSlider.focus();await handPage.keyboard.press(sliderBefore<46?'ArrowUp':'ArrowDown');
+ await handPage.waitForFunction(before=>Number(document.querySelector('.gold-size-floating input')?.value)!==before,sliderBefore,{polling:150});
+ const dockEvidence=await handPage.evaluate(()=>{const dock=document.querySelector('.seneternal-unified-dock'),receipt=document.querySelector('.seneternal-floating-receipt'),slider=document.querySelector('.gold-size-floating input');return {siblings:!!dock&&dock.parentElement===receipt?.parentElement,receiptInPlayArea:!!receipt?.closest('.pixi-host'),vertical:slider?getComputedStyle(slider).writingMode:null,sliderHeight:slider?.getBoundingClientRect().height};});
+ assert.ok(dockEvidence.siblings&&!dockEvidence.receiptInPlayArea&&dockEvidence.vertical==='vertical-lr'&&dockEvidence.sliderHeight>=100,JSON.stringify(dockEvidence));
+ await sizeSlider.focus();await handPage.keyboard.press(sliderBefore<46?'ArrowDown':'ArrowUp');
+ await grip.focus();await handPage.keyboard.press('Enter');
  assert.equal(await host.getAttribute('data-opponent-seat'),null);
  assert.equal(await handPage.locator('.focus-current').getAttribute('title'),'Me');
  // Select a different opponent directly from the overview.
