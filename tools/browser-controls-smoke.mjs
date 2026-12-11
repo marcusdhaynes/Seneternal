@@ -489,11 +489,14 @@ try{
  const receiptGrip=handPage.getByRole('button',{name:'Move receipt panel; Enter to dock below gold controls'});
  const receiptPanel=handPage.locator('.seneternal-floating-receipt'),goldPanel=handPage.locator('.seneternal-unified-dock');
  await mapPanel.waitFor({state:'visible'});
+ const waitDockWidths=()=>handPage.waitForFunction(()=>{const g=document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect(),r=document.querySelector('.seneternal-floating-receipt')?.getBoundingClientRect(),m=document.querySelector('.seneternal-table-minimap')?.getBoundingClientRect();return g&&r&&m&&Math.abs(g.width-m.width)<1&&Math.abs(g.width-r.width)<1;},null,{polling:100,timeout:30000});
+ await waitDockWidths();
  const dragDock=async(handle,dx,dy)=>{const b=await handle.boundingBox();assert.ok(b);await handPage.mouse.move(b.x+b.width/2,b.y+b.height/2);await handPage.mouse.down();await handPage.mouse.move(b.x+b.width/2+dx,b.y+b.height/2+dy,{steps:8});await handPage.mouse.up();};
  await mapGrip.focus();await handPage.keyboard.press('Enter');
  await receiptGrip.focus();await handPage.keyboard.press('Enter');
+ await waitDockWidths();
  const m0=await mapPanel.boundingBox(),g0=await goldPanel.boundingBox();
- assert.ok(Math.abs(m0.width-g0.width)<1);
+ assert.ok(Math.abs(m0.width-g0.width)<1,JSON.stringify({map:m0,gold:g0}));
  await dragDock(mapGrip,65,-25);
  const movedMap=await mapPanel.boundingBox(),stillGold=await goldPanel.boundingBox();
  assert.ok(Math.hypot(movedMap.x-m0.x,movedMap.y-m0.y)>20&&Math.abs(stillGold.x-g0.x)<1&&Math.abs(stillGold.y-g0.y)<1,'Unlocked minimap should move independently');
@@ -512,6 +515,7 @@ try{
  await handPage.waitForFunction(old=>{const g=document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect(),r=document.querySelector('.seneternal-floating-receipt')?.getBoundingClientRect(),m=document.querySelector('.seneternal-table-minimap')?.getBoundingClientRect();return g&&r&&m&&Math.abs(g.width-old)>1&&Math.abs(g.width-r.width)<1&&Math.abs(g.width-m.width)<1&&Math.abs(g.top-m.bottom-4)<2&&Math.abs(r.top-g.bottom-4)<2;},afterGroup[0].width);
  await sizeSlider.focus();await handPage.keyboard.press(linkedSize<46?'ArrowDown':'ArrowUp');
  await grip.focus();await handPage.keyboard.press('Enter');
+ await waitDockWidths();
  await dragDock(mapGrip,-50,30);
  await handPage.getByRole('button',{name:'Unlock adjoining panels gold and map',exact:true}).click();
  await handPage.getByRole('button',{name:'Unlock adjoining panels gold and receipt',exact:true}).click();
