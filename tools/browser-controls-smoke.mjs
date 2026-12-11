@@ -916,5 +916,22 @@ try{
  assert.deepEqual(await state(),before,'Camera navigation changed authoritative game state');
  console.log('PASS: native 3D room, separate tabletop surfaces, independent physical assets, two uploaded card textures, original input canvas and unchanged game state');
  await page.close();
+ // Exercise the actual default rather than an explicitly overhead fixture.
+ const startupPage=await browser.newPage({viewport:{width:957,height:672},deviceScaleFactor:1,reducedMotion:'reduce'});
+ await startupPage.route('**/native-camera-art.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="248" height="352"><rect width="248" height="352" fill="#234c48"/></svg>'}));
+ await startupPage.addInitScript(g=>{
+  localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-startup',title:'Camera startup',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
+  localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'radial'}));
+  window.__startupFrames=[];
+  const sample=()=>{const host=document.querySelector('.pixi-host'),canvas=host?.querySelector('canvas:not(.seneternal-static-dice-3d)');if(canvas&&getComputedStyle(canvas).visibility==='visible'&&Number(getComputedStyle(canvas).opacity)>0)window.__startupFrames.push('overhead');if(!host?.dataset.nativeStartupComplete)requestAnimationFrame(sample);};
+  requestAnimationFrame(sample);
+ },game);
+ await startupPage.goto('http://127.0.0.1:5173/');
+ await startupPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.nativeStartupComplete==='true'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective',null,{timeout:120000,polling:150});
+ const startup=await startupPage.evaluate(()=>({mode:document.querySelector('.seneternal-perspective-stage')?.dataset.cameraMode,frames:window.__startupFrames,elapsedMs:performance.now(),prefs:JSON.parse(localStorage.getItem('seneternal.table-control-prefs.v1'))}));
+ assert.equal(startup.mode,'tcg');assert.equal(startup.prefs.controlMode,'card');assert.equal(startup.frames.length,0,'No visible overhead frame before 3D startup');
+ await writeFile('ci-diagnostics/native-3d-startup.json',JSON.stringify(startup,null,2));
+ console.log('PASS: native 3D is the first presented tabletop',JSON.stringify(startup));
+ await startupPage.close();
  }
 }finally{await browser?.close();vite.kill();}

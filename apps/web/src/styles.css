@@ -5219,6 +5219,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* The first presented tabletop frame is native 3D, never an intermediate
  * overhead board. The view controls remain available to select an alternate. */
-.table-world[data-startup-3d="true"] .pixi-host:not([data-native-scene="ready"]):not([data-native-startup-error])>canvas{opacity:0!important}
-.table-world[data-startup-3d="true"] .pixi-host:not([data-native-scene="ready"]):not([data-native-startup-error]) .seneternal-camera-surface{visibility:hidden}
-.table-world[data-startup-3d="true"] .pixi-host:not([data-native-scene="ready"]):not([data-native-startup-error])::after{content:"Preparing 3D Tabletop";position:absolute;inset:0;display:grid;place-items:center;background:#10231f;color:#e4c58b;font:600 15px 'DM Sans',system-ui,sans-serif;letter-spacing:.06em;z-index:95;pointer-events:none}
+.table-world[data-startup-3d="true"] .pixi-host:not([data-native-startup-complete]):not([data-native-scene="ready"]):not([data-native-startup-error])>canvas{opacity:0!important}
+.table-world[data-startup-3d="true"] .pixi-host:not([data-native-startup-complete]):not([data-native-scene="ready"]):not([data-native-startup-error]) .seneternal-camera-surface{visibility:hidden}
+.table-world[data-startup-3d="true"] .pixi-host:not([data-native-startup-complete]):not([data-native-scene="ready"]):not([data-native-startup-error])::after{content:"Preparing 3D Tabletop";position:absolute;inset:0;display:grid;place-items:center;background:#10231f;color:#e4c58b;font:600 15px 'DM Sans',system-ui,sans-serif;letter-spacing:.06em;z-index:95;pointer-events:none}

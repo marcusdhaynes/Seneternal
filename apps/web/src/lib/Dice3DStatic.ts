@@ -565,6 +565,7 @@ export function createStaticDice3D(
         visual.result.style.fontSize=Math.max(10,Math.min(13,11*sf))+'px';
       }
     }
+    const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
     if(projection){
       lastFlatFrame=null;
       const pose=perspectiveCameraPose(projection.pose);
@@ -584,14 +585,14 @@ export function createStaticDice3D(
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);noteNativeFlightFrame(host);}
-      else renderer.render(scene,camera);
+      if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
+      else if(!nativeStartupPending)renderer.render(scene,camera);
     }else{
       // A static drawer should not repaint the full high-DPI WebGL buffer
       // on every Pixi tick. Include transforms, clipping and opacity so
       // drags, drawer motion, replay, fading and camera movement still draw.
       const flatFrame=JSON.stringify([w,h,entriesRevision,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
-      if(force||lastFlatFrame!==flatFrame){
+      if(!nativeStartupPending&&(force||lastFlatFrame!==flatFrame)){
         if(lastFlatFrame===null)nativeScene.clear();
         renderer.render(scene,camera);lastFlatFrame=flatFrame;
       }
