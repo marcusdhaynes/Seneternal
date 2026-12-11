@@ -1,4 +1,5 @@
 import {useLayoutEffect,useRef,useState,type ReactNode,type PointerEvent} from 'react';
+import {GripHorizontal} from 'lucide-react';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {clampDock,dockPosition,nearestDock,DEFAULT_RECEIPT_ANCHOR,type DockAnchor,type DockPoint} from '../lib/floatingDock';
 type Placement={anchor:DockAnchor}|{point:DockPoint};
@@ -11,7 +12,12 @@ export default function FloatingReceiptDock({root,children}:{root:HTMLElement;ch
  useLayoutEffect(()=>{
   const n=node.current;if(!n)return;
   let frame=0;
-  const fit=()=>{frame=0;if(drag.current)return;const target=getTarget();let p:DockPoint;
+  const fit=()=>{frame=0;if(drag.current)return;const target=getTarget();
+   // Match the actual gold dock width, including its frame, at every
+   // control size and in every camera mode. Keep the receipt one row tall.
+   const width=target?Math.min(root.clientWidth-18,target.width):Math.min(root.clientWidth-18,250);
+   const cssWidth=Math.max(0,width)+'px';if(n.style.width!==cssWidth)n.style.width=cssWidth;
+   let p:DockPoint;
    if('point' in placement)p=placement.point;
    else if(target){p=dockPosition(target,n.offsetWidth,n.offsetHeight,placement.anchor);const q=clampDock(p,n.offsetWidth,n.offsetHeight,root.clientWidth,root.clientHeight);if(q.x!==p.x||q.y!==p.y){const alternate=nearestDock(q,target,n.offsetWidth,n.offsetHeight,root.clientWidth,root.clientHeight,Infinity);if(alternate)p=alternate.point;}}
    else p={x:9,y:root.clientHeight-n.offsetHeight-9};put(p);
@@ -30,5 +36,5 @@ export default function FloatingReceiptDock({root,children}:{root:HTMLElement;ch
   const end=(v:globalThis.PointerEvent)=>{if(v.pointerId!==id)return;handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);drag.current=false;delete n.dataset.snapPreview;const p=clampDock({x:v.clientX-b.left-dx,y:v.clientY-b.top-dy},n.offsetWidth,n.offsetHeight,root.clientWidth,root.clientHeight),target=getTarget();const snap=target&&nearestDock(p,target,n.offsetWidth,n.offsetHeight,root.clientWidth,root.clientHeight);const next:Placement=snap?{anchor:snap.anchor}:{point:p};setPlacement(next);try{localStorage.setItem(key,JSON.stringify(next));}catch{}};
   handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
  };
- return <div ref={node} className="seneternal-action-lcd seneternal-floating-receipt" role="group" aria-label="Latest action with undo and redo" onPointerDown={e=>e.stopPropagation()}><span className="seneternal-receipt-grip" role="button" tabIndex={0} aria-label="Move receipt panel; Enter to dock below gold controls" title="Drag to move or snap to gold controls" onPointerDown={start} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();const next={anchor:DEFAULT_RECEIPT_ANCHOR};setPlacement(next);try{localStorage.setItem(key,JSON.stringify(next));}catch{}}}}>⠿</span>{children}</div>;
+ return <div ref={node} className="seneternal-action-lcd seneternal-floating-receipt" role="group" aria-label="Latest action with undo and redo" onPointerDown={e=>e.stopPropagation()}><span className="seneternal-receipt-grip" role="button" tabIndex={0} aria-label="Move receipt panel; Enter to dock below gold controls" title="Drag to move or snap to gold controls" onPointerDown={start} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();const next={anchor:DEFAULT_RECEIPT_ANCHOR};setPlacement(next);try{localStorage.setItem(key,JSON.stringify(next));}catch{}}}}><GripHorizontal size={15} aria-hidden="true"/></span>{children}</div>;
 }
