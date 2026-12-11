@@ -7,7 +7,7 @@ function read():Placement{try{const v=JSON.parse(localStorage.getItem(key)||'nul
 export default function FloatingReceiptDock({root,children}:{root:HTMLElement;children:ReactNode}){
  const node=useRef<HTMLDivElement>(null),drag=useRef(false),[placement,setPlacement]=useState<Placement>(read);
  const getTarget=()=>{const target=root.querySelector<HTMLElement>('.seneternal-unified-dock'),b=root.getBoundingClientRect(),r=target?.getBoundingClientRect();return r?{x:r.left-b.left,y:r.top-b.top,width:r.width,height:r.height}:null;};
- const put=(p:DockPoint)=>{const n=node.current;if(!n)return;const q=clampDock(p,n.offsetWidth,n.offsetHeight,root.clientWidth,root.clientHeight);n.style.left=q.x+'px';n.style.top=q.y+'px';};
+ const put=(p:DockPoint)=>{const n=node.current;if(!n)return;n.style.bottom='auto';const q=clampDock(p,n.offsetWidth,n.offsetHeight,root.clientWidth,root.clientHeight);n.style.left=q.x+'px';n.style.top=q.y+'px';};
  useLayoutEffect(()=>{
   const n=node.current;if(!n)return;
   let frame=0;

@@ -454,11 +454,19 @@ try{
  const opponentMat=tcgMatOrigin(6);
  await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
- // Manual zoom out must also leave the single-opponent framing and
- // restore the centered full-table layout and gold Me control.
- await handPage.mouse.move(640,450);
- await handPage.mouse.wheel(0,3000);
- await settleCamera('overview');
+ // Opponent mode is now a fixed physical perspective. Wait for the
+ // complete fitted layout, then prove wheel and keyboard cannot move it.
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.lockedBattle==='true',null,{polling:150});
+ await handPage.waitForTimeout(600);
+ const lockedTransform=await host.getAttribute('data-camera-transform');
+ const lockedProjection=await host.evaluate(n=>n.style.getPropertyValue('--battle-projection'));
+ await handPage.mouse.move(640,450);await handPage.mouse.wheel(0,3000);await handPage.keyboard.press('-');await handPage.keyboard.press('0');
+ assert.equal(await host.getAttribute('data-table-view'),'versus');
+ assert.equal(await host.getAttribute('data-camera-transform'),lockedTransform);
+ assert.equal(await host.evaluate(n=>n.style.getPropertyValue('--battle-projection')),lockedProjection);
+ await handPage.locator('.focus-current').click();
+ await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
+ await settleCamera('self');await overview();
  assert.equal(await host.getAttribute('data-opponent-seat'),null);
  assert.equal(await handPage.locator('.focus-current').getAttribute('title'),'Me');
  // Select a different opponent directly from the overview.
