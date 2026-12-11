@@ -491,7 +491,19 @@ try{
  await mapPanel.waitFor({state:'visible'});
  const waitDockWidths=()=>handPage.waitForFunction(()=>{const g=document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect(),r=document.querySelector('.seneternal-floating-receipt')?.getBoundingClientRect(),m=document.querySelector('.seneternal-table-minimap')?.getBoundingClientRect();return g&&r&&m&&Math.abs(g.width-m.width)<1&&Math.abs(g.width-r.width)<1;},null,{polling:100,timeout:30000});
  await waitDockWidths();
- const dragDock=async(handle,dx,dy)=>{const b=await handle.boundingBox();assert.ok(b);await handPage.mouse.move(b.x+b.width/2,b.y+b.height/2);await handPage.mouse.down();await handPage.mouse.move(b.x+b.width/2+dx,b.y+b.height/2+dy,{steps:8});await handPage.mouse.up();};
+ const dragDock=async(handle,dx,dy)=>{
+  // Wait for a real hittable handle after asynchronous dock reflow;
+  // a stale bounding box can instead start a tabletop pan.
+  await handle.hover();
+  const b=await handle.boundingBox();assert.ok(b);
+  const x=b.x+b.width/2,y=b.y+b.height/2;
+  await handPage.mouse.move(x,y);
+  assert.ok(await handle.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!hit&&el.contains(hit);}), 'Dock grip must receive the pointer');
+  await handPage.mouse.down();
+  await handPage.waitForFunction(()=>!!document.querySelector('.table-world')?.dataset.linkedDockDragging,null,{polling:100,timeout:10000});
+  await handPage.mouse.move(x+dx,y+dy,{steps:8});await handPage.mouse.up();
+  await handPage.waitForFunction(()=>!document.querySelector('.table-world')?.dataset.linkedDockDragging);
+ };
  await mapGrip.focus();await handPage.keyboard.press('Enter');
  await receiptGrip.focus();await handPage.keyboard.press('Enter');
  await waitDockWidths();
@@ -505,10 +517,11 @@ try{
  const receiptLock=handPage.getByRole('button',{name:'Lock adjoining panels gold and receipt',exact:true});
  await mapLock.click();await receiptLock.click();
  const readDocks=()=>Promise.all([goldPanel.boundingBox(),receiptPanel.boundingBox(),mapPanel.boundingBox()]);
+ await handPage.waitForFunction(()=>document.querySelectorAll('.seneternal-dock-junction-lock[aria-pressed="true"]').length===2);
  const beforeGroup=await readDocks();
  await dragDock(mapGrip,50,-30);
  const afterGroup=await readDocks();
- for(let i=0;i<3;i++){assert.ok(Math.abs(afterGroup[i].x-beforeGroup[i].x-50)<2&&Math.abs(afterGroup[i].y-beforeGroup[i].y+30)<2,'All locked panels must follow the minimap handle');}
+ for(let i=0;i<3;i++){assert.ok(Math.abs(afterGroup[i].x-beforeGroup[i].x-50)<2&&Math.abs(afterGroup[i].y-beforeGroup[i].y+30)<2,'All locked panels must follow the minimap handle: '+JSON.stringify({beforeGroup,afterGroup,index:i}));}
  await grip.focus();await handPage.keyboard.press('Enter');await sizeSlider.waitFor({state:'visible'});
  const linkedSize=Number(await sizeSlider.inputValue());
  await sizeSlider.focus();await handPage.keyboard.press(linkedSize<46?'ArrowUp':'ArrowDown');
