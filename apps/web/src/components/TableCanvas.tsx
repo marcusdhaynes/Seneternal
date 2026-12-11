@@ -8,6 +8,7 @@ import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
 import FloatingReceiptDock from './FloatingReceiptDock';
+import LinkedTableDocks from './LinkedTableDocks';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
@@ -1991,15 +1992,6 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const canvas=minimapCanvas.current,root=mount.current?.parentElement;
       if(!canvas||!root||!canvas.isConnected||document.hidden)return;
       last=now;
-      const dock=root.querySelector<HTMLElement>('.seneternal-unified-dock');
-      const panel=canvas.parentElement!;
-      if(dock){
-        const b=dock.getBoundingClientRect(),r=root.getBoundingClientRect();
-        const width=Math.min(b.width,root.clientWidth-18);
-        panel.style.width=width+'px';
-        panel.style.left=Math.max(9,Math.min(b.left-r.left,root.clientWidth-width-9))+'px';
-        panel.style.top=Math.max(9,b.top-r.top-width-5)+'px';
-      }
       const size=Math.max(1,Math.round(canvas.clientWidth*Math.min(2,window.devicePixelRatio||1)));
       if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}
       const ctx=canvas.getContext('2d');if(!ctx)return;
@@ -6540,7 +6532,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         if(e.key==='Escape')setCoinEditing(null);
       }}/>}
 
-    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" role="img" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/></div>,mount.current.parentElement)}
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" role="group" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><button type="button" className="seneternal-minimap-grip" aria-label="Move minimap; Enter to dock above gold controls" title="Drag to move or snap minimap" style={{position:'absolute',top:4,left:4,zIndex:1,display:'grid',placeItems:'center',width:22,height:22,padding:0,border:'1px solid #a88b5b60',borderRadius:3,background:'linear-gradient(180deg,#58412b,#302318)',color:'#b59b70',cursor:'grab',touchAction:'none',pointerEvents:'auto'}}><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.75"/>))}</svg></button><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/></div>,mount.current.parentElement)}
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<FloatingReceiptDock root={mount.current.parentElement}>
         <button type="button" className="seneternal-action-lcd-button"
           onClick={onUndo} disabled={!canUndo}
@@ -6573,6 +6565,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           </svg>
         </button>
       </FloatingReceiptDock>,mount.current.parentElement)}
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<LinkedTableDocks root={mount.current.parentElement}/>,mount.current.parentElement)}
 
     {dice3DError&&<div className="seneternal-dice-engine-error" role="alert">
       {dice3DError}<button onClick={()=>setDice3DError(null)}>Dismiss</button>
