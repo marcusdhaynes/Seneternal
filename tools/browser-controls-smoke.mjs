@@ -351,18 +351,24 @@ try{
  assert.equal(selfTransform.length,4);
  assert.ok(selfTransform.every(Number.isFinite));
  const settleCamera=async(mode)=>{
-  await handPage.evaluate(()=>{window.__focusCameraSample=null;});
-  await handPage.waitForFunction(({mode,selfTransform,center,radius,minZoom})=>{
-   const host=document.querySelector('.pixi-host'),raw=host?.dataset.cameraTransform;
-   if(!raw||host.dataset.tableView!==mode||host.classList.contains('is-panning')){window.__focusCameraSample=null;return false;}
-   const actual=raw.split(',').map(Number);
-   const scale=Math.min(host.clientWidth/(radius*2),host.clientHeight/(radius*2))*minZoom;
-   const expected=mode==='self'?selfTransform:[host.clientWidth/2-center*scale,host.clientHeight/2-center*scale,scale,scale];
-   if(actual.length!==4||actual.some((v,i)=>!Number.isFinite(v)||Math.abs(v-expected[i])>(i<2?0.5:0.0001))){window.__focusCameraSample=null;return false;}
-   const now=performance.now(),prior=window.__focusCameraSample;
-   if(!prior||prior.key!==raw){window.__focusCameraSample={key:raw,at:now};return false;}
-   return now-prior.at>=500;
-  },{mode,selfTransform,center:BOARD_CENTER,radius:TABLE_VIEW_RADIUS,minZoom:MIN_TABLE_ZOOM},{timeout:90000,polling:150});
+  const deadline=performance.now()+120000;
+  let prior=null,stableAt=0,last=null,settled=false;
+  while(performance.now()<deadline){
+   last=await handPage.evaluate(({mode,selfTransform,center,radius,minZoom})=>{
+    const host=document.querySelector('.pixi-host'),raw=host?.dataset.cameraTransform;
+    if(!raw||host.dataset.tableView!==mode||host.classList.contains('is-panning'))return {matches:false,raw,view:host?.dataset.tableView};
+    const actual=raw.split(',').map(Number);
+    const scale=Math.min(host.clientWidth/(radius*2),host.clientHeight/(radius*2))*minZoom;
+    const expected=mode==='self'?selfTransform:[host.clientWidth/2-center*scale,host.clientHeight/2-center*scale,scale,scale];
+    return {matches:actual.length===4&&actual.every((v,i)=>Number.isFinite(v)&&Math.abs(v-expected[i])<=(i<2?0.5:0.0001)),raw,view:host.dataset.tableView,expected};
+   },{mode,selfTransform,center:BOARD_CENTER,radius:TABLE_VIEW_RADIUS,minZoom:MIN_TABLE_ZOOM});
+   const now=performance.now();
+   if(!last.matches){prior=null;stableAt=0;}
+   else if(prior!==last.raw){prior=last.raw;stableAt=now;}
+   else if(now-stableAt>=500){settled=true;break;}
+   await new Promise(resolve=>setTimeout(resolve,150));
+  }
+  assert.ok(settled,'Camera did not settle to exact expected geometry: '+JSON.stringify({mode,last}));
   console.log('FOCUS camera settled:',mode,await host.getAttribute('data-camera-transform'));
  };
  const overview=async()=>{

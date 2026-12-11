@@ -4,7 +4,7 @@ export const DEFAULT_TABLE_CONTROL_PREFS:TableControlPrefs={centering:75,hoverZo
 export function normalizeTableControlPrefs(value:unknown):TableControlPrefs{
  const p=value&&typeof value==='object'?value as Partial<TableControlPrefs>:{};
  const number=(v:unknown,fallback:number,min:number,max:number)=>typeof v==='number'&&Number.isFinite(v)?Math.round(Math.max(min,Math.min(max,v))):fallback;
- return {centering:number(p.centering,75,0,100),hoverZoom:p.hoverZoom===true,corner:['top-left','top-right','bottom-left','bottom-right'].includes(p.corner??'')?p.corner!:'none',size:number(p.size,100,60,160),lockSize:p.lockSize===true,controlMode:p.controlMode==='radial'?'radial':'card',controlTransparency:number(p.controlTransparency,70,0,95),cameraZoomSpeed:number(p.cameraZoomSpeed,25,5,100),throwDistance:number(p.throwDistance,100,25,200),startupCamera:p.startupCamera==='overhead'?'overhead':'3d'};
+ return {centering:number(p.centering,75,0,100),hoverZoom:p.hoverZoom===true,corner:['top-left','top-right','bottom-left','bottom-right'].includes(p.corner??'')?p.corner!:'none',size:number(p.size,100,60,160),lockSize:p.lockSize===true,controlMode:p.controlMode==='radial'&&p.startupCamera==='overhead'?'radial':'card',controlTransparency:number(p.controlTransparency,70,0,95),cameraZoomSpeed:number(p.cameraZoomSpeed,25,5,100),throwDistance:number(p.throwDistance,100,25,200),startupCamera:p.startupCamera==='overhead'?'overhead':'3d'};
 }
 export function cornerAnchor(corner:RadialCorner,width:number,height:number){
  return {x:corner.endsWith('right')?width:0,y:corner.startsWith('bottom')?height:0};

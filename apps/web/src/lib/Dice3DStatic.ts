@@ -271,6 +271,7 @@ export function createStaticDice3D(
   let entries:StaticDiePlacement[]=[];
   let stopped=false,lastFrame=0,w=0,h=0;
   let entriesRevision=0,renderedRevision=0;
+  let lastFlatFrame:string|null=null;
   // Texture-backed face numerals MUST retain their native transparency.
   // Blindly making every material opaque creates visible rectangles when a
   // tumbling die changes to its resting model.
@@ -565,6 +566,7 @@ export function createStaticDice3D(
       }
     }
     if(projection){
+      lastFlatFrame=null;
       const pose=perspectiveCameraPose(projection.pose);
       perspectiveCamera.fov=pose.fov;perspectiveCamera.aspect=pose.aspect;
       // Fit the depth buffer to the physical room. A .1 near plane at a
@@ -585,8 +587,14 @@ export function createStaticDice3D(
       if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);noteNativeFlightFrame(host);}
       else renderer.render(scene,camera);
     }else{
-      nativeScene.clear();
-      renderer.render(scene,camera);
+      // A static drawer should not repaint the full high-DPI WebGL buffer
+      // on every Pixi tick. Include transforms, clipping and opacity so
+      // drags, drawer motion, replay, fading and camera movement still draw.
+      const flatFrame=JSON.stringify([w,h,entriesRevision,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
+      if(force||lastFlatFrame!==flatFrame){
+        if(lastFlatFrame===null)nativeScene.clear();
+        renderer.render(scene,camera);lastFlatFrame=flatFrame;
+      }
       // Publish overhead readiness only after the orthographic frame.
       delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
     }
