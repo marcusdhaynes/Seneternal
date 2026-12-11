@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import {Container,Rectangle,Sprite,type Application} from 'pixi.js';
 import {getTableFloor,getTableSolid,type TableProjection,type FloorSource,type CameraPoint} from './tableCameraProjection';
 import {buildNativeTableGeometry} from './tableSolidGeometry';
+import {readNativeMat,rememberNativeMat} from './nativeMatCache';
+const proceduralMatKeys=new WeakMap<Container,string>();
+export function setProceduralMatKey(node:Container,key:string){proceduralMatKeys.set(node,key);}
+export function getProceduralMatKey(node:Container){return proceduralMatKeys.get(node);}
 
 /** Each item is a distinct physical asset, not a region of a viewport
  * screenshot. Pixi supplies the exact artwork and authoritative transforms;
  * the perspective renderer owns all visual geometry and depth. */
 export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect'|'pull';
-export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;priority?:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
+export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;priority?:number;cacheKey?:string;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
 type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
 const sources=new WeakMap<HTMLElement,AssetSource>();
 const nativeHeights=new WeakMap<Container,number>();
@@ -213,8 +217,14 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    }else{
     frame=new Rectangle(Math.floor(b.x)-1,Math.floor(b.y)-1,Math.ceil(b.width)+3,Math.ceil(b.height)+3);
     const resolution=Math.min(a.kind==='mat'?3:4,2048/Math.max(frame.width,frame.height));
-    const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
-    if(!(result instanceof HTMLCanvasElement))return null;output=result;
+    const cacheKey=a.kind==='mat'&&a.cacheKey?JSON.stringify([a.cacheKey,frame.x,frame.y,frame.width,frame.height,resolution]):null;
+    const cached=cacheKey?readNativeMat(cacheKey):undefined;
+    if(cached)output=cached;
+    else{
+     const result=source.app.renderer.extract.canvas({target:n,frame,resolution,clearColor:[0,0,0,0]});
+     if(!(result instanceof HTMLCanvasElement))return null;output=result;
+     if(cacheKey)rememberNativeMat(cacheKey,output,a.priority===0);
+    }
    }
   }finally{n.alpha=originalAlpha;if(mask instanceof Container)n.mask=mask;captions.forEach((c,i)=>{c.renderable=captionVisibility[i];});}
   const map=texture(output);

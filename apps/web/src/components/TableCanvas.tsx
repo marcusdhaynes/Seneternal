@@ -2,7 +2,7 @@ import {physicalFlick} from '../lib/flightContainment';
 import {projectTablePoint3D,cardAttachedProjection} from '../lib/tableCameraProjection';
 import {nativeCardDepth} from '../lib/nativeCardDepth';
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
-import {setNativeAssetSource,getNativeAssetHeight,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
+import {setNativeAssetSource,getNativeAssetHeight,setProceduralMatKey,getProceduralMatKey,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
 import {activeTableProjection,unprojectTableHeight,tableCanvasRect,tableLocalPointer,setTableSolidProvider,setTableFloorProvider,type FloorSource,type TableMaterialSurface} from '../lib/tableCameraProjection';
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
@@ -1055,6 +1055,12 @@ function drawTcgMats(
       if(cell.column===0)text.rotation=-Math.PI/2;
       if(cell.column===2)text.rotation=Math.PI/2;
       surface.addChild(text);
+    }
+    // The procedural artwork is deterministic by seat, exact appearance,
+    // region geometry, local hand label and font scale. Never cache custom
+    // imagery: its decoded content can change independently of preferences.
+    if(!Object.keys(seatPlaymat.images??{}).length){
+      setProceduralMatKey(surface,JSON.stringify(['mat-v1',seat,seatPlaymat.sections,regionTextScale,backingTop,backingBottom,duel,handPlayMode&&seat===viewerSeat,tcgMatRegions(seat,state.centerMerges).map(c=>[c.row,c.column,c.lastRow,c.width,c.height])]));
     }
     // No separate gold/yellow outer border beneath the mat: only the
     // central playing area keeps its colored guide lines.
@@ -4401,7 +4407,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const add=(node:Container,key:string,kind:NativeKind,depth:number,base:number,footprint?:Rectangle,clip?:Container,revision?:string,layers?:number)=>{
         if(seen.has(node)||dice.has(node)||node.destroyed||node.label==='canonical-invisible-hit')return;
         const priority=kind==='mat'?(node.label==='canonical-playmat:'+seat?0:4):kind==='card'?1:kind==='drawer'||kind==='pull'||kind==='book'||kind==='deckbox'?2:kind==='label'?6:3;
-        seen.add(node);items.push({key,kind,node,depth,base,layers,order:order++,priority,footprint,clip,art:images.get(node),revision:revision!==undefined&&kind==='card'?revision:[revision??String(node.uid),textureSignature(node)].join('|')});
+        const cacheKey=kind==='mat'?getProceduralMatKey(node):undefined;
+        seen.add(node);items.push({key,kind,node,depth,base,layers,order:order++,priority,cacheKey,footprint,clip,art:images.get(node),revision:cacheKey??(revision!==undefined&&kind==='card'?revision:[revision??String(node.uid),textureSignature(node)].join('|'))});
       };
       const classify=(node:Container,key:string,clip?:Container)=>{
         const obj=objectByPiece.get(node);
