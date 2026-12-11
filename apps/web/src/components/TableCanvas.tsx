@@ -2331,7 +2331,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     let timer:number|undefined;
     const run=()=>{
       if(!tasks.length)return;
-      if(mount.current?.closest('[data-startup-3d="true"]')&&mount.current.dataset.nativeScene!=='ready'&&!mount.current.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){
+      if((mount.current?.closest('[data-startup-3d="true"]')||mount.current?.dataset.projectedCamera)&&mount.current?.dataset.nativeScene!=='ready'&&!mount.current?.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){
         timer=window.setTimeout(run,150);return;
       }
       const next=tasks.shift()!;
@@ -4560,7 +4560,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     let cancelled=false;
     const warmTimer=window.setTimeout(()=>{
       const rect=(session.current?tableCanvasRect(session.current.app.canvas):undefined);
-      if(rect&&!mount.current?.closest('[data-startup-3d="true"]')&&!dicePointer.current&&!rerollPointer.current&&!tokenDrag.current&&!drag.current)warmThrowRenderer(rect.width,rect.height);
+      if(rect&&!mount.current?.closest('[data-startup-3d="true"]')&&!mount.current?.dataset.projectedCamera&&!dicePointer.current&&!rerollPointer.current&&!tokenDrag.current&&!drag.current)warmThrowRenderer(rect.width,rect.height);
     },0);
     import('../lib/Dice3DStatic').then(({createStaticDice3D})=>{
       if(cancelled||!session.current||!mount.current)return;
@@ -4592,7 +4592,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     const queue=[...DICE_TYPES];let timer:number|undefined;
     const run=()=>{
       if(!queue.length)return;
-      if(mount.current?.closest('[data-startup-3d="true"]')&&mount.current.dataset.nativeScene!=='ready'&&!mount.current.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){timer=window.setTimeout(run,150);return;}
+      if((mount.current?.closest('[data-startup-3d="true"]')||mount.current?.dataset.projectedCamera)&&mount.current?.dataset.nativeScene!=='ready'&&!mount.current?.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){timer=window.setTimeout(run,150);return;}
       const rect=(session.current?tableCanvasRect(session.current.app.canvas):undefined);
       if(rect){const sides=queue.shift()!;try{warmThrowRenderer(rect.width,rect.height);prepareDiceFlight(sides,resolveDiceTheme(diceAppearance,sides));}catch{/* Existing fallback remains. */}}
       if(queue.length)timer=window.setTimeout(run,30);

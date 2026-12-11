@@ -261,19 +261,22 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
   // Accelerate initial construction without reducing texture resolution.
   // A bounded work window leaves the event loop responsive on slower GPUs.
-  let budget=presented?5:2,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
-  const firstBudget=budget;
-  const captureStarted=performance.now();
+  // Keep the first visible frame cheap. Once presented, amortize the
+  // expensive GPU readback and subsequent full-scene draw across up to
+  // five captures instead of rendering a full frame for each asset.
+  let budget=presented?5:1,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
+  const missingKeys:string[]=[];
+  const hasMissing=assets.some(a=>!records.has(a.key));
   const counts:Record<string,number>={};
   assets.sort((a,b)=>Number(!records.has(b.key))-Number(!records.has(a.key))||(a.priority??5)-(b.priority??5)||Number(b.kind==='card')-Number(a.kind==='card'));
   for(const a of assets){
    counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card'){cards++;cardLayers+=a.layers??1;maxCardDepth=Math.max(maxCardDepth,a.base+a.depth);}
    let r=records.get(a.key);
-   if((!r||r.revision!==a.revision)&&budget>0&&(budget===firstBudget||performance.now()-captureStarted<12)){
+   if((!r||(!hasMissing&&r.revision!==a.revision))&&budget>0){
     budget--;
     try{const next=capture(source,a);if(next){if(r){const url=a.art?.currentSrc||a.art?.src||'';if(url&&url===r.url&&r.art.visible){next.art.material.map=r.art.material.map;r.art.material.map=null;next.art.visible=true;next.url=url;next.image=a.art;}dispose(r);}records.set(a.key,next);r=next;}}catch(error){host.dataset.nativeSceneError=String(error);}
    }
-   if(!r){missing++;continue;}
+   if(!r){missing++;missingKeys.push(a.key);continue;}
    const footprint=footprintFor(a,r.frame),shape=shapeFor(a,footprint);
    if(r.shape!==shape){replaceGeometry(r.face,localQuad(r.frame,a.depth));replaceGeometry(r.side,physicalSides(footprint,a.kind,0,a.depth,a.layers,mirrorPull(a)));replaceGeometry(r.art,localQuad(new Rectangle(-31,-44,62,88),a.depth+.035));r.side.visible=a.depth>0;r.shape=shape;}
    const p=a.node.toGlobal({x:0,y:0}),x=a.node.toGlobal({x:1,y:0}),y=a.node.toGlobal({x:0,y:1});
@@ -295,8 +298,8 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   root.visible=presented;
   host.dataset.nativeScene=initialized?'ready':'building';
   if(presented){host.dataset.nativePresented='true';host.dataset.nativeFloor='true';if(!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());}else{delete host.dataset.nativePresented;delete host.dataset.nativeFloor;}
-  if(initialized)delete host.dataset.nativeSceneError;
-  host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,cards,cardLayers,maxCardDepth});
+  if(initialized&&missing===0)delete host.dataset.nativeSceneError;
+  host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,missingKeys,cards,cardLayers,maxCardDepth});
   host.dataset.nativeArtworks=String([...records.values()].filter(r=>r.art.visible).length);
   return presented;
  };
