@@ -161,6 +161,5 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initial
   marker.current?.parentElement?.querySelector('.pixi-host')?.dispatchEvent(new Event('seneternal-seat-camera'));
  },[seatedRequest]);
  return <div ref={marker} className="seneternal-perspective-stage" data-camera-mode={mode} aria-label={mode==='tcg'?'Angled tabletop camera':'Free floating tabletop camera'}>
-  <span>{mode==='tcg'?'Angled tabletop':'Free camera · drag empty space to look'} · two fingers pan · pinch/scroll to move forward or back · 0 resets · camera button changes view</span>
  </div>;
 }
