@@ -1,0 +1,9 @@
+{
+  "appId": "com.somniel.seneternal.android",
+  "appName": "Seneternal",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
