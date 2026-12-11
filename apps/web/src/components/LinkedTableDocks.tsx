@@ -107,16 +107,20 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    const b=root.getBoundingClientRect();
    for(const id of ids){
     const n=root.querySelector<HTMLElement>(selectors[id]),old=nodes.get(id);
-    if(old!==n){if(old)observed.unobserve(old);nodes.delete(id);rects.delete(id);if(n){nodes.set(id,n);observed.observe(n);}}
+    if(old!==n){if(old)observed.unobserve(old);nodes.delete(id);rects.delete(id);if(n){nodes.set(id,n);observed.observe(n);styleObserver.observe(n,{attributes:true,attributeFilter:['style','class']});}}
    }
-   const gold=nodes.get('gold'),width=gold?Math.min(root.clientWidth,gold.offsetWidth):Math.min(root.clientWidth,250);
+   const gold=nodes.get('gold'),width=gold?Math.min(root.clientWidth-18,gold.getBoundingClientRect().width):Math.min(root.clientWidth-18,250);
    for(const id of ['receipt','map'] as const){const n=nodes.get(id);if(n&&width>0)write(n,'width',width+'px');}
    for(const [id,n] of nodes){
     const r=n.getBoundingClientRect();if(r.width<=0||r.height<=0){rects.delete(id);continue;}
     const pos=layout.positions[id];
     rects.set(id,{x:pos?.x??r.left-b.left,y:pos?.y??r.top-b.top,width:r.width,height:r.height});
    }
-   const g=rects.get('gold'),m=rects.get('map');
+   const g=rects.get('gold'),m=rects.get('map'),receipt=rects.get('receipt');
+   if(g&&receipt&&!layout.positions.receipt){
+    const p=dockPosition(g,receipt.width,receipt.height,{side:'bottom',align:0});
+    if(p.x>=0&&p.y>=0&&p.x+receipt.width<=root.clientWidth&&p.y+receipt.height<=root.clientHeight){receipt.x=p.x;receipt.y=p.y;}
+   }
    if(g&&m&&!layout.positions.map){
     const candidates=[dockPosition(g,m.width,m.height,{side:'top',align:0}),dockPosition(g,m.width,m.height,{side:'right',align:1}),dockPosition(g,m.width,m.height,{side:'left',align:1}),dockPosition(g,m.width,m.height,{side:'bottom',align:0})];
     const fit=candidates.find(p=>p.x>=0&&p.y>=0&&p.x+m.width<=root.clientWidth&&p.y+m.height<=root.clientHeight);
@@ -152,6 +156,10 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
   function schedule(){if(!disposed&&!frame)frame=requestAnimationFrame(fit);}
   const mutation=new MutationObserver(schedule);
   mutation.observe(root,{childList:true});
+  // React can reapply a panel's inline defaults during a view transition.
+  // Observe only dock elements, not the busy tabletop subtree.
+  const styleObserver=new MutationObserver(schedule);
+  for(const id of ids){const n=root.querySelector<HTMLElement>(selectors[id]);if(n)styleObserver.observe(n,{attributes:true,attributeFilter:['style','class']});}
   // Take ownership only after existing docks have had their initial layout.
   root.dataset.linkedTableDocks='true';
   const moveGroup=(members:Id[],base:Map<Id,DockPoint>,dx:number,dy:number)=>{
@@ -190,7 +198,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
   const key=(e:KeyboardEvent)=>{
    if(!(e.target instanceof Element)||!['Enter',' '].includes(e.key))return;
    const id=(['receipt','map'] as const).find(i=>e.target instanceof Element&&e.target.closest(handles[i]));if(!id)return;
-   const g=rects.get('gold'),r=rects.get(id);if(!g||!r)return;
+   fit();const g=rects.get('gold'),r=rects.get(id);if(!g||!r)return;
    e.preventDefault();e.stopImmediatePropagation();
    const members=group(id),base=new Map(members.map(m=>{const q=rects.get(m)!;return [m,{x:q.x,y:q.y}] as const;}));
    const p=dockPosition(g,r.width,r.height,{side:id==='receipt'?'bottom':'top',align:0});
@@ -199,7 +207,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
   };
   root.addEventListener('pointerdown',down,true);root.addEventListener('keydown',key,true);
   fit();schedule();
-  return()=>{disposed=true;stopDrag?.();if(frame)cancelAnimationFrame(frame);observed.disconnect();mutation.disconnect();root.removeEventListener('pointerdown',down,true);root.removeEventListener('keydown',key,true);delete root.dataset.linkedTableDocks;for(const b of buttons.values())b.remove();};
+  return()=>{disposed=true;stopDrag?.();if(frame)cancelAnimationFrame(frame);observed.disconnect();mutation.disconnect();styleObserver.disconnect();root.removeEventListener('pointerdown',down,true);root.removeEventListener('keydown',key,true);delete root.dataset.linkedTableDocks;for(const b of buttons.values())b.remove();};
  },[root]);
  return <div ref={layer} className="seneternal-dock-lock-layer" style={{position:'absolute',inset:0,zIndex:225,pointerEvents:'none'}}/>;
 }
