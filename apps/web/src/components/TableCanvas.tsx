@@ -1981,6 +1981,74 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   // initial Eye-view opponent button footprint, not a guessed 16/34px.
   const controlReferencePixels=useRef<number|null>(null);
   const session=useRef<{app:Application;scene:Container;board:Container}|null>(null);
+  const minimapCanvas=useRef<HTMLCanvasElement>(null);
+  useEffect(()=>{
+    if(!ready||state.kind!=='tcg')return;
+    let frame=0,last=0;
+    const paint=(now:number)=>{
+      frame=requestAnimationFrame(paint);
+      if(now-last<66)return;
+      const canvas=minimapCanvas.current,root=mount.current?.parentElement;
+      if(!canvas||!root||!canvas.isConnected||document.hidden)return;
+      last=now;
+      const dock=root.querySelector<HTMLElement>('.seneternal-unified-dock');
+      const panel=canvas.parentElement!;
+      if(dock){
+        const b=dock.getBoundingClientRect(),r=root.getBoundingClientRect();
+        const width=Math.min(b.width,root.clientWidth-18);
+        panel.style.width=width+'px';
+        panel.style.left=Math.max(9,Math.min(b.left-r.left,root.clientWidth-width-9))+'px';
+        panel.style.top=Math.max(9,b.top-r.top-width-5)+'px';
+      }
+      const size=Math.max(1,Math.round(canvas.clientWidth*Math.min(2,window.devicePixelRatio||1)));
+      if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}
+      const ctx=canvas.getContext('2d');if(!ctx)return;
+      ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,size,size);
+      const radius=TABLE_APOTHEM/Math.cos(Math.PI/12),scale=size/(radius*2.16);
+      ctx.translate(size/2,size/2);ctx.scale(scale,scale);
+      ctx.rotate(viewerTableRotation(seat));ctx.translate(-BOARD_CENTER,-BOARD_CENTER);
+      const game=currentState.current;
+      const polygon=(factor:number)=>{
+        ctx.beginPath();worldTableEdge.forEach((p,i)=>{const x=BOARD_CENTER+(p.x-BOARD_CENTER)*factor,y=BOARD_CENTER+(p.y-BOARD_CENTER)*factor;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.closePath();
+      };
+      polygon(1);ctx.fillStyle='#58412b';ctx.fill();ctx.strokeStyle='#b49762';ctx.lineWidth=1.3/scale;ctx.stroke();
+      polygon(.972);ctx.fillStyle='#243c33';ctx.fill();ctx.save();ctx.clip();
+      for(let s=0;s<12;s++){
+        for(const cell of tcgMatRegions(s,game.centerMerges)){
+          ctx.save();ctx.translate(cell.x,cell.y);ctx.rotate(cell.angle);
+          ctx.fillStyle=cell.column===1?'#46564b':'#343e36';
+          ctx.fillRect(-cell.width/2,-cell.height/2,cell.width,cell.height);
+          ctx.strokeStyle='#a99b77';ctx.lineWidth=.45/scale;ctx.strokeRect(-cell.width/2,-cell.height/2,cell.width,cell.height);ctx.restore();
+        }
+      }
+      const byId=new Map(game.objects.map(o=>[o.id,o] as const));
+      for(const o of [...game.objects].sort((a,b)=>a.order-b.order)){
+        if(o.zone==='HAND')continue;
+        let ancestor=o,hidden=false;const visited=new Set<string>();
+        while(ancestor.carrierId&&!visited.has(ancestor.id)){
+          visited.add(ancestor.id);const parent=byId.get(ancestor.carrierId);
+          if(!parent||parent.zone==='HAND'||parent.zone==='DECK'){hidden=true;break;}ancestor=parent;
+        }
+        if(hidden)continue;
+        const live=visuals.current.get(o.id);
+        const x=live&&!live.destroyed?live.x:o.x,y=live&&!live.destroyed?live.y:o.y;
+        if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+        ctx.save();ctx.translate(x,y);
+        ctx.rotate(live&&!live.destroyed?live.rotation:playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180);
+        const k=o.scale??1;ctx.scale(k,k);
+        if(o.kind==='card'||o.kind==='deck'||o.kind==='deck-box'){
+          ctx.fillStyle=o.zone==='DECK'||!o.faceUp?'#604932':'#e2dac1';
+          ctx.fillRect(-31,-44,62,88);ctx.strokeStyle='#1a201c';ctx.lineWidth=.5/scale/k;ctx.strokeRect(-31,-44,62,88);
+        }else{
+          ctx.fillStyle=o.tokenCoin?'#d9b574':o.kind==='die'?'#e3e4dc':'#aab8ac';
+          ctx.beginPath();ctx.arc(0,0,22,0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    };
+    frame=requestAnimationFrame(paint);return()=>cancelAnimationFrame(frame);
+  },[ready,state.kind,seat]);
   useEffect(()=>installTopLayerBookHover(),[]);
   const battleDividerRef=useRef<HTMLDivElement|null>(null);
   const camera=useRef({zoom:MIN_TABLE_ZOOM,panX:0,panY:0});
@@ -6472,6 +6540,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         if(e.key==='Escape')setCoinEditing(null);
       }}/>}
 
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" role="img" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/></div>,mount.current.parentElement)}
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<FloatingReceiptDock root={mount.current.parentElement}>
         <button type="button" className="seneternal-action-lcd-button"
           onClick={onUndo} disabled={!canUndo}
