@@ -189,10 +189,33 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    const id=ids.find(i=>e.target instanceof Element&&e.target.closest(handles[i]));if(!id||!rects.has(id))return;
    e.preventDefault();e.stopImmediatePropagation();
    stopDrag?.();fit();const members=group(id),base=new Map(members.map(m=>{const r=rects.get(m)!;return [m,{x:r.x,y:r.y}] as const;}));
-   const startX=e.clientX,startY=e.clientY,pointer=e.pointerId;let moved=false;dragging=true;
-   const move=(v:PointerEvent)=>{if(v.pointerId!==pointer)return;const dx=v.clientX-startX,dy=v.clientY-startY;if(!moved&&Math.hypot(dx,dy)<4)return;if(!moved)root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'close'}));moved=true;v.preventDefault();moveGroup(members,base,dx,dy);};
-   const stop=()=>{window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);dragging=false;stopDrag=null;};
-   const up=(v:PointerEvent)=>{if(v.pointerId!==pointer)return;stop();if(moved){save(layout);schedule();}else if(id==='gold'&&v.type==='pointerup')root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'toggle'}));};
+   const startX=e.clientX,startY=e.clientY,pointer=e.pointerId;
+   const handle=(e.target as Element).closest<HTMLElement>(handles[id])!;
+   let moved=false;dragging=true;
+   try{handle.setPointerCapture(pointer);}catch{}
+   root.dataset.linkedDockDragging=id;
+   const update=(v:PointerEvent)=>{
+    const dx=v.clientX-startX,dy=v.clientY-startY;
+    if(!moved&&Math.hypot(dx,dy)<4)return;
+    if(!moved)root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'close'}));
+    moved=true;moveGroup(members,base,dx,dy);
+   };
+   const move=(v:PointerEvent)=>{if(v.pointerId!==pointer)return;v.preventDefault();v.stopImmediatePropagation();update(v);};
+   const stop=()=>{
+    window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
+    try{if(handle.hasPointerCapture(pointer))handle.releasePointerCapture(pointer);}catch{}
+    dragging=false;stopDrag=null;delete root.dataset.linkedDockDragging;
+   };
+   const up=(v:PointerEvent)=>{
+    if(v.pointerId!==pointer)return;
+    v.preventDefault();v.stopImmediatePropagation();
+    // The final coordinates are authoritative even when a slow browser
+    // coalesces move events or drops the last one under renderer load.
+    if(v.type==='pointerup')update(v);
+    stop();
+    if(moved){save(layout);schedule();}
+    else if(id==='gold'&&v.type==='pointerup')root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'toggle'}));
+   };
    stopDrag=stop;window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
   };
   const key=(e:KeyboardEvent)=>{
