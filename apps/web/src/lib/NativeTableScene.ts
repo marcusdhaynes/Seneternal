@@ -7,7 +7,7 @@ import {buildNativeTableGeometry} from './tableSolidGeometry';
  * screenshot. Pixi supplies the exact artwork and authoritative transforms;
  * the perspective renderer owns all visual geometry and depth. */
 export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect'|'pull';
-export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
+export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;priority?:number;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
 type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
 const sources=new WeakMap<HTMLElement,AssetSource>();
 const nativeHeights=new WeakMap<Container,number>();
@@ -113,7 +113,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  paperCtx.fillStyle='#e5dec9';paperCtx.fillRect(0,0,4,16);
  paperCtx.fillStyle='#fff5dc';paperCtx.fillRect(0,2,4,2);
  paperCtx.fillStyle='#756e5c';paperCtx.fillRect(0,14,4,2);
- let initialized=false;
+ let initialized=false,presented=false;
  const footprintFor=(a:NativeAsset,frame:Rectangle)=>a.footprint??new Rectangle(frame.x+2,frame.y+2,Math.max(1,frame.width-4),Math.max(1,frame.height-4));
  const mirrorPull=(a:NativeAsset)=>a.kind==='pull'&&(a.node.children[0]?.scale.x??1)<0;
  const shapeFor=(a:NativeAsset,r:Rectangle)=>[a.depth,a.layers??1,r.x,r.y,r.width,r.height,mirrorPull(a)].join('|');
@@ -238,7 +238,8 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   loader.onerror=()=>{/* Keep the exact original CORS-restricted image as an individual object-local artwork overlay. */};loader.src=url;
  };
  const clear=()=>{
-  for(const r of records.values())dispose(r);records.clear();root.visible=false;initialized=false;
+  for(const r of records.values())dispose(r);records.clear();root.visible=false;initialized=false;presented=false;
+  delete host.dataset.nativePresented;
   delete host.dataset.nativeScene;delete host.dataset.nativeFloor;delete host.dataset.nativeAssets;delete host.dataset.nativeArtworks;delete host.dataset.nativeTopology;
  };
  const sync=(projection:TableProjection)=>{
@@ -250,14 +251,15 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
   // Accelerate initial construction without reducing texture resolution.
   // A bounded work window leaves the event loop responsive on slower GPUs.
-  let budget=initialized?5:18,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
+  let budget=presented?5:2,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
+  const firstBudget=budget;
   const captureStarted=performance.now();
   const counts:Record<string,number>={};
-  assets.sort((a,b)=>Number(!records.has(b.key))-Number(!records.has(a.key))||Number(b.kind==='card')-Number(a.kind==='card'));
+  assets.sort((a,b)=>Number(!records.has(b.key))-Number(!records.has(a.key))||(a.priority??5)-(b.priority??5)||Number(b.kind==='card')-Number(a.kind==='card'));
   for(const a of assets){
    counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card'){cards++;cardLayers+=a.layers??1;maxCardDepth=Math.max(maxCardDepth,a.base+a.depth);}
    let r=records.get(a.key);
-   if((!r||r.revision!==a.revision)&&budget>0&&(initialized||budget===18||performance.now()-captureStarted<24)){
+   if((!r||r.revision!==a.revision)&&budget>0&&(budget===firstBudget||performance.now()-captureStarted<12)){
     budget--;
     try{const next=capture(source,a);if(next){if(r){const url=a.art?.currentSrc||a.art?.src||'';if(url&&url===r.url&&r.art.visible){next.art.material.map=r.art.material.map;r.art.material.map=null;next.art.visible=true;next.url=url;next.image=a.art;}dispose(r);}records.set(a.key,next);r=next;}}catch(error){host.dataset.nativeSceneError=String(error);}
    }
@@ -275,13 +277,18 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   }
   // Keep the physical scene visible during incremental asset updates.
   if(missing===0&&mats>=source.expectedMats)initialized=true;
-  const ready=initialized;
-  root.visible=ready;
-  host.dataset.nativeScene=ready?'ready':'building';
-  if(ready){host.dataset.nativeFloor='true';if(!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());delete host.dataset.nativeSceneError;}else delete host.dataset.nativeFloor;
+  // Present the physical room and local mat immediately. All other assets
+  // retain their full-resolution capture and stream in without resetting
+  // the camera. Full qualification remains distinct from first presentation.
+  const localMat=assets.find(a=>a.kind==='mat'&&a.priority===0);
+  if(initialized||localMat&&records.has(localMat.key))presented=true;
+  root.visible=presented;
+  host.dataset.nativeScene=initialized?'ready':'building';
+  if(presented){host.dataset.nativePresented='true';host.dataset.nativeFloor='true';if(!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());}else{delete host.dataset.nativePresented;delete host.dataset.nativeFloor;}
+  if(initialized)delete host.dataset.nativeSceneError;
   host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,cards,cardLayers,maxCardDepth});
   host.dataset.nativeArtworks=String([...records.values()].filter(r=>r.art.visible).length);
-  return ready;
+  return presented;
  };
  return {sync,clear,destroy:()=>{stopped=true;clear();for(const m of [floor,felt,rim,edge,inlay,shadow]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}apron.geometry.dispose();for(const leg of legs.children)(leg as THREE.Mesh).geometry.dispose();timberMaterial.map?.dispose();timberMaterial.dispose();for(const c of contacts.children)(c as THREE.Mesh).geometry.dispose();contactMaterial.map?.dispose();contactMaterial.dispose();root.removeFromParent();}};
 }

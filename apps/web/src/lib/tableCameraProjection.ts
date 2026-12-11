@@ -79,7 +79,11 @@ export function createSeatedTableCamera(width:number,height:number,points:readon
  // Project that exact point at z=-depth; its center meets the bottom.
  const u=eyeDistance-radius*.958,v=eyeHeight+depth;
  const railOffset=focalLength*(v*Math.sin(tilt)-u*Math.cos(tilt))/(v*Math.cos(tilt)+u*Math.sin(tilt));
- const principalY=height-railOffset;
+ const plateNear=radius*(1+9/1650),plateHeight=radius*7/1650;
+ const plateU=eyeDistance-plateNear,plateV=eyeHeight-plateHeight;
+ const plateOffset=focalLength*(plateV*Math.sin(tilt)-plateU*Math.cos(tilt))/(plateV*Math.cos(tilt)+plateU*Math.sin(tilt));
+ const crop=Math.max(0,railOffset-plateOffset+height*.006);
+ const principalY=height-railOffset+crop;
  const referenceDistance=Math.hypot(eyeHeight,eyeDistance-radius);
  return {eye,yaw,tilt,focalLength,referenceDistance,width,height,principalY};
 }
@@ -134,6 +138,15 @@ export function projectTablePoint3D(p:TableProjection,x:number,y:number,z:number
  const m=p.matrix3D,w=m[3]*x+m[7]*y+m[11]*z+m[15];
  return {x:(m[0]*x+m[4]*y+m[8]*z+m[12])/w,y:(m[1]*x+m[5]*y+m[9]*z+m[13])/w};
 }
+/** Exact card-local homography at the physical face height. CSS depth is
+ * flattened AFTER projection, not before: corners and icons share the
+ * same perspective as the native card, without browser 3D sorting drift. */
+export function cardAttachedProjection(p:TableProjection,a:readonly [number,number,number,number,number,number],height:number){
+ const m=p.matrix3D,[ax,ay,bx,by,tx,ty]=a;
+ const column=(cx:number,cy:number,cz:number,cw:number)=>[0,1,3].map(i=>m[i]*cx+m[i+4]*cy+m[i+8]*cz+m[i+12]*cw);
+ const u=column(ax,ay,0,0),v=column(bx,by,0,0),o=column(tx,ty,height,1);
+ return 'matrix3d('+[u[0],u[1],0,u[2],v[0],v[1],0,v[2],0,0,1,0,o[0],o[1],0,o[2]].join(',')+')';
+}
 export type FloorSource=HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas;
 export type TableMaterialSurface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
 export type TableFloorSnapshot=TableMaterialSurface&{depth:number;light?:{texture:FloorSource;origin:CameraPoint;width:number;height:number};shadow?:{texture:FloorSource;origin:CameraPoint;width:number;height:number}};
@@ -161,5 +174,5 @@ export function tableCanvasRect(canvas:HTMLCanvasElement):DOMRect{
 export function tableLocalPointer(node:Element,x:number,y:number):CameraPoint{
  const host=node.closest('.pixi-host')??node;
  const p=active.get(host),r=host.getBoundingClientRect();
- return p&&(host as HTMLElement).dataset.nativeScene==='ready'?unprojectTablePoint(p,x-r.left,y-r.top):{x:x-r.left,y:y-r.top};
+ return p&&(host as HTMLElement).dataset.nativePresented==='true'?unprojectTablePoint(p,x-r.left,y-r.top):{x:x-r.left,y:y-r.top};
 }

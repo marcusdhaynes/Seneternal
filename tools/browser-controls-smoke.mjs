@@ -930,6 +930,7 @@ try{
  await startupPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.nativeStartupComplete==='true'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective',null,{timeout:120000,polling:150});
  const startup=await startupPage.evaluate(()=>({mode:document.querySelector('.seneternal-perspective-stage')?.dataset.cameraMode,frames:window.__startupFrames,elapsedMs:performance.now(),prefs:JSON.parse(localStorage.getItem('seneternal.table-control-prefs.v1'))}));
  assert.equal(startup.mode,'tcg');assert.equal(startup.prefs.controlMode,'card');assert.equal(startup.frames.length,0,'No visible overhead frame before 3D startup');
+ await startupPage.waitForFunction(()=>{const h=document.querySelector('.pixi-host');return h?.dataset.nativeScene==='ready'&&JSON.parse(h.dataset.nativeAssets||'{}').missing===0;},null,{timeout:120000,polling:150});
  await writeFile('ci-diagnostics/native-3d-startup.json',JSON.stringify(startup,null,2));
  console.log('PASS: native 3D is the first presented tabletop',JSON.stringify(startup));
  await startupPage.close();

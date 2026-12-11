@@ -14,7 +14,7 @@ export function registerNativeFlightStage(host:HTMLElement,scene:Scene){
 }
 export function presentNativeFlight(host:HTMLElement,group:Group,flatScene:Scene,canvas:HTMLCanvasElement){
  const stage=stages.get(host);
- const native=!!stage&&!!activeTableProjection(host)&&host.dataset.nativeScene==='ready';
+ const native=!!stage&&!!activeTableProjection(host)&&host.dataset.nativePresented==='true';
  if(native&&stage){if(group.parent!==stage.scene)stage.scene.add(group);stage.groups.add(group);}
  else{stage?.groups.delete(group);if(group.parent!==flatScene)flatScene.add(group);}
  canvas.style.visibility=native?'hidden':'visible';

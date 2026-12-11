@@ -184,7 +184,8 @@ test('seated camera frames the near edge of the play area inside the viewport',(
  for(const [w,h] of [[1280,900],[390,844],[1920,1080]]){
   const r=Math.min(w,h)*.34,points=[{x:w/2-r,y:h/2-r},{x:w/2+r,y:h/2-r},{x:w/2+r,y:h/2+r},{x:w/2-r,y:h/2+r}];
   const p=makeFreeTableProjection(createSeatedTableCamera(w,h,points)),near=projectTablePoint(p,w/2,h/2+r);
-  assert.ok(near.y>0&&near.y<h,JSON.stringify(near));
+  const play=projectTablePoint(p,w/2,h/2+r*1580/1650);
+  assert.ok(play.y>0&&play.y<h,JSON.stringify({near,play}));
  }
 });
 
@@ -197,7 +198,9 @@ test('seated camera anchors the lower apron to the viewport bottom and fits the 
   });
   const p=makeFreeTableProjection(createSeatedTableCamera(w,h,points,depth));
   const lower=projectTablePoint3D(p,cx,cy+r*.958,-depth);
-  assert.ok(Math.abs(lower.y-h)<1e-7,JSON.stringify(lower));
+  assert.ok(lower.y>=h-1e-7,JSON.stringify(lower));
+  const plate=projectTablePoint3D(p,cx,cy+r*(1+9/1650),r*7/1650);
+  assert.ok(plate.y>=h*1.006-1e-7,JSON.stringify(plate));
   const outer=1580/1650*r,inner=(1580-388)/1650*r,halfWidth=301/1650*r;
   for(const x of [-halfWidth,halfWidth])for(const y of [inner,outer]){
    const q=projectTablePoint(p,cx+x,cy+y);
@@ -208,6 +211,21 @@ test('seated camera anchors the lower apron to the viewport bottom and fits the 
   camera.setViewOffset(w,h,0,h/2-p.pose.principalY,w,h);camera.updateMatrixWorld(true);
   const v=new Vector3(cx,h-(cy+r*.958),-depth).project(camera);
   assert.ok(Math.abs((1-v.y)*h/2-lower.y)<1e-7);
-  if(w===957&&h===672){const near=projectTablePoint(p,cx,cy+outer),far=projectTablePoint(p,cx,cy+inner);assert.ok(near.y/h>.87&&near.y/h<.95);assert.ok(far.y/h>.40&&far.y/h<.47);}
+  if(w===957&&h===672){const near=projectTablePoint(p,cx,cy+outer),far=projectTablePoint(p,cx,cy+inner);assert.ok(near.y/h>.87&&near.y/h<.97);assert.ok(far.y/h>.40&&far.y/h<.50);}
+ }
+});
+
+import {cardAttachedProjection} from '../../../apps/web/src/lib/tableCameraProjection.ts';
+test('card controls share exact projected card-local corners at native face height',()=>{
+ const p=makeFreeTableProjection(createSeatedTableCamera(957,672,[{x:100,y:100},{x:800,y:100},{x:800,y:600},{x:100,y:600}]));
+ for(const angle of [0,45,90,137,270])for(const scale of [.5,1,2]){
+  const r=angle*Math.PI/180,co=Math.cos(r)*scale,si=Math.sin(r)*scale;
+  const affine=[co,si,-si,co,460,500],z=12;
+  const m=cardAttachedProjection(p,affine,z).slice(9,-1).split(',').map(Number);
+  for(const [x,y] of [[-31,-44],[31,44],[0,0],[36,0],[0,-50]]){
+   const expected=projectTablePoint3D(p,affine[0]*x+affine[2]*y+affine[4],affine[1]*x+affine[3]*y+affine[5],z);
+   const w=m[3]*x+m[7]*y+m[15],actual={x:(m[0]*x+m[4]*y+m[12])/w,y:(m[1]*x+m[5]*y+m[13])/w};
+   assert.ok(Math.hypot(expected.x-actual.x,expected.y-actual.y)<1e-8);
+  }
  }
 });

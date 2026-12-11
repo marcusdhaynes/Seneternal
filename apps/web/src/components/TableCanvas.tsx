@@ -1,5 +1,5 @@
 import {physicalFlick} from '../lib/flightContainment';
-import {projectTablePoint3D} from '../lib/tableCameraProjection';
+import {projectTablePoint3D,cardAttachedProjection} from '../lib/tableCameraProjection';
 import {nativeCardDepth} from '../lib/nativeCardDepth';
 import {tablePhysicalDimensions} from '../lib/tableSolidGeometry';
 import {setNativeAssetSource,getNativeAssetHeight,type NativeAsset,type NativeKind} from '../lib/NativeTableScene';
@@ -557,7 +557,7 @@ function projectedTableEdge(board:Container,sx:number,sy:number):TablePoint[]{
 function isOutsideTablePoint(board:Container,point:Point){return !insideTable(board.toLocal(point),worldTableEdge);}
 function tableStagePoint(app:Application,x:number,y:number,height=0){
   const rect=tableCanvasRect(app.canvas),projection=activeTableProjection(app.canvas),host=app.canvas.closest<HTMLElement>('.pixi-host');
-  const p=projection&&host?.dataset.nativeScene==='ready'&&height>0?unprojectTableHeight(projection,x-rect.left,y-rect.top,height):tableLocalPointer(app.canvas,x,y);
+  const p=projection&&host?.dataset.nativePresented==='true'&&height>0?unprojectTableHeight(projection,x-rect.left,y-rect.top,height):tableLocalPointer(app.canvas,x,y);
   return new Point(p.x*app.screen.width/Math.max(1,rect.width),p.y*app.screen.height/Math.max(1,rect.height));
 }
 function pointerOutsideTable(board:Container,app:Application,event:{clientX:number;clientY:number}){
@@ -2325,7 +2325,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     let timer:number|undefined;
     const run=()=>{
       if(!tasks.length)return;
-      if(mount.current?.closest('[data-startup-3d="true"]')&&!mount.current.dataset.nativeStartupComplete&&!mount.current.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){
+      if(mount.current?.closest('[data-startup-3d="true"]')&&mount.current.dataset.nativeScene!=='ready'&&!mount.current.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){
         timer=window.setTimeout(run,150);return;
       }
       const next=tasks.shift()!;
@@ -3868,7 +3868,17 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       if(cameraChanged&&activeTableProjection(root))root.dispatchEvent(new Event('seneternal-floor-refresh'));
       const overlay=cardControlsNode.current;
       const activeId=selectedRef.current;const activePiece=activeId?visuals.current.get(activeId):undefined;
-      if(overlay){if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';}else{const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));const matrix=`matrix(${(u.x-p.x)*sx},${(u.y-p.y)*sy},${(v.x-p.x)*sx},${(v.y-p.y)*sy},${p.x*sx},${p.y*sy})`;if(overlay.style.transform!==matrix){overlay.style.transform=matrix;overlay.style.setProperty('--table-local-transform',matrix);}overlay.style.setProperty('--control-native-height',(getNativeAssetHeight(activePiece)+.5)+'px');overlay.style.visibility='visible';}}
+      const syncAttachedControls=()=>{
+        if(!overlay)return;
+        if(tablePrefsRef.current.controlMode!=='card'||!activeId||overlay.dataset.cardId!==activeId||!activePiece||activePiece.destroyed||!activePiece.parent||!activePiece.visible||!activePiece.renderable){overlay.style.visibility='hidden';return;}
+        const p=activePiece.toGlobal(new Point(0,0)),u=activePiece.toGlobal(new Point(1,0)),v=activePiece.toGlobal(new Point(0,1));
+        const affine=[(u.x-p.x)*sx,(u.y-p.y)*sy,(v.x-p.x)*sx,(v.y-p.y)*sy,p.x*sx,p.y*sy] as const;
+        const projection=activeTableProjection(root);
+        const height=getNativeAssetHeight(activePiece)+.035*Math.sqrt(Math.hypot(affine[0],affine[1])*Math.hypot(affine[2],affine[3]));
+        const matrix=projection&&root.dataset.nativePresented==='true'?cardAttachedProjection(projection,affine,height):'matrix('+affine.join(',')+')';
+        if(overlay.style.getPropertyValue('--card-attached-transform')!==matrix)overlay.style.setProperty('--card-attached-transform',matrix);
+        overlay.style.visibility='visible';
+      };
       const eye=eyeHitTarget.current;
       const diameter=eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
       for(const {piece,el} of shuffleFx){
@@ -3946,6 +3956,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       // Do not let unrelated stack badge proximity kill its zoom preview.
       if(hoveredCoin&&!hoveredCoin.el.isConnected)clearCoinHover();
       staticDice3D.current?.sync(cameraChanged);
+      syncAttachedControls();
       for(const [id,bubble] of rollBubbles.current){
         const piece=visuals.current.get(id);
         if(!piece||piece.destroyed){
@@ -4389,7 +4400,8 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       const appearanceKey=JSON.stringify([playmat,labelScale,state.centerMerges,handPlayMode,state.appearances]);
       const add=(node:Container,key:string,kind:NativeKind,depth:number,base:number,footprint?:Rectangle,clip?:Container,revision?:string,layers?:number)=>{
         if(seen.has(node)||dice.has(node)||node.destroyed||node.label==='canonical-invisible-hit')return;
-        seen.add(node);items.push({key,kind,node,depth,base,layers,order:order++,footprint,clip,art:images.get(node),revision:revision!==undefined&&kind==='card'?revision:[revision??String(node.uid),textureSignature(node)].join('|')});
+        const priority=kind==='mat'?(node.label==='canonical-playmat:'+seat?0:4):kind==='card'?1:kind==='drawer'||kind==='pull'||kind==='book'||kind==='deckbox'?2:kind==='label'?6:3;
+        seen.add(node);items.push({key,kind,node,depth,base,layers,order:order++,priority,footprint,clip,art:images.get(node),revision:revision!==undefined&&kind==='card'?revision:[revision??String(node.uid),textureSignature(node)].join('|')});
       };
       const classify=(node:Container,key:string,clip?:Container)=>{
         const obj=objectByPiece.get(node);
@@ -4573,7 +4585,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     const queue=[...DICE_TYPES];let timer:number|undefined;
     const run=()=>{
       if(!queue.length)return;
-      if(mount.current?.closest('[data-startup-3d="true"]')&&!mount.current.dataset.nativeStartupComplete&&!mount.current.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){timer=window.setTimeout(run,150);return;}
+      if(mount.current?.closest('[data-startup-3d="true"]')&&mount.current.dataset.nativeScene!=='ready'&&!mount.current.dataset.nativeStartupError||dicePointer.current||rerollPointer.current||tokenDrag.current||drag.current||dice3DActive.current||coinFlights.current.size){timer=window.setTimeout(run,150);return;}
       const rect=(session.current?tableCanvasRect(session.current.app.canvas):undefined);
       if(rect){const sides=queue.shift()!;try{warmThrowRenderer(rect.width,rect.height);prepareDiceFlight(sides,resolveDiceTheme(diceAppearance,sides));}catch{/* Existing fallback remains. */}}
       if(queue.length)timer=window.setTimeout(run,30);
@@ -5575,7 +5587,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       // Hit the visible physical die/coin, not its flattened ground point.
       // Claim the gesture before Pixi's empty-space camera route runs.
       const perspective=activeTableProjection(host);
-      if(active&&perspective&&host.dataset.nativeScene==='ready'&&event.target===active.app.canvas&&viewRef.current.kind!=='targeting'){
+      if(active&&perspective&&host.dataset.nativePresented==='true'&&event.target===active.app.canvas&&viewRef.current.kind!=='targeting'){
         const rect=tableCanvasRect(active.app.canvas),sx=rect.width/active.app.screen.width,sy=rect.height/active.app.screen.height;
         let best:{piece:Container;score:number;point:Point}|undefined;
         const hit=(piece:Container,z:number,radius:number,source=false)=>{
@@ -5615,7 +5627,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         let point=tableStagePoint(active.app,event.clientX,event.clientY);
         let id:string|undefined;
         const perspective=activeTableProjection(host);
-        if(perspective&&host.dataset.nativeScene==='ready'){
+        if(perspective&&host.dataset.nativePresented==='true'){
          let nearest=Infinity;
          for(const [candidate,piece] of visuals.current){
           if(!cardPressHandlers.current.has(candidate)||piece.destroyed||!piece.visible||!piece.parent)continue;
@@ -6390,7 +6402,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
     for(const [id,x] of resolvedHandAnchors)if(!currentAnchors.has(id)){currentAnchors.set(id,x);changed=true;}
     if(changed)persistHandAnchors(currentAnchors);
   });
-  const cardTabsFor=(item:TableObject)=>{const stack=cardStackMembers(state,item.id);const shuffleSide=tcgDropZone(item.x,item.y,seat)?.column===0?'top-left':'shuffle-right';return ([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]);};
+  const cardTabsFor=(item:TableObject)=>{const stack=cardStackMembers(state,item.id);const shuffleSide='top-left';return ([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]);};
   return <div ref={mount} className="pixi-host" inert={suspendRendering||undefined} style={suspendRendering?{visibility:"hidden",pointerEvents:"none"}:undefined} data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
     {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
