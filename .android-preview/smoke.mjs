@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 const [pkg, title] = process.argv.slice(2);
+const stateExpr = `JSON.stringify({title:document.title,ready:document.readyState,text:document.body?.innerText||'', app:!!document.querySelector('.seneternal-home'), table:!!document.querySelector('.table-world'), drawings:[...document.querySelectorAll('.pixi-host canvas')].map(c=>[c.width,c.height]), drawer:[...document.querySelectorAll('button[aria-label*=" books"]')].map(b=>b.getAttribute('aria-label'))})`;
+let lastResult;
 const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 15000 }).trim();
 const end = Date.now() + 120000;
 while (Date.now() < end) {
@@ -21,12 +23,14 @@ while (Date.now() < end) {
         const timer=setTimeout(()=>reject(new Error('WebView response timeout')), 5000);
         ws.onerror = reject;
         ws.onopen = () => ws.send(JSON.stringify({id:1,method:'Runtime.evaluate',params:{
-          expression:'JSON.stringify({title:document.title,ready:document.readyState,text:document.body?.innerText||""})',returnByValue:true}}));
+          expression:stateExpr,returnByValue:true}}));
         ws.onmessage = e=>{ const m=JSON.parse(e.data); if(m.id===1){clearTimeout(timer);ws.close();resolve(JSON.parse(m.result.result.value));} };
       });
-      if (result.ready!=='complete' || !result.title.toLowerCase().includes(title.toLowerCase()) || result.text.trim().length<100 ||
-          /web page not available|ERR_CONNECTION|application error/i.test(result.text))
-        throw new Error('Expected local app screen did not render');
+      lastResult={...result,text:result.text.trim().slice(0,600)};
+      if (result.ready!=='complete' || !result.title.toLowerCase().includes(title.toLowerCase()) || !result.app || !result.table ||
+          !result.drawings.some(([w,h])=>w>=200&&h>=200) || /web page not available|ERR_CONNECTION|application error/i.test(result.text))
+        throw new Error('Expected offline tabletop renderer did not mount');
+      console.log('Seneternal rendered evidence',JSON.stringify(lastResult));
       console.log('Installed and rendered offline:',pkg,result.title,'body text length',result.text.trim().length);
       process.exitCode=0;
       break;
@@ -34,7 +38,7 @@ while (Date.now() < end) {
       adb('forward','--remove','tcp:'+port);
     }
   } catch (e) {
-    if (Date.now()+3000>=end) throw e;
+    if (Date.now()+3000>=end) { console.error('Last WebView state',JSON.stringify(lastResult));throw e; }
     await delay(3000);
   }
 }

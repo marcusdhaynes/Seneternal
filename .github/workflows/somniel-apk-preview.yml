@@ -69,7 +69,14 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: adb shell cmd connectivity airplane-mode enable && adb shell svc wifi disable && adb shell svc data disable && adb install preview/Seneternal-Preview.apk && adb shell am start -W -n com.somniel.seneternal.preview/.MainActivity && node .android-preview/smoke.mjs com.somniel.seneternal.preview Seneternal && adb exec-out screencap -p > preview/offline-launch.png
+          script: bash .android-preview/check-seneternal.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: failure()
+        with:
+          name: seneternal-android-launch-diagnostics
+          path: diagnostic/
+          if-no-files-found: ignore
+          retention-days: 3
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: Seneternal-Android-Preview
