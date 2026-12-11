@@ -12,7 +12,7 @@ export default function FloatingReceiptDock({root,children}:{root:HTMLElement;ch
  useLayoutEffect(()=>{
   const n=node.current;if(!n)return;
   let frame=0;
-  const fit=()=>{frame=0;if(drag.current)return;const target=getTarget();
+  const fit=()=>{frame=0;if(drag.current||root.dataset.linkedTableDocks==='true')return;const target=getTarget();
    // Match the actual gold dock width, including its frame, at every
    // control size and in every camera mode. Keep the receipt one row tall.
    const width=target?Math.min(root.clientWidth-18,target.width):Math.min(root.clientWidth-18,250);
