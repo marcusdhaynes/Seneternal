@@ -62,28 +62,25 @@ const activity = pkg + '/com.somniel.seneternal.android.MainActivity';
 const hasDiary = () => activities().split('\n').some(line => /\bHist\s+#\d+:\s+ActivityRecord\b/.test(line) && line.includes(activity));
 const focus = () => activities().split('\n').find(line => /topResumedActivity|mResumedActivity/.test(line)) || '';
 async function closeDiary() {
-  shell('input', 'keyevent', 'KEYCODE_BACK');
-  await pause(4000);
+  const pid=shell('pidof',pkg).split(' ')[0];
+  cmd('forward','tcp:9439','localabstract:webview_devtools_remote_'+pid);
+  const entries=await (await fetch('http://127.0.0.1:9439/json/list',{signal:AbortSignal.timeout(1000)})).json();
+  const page=entries.find(x=>x.type==='page' && new URL(x.url).origin==='https://localhost');
+  if(!page) fail('No bundled app to close');
+  const socket=new URL(page.webSocketDebuggerUrl);socket.host='127.0.0.1:9439';
+  const result=await evaluate(socket.href,`(() => {
+    const plugin=window.Capacitor?.Plugins?.AndroidUpdates;
+    if(!plugin?.fixtureCloseActivity)return "unsupported";
+    setTimeout(()=>plugin.fixtureCloseActivity().catch(()=>{}),500);
+    return "scheduled";
+  })()`);
+  if(result!=='scheduled') fail('Synthetic Activity close unavailable');
+  for(let n=0;n<40 && hasDiary();n++) await pause(1000);
   if (hasDiary()) {
-    // Android 12+ Back can background a root Activity instead of destroying
-    // it. Match the proved Minternet fixture: emulator-only lifecycle setup
-    // leaves the process, app data and JobScheduler in place.
-    const previous = shell('settings', 'get', 'global', 'always_finish_activities');
-    try {
-      shell('settings', 'put', 'global', 'always_finish_activities', '1');
-      launch();
-      shell('am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME');
-      for (let i = 0; i < 25 && hasDiary(); i++) await pause(1000);
-    } finally {
-      if (!previous || previous === 'null') shell('settings', 'delete', 'global', 'always_finish_activities');
-      else shell('settings', 'put', 'global', 'always_finish_activities', previous);
-    }
+    console.log(activities().split('\n').filter(line=>line.includes(pkg)).join('\n'));
+    fail('App did not actually close; no silent-update verdict');
   }
-  if (hasDiary()) {
-    console.log(activities().split('\n').filter(line => line.includes(pkg)).join('\n'));
-    fail('Diary Activity did not close; no silent-update verdict');
-  }
-  console.log('Diary Activity closed; no more input until Android settles the update.');
+  console.log('Fixture closed its Android Activity normally; no more input until Android settles the update.');
 }
 
 cmd('install', 'fixture/base.apk');
