@@ -31,17 +31,17 @@ if not (java / 'MainActivity.java').is_file():
 for path in (root / 'android-updates').glob('*.java'):
     shutil.copyfile(path, java / path.name)
 if fixture:
-    plugin = java / 'AndroidUpdatesPlugin.java'
-    source = plugin.read_text().rstrip()
+    activity = java / 'MainActivity.java'
+    source = activity.read_text().rstrip()
     if not source.endswith('}'):
-        raise SystemExit('Unexpected test plugin source')
-    plugin.write_text(source[:-1] + '''
-    @PluginMethod public void fixtureCloseActivity(PluginCall call) {
-        if (!UpdateDistribution.FIXTURE) { call.reject("Fixture only"); return; }
-        getActivity().runOnUiThread(() -> {
-            call.resolve();
-            getActivity().finishAndRemoveTask();
-        });
+        raise SystemExit('Unexpected test Activity source')
+    activity.write_text(source[:-1] + '''
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (UpdateDistribution.FIXTURE &&
+            "com.somniel.seneternal.fixture.FINISH".equals(intent.getAction())) {
+            finishAndRemoveTask();
+        }
     }
 }
 ''')

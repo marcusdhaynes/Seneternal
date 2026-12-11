@@ -62,24 +62,11 @@ const activity = pkg + '/com.somniel.seneternal.android.MainActivity';
 const hasDiary = () => activities().split('\n').some(line => /\bHist\s+#\d+:\s+ActivityRecord\b/.test(line) && line.includes(activity));
 const focus = () => activities().split('\n').find(line => /topResumedActivity|mResumedActivity/.test(line)) || '';
 async function closeDiary() {
-  const pid=shell('pidof',pkg).split(' ')[0];
-  cmd('forward','tcp:9439','localabstract:webview_devtools_remote_'+pid);
-  const entries=await (await fetch('http://127.0.0.1:9439/json/list',{signal:AbortSignal.timeout(1000)})).json();
-  const page=entries.find(x=>x.type==='page' && new URL(x.url).origin==='https://localhost');
-  if(!page) fail('No bundled app to close');
-  const socket=new URL(page.webSocketDebuggerUrl);socket.host='127.0.0.1:9439';
-  const result=await evaluate(socket.href,`(() => {
-    const plugin=window.Capacitor?.Plugins?.AndroidUpdates;
-    if(!plugin?.fixtureCloseActivity)return "unsupported";
-    setTimeout(()=>plugin.fixtureCloseActivity().catch(()=>{}),500);
-    return "scheduled";
-  })()`);
-  if(result!=='scheduled') fail('Synthetic Activity close unavailable');
+  const result = shell('am','start','-W','--activity-single-top','-a','com.somniel.seneternal.fixture.FINISH','-n',activity);
+  console.log(result);
+  if (/Error:/.test(result)) fail('Synthetic close Intent was rejected');
   for(let n=0;n<40 && hasDiary();n++) await pause(1000);
-  if (hasDiary()) {
-    console.log(activities().split('\n').filter(line=>line.includes(pkg)).join('\n'));
-    fail('App did not actually close; no silent-update verdict');
-  }
+  if(hasDiary()) fail('App did not actually close; no silent-update verdict');
   console.log('Fixture closed its Android Activity normally; no more input until Android settles the update.');
 }
 
