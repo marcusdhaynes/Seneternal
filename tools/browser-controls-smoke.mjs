@@ -483,6 +483,39 @@ try{
  assert.ok(sharedGold.sameFrame&&sharedGold.centerError<1.5&&sharedGold.font>=11,JSON.stringify(sharedGold));
  await sizeSlider.focus();await handPage.keyboard.press(sliderBefore<46?'ArrowDown':'ArrowUp');
  await grip.focus();await handPage.keyboard.press('Enter');
+ // Exercise the real six-dot map handle, both junction locks, and the
+ // shared translation/resize behavior without bypassing pointer input.
+ const mapPanel=handPage.locator('.seneternal-table-minimap'),mapGrip=handPage.getByRole('button',{name:'Move minimap; Enter to dock above gold controls'});
+ const receiptGrip=handPage.getByRole('button',{name:'Move receipt panel; Enter to dock below gold controls'});
+ const receiptPanel=handPage.locator('.seneternal-floating-receipt'),goldPanel=handPage.locator('.seneternal-unified-dock');
+ await mapPanel.waitFor({state:'visible'});
+ const dragDock=async(handle,dx,dy)=>{const b=await handle.boundingBox();assert.ok(b);await handPage.mouse.move(b.x+b.width/2,b.y+b.height/2);await handPage.mouse.down();await handPage.mouse.move(b.x+b.width/2+dx,b.y+b.height/2+dy,{steps:8});await handPage.mouse.up();};
+ await mapGrip.focus();await handPage.keyboard.press('Enter');
+ await receiptGrip.focus();await handPage.keyboard.press('Enter');
+ const m0=await mapPanel.boundingBox(),g0=await goldPanel.boundingBox();
+ assert.ok(Math.abs(m0.width-g0.width)<1);
+ await dragDock(mapGrip,65,-25);
+ const movedMap=await mapPanel.boundingBox(),stillGold=await goldPanel.boundingBox();
+ assert.ok(Math.hypot(movedMap.x-m0.x,movedMap.y-m0.y)>20&&Math.abs(stillGold.x-g0.x)<1&&Math.abs(stillGold.y-g0.y)<1,'Unlocked minimap should move independently');
+ await dragDock(mapGrip,g0.x-movedMap.x,g0.y-movedMap.height-4-movedMap.y);
+ const mapLock=handPage.getByRole('button',{name:'Lock adjoining panels gold and map',exact:true});
+ const receiptLock=handPage.getByRole('button',{name:'Lock adjoining panels gold and receipt',exact:true});
+ await mapLock.click();await receiptLock.click();
+ const readDocks=()=>Promise.all([goldPanel.boundingBox(),receiptPanel.boundingBox(),mapPanel.boundingBox()]);
+ const beforeGroup=await readDocks();
+ await dragDock(mapGrip,50,-30);
+ const afterGroup=await readDocks();
+ for(let i=0;i<3;i++){assert.ok(Math.abs(afterGroup[i].x-beforeGroup[i].x-50)<2&&Math.abs(afterGroup[i].y-beforeGroup[i].y+30)<2,'All locked panels must follow the minimap handle');}
+ await grip.focus();await handPage.keyboard.press('Enter');await sizeSlider.waitFor({state:'visible'});
+ const linkedSize=Number(await sizeSlider.inputValue());
+ await sizeSlider.focus();await handPage.keyboard.press(linkedSize<46?'ArrowUp':'ArrowDown');
+ await handPage.waitForFunction(old=>{const g=document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect(),r=document.querySelector('.seneternal-floating-receipt')?.getBoundingClientRect(),m=document.querySelector('.seneternal-table-minimap')?.getBoundingClientRect();return g&&r&&m&&Math.abs(g.width-old)>1&&Math.abs(g.width-r.width)<1&&Math.abs(g.width-m.width)<1&&Math.abs(g.top-m.bottom-4)<2&&Math.abs(r.top-g.bottom-4)<2;},afterGroup[0].width);
+ await sizeSlider.focus();await handPage.keyboard.press(linkedSize<46?'ArrowDown':'ArrowUp');
+ await grip.focus();await handPage.keyboard.press('Enter');
+ await dragDock(mapGrip,-50,30);
+ await handPage.getByRole('button',{name:'Unlock adjoining panels gold and map',exact:true}).click();
+ await handPage.getByRole('button',{name:'Unlock adjoining panels gold and receipt',exact:true}).click();
+ console.log('PASS: live minimap grip, independent drag, edge snap, junction locks, linked move and resize');
  assert.equal(await host.getAttribute('data-opponent-seat'),null);
  assert.equal(await handPage.locator('.focus-current').getAttribute('title'),'Me');
  // Select a different opponent directly from the overview.
