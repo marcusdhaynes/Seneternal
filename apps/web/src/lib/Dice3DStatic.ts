@@ -230,7 +230,7 @@ export function createStaticDice3D(
     // Source geometry is rendered on THIS Three.js canvas. Use its own
     // viewport rect rather than assuming the Pixi canvas shares identical
     // CSS containment/letterboxing at deep play-area camera zoom.
-    const projection=activeTableProjection(canvas);
+    const projection=host.dataset.lockedBattle==='true'?undefined:activeTableProjection(canvas);
     const rendered=tableCanvasRect(canvas);
     const left=Number.isFinite(rendered.left)?rendered.left:rect.left;
     const top=Number.isFinite(rendered.top)?rendered.top:rect.top;

@@ -7,6 +7,7 @@ import {activeTableProjection,unprojectTableHeight,tableCanvasRect,tableLocalPoi
 import {accountStorage as localStorage} from '../lib/accountStorage';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode,type PointerEvent as ReactPointerEvent} from 'react';
 import {createPortal} from 'react-dom';
+import FloatingReceiptDock from './FloatingReceiptDock';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
@@ -130,7 +131,7 @@ import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,p
 // never invalidate an already-open table's asynchronously fetched Coin3D hash.
 import {tossCoin3D} from '../lib/Coin3D';
 import {prepareCoinArtwork,clearPreparedCoinFlights} from '../lib/Coin3D';
-import {fitActionScreenToWheel,actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
+import {actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
 import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
   EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
@@ -143,25 +144,8 @@ import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstac
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
 import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
-/** Position and size the action LCD in REAL CSS pixels. Scaling a tiny
- * rasterized DOM layer was the cause of blurry glyphs and SVG controls.
- * Snapping the edges to device pixels avoids half-pixel composites. */
-function layoutActionLcd(node:HTMLDivElement,geometry:{
-  left:number;y:number;width:number;heightScale:number
-}):void{
-  const dpr=Math.max(1,window.devicePixelRatio||1);
-  const snap=(n:number)=>Math.round(n*dpr)/dpr;
-  const scale=Math.max(.12,geometry.heightScale);
-  const height=ACTION_LCD_HEIGHT*scale;
-  node.style.left=snap(geometry.left)+'px';
-  node.style.top=snap(geometry.y-height/2)+'px';
-  node.style.width=Math.max(0,snap(geometry.width))+'px';
-  node.style.height=Math.max(0,snap(height))+'px';
-  node.style.setProperty('--seneternal-lcd-scale',String(scale));
-  node.style.transform='none';
-}
 interface Props{suspendRendering?:boolean;tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;heldHandPrefs?:HeldHandPrefs;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onMoveToDeck:(ids:string[],bottom:boolean)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
-onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};onFocusChange?:(kind:'me'|'single'|'multiple')=>void;remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
+onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};onFocusChange?:(kind:'me'|'single'|'multiple',view:EyeView['kind'])=>void;remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
  * Separate opponent backings from the viewer's mat and every interactable:
  * no Castle opponent playmat can paint over a card, die, drawer or control.
@@ -1919,7 +1903,6 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   // coordinates, not viewport dimensions. Camera zoom is its only scaling.
   // HUD geometry is stored without a React rerender per pan/zoom frame.
   // Only visibility changes need to trigger a React render.
-  const [actionScreenVisible,setActionScreenVisible]=useState(false);
   const playerTagNode=useRef<HTMLDivElement|null>(null);
   const tablePrefsRef=useRef(tableControlPrefs);tablePrefsRef.current=tableControlPrefs;
   const radialNode=useRef<Container|null>(null);
@@ -1950,7 +1933,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         (next.opponent!==null?' · P'+(next.opponent+1):''));
     }
     viewRef.current=next;setEyeView(next);
-    focusChangeRef.current?.(next.kind==='castle'?'multiple':next.kind==='versus'||next.kind==='targeting'?'single':'me');
+    focusChangeRef.current?.(next.kind==='castle'?'multiple':next.kind==='versus'||next.kind==='targeting'?'single':'me',next.kind);
   };
   const eyeTapHandler=useRef<()=>void>(()=>{});
   const eyeHoldHandler=useRef<()=>void>(()=>{});
@@ -1967,7 +1950,6 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   const duelLayers=useRef<Map<number,Container>|null>(null);
   const selectedRef=useRef(selected);selectedRef.current=selected;
   const mount=useRef<HTMLDivElement>(null);
-  const actionLcdRef=useRef<HTMLDivElement|null>(null);
   const handPlayModeRef=useRef(handPlayMode);handPlayModeRef.current=handPlayMode;
   const handHoldViewRef=useRef(handHoldView);handHoldViewRef.current=handHoldView;
   const previousHandView=useRef(handHoldView);
@@ -1998,7 +1980,6 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
   // Exactly one reference diameter per mounted session: the actual
   // initial Eye-view opponent button footprint, not a guessed 16/34px.
   const controlReferencePixels=useRef<number|null>(null);
-  const actionScreenLatest=useRef({left:0,y:0,width:0,heightScale:1,visible:false});
   const session=useRef<{app:Application;scene:Container;board:Container}|null>(null);
   useEffect(()=>installTopLayerBookHover(),[]);
   const battleDividerRef=useRef<HTMLDivElement|null>(null);
@@ -3069,21 +3050,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             const factor=next.size/180;
             dock.style.transform=`translate3d(${next.x-90*factor}px,${next.y}px,0) scale(${factor})`;
           }
-          // Keep the action display alongside this same playmat, not
-          // beside a floating screen-corner radial.
-          const normalDisplay=fitActionScreenToWheel(
-            projectedLeft.x,projectedRight.x,next.x,next.size,
-            screen.y,matScreenWidth/TCG_MAT_WIDTH);
-          const matUpperLeft=tcgMatWorld(-TCG_MAT_WIDTH/2+8,-TCG_MAT_HEIGHT/2+13,seatRef.current);
-          const upperLeft=parent.toGlobal(new Point(matUpperLeft.x,matUpperLeft.y));
-          const display=handPlayModeRef.current?{
-            ...normalDisplay,left:upperLeft.x,y:upperLeft.y,
-            width:Math.max(125,Math.min(matScreenWidth*.38,240)),
-            heightScale:Math.max(.65,Math.min(1,matScreenWidth/TCG_MAT_WIDTH)),
-            visible:true}:normalDisplay;
-          actionScreenLatest.current=display;
-          if(actionLcdRef.current)layoutActionLcd(actionLcdRef.current,display);
-          setActionScreenVisible(previous=>previous===display.visible?previous:display.visible);
+
         }
 
         // Do not wait for the throttled animation ticker to catch the 3D
@@ -3881,7 +3848,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         const affine=[(u.x-p.x)*sx,(u.y-p.y)*sy,(v.x-p.x)*sx,(v.y-p.y)*sy,p.x*sx,p.y*sy] as const;
         const projection=activeTableProjection(root);
         const height=getNativeAssetHeight(activePiece)+.035*Math.sqrt(Math.hypot(affine[0],affine[1])*Math.hypot(affine[2],affine[3]));
-        const matrix=projection&&root.dataset.nativePresented==='true'?cardAttachedProjection(projection,affine,height):'matrix('+affine.join(',')+')';
+        const matrix=projection&&(root.dataset.nativePresented==='true'||root.dataset.lockedBattle==='true')?cardAttachedProjection(projection,affine,root.dataset.lockedBattle==='true'?0:height):'matrix('+affine.join(',')+')';
         if(overlay.style.getPropertyValue('--card-attached-transform')!==matrix)overlay.style.setProperty('--card-attached-transform',matrix);
         overlay.style.visibility='visible';
       };
@@ -5810,6 +5777,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
       updateView.current();
     };
     const wheel=(event:WheelEvent)=>{
+      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true'){if(!onCardMenu(event.target))event.preventDefault();return;}
       if(heldPointer.current!==null){event.preventDefault();return;}
       // Action tray owns its own scroll; never zoom or pan the table
       // while scrolling the tray on a touchpad or with a mouse wheel.
@@ -5934,6 +5902,9 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           lastTap.current=null;
         }
       }
+      // Matchup perspective is locked. Card, drawer and die handlers above
+      // still own their pointer gestures; empty space never pans the board.
+      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true')return;
       // All modes track touch pointers, including Castle/Eye views.
       // A second finger always cancels any pending card move or stack
       // hold before the two touches can be mistaken for two card drags.
@@ -6047,6 +6018,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
           event.preventDefault();callbacks.current.onCardAction(card.id,key==='t'?'tap':'flip');return;
         }
       }
+      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true'&&['0','+','=','-'].includes(event.key)){event.preventDefault();return;}
       // Single-opponent focus shares the ordinary zoom and reset controls.
       // Castle is a separate multi-mat layout and keeps its fitted floor.
       if(viewRef.current.kind==='castle'){
@@ -6500,13 +6472,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
         if(e.key==='Escape')setCoinEditing(null);
       }}/>}
 
-    {state.kind==='tcg'&&actionScreenVisible&&
-      <div ref={node=>{
-        actionLcdRef.current=node;
-        if(node)layoutActionLcd(node,actionScreenLatest.current);
-      }} className="seneternal-action-lcd"
-      role="group" aria-label="Latest action with undo and redo"
-        onPointerDown={event=>event.stopPropagation()}>
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<FloatingReceiptDock root={mount.current.parentElement}>
         <button type="button" className="seneternal-action-lcd-button"
           onClick={onUndo} disabled={!canUndo}
           aria-label="Undo last action" title="Undo">
@@ -6537,7 +6503,7 @@ export default function TableCanvas({suspendRendering=false,tableMaterials,textu
             <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>
           </svg>
         </button>
-      </div>}
+      </FloatingReceiptDock>,mount.current.parentElement)}
 
     {dice3DError&&<div className="seneternal-dice-engine-error" role="alert">
       {dice3DError}<button onClick={()=>setDice3DError(null)}>Dismiss</button>

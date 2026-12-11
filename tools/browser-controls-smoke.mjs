@@ -782,8 +782,8 @@ try{
  await stage.waitFor({state:'visible'});
  try{await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);}
  catch(error){const info=await stage.evaluate(n=>({projection:n.dataset.cameraProjection,error:n.dataset.cameraError,host:document.querySelector('.pixi-host')?.getBoundingClientRect().toJSON(),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style')}));await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-projection.json',JSON.stringify(info,null,2));console.error('Camera diagnostics:',info);throw error;}
- assert.equal(await stage.getAttribute('data-camera-mode'),'tcg');
- await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='tcg');
+ assert.equal(await stage.getAttribute('data-camera-mode'),'free');
+ await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='free');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
  const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
  try{ await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
@@ -848,12 +848,11 @@ try{
    const a=matrix.transformPoint(new DOMPoint(w/2+100,h/2));
    return {applied:style.transform,inline:n.style.transform,is2D:matrix.is2D,perspective:Math.abs(matrix.m14)+Math.abs(matrix.m24),centerError:Math.hypot(p.x/p.w-w/2,p.y/p.w-h/2),vertical:Math.abs(q.y/q.w-p.y/p.w),horizontal:Math.abs(a.x/a.w-p.x/p.w)};
  });
- assert.ok(!projection.is2D&&projection.perspective>0&&projection.centerError<1&&projection.vertical>90&&projection.horizontal>100,'Camera projection/scale mismatch: '+JSON.stringify(projection));
+ assert.ok(!projection.is2D&&projection.perspective>0&&projection.centerError<1&&projection.vertical>70&&projection.horizontal>100,'Camera projection/scale mismatch: '+JSON.stringify(projection));
  await page.waitForTimeout(500);
  const idle=await stage.getAttribute('data-camera-frames');
  await page.waitForTimeout(500);
  assert.equal(await stage.getAttribute('data-camera-frames'),idle,'Idle perspective renderer continued drawing');
- await toggle.click();
  try{
   // A React mode label can update before the effect has adopted the canvas
   // and installed its new native pointer handlers. Wait for the applied mode.

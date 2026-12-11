@@ -147,6 +147,13 @@ export function cardAttachedProjection(p:TableProjection,a:readonly [number,numb
  const u=column(ax,ay,0,0),v=column(bx,by,0,0),o=column(tx,ty,height,1);
  return 'matrix3d('+[u[0],u[1],0,u[2],v[0],v[1],0,v[2],0,0,1,0,o[0],o[1],0,o[2]].join(',')+')';
 }
+/** Fixed arena lens: keep the existing complete matchup layout inside the
+ * viewport, with a wider near edge and receding opposing play area. */
+export function makeLockedBattleProjection(width:number,height:number):TableProjection{
+ const tilt=.46,distance=Math.max(1,height)*2.6;
+ const focalLength=distance*(1-Math.sin(tilt)*height/(2*distance))*.985;
+ return makeFreeTableProjection({width,height,eye:[width/2,height/2-distance*Math.sin(tilt),distance*Math.cos(tilt)],yaw:0,tilt,focalLength,referenceDistance:distance});
+}
 export type FloorSource=HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas;
 export type TableMaterialSurface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
 export type TableFloorSnapshot=TableMaterialSurface&{depth:number;light?:{texture:FloorSource;origin:CameraPoint;width:number;height:number};shadow?:{texture:FloorSource;origin:CameraPoint;width:number;height:number}};
@@ -174,5 +181,5 @@ export function tableCanvasRect(canvas:HTMLCanvasElement):DOMRect{
 export function tableLocalPointer(node:Element,x:number,y:number):CameraPoint{
  const host=node.closest('.pixi-host')??node;
  const p=active.get(host),r=host.getBoundingClientRect();
- return p&&(host as HTMLElement).dataset.nativePresented==='true'?unprojectTablePoint(p,x-r.left,y-r.top):{x:x-r.left,y:y-r.top};
+ return p&&((host as HTMLElement).dataset.nativePresented==='true'||(host as HTMLElement).dataset.lockedBattle==='true')?unprojectTablePoint(p,x-r.left,y-r.top):{x:x-r.left,y:y-r.top};
 }
