@@ -1,0 +1,9 @@
+{
+  "appId": "com.somniel.seneternal.preview",
+  "appName": "Seneternal Preview",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": true
+  }
+}
