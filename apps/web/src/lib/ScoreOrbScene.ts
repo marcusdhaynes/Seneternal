@@ -5,8 +5,10 @@ export type ScoreOrbEntry={seat:number;value:number;x:number;y:number;scale:numb
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
 const sources=new WeakMap<HTMLElement,Source>();
 export function setScoreOrbSource(host:HTMLElement,source:Source|null){if(source)sources.set(host,source);else sources.delete(host);}
-export const SCORE_ORB_RADIUS=34;
-export const SCORE_ORB_CENTER_Z=74;
+export const SCORE_ORB_RADIUS=40;
+export const SCORE_ORB_CENTER_Z=89;
+const ORB_SEAT_Z=SCORE_ORB_CENTER_Z-SCORE_ORB_RADIUS;
+const MIN_ORB_RADIUS_PX=17;
 export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const group=new THREE.Group();group.name='Physical player score globes';scene.add(group);
  // A sculpted mantel-clock profile, extruded into real timber furniture.
@@ -30,33 +32,35 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const ring=new THREE.TorusGeometry(24,1.6,8,48);
  const sphere=new THREE.SphereGeometry(SCORE_ORB_RADIUS,48,32);
  const glass=new THREE.ShaderMaterial({
-  transparent:true,depthWrite:false,side:THREE.FrontSide,
-  uniforms:{},
-  vertexShader:`varying vec3 vN;varying vec3 vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float f=pow(1.0-clamp(dot(n,normalize(vV)),0.0,1.0),2.5);float h=pow(max(0.0,dot(n,normalize(vec3(-.55,.65,1.0)))),24.0);float h2=pow(max(0.0,dot(n,normalize(vec3(.8,-.25,1.0)))),48.0);vec3 c=mix(vec3(.035,.52,.18),vec3(.68,1.0,.77),clamp(.72*f+.65*h+.5*h2,0.0,1.0));gl_FragColor=vec4(c,clamp(.22+.48*f+.28*h+.12*h2,0.0,.86));}`
+  transparent:true,depthWrite:false,depthTest:false,side:THREE.FrontSide,
+  uniforms:{orthographic:{value:0}},
+  vertexShader:`uniform float orthographic;varying vec3 vN;varying vec3 vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=orthographic>.5?vec3(0.0,0.0,1.0):normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
+  fragmentShader:`varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float f=pow(1.0-clamp(dot(n,normalize(vV)),0.0,1.0),2.5);float h=pow(max(0.0,dot(n,normalize(vec3(-.55,.65,1.0)))),24.0);float h2=pow(max(0.0,dot(n,normalize(vec3(.8,-.25,1.0)))),48.0);vec3 green=mix(vec3(.025,.34,.095),vec3(.10,.65,.24),1.0-f);vec3 c=mix(green,vec3(.72,1.0,.79),clamp(.5*f+.75*h+.5*h2,0.0,1.0));gl_FragColor=vec4(c,clamp(.68+.26*f+.18*h+.09*h2,0.0,.98));}`
  });
- const records=new Map<number,{root:THREE.Group;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null}>();
+ type RecordEntry={root:THREE.Group;orb:THREE.Group;shell:THREE.Mesh;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null};
+ const records=new Map<number,RecordEntry>();
  const mesh=(geometry:THREE.BufferGeometry,material:THREE.Material,parent:THREE.Group,z:number)=>{const m=new THREE.Mesh(geometry,material);m.position.z=z;parent.add(m);return m;};
  const make=(seat:number)=>{
   const root=new THREE.Group();root.name='P'+String(seat+1).padStart(2,'0')+' wooden score globe';
   mesh(foot,darkWood,root,2.5);mesh(step,wood,root,7);mesh(woodGeometry,wood,root,9);
   mesh(collar,brass,root,43);mesh(ring,brass,root,47);
-  const shell=mesh(sphere,glass,root,SCORE_ORB_CENTER_Z);shell.renderOrder=22;
+  const orb=new THREE.Group();orb.position.z=ORB_SEAT_Z;root.add(orb);
+  const shell=mesh(sphere,glass,orb,SCORE_ORB_RADIUS);shell.renderOrder=100;
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  const number=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:true,toneMapped:false}));
+  const number=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));
   // Camera-facing lettering is inside the actual sphere, not a DOM overlay.
-  number.position.z=SCORE_ORB_CENTER_Z;number.scale.set(64,64,1);number.renderOrder=23;root.add(number);group.add(root);
-  const record:{root:THREE.Group;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null}={root,number,canvas,map,value:null};records.set(seat,record);return record;
+  number.position.z=SCORE_ORB_RADIUS;number.scale.set(76,76,1);number.renderOrder=101;orb.add(number);group.add(root);
+  const record:RecordEntry={root,orb,shell,number,canvas,map,value:null};records.set(seat,record);return record;
  };
  const paint=(r:ReturnType<typeof make>,value:number)=>{
   if(r.value===value)return;r.value=value;
   const ctx=r.canvas.getContext('2d')!;ctx.clearRect(0,0,256,256);
-  const glow=ctx.createRadialGradient(128,128,10,128,128,117);glow.addColorStop(0,'#053b1bf5');glow.addColorStop(.63,'#064724d9');glow.addColorStop(.87,'#073a1d78');glow.addColorStop(1,'#153f3000');ctx.fillStyle=glow;ctx.fillRect(0,0,256,256);
+  // The glass itself supplies the circular background; never paint a flat disc over the sphere.
   const text=String(value);ctx.textAlign='center';ctx.textBaseline='middle';
   // Fill the internal display, rather than leaving a large transparent
   // margin around the digits. Measure real glyph widths for long scores.
-  let fontSize=208;ctx.font='800 '+fontSize+'px system-ui,sans-serif';
+  let fontSize=220;ctx.font='800 '+fontSize+'px system-ui,sans-serif';
   const width=ctx.measureText(text).width;if(width>218){fontSize=Math.floor(fontSize*218/width);ctx.font='800 '+fontSize+'px system-ui,sans-serif';}
   ctx.lineJoin='round';ctx.lineWidth=Math.max(4,fontSize*.065);ctx.strokeStyle='#032312';ctx.strokeText(text,128,128);
   ctx.fillStyle='#f5fff7';ctx.fillText(text,128,128);r.map.needsUpdate=true;
@@ -72,5 +76,28 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   host.dataset.scoreOrbCount=String(records.size);
   return JSON.stringify(entries);
  };
- return {sync,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere])g.dispose();for(const m of [wood,darkWood,brass,glass])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
+ const viewPoint=new THREE.Vector3();
+ const orient=(camera:THREE.Camera,height:number)=>{
+  const ortho=camera instanceof THREE.OrthographicCamera;
+  glass.uniforms.orthographic.value=ortho?1:0;
+  const ranked:{record:RecordEntry;depth:number}[]=[];
+  for(const r of records.values()){
+   // Keep the base fixed to the mat. Increase only the uniformly scaled
+   // sphere, from its seat, when distance would make its score unreadable.
+   viewPoint.copy(r.root.position);viewPoint.z+=SCORE_ORB_CENTER_Z*r.root.scale.z;
+   viewPoint.applyMatrix4(camera.matrixWorldInverse);
+   const depth=-viewPoint.z;
+   r.root.visible=ortho||depth>0;
+   if(!r.root.visible)continue;
+   const pxPerUnit=Math.abs(camera.projectionMatrix.elements[5])*height*.5/(ortho?1:Math.max(1,depth));
+   const naturalRadius=SCORE_ORB_RADIUS*r.root.scale.z*pxPerUnit;
+   const magnification=Math.max(1,Math.min(12,MIN_ORB_RADIUS_PX/Math.max(.01,naturalRadius)));
+   r.orb.scale.setScalar(magnification);
+   ranked.push({record:r,depth});
+  }
+  // Scores are intentionally legible over distant table assets. Sort the
+  // complete globes back-to-front rather than grouping shells and numbers.
+  ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i*2;record.number.renderOrder=101+i*2;});
+ };
+ return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere])g.dispose();for(const m of [wood,darkWood,brass,glass])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }
