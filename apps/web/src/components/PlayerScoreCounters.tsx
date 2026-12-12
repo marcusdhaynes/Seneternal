@@ -75,6 +75,10 @@ export default function PlayerScoreCounters(props:Props){
    handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);
    if(moved&&p&&event.type==='pointerup')latest.current.onAction({seat:s,action:'move',...p});
    if(event.type==='pointercancel')suppressReset.current=true;
+   // Pointer-up is authoritative even when capture or preventDefault
+   // suppresses a synthetic click. A drag never resets the score.
+   if(!moved&&event.type==='pointerup'){reset();suppressReset.current=true;}
+   try{if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}catch{}
    
   };
   handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
@@ -89,7 +93,7 @@ export default function PlayerScoreCounters(props:Props){
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>
      <button type="button" data-score-tab="plus" title="Increase score" aria-label="Increase player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:1})}>+</button>
-     <button type="button" data-score-tab="reset" title="Reset score and increment · drag to move counter" aria-label="Reset player score and increment" onPointerDown={start} onClick={reset}>↺</button>
+     <button type="button" data-score-tab="reset" title="Reset score and increment · drag to move counter" aria-label="Reset player score and increment" onPointerDown={start} onClick={e=>{if(e.detail===0){suppressReset.current=false;reset();}}}>↺</button>
     </div>}
    </div>;
   })}
