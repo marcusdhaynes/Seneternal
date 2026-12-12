@@ -5784,11 +5784,12 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       camera.current.panX+=dx;camera.current.panY+=dy;
       updateView.current();
     };
-    const wheel=(event:WheelEvent)=>{
+    const wheel=(event:WheelEvent,overScoreCounter=false)=>{
+      if(suspendedRef.current)return;
       if(heldPointer.current!==null){event.preventDefault();return;}
       // Action tray owns its own scroll; never zoom or pan the table
       // while scrolling the tray on a touchpad or with a mouse wheel.
-      if(onCardMenu(event.target))return;
+      if(!overScoreCounter&&onCardMenu(event.target))return;
       event.preventDefault();
       // Shift-scroll pans in every view; scroll/pinch zooms from the fitted minimum.
       const bounds=host.getBoundingClientRect();
@@ -6051,7 +6052,17 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     };
     const cancelCameraInput=()=>{cancelActiveDrag.current();handPointerCleanup.current();panPointer.current=null;pointers.current.clear();host.classList.remove('is-panning');cancelMatSettle();interruptFocus();};
     host.addEventListener('seneternal-camera-cancel-input',cancelCameraInput);
-    host.addEventListener('wheel',wheel,{passive:false});
+    const hostWheel=(event:WheelEvent)=>wheel(event);
+    // The score counter is a portal into the host's parent, not a canvas
+    // descendant. Its transparent drag surface must not swallow camera
+    // scrolling; the controls are not scrollable. Leave other HUDs alone.
+    const wheelParent=host.parentElement;
+    const scoreWheel=(event:WheelEvent)=>{
+      const target=event.target;
+      if(target instanceof Element&&!host.contains(target)&&target.closest('.seneternal-score-layer .seneternal-player-score'))wheel(event,true);
+    };
+    host.addEventListener('wheel',hostWheel,{passive:false});
+    wheelParent?.addEventListener('wheel',scoreWheel,{capture:true,passive:false});
     host.addEventListener('pointerdown',selectOpponent,true);
     window.addEventListener('pointermove',eyeMove,true);
     window.addEventListener('pointerup',eyeRelease,true);
@@ -6069,7 +6080,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
       cancelMatSettle();interruptFocus();focusMyMat.current=()=>{};focusOpponent.current=()=>{};resetCamera.current=()=>{};eyeTapHandler.current=()=>{};eyeHoldHandler.current=()=>{};castleTapHandler.current=()=>{};castleHoldHandler.current=()=>{};castleFocusHandler.current=()=>{};cycleOpponentHandler.current=()=>{};toggleRelationHandler.current=()=>{};
       host.removeEventListener('seneternal-camera-cancel-input',cancelCameraInput);
-      host.removeEventListener('wheel',wheel);
+      host.removeEventListener('wheel',hostWheel);
+      wheelParent?.removeEventListener('wheel',scoreWheel,true);
       host.removeEventListener('pointerdown',selectOpponent,true);
       cancelEyePress();window.removeEventListener('pointermove',eyeMove,true);window.removeEventListener('pointerup',eyeRelease,true);window.removeEventListener('pointercancel',eyeRelease,true);window.removeEventListener('blur',cancelEyePress);
       host.removeEventListener('pointerdown',down);
