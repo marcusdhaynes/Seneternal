@@ -519,6 +519,8 @@ try{
  const readDocks=()=>Promise.all([goldPanel.boundingBox(),receiptPanel.boundingBox(),mapPanel.boundingBox()]);
  await handPage.waitForFunction(()=>document.querySelectorAll('.seneternal-dock-junction-lock[aria-pressed="true"]').length===2);
  const beforeGroup=await readDocks();
+ const transitionEvidence=await handPage.evaluate(()=>['.seneternal-unified-dock','.seneternal-floating-receipt','.seneternal-table-minimap','.seneternal-dock-junction-lock'].map(selector=>{const node=document.querySelector(selector);const style=node&&getComputedStyle(node);return {selector,property:style?.transitionProperty,duration:style?.transitionDuration};}));
+ assert.ok(transitionEvidence.every(v=>v.property==='none'&&v.duration==='0s'),'Dock geometry must not interpolate, including under reduced motion: '+JSON.stringify(transitionEvidence));
  await dragDock(mapGrip,50,-30);
  const afterGroup=await readDocks();
  for(let i=0;i<3;i++){assert.ok(Math.abs(afterGroup[i].x-beforeGroup[i].x-50)<2&&Math.abs(afterGroup[i].y-beforeGroup[i].y+30)<2,'All locked panels must follow the minimap handle: '+JSON.stringify({beforeGroup,afterGroup,index:i}));}
