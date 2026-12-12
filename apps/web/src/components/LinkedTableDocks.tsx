@@ -110,6 +110,10 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
      overlay.appendChild(button);buttons.set(k,button);
     }
     if(button.getAttribute('aria-pressed')!==String(locked)){button.setAttribute('aria-pressed',String(locked));button.innerHTML=icon(locked);button.style.background=locked?'#6b4a30':'#302318';button.title=(locked?'Unlock':'Lock')+' adjoining panels';button.setAttribute('aria-label',button.title+' '+a+' and '+b);}
+    const segment=parseFloat(getComputedStyle(root).getPropertyValue('--seneternal-gold-control-size'))||34;
+    const diameter=20*segment/34;
+    write(button,'width',diameter+'px');write(button,'height',diameter+'px');
+    const glyph=button.querySelector('svg');if(glyph){glyph.style.width=12*segment/34+'px';glyph.style.height=12*segment/34+'px';}
     instant(button);write(button,'left',hit.x+'px');write(button,'top',hit.y+'px');
    }
    for(const [k,b] of buttons)if(!active.has(k)){b.remove();buttons.delete(k);}
@@ -123,6 +127,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    for(const n of nodes.values())instant(n);
    const gold=nodes.get('gold'),width=gold?Math.min(root.clientWidth-18,gold.getBoundingClientRect().width):Math.min(root.clientWidth-18,250);
    const receiptNode=nodes.get('receipt'),mapNode=nodes.get('map');
+   if(mapNode){const segment=parseFloat(getComputedStyle(root).getPropertyValue('--seneternal-gold-control-size'))||34;write(mapNode,'--map-segment',segment+'px');}
    if(receiptNode&&width>0)write(receiptNode,'width',width+'px');
    const gBox=gold?.getBoundingClientRect(),rBox=receiptNode?.getBoundingClientRect();
    const strip=mapNode?.dataset.scoreboard==='true';
