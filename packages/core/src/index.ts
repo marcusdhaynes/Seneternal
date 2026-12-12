@@ -1189,9 +1189,9 @@ export function validateCommand(state: GameState, command: Command): string | nu
     if(state.kind!=='tcg'||!Number.isInteger(s)||s<0||s>=SEATS)return 'Invalid score seat';
     if(state.players.length&&player?.seat!==s)return 'Only the seated player can edit their score';
     if(p.action==='adjust'){if(p.direction!==1&&p.direction!==-1)return 'Invalid score direction';}
-    else if(p.action==='unit'){if(typeof p.unit!=='number'||!Number.isSafeInteger(p.unit)||p.unit<1||p.unit>999999)return 'Invalid score unit';}
+    else if(p.action==='unit'){if(typeof p.unit!=='number'||!Number.isSafeInteger(p.unit)||p.unit<0||p.unit>999999)return 'Invalid score unit';}
     else if(p.action==='move'){if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>TCG_MAT_WIDTH/2||Math.abs(p.y)>TCG_MAT_HEIGHT/2+100)return 'Invalid score position';}
-    else return 'Invalid score action';
+    else if(p.action!=='reset')return 'Invalid score action';
     return null;
   }
   if (state.mode !== 'sandbox' && command.type !== 'SET_MODE' && command.type !== 'SET_CENTER_MERGE') {
@@ -2020,11 +2020,12 @@ export function applyCommand(state: GameState, command: Command): GameState {
     case 'PLAYER_SCORE':{
       const seat=Number(p.seat),old=playerScores?.[seat]??{value:0,unit:1};
       const next={...old};
-      if(p.action==='adjust')next.value=Math.max(-999999999,Math.min(999999999,old.value+old.unit*Number(p.direction)));
+      if(p.action==='adjust')next.value=Math.max(-999999999,Math.min(999999999,old.value+(old.unit||1)*Number(p.direction)));
       else if(p.action==='unit')next.unit=Number(p.unit);
+      else if(p.action==='reset'){next.value=0;next.unit=0;}
       else {next.x=Number(p.x);next.y=Number(p.y);}
       playerScores={...playerScores,[seat]:next};
-      message='P'+String(seat+1).padStart(2,'0')+(p.action==='adjust'?' Score: '+next.value:p.action==='unit'?' Score Unit: '+next.unit:' Score Counter Moved');
+      message='P'+String(seat+1).padStart(2,'0')+(p.action==='adjust'?' Score: '+next.value:p.action==='unit'?' Score Unit: '+(next.unit||'Blank'):p.action==='reset'?' Score Reset':' Score Counter Moved');
       break;
     }
     case 'SET_CENTER_MERGE':{
