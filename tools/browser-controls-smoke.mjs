@@ -470,6 +470,7 @@ try{
  // Opponent mode is now a fixed physical perspective. Wait for the
  // complete fitted layout, then prove wheel and keyboard cannot move it.
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.lockedBattle==='true',null,{polling:150});
+ await handPage.waitForFunction(()=>{const n=document.querySelector('.pixi-host>.seneternal-static-dice-3d');return n?.dataset.cameraSpace==='battle-perspective'&&getComputedStyle(n).transform==='none';},null,{timeout:30000,polling:150});
  await handPage.waitForTimeout(600);
  const lockedTransform=await host.getAttribute('data-camera-transform');
  const lockedProjection=await host.evaluate(n=>n.style.getPropertyValue('--battle-projection'));
@@ -550,6 +551,12 @@ try{
  await handPage.getByRole('button',{name:'Unlock adjoining panels gold and map',exact:true}).click();
  await handPage.getByRole('button',{name:'Unlock adjoining panels gold and receipt',exact:true}).click();
  console.log('PASS: live minimap grip, independent drag, edge snap, junction locks, linked move and resize');
+ // Exercise the same toggle event emitted by the grip and verify real layout.
+ const toggleScoreStrip=()=>handPage.locator('.table-world').evaluate(n=>n.dispatchEvent(new CustomEvent('seneternal-toggle-scoreboard')));
+ await toggleScoreStrip();
+ await handPage.waitForFunction(()=>{const g=document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect(),r=document.querySelector('.seneternal-floating-receipt')?.getBoundingClientRect(),m=document.querySelector('.seneternal-table-minimap'),cells=[...document.querySelectorAll('.seneternal-scoreboard-cell')].map(n=>n.getBoundingClientRect()),grip=m?.querySelector('.seneternal-minimap-grip')?.getBoundingClientRect();if(!g||!r||!m||!grip||m.dataset.scoreboard!=='true'||cells.length!==12)return false;const b=m.getBoundingClientRect();return Math.abs(b.width-g.width-r.width-4)<1&&Math.abs(b.height-g.height)<1&&cells.every(v=>Math.abs(v.top-cells[0].top)<1)&&cells[0].left>=grip.right-1&&Math.abs(grip.top+grip.height/2-b.top-b.height/2)<1;},null,{timeout:30000,polling:150});
+ await toggleScoreStrip();await waitDockWidths();
+ console.log('PASS: compact twelve-column scoreboard spans both control widths and aligns with the grip');
  assert.equal(await host.getAttribute('data-opponent-seat'),null);
  assert.equal(await handPage.locator('.focus-current').getAttribute('title'),'Me');
  // Select a different opponent directly from the overview.
