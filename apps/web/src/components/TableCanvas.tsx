@@ -2047,9 +2047,9 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       for(let s=0;s<12;s++){
         const p=tcgMatWorld(SCORE_ANCHOR.x,SCORE_ANCHOR.y,s),value=String(game.playerScores?.[s]?.value??0);
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-viewerTableRotation(seat));
-        const r=6.5*pixelRatio/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
-        ctx.fillStyle='#142e23';ctx.fill();ctx.strokeStyle=s===seat?'#f2d18e':'#b49762';ctx.lineWidth=.75*pixelRatio/scale;ctx.stroke();
-        ctx.fillStyle='#c6f8d8';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.min(8.5,18/Math.max(2,value.length))*pixelRatio/scale+'px system-ui,sans-serif';ctx.fillText(value,0,0,11*pixelRatio/scale);ctx.restore();
+        const r=9.5*pixelRatio/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
+        ctx.fillStyle='#142e23';ctx.fill();ctx.strokeStyle=s===seat?'#f2d18e':'#b49762';ctx.lineWidth=1*pixelRatio/scale;ctx.stroke();
+        ctx.fillStyle='#c6f8d8';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.min(13,30/Math.max(2,value.length))*pixelRatio/scale+'px system-ui,sans-serif';ctx.fillText(value,0,0,17*pixelRatio/scale);ctx.restore();
       }
     };
     frame=requestAnimationFrame(paint);return()=>cancelAnimationFrame(frame);
@@ -3298,7 +3298,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const {x,y}=preview??scoreLocalPosition(score);
         const p=tcgMatWorld(x,y,s),q=tcgMatWorld(x+1,y,s);
         const a=parent.toGlobal(new Point(p.x,p.y)),b=parent.toGlobal(new Point(q.x,q.y));
-        return {seat:s,value:score?.value??0,x:a.x,y:a.y,scale:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
+        return {seat:s,value:score?.value??0,unit:score?.unit??1,x:a.x,y:a.y,scale:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
       }).filter((v):v is NonNullable<typeof v>=>v!==null);
     }});
     const floorSprite=board.children.find(n=>n.label==='canonical-floor-texture') as TilingSprite|undefined;
