@@ -467,17 +467,23 @@ try{
  const opponentMat=tcgMatOrigin(6);
  await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
- // Opponent mode is now a fixed physical perspective. Wait for the
- // complete fitted layout, then prove wheel and keyboard cannot move it.
+ // Opposing view keeps the perspective locked, while magnification is
+ // anchored to the cursor rather than the center of the play area.
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.lockedBattle==='true',null,{polling:150});
  await handPage.waitForFunction(()=>{const n=document.querySelector('.pixi-host>.seneternal-static-dice-3d');return n?.dataset.cameraSpace==='battle-perspective'&&getComputedStyle(n).transform==='none';},null,{timeout:30000,polling:150});
  await handPage.waitForTimeout(600);
  const lockedTransform=await host.getAttribute('data-camera-transform');
  const lockedProjection=await host.evaluate(n=>n.style.getPropertyValue('--battle-projection'));
- await handPage.mouse.move(640,450);await handPage.mouse.wheel(0,3000);await handPage.keyboard.press('-');await handPage.keyboard.press('0');
+ const pointer={x:640,y:450};
+ const anchored=await host.evaluate(async(n,p)=>{const {tableLocalPointer}=await import('/src/lib/tableCameraProjection.ts');const a=tableLocalPointer(n,p.x,p.y),[x,y,sx,sy]=n.dataset.cameraTransform.split(',').map(Number);return {x:(a.x-x)/sx,y:(a.y-y)/sy};},pointer);
+ await handPage.mouse.move(pointer.x,pointer.y);await handPage.mouse.wheel(0,-120);
+ await handPage.waitForFunction(old=>document.querySelector('.pixi-host')?.dataset.cameraTransform!==old,lockedTransform);
+ const afterAnchor=await host.evaluate(async(n,p)=>{const {tableLocalPointer}=await import('/src/lib/tableCameraProjection.ts');const a=tableLocalPointer(n,p.x,p.y),[x,y,sx,sy]=n.dataset.cameraTransform.split(',').map(Number);return {x:(a.x-x)/sx,y:(a.y-y)/sy};},pointer);
+ assert.ok(Math.hypot(afterAnchor.x-anchored.x,afterAnchor.y-anchored.y)<1,'Opposing scroll must preserve the point below the pointer');
  assert.equal(await host.getAttribute('data-table-view'),'versus');
- assert.equal(await host.getAttribute('data-camera-transform'),lockedTransform);
  assert.equal(await host.evaluate(n=>n.style.getPropertyValue('--battle-projection')),lockedProjection);
+ await handPage.keyboard.press('0');
+ await handPage.waitForFunction(old=>{const n=document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',').map(Number),b=old.split(',').map(Number);return n&&Math.abs(n[2]-b[2])<.0001;},lockedTransform);
  await handPage.locator('.focus-current').click();
  await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
  await settleCamera('self');await overview();
@@ -487,6 +493,12 @@ try{
  await grip.focus();await handPage.keyboard.press('Enter');
  const sizeSlider=handPage.getByRole('slider',{name:'Gold controls size'});
  await sizeSlider.waitFor({state:'visible'});
+ const fixedGoldDimensions=()=>handPage.evaluate(()=>['.seneternal-unified-dock','.seneternal-floating-receipt','.seneternal-table-minimap'].map(selector=>{const b=document.querySelector(selector).getBoundingClientRect();return [b.width,b.height];}));
+ const goldBeforeSettings=await fixedGoldDimensions();
+ await grip.focus();await handPage.keyboard.press('Enter');await sizeSlider.waitFor({state:'hidden'});
+ assert.deepEqual(await fixedGoldDimensions(),goldBeforeSettings,'Closing gold sizing settings must not change any dock dimensions');
+ await grip.focus();await handPage.keyboard.press('Enter');await sizeSlider.waitFor({state:'visible'});
+ assert.deepEqual(await fixedGoldDimensions(),goldBeforeSettings,'Opening gold sizing settings must not change any dock dimensions');
  const sliderBefore=Number(await sizeSlider.inputValue());
  await sizeSlider.focus();await handPage.keyboard.press(sliderBefore<46?'ArrowUp':'ArrowDown');
  await handPage.waitForFunction(before=>Number(document.querySelector('.gold-size-floating input')?.value)!==before,sliderBefore,{polling:150});
