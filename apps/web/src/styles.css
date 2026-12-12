@@ -5322,3 +5322,17 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-score-layer [data-score-tab="unit"]{display:block;appearance:none;border:1px solid #f3d597;box-shadow:inset 0 1px 3px #38200880;outline:none;background:linear-gradient(#805524,#b58543);color:#fff0c7;text-shadow:0 1px 1px #211307;font-size:11px;cursor:text}
 .seneternal-score-layer [data-score-tab="unit"]:focus{background:#f5dba0;color:#29190b;text-shadow:none}
 .seneternal-score-layer [data-score-tab="minus"],.seneternal-score-layer [data-score-tab="plus"]{font-weight:900;color:#211406;text-shadow:0 1px 0 #ffe3a5}
+
+/* Every instrument uses the same proportional sizing, including its glyphs. */
+.table-world .seneternal-unified-dock .seneternal-card-mode-hud button>svg,.table-world .seneternal-floating-receipt .seneternal-action-lcd-button>svg{width:calc(var(--dock-segment)*.5);height:calc(var(--dock-segment)*.5)}
+.table-world .seneternal-unified-dock .seneternal-chat-grip,.table-world .seneternal-floating-receipt .seneternal-receipt-grip{width:calc(var(--dock-segment)*.53);flex-basis:calc(var(--dock-segment)*.53)}
+.table-world .seneternal-chat-grip svg,.table-world .seneternal-receipt-grip svg{width:calc(var(--dock-segment)*.44);height:calc(var(--dock-segment)*.44)}
+.table-world .seneternal-floating-receipt .seneternal-action-lcd-display{font-size:calc(var(--dock-segment)*.41);padding-inline:calc(var(--dock-segment)*.176)}
+.seneternal-table-minimap .seneternal-minimap-grip{width:calc(var(--map-segment,34px)*.53)!important;height:calc(var(--map-segment,34px)*.53)!important}
+.seneternal-minimap-grip svg{width:calc(var(--map-segment,34px)*.44);height:calc(var(--map-segment,34px)*.44)}
+.seneternal-minimap-content[data-scoreboard=true] .seneternal-scoreboard{inset:0 0 0 calc(var(--map-segment,34px)*.53)}
+.seneternal-table-minimap[data-scoreboard=true] .seneternal-scoreboard-cell{gap:calc(var(--map-segment,34px)*.055);border-width:calc(var(--map-segment,34px)/34);border-radius:calc(var(--map-segment,34px)*.088)}
+.seneternal-table-minimap[data-scoreboard=true] .seneternal-scoreboard-cell span{font-size:min(43cqi,calc(var(--map-segment,34px)*.324));line-height:1}
+.seneternal-table-minimap[data-scoreboard=true] .seneternal-scoreboard-cell strong{font-size:min(var(--score-font-width,67cqi),calc(var(--map-segment,34px)*.5));line-height:1}
+.seneternal-scoreboard-grid{gap:calc(var(--map-segment,34px)/34)}
+.seneternal-scoreboard-cell.is-inactive{filter:saturate(.45) brightness(.86)}
