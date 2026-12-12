@@ -1,6 +1,6 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {chromium} from 'playwright';import {RADIAL_ACTIONS} from '../apps/web/src/lib/radialWheel.ts';
-import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgDropZone,tcgMatOrigin,viewerTableRotation,BOARD_CENTER,TABLE_APOTHEM,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,TCG_MAT_HEIGHT} from '../packages/core/src/index.ts';
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','5173','--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
@@ -465,11 +465,32 @@ try{
  await scoreUnit.fill('2000',{timeout:scoreActionTimeout});await scoreUnit.press('Enter',{timeout:scoreActionTimeout});
  await expectScore(0,2000);
  await scorePlus.click({timeout:scoreActionTimeout});await expectScore(2000,2000);
+ await handPage.waitForFunction(()=>document.querySelector('.seneternal-floating-receipt .seneternal-action-lcd-display')?.textContent==='P01 Score: 2000',null,{timeout:scoreActionTimeout,polling:150});
  await scoreMinus.click({timeout:scoreActionTimeout});await expectScore(0,2000);
  await scorePlus.click({timeout:scoreActionTimeout});await expectScore(2000,2000);
  await scoreReset.click({timeout:scoreActionTimeout});await expectScore(0,0);
  assert.equal(await scoreUnit.inputValue(),'','Reset must leave the increment visibly blank');
  console.log('PASS: projected brass controls accept increment, add, subtract and reset through real pointer targets');
+ // Drag the reset plaque itself, which is also a physical drag handle.
+ // Use the actual projected screen coordinates and persisted reducer state.
+ const homeGrip=await scoreReset.boundingBox();assert.ok(homeGrip);
+ const homePointer={x:homeGrip.x+homeGrip.width/2,y:homeGrip.y+homeGrip.height/2};
+ await handPage.mouse.move(homePointer.x,homePointer.y);
+ assert.ok(await handPage.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('[data-score-tab="reset"]')!==null,homePointer),'Counter grip must be exposed');
+ await handPage.mouse.down();
+ await handPage.mouse.move(homePointer.x+180,homePointer.y,{steps:8});
+ await handPage.mouse.up();
+ const scorePosition=()=>handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]);
+ await handPage.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]?.x??0)>60,null,{timeout:scoreActionTimeout,polling:150});
+ const relocated=await scorePosition();assert.equal(relocated.value,0);assert.equal(relocated.unit,0);
+ await handPage.waitForFunction(x=>{const b=document.querySelector('[data-score-tab="reset"]')?.getBoundingClientRect();return b&&Math.abs(b.left+b.width/2-x)>70;},homePointer.x,{timeout:scoreActionTimeout,polling:150});
+ assert.deepEqual(await scorePosition(),relocated,'Counter must persist at its free drop position after pointer release');
+ console.log('PASS: score counter moves freely and remains at its saved off-anchor position');
+ const movedGrip=await scoreReset.boundingBox();assert.ok(movedGrip);
+ await handPage.mouse.move(movedGrip.x+movedGrip.width/2,movedGrip.y+movedGrip.height/2);
+ await handPage.mouse.down();await handPage.mouse.move(homePointer.x,homePointer.y,{steps:8});await handPage.mouse.up();
+ await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.x===0&&p?.y===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});
+ console.log('PASS: score counter snaps exactly to home only when dropped nearby');
  // The score controls are HTML overlays within the tabletop host; verify wheel gestures
  // on its real control surface also reach the tabletop camera.
  const plusRect=await scorePlus.boundingBox();assert.ok(plusRect);
