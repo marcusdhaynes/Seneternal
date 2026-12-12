@@ -5276,7 +5276,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-scoreboard-cell span{color:#d5b982;font:600 9px/1 system-ui,sans-serif;letter-spacing:.04em}
 .seneternal-scoreboard-cell strong{color:#b8f4d3;font:700 clamp(10px,calc(var(--seneternal-gold-control-size,34px)*.36),17px)/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .seneternal-scoreboard-cell.is-local{border-color:#e5c587;background:linear-gradient(#355641,#163125)}
-.seneternal-score-layer{position:absolute;inset:0;z-index:117;pointer-events:none;overflow:hidden}
+.seneternal-score-layer{position:absolute;inset:0;z-index:79;pointer-events:none;overflow:hidden}
 .seneternal-player-score{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:center;gap:3px;visibility:hidden;pointer-events:none;transition:none!important}
 .seneternal-score-face{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;width:42px;height:42px;border:2px solid #b49762;border-radius:50%;background:radial-gradient(ellipse at 45% 30%,#345b44,#142b21 68%,#101b15);box-shadow:0 2px 6px #000b,inset 0 0 0 2px #291d14,inset 0 0 9px #081b13;color:#b8f4d3;overflow:hidden;pointer-events:none}
 .seneternal-score-face small{font:600 8px/1 system-ui,sans-serif;color:#d4b680;letter-spacing:.04em}
