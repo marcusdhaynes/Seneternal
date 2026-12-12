@@ -9,7 +9,8 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type React
 import {createPortal} from 'react-dom';
 import FloatingReceiptDock from './FloatingReceiptDock';
 import LinkedTableDocks from './LinkedTableDocks';
-import PlayerScoreCounters from './PlayerScoreCounters';
+import PlayerScoreCounters,{SCORE_ANCHOR} from './PlayerScoreCounters';
+import {setScoreOrbSource} from '../lib/ScoreOrbScene';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
@@ -1984,6 +1985,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
   const controlReferencePixels=useRef<number|null>(null);
   const session=useRef<{app:Application;scene:Container;board:Container}|null>(null);
   const minimapCanvas=useRef<HTMLCanvasElement>(null);
+  const scoreDragPreview=useRef<{seat:number;x:number;y:number}|null>(null);
   const [scoreboardOpen,setScoreboardOpen]=useState(false);
   useEffect(()=>{const root=mount.current?.parentElement;if(!ready||!root)return;const toggle=()=>setScoreboardOpen(v=>!v);root.addEventListener('seneternal-toggle-scoreboard',toggle);return()=>root.removeEventListener('seneternal-toggle-scoreboard',toggle);},[ready]);
   useEffect(()=>{
@@ -2040,7 +2042,16 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         }
         ctx.restore();
       }
+      // Score dots occupy a fixed central anchor in front of each mat.
+      // Undo the table's rotation for the numbers themselves.
       ctx.restore();
+      for(let s=0;s<12;s++){
+        const p=tcgMatWorld(SCORE_ANCHOR.x,SCORE_ANCHOR.y,s),value=String(game.playerScores?.[s]?.value??0);
+        ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-viewerTableRotation(seat));
+        const r=5.5/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
+        ctx.fillStyle='#142e23';ctx.fill();ctx.strokeStyle=s===seat?'#f2d18e':'#b49762';ctx.lineWidth=.75/scale;ctx.stroke();
+        ctx.fillStyle='#c6f8d8';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.min(7.5,15/Math.max(2,value.length))/scale+'px system-ui,sans-serif';ctx.fillText(value,0,0,9/scale);ctx.restore();
+      }
     };
     frame=requestAnimationFrame(paint);return()=>cancelAnimationFrame(frame);
   },[ready,state.kind,seat,scoreboardOpen]);
@@ -3278,6 +3289,19 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     // Expose the exact existing twelve-sided table footprint and original
     // rim material to the native mesh renderer. No parallel game scene.
     const solidHost=mount.current;
+    if(solidHost)setScoreOrbSource(solidHost,{app,read:()=>{
+      if(board.destroyed||currentState.current.kind!=='tcg')return [];
+      return Array.from({length:12},(_,s)=>{
+        if(seatGroups&&!seatGroups.has(s))return null;
+        const parent=seatGroups?.get(s)??board;if(parent.destroyed||!parent.visible)return null;
+        const score=currentState.current.playerScores?.[s];
+        const preview=scoreDragPreview.current?.seat===s?scoreDragPreview.current:null;
+        const x=preview?.x??score?.x??SCORE_ANCHOR.x,y=preview?.y??score?.y??SCORE_ANCHOR.y;
+        const p=tcgMatWorld(x,y,s),q=tcgMatWorld(x+1,y,s);
+        const a=parent.toGlobal(new Point(p.x,p.y)),b=parent.toGlobal(new Point(q.x,q.y));
+        return {seat:s,value:score?.value??0,x:a.x,y:a.y,scale:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
+      }).filter((v):v is NonNullable<typeof v>=>v!==null);
+    }});
     const floorSprite=board.children.find(n=>n.label==='canonical-floor-texture') as TilingSprite|undefined;
     const rimSprite=board.children.find(n=>n.label==='canonical-rim-texture') as TilingSprite|undefined;
     const feltSprite=board.children.find(n=>n.label==='canonical-table-texture') as TilingSprite|undefined;
@@ -4556,7 +4580,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
     return ()=>{
-      if(solidHost){toggleFloor(false);setNativeAssetSource(solidHost,null);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
+      if(solidHost){toggleFloor(false);setScoreOrbSource(solidHost,null);setNativeAssetSource(solidHost,null);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
       syncCameraArtwork.current=()=>{};
       session.current?.app.ticker.remove(syncCardArtwork);
       app.ticker.remove(motionTick);window.removeEventListener(MOTION_EVENT,receiveMotion);
@@ -6536,7 +6560,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       }}/>}
 
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" role="group" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><button type="button" className="seneternal-minimap-grip" aria-label="Move minimap; Enter to dock above gold controls" title="Drag to move · double-click or hold to switch scores" aria-pressed={scoreboardOpen} style={{position:'absolute',top:3,left:3,zIndex:2,display:'grid',placeItems:'center',width:18,height:18,padding:0,border:0,borderRadius:3,background:'transparent',color:'#b59b70',cursor:'grab',touchAction:'none',pointerEvents:'auto'}}><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.75"/>))}</svg></button><div className="seneternal-minimap-content" data-scoreboard={scoreboardOpen}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/><div className="seneternal-scoreboard" aria-hidden={!scoreboardOpen}><div className="seneternal-scoreboard-grid">{Array.from({length:12},(_,s)=><div key={s} className={'seneternal-scoreboard-cell'+(s===seat?' is-local':'')} title={state.players.find(p=>p.seat===s)?.name??'Seat '+(s+1)}><span>P{String(s+1).padStart(2,'0')}</span><strong>{state.playerScores?.[s]?.value??0}</strong></div>)}</div></div></div></div>,mount.current.parentElement)}
-    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore}
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore} onPreview={p=>{scoreDragPreview.current=p;staticDice3D.current?.sync(true);}}
       project={(s,p)=>{
         const current=session.current,root=mount.current?.parentElement;if(!current||!root)return null;
         const group=duelLayers.current;if(group&&!group.has(s))return null;
