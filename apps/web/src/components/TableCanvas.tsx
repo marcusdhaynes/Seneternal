@@ -11,6 +11,7 @@ import FloatingReceiptDock from './FloatingReceiptDock';
 import LinkedTableDocks from './LinkedTableDocks';
 import PlayerScoreCounters,{SCORE_ANCHOR,scoreLocalPosition} from './PlayerScoreCounters';
 import {setScoreOrbSource} from '../lib/ScoreOrbScene';
+import {fitScoreBattlefield,battleBaseScale} from '../lib/battlefieldScoreFit';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
@@ -134,7 +135,7 @@ import {customFloorTexture,preloadCustomFloorTexture,preloadEmeraldFeltTexture,p
 import {tossCoin3D} from '../lib/Coin3D';
 import {prepareCoinArtwork,clearPreparedCoinFlights} from '../lib/Coin3D';
 import {actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
-import {fitMatAttachedRadial,fitSelfMatWithHud,fitBattleRadialZoom,
+import {fitMatAttachedRadial,fitSelfMatWithHud,
   EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
@@ -145,7 +146,7 @@ import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
-import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
+import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,oneOnOneMatchupLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
 interface Props{onPlayerScore:(payload:Record<string,unknown>)=>void;suspendRendering?:boolean;tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;heldHandPrefs?:HeldHandPrefs;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onMoveToDeck:(ids:string[],bottom:boolean)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};onFocusChange?:(kind:'me'|'single'|'multiple',view:EyeView['kind'])=>void;remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
@@ -1281,6 +1282,8 @@ function drawTcgMats(
 /** Reframe arbitrary opponent into the opposing (top) position without
  * changing a single game coordinate. Pieces remain logically at their seats.
  */
+// The divider is a world-plane anchor, so zoom and pan move it with the mats.
+const battleDividerOffsets=new WeakMap<Container,number>();
 function makeDuelSeatLayers(
   board:Container,viewerSeat:number,opponentSeat:number|null,
   relations:Readonly<Record<number,OpponentRelation>>,castleActive:boolean,
@@ -1297,6 +1300,15 @@ function makeDuelSeatLayers(
       castleMode==='focus'?focused:{ally:null,enemy:null},
       viewport,SCORE_BATTLEFIELD_PADDING,selectedEnemy)
     :oneOnOneMatchupLayout(viewerSeat,opponentSeat!,relations,SCORE_BATTLEFIELD_PADDING);
+  // Keep the existing role/focus selection, but fit the visible seats
+  // against the real angled camera rather than symmetric overhead padding.
+  const shown=[...layout.mats.keys()];
+  const near=[viewerSeat,...shown.filter(s=>s!==viewerSeat&&castleActive&&relations[s]==='ally')];
+  const far=shown.filter(s=>!near.includes(s));
+  const packed=fitScoreBattlefield(viewport.width,viewport.height,near,far,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18);
+  const fitted=new Map(packed.mats.map(p=>[p.seat,p]));
+  const rotation=viewerTableRotation(viewerSeat),cos=Math.cos(rotation),sin=Math.sin(rotation);
+  battleDividerOffsets.set(board,(packed.dividerPlaneY-viewport.height/2)/packed.baseScale);
   // Render the viewer last so Eye/Castle controls stay on top.
   const order=[...layout.mats.keys()].filter(seat=>seat!==viewerSeat);
   order.push(viewerSeat);
@@ -1305,9 +1317,16 @@ function makeDuelSeatLayers(
     const target=layout.mats.get(which)!;
     const group=new Container();
     group.pivot.set(origin.x,origin.y);
-    group.position.set(target.x,target.y);
+    const fit=fitted.get(which);
+    if(fit){
+      const x=(fit.x-viewport.width/2)/packed.baseScale,y=(fit.y-viewport.height/2)/packed.baseScale;
+      group.position.set(BOARD_CENTER+x*cos+y*sin,BOARD_CENTER-x*sin+y*cos);
+      group.scale.set(fit.scale/packed.baseScale);
+    }else{
+      group.position.set(target.x,target.y);
+      group.scale.set('scale' in target&&typeof target.scale==='number'?target.scale:1);
+    }
     group.rotation=target.rotation;
-    group.scale.set('scale' in target&&typeof target.scale==='number'?target.scale:1);
     board.addChild(group);layers.set(which,group);
   }
   return layers;
@@ -3081,7 +3100,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           ?{panX:c.panX,panY:c.panY}:clampTablePan(c.panX,c.panY,c.zoom,w,h);
         c.panX=bounded.panX;c.panY=bounded.panY;
         if(battleDividerRef.current)
-          battleDividerRef.current.style.transform=`translateY(calc(-50% + ${c.panY}px))`;
+          battleDividerRef.current.style.transform=`translateY(calc(-50% + ${c.panY+(battleDividerOffsets.get(board)??0)*scale}px))`;
         scene.scale.set(scale);
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
         const cameraTransform=[scene.x,scene.y,scene.scale.x,scene.scale.y].join(',');
@@ -5409,32 +5428,10 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const w=host.clientWidth,h=host.clientHeight;
       if(w<=0||h<=0)return;
       const fit=Math.min(w/(TABLE_VIEW_RADIUS*2),h/(TABLE_VIEW_RADIUS*2));
-      // Fit the two player halves without stretching cards, including the
-      // half-overhanging navigation circles centered ON the mat borders.
-      const selected=viewRef.current.opponent;
-      if(selected===null&&viewRef.current.kind!=='castle')return;
-      if(viewRef.current.kind==='castle'){
-        // Zoom depends ONLY on screen size, never on ally count or Castle
-        // mode; the player's mat remains unscaled and fixed on the left.
-        const layout=castleGridLayout(seatRef.current,relationsRef.current,
-          viewRef.current.castleMode==='single'?'single':'all',
-          viewRef.current.opponent,{width:w,height:h},SCORE_BATTLEFIELD_PADDING);
-        const fitted=fitBattleRadialZoom(layout.cameraScale,h,
-          TCG_MAT_WIDTH,TCG_MAT_HEIGHT,'castle');
-        battleMinZoom.current=fitted/fit;
-        animateTo(battleMinZoom.current,0,0);
-        return;
-      }
-      const lineup=oneOnOneMatchupLayout(seatRef.current,selected!,relationsRef.current,SCORE_BATTLEFIELD_PADDING);
-      // Account for the FULL PLAY 03 circle hit radius, plus a minimal
-      // 3-unit safety clearance, equally on all four sides of each mat.
-      // This also gives both battlefield halves breathing room at the divider.
-      const bounds=battlefieldFitBounds(lineup.columns,SCORE_BATTLEFIELD_PADDING,true);
-      const heightScale=h/bounds.height;
-      const widthScale=w/bounds.width;
-      const fitted=fitBattleRadialZoom(Math.min(heightScale,widthScale),h,
-        TCG_MAT_WIDTH,TCG_MAT_HEIGHT,'eye');
-      battleMinZoom.current=fitted/fit;
+      if(viewRef.current.opponent===null&&viewRef.current.kind!=='castle')return;
+      // Individual seat layers already contain the maximum projected fit.
+      // The camera restores that reference scale without extra outer margins.
+      battleMinZoom.current=battleBaseScale(h,TCG_MAT_HEIGHT)/fit;
       animateTo(battleMinZoom.current,0,0);
     };
     cycleOpponentHandler.current=(direction,sourceSeat)=>{
@@ -6378,7 +6375,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
   });
   const cardTabsFor=(item:TableObject)=>{const stack=cardStackMembers(state,item.id);const shuffleSide='top-left';return ([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]);};
   return <div ref={mount} className="pixi-host" inert={suspendRendering||undefined} style={suspendRendering?{visibility:"hidden",pointerEvents:"none"}:undefined} data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
-    {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY}px))`}} aria-hidden="true"/>}
+    {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY+(session.current?battleDividerOffsets.get(session.current.board)??0:0)*(session.current?.scene.scale.x??1)}px))`}} aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
       const items:SharedCardPreview[]=remoteReveal?remoteReveal.cards:(peekIds.length?peekIds:[cardPeek!]).map(id=>state.objects.find(o=>o.id===id)).filter((o):o is TableObject=>!!o&&['card','deck'].includes(o.kind)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
       if(!items.length)return null;
