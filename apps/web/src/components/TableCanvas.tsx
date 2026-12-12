@@ -9,7 +9,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type React
 import {createPortal} from 'react-dom';
 import FloatingReceiptDock from './FloatingReceiptDock';
 import LinkedTableDocks from './LinkedTableDocks';
-import PlayerScoreCounters,{SCORE_ANCHOR,scoreLocalPosition} from './PlayerScoreCounters';
+import PlayerScoreCounters,{scoreLocalPosition} from './PlayerScoreCounters';
 import {setScoreOrbSource} from '../lib/ScoreOrbScene';
 import {fitScoreBattlefield,battleBaseScale} from '../lib/battlefieldScoreFit';
 import CoinColorPicker from './CoinColorPicker';
@@ -2063,11 +2063,12 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         }
         ctx.restore();
       }
-      // Score dots occupy a fixed central anchor in front of each mat.
+      // Score dots follow their actual persisted or preview position.
       // Undo the table's rotation for the numbers themselves.
       ctx.restore();
       for(let s=0;s<12;s++){
-        const p=tcgMatWorld(SCORE_ANCHOR.x,SCORE_ANCHOR.y,s),value=String(game.playerScores?.[s]?.value??0);
+        const local=scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(game.playerScores?.[s]);
+        const p=tcgMatWorld(local.x,local.y,s),value=String(game.playerScores?.[s]?.value??0);
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-viewerTableRotation(seat));
         const r=9.5*pixelRatio/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
         ctx.fillStyle='#142e23';ctx.fill();ctx.strokeStyle=s===seat?'#f2d18e':'#b49762';ctx.lineWidth=1*pixelRatio/scale;ctx.stroke();
@@ -6543,8 +6544,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           tabIndex={0} aria-label="Open complete action receipt"
           onClick={onOpenReceipt}
           onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onOpenReceipt();}}}
-          title="Open complete action receipt">
-          <span>{(showDiceSelection&&selectionReadout)||latestAction}</span>
+          title={(showDiceSelection&&selectionReadout)||latestAction}>
+          <span aria-live="polite">{(showDiceSelection&&selectionReadout)||latestAction}</span>
         </div>
         {(selectionReadout||dicePointer.current)&&<button type="button" className="seneternal-action-lcd-roll" title="Throw selected dice"
           onClick={()=>{const die=DICE_TYPES.find(s=>diceQuantities[s]);
