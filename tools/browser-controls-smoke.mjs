@@ -486,8 +486,14 @@ try{
  await handPage.waitForFunction(x=>{const b=document.querySelector('[data-score-tab="reset"]')?.getBoundingClientRect();return b&&Math.abs(b.left+b.width/2-x)>70;},homePointer.x,{timeout:scoreActionTimeout,polling:150});
  assert.deepEqual(await scorePosition(),relocated,'Counter must persist at its free drop position after pointer release');
  console.log('PASS: score counter moves freely and remains at its saved off-anchor position');
+ // Wait for the exact relocated plaque transform, not merely any partial
+ // displacement. A stale bounding box can hit the adjacent orb instead.
+ const expectedGrip={x:homePointer.x+relocated.x*selfTransform[2],y:homePointer.y+(relocated.y+TCG_MAT_HEIGHT/2+23)*selfTransform[3]};
+ await handPage.waitForFunction(({x,y})=>{const el=document.querySelector('[data-score-tab="reset"]'),b=el?.getBoundingClientRect();return b&&Math.hypot(b.left+b.width/2-x,b.top+b.height/2-y)<2&&document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===el;},expectedGrip,{timeout:scoreActionTimeout,polling:150});
  const movedGrip=await scoreReset.boundingBox();assert.ok(movedGrip);
- await handPage.mouse.move(movedGrip.x+movedGrip.width/2,movedGrip.y+movedGrip.height/2);
+ const movedPointer={x:movedGrip.x+movedGrip.width/2,y:movedGrip.y+movedGrip.height/2};
+ await handPage.mouse.move(movedPointer.x,movedPointer.y);
+ assert.ok(await handPage.evaluate(({x,y})=>document.elementFromPoint(x,y)===document.querySelector('[data-score-tab="reset"]'),movedPointer),'Return drag must grab the same settled reset plaque');
  await handPage.mouse.down();await handPage.mouse.move(homePointer.x,homePointer.y,{steps:8});await handPage.mouse.up();
  await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.x===0&&p?.y===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});
  console.log('PASS: score counter snaps exactly to home only when dropped nearby');
@@ -535,23 +541,29 @@ try{
  const opponentMat=tcgMatOrigin(6);
  await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
- // Opposing view keeps the perspective locked, while magnification is
- // anchored to the cursor rather than the center of the play area.
+ // Single-opponent view is a fixed equal-size fit. Neither wheel nor
+ // keyboard magnification may change its camera or divider.
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.lockedBattle==='true',null,{polling:150});
  await handPage.waitForFunction(()=>{const n=document.querySelector('.pixi-host>.seneternal-static-dice-3d');return n?.dataset.cameraSpace==='battle-perspective'&&getComputedStyle(n).transform==='none';},null,{timeout:30000,polling:150});
  await handPage.waitForTimeout(600);
  const lockedTransform=await host.getAttribute('data-camera-transform');
  const lockedProjection=await host.evaluate(n=>n.style.getPropertyValue('--battle-projection'));
- const pointer={x:640,y:450};
- const anchored=await host.evaluate(async(n,p)=>{const {tableLocalPointer}=await import('/src/lib/tableCameraProjection.ts');const a=tableLocalPointer(n,p.x,p.y),[x,y,sx,sy]=n.dataset.cameraTransform.split(',').map(Number);return {x:(a.x-x)/sx,y:(a.y-y)/sy};},pointer);
- await handPage.mouse.move(pointer.x,pointer.y);await handPage.mouse.wheel(0,-120);
- await handPage.waitForFunction(old=>document.querySelector('.pixi-host')?.dataset.cameraTransform!==old,lockedTransform);
- const afterAnchor=await host.evaluate(async(n,p)=>{const {tableLocalPointer}=await import('/src/lib/tableCameraProjection.ts');const a=tableLocalPointer(n,p.x,p.y),[x,y,sx,sy]=n.dataset.cameraTransform.split(',').map(Number);return {x:(a.x-x)/sx,y:(a.y-y)/sy};},pointer);
- assert.ok(Math.hypot(afterAnchor.x-anchored.x,afterAnchor.y-anchored.y)<1,'Opposing scroll must preserve the point below the pointer');
+ const dividerBefore=await handPage.locator('.opponent-battle-divider').boundingBox();
+ await handPage.mouse.move(640,450);
+ await handPage.mouse.wheel(0,-120);
+ await handPage.mouse.wheel(0,120);
+ await handPage.keyboard.press('+');
+ await handPage.keyboard.press('-');
+ await handPage.keyboard.press('0');
+ // Observe a real rendered frame after the inputs rather than relying on
+ // immediate event dispatch or a queued browser input.
+ await handPage.waitForTimeout(600);
+ assert.equal(await host.getAttribute('data-camera-transform'),lockedTransform,'Opponent view must never zoom');
  assert.equal(await host.getAttribute('data-table-view'),'versus');
  assert.equal(await host.evaluate(n=>n.style.getPropertyValue('--battle-projection')),lockedProjection);
- await handPage.keyboard.press('0');
- await handPage.waitForFunction(old=>{const n=document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',').map(Number),b=old.split(',').map(Number);return n&&Math.abs(n[2]-b[2])<.0001;},lockedTransform);
+ const dividerAfter=await handPage.locator('.opponent-battle-divider').boundingBox();
+ assert.ok(dividerBefore&&dividerAfter&&Math.abs(dividerAfter.y-dividerBefore.y)<.01);
+ console.log('PASS: opposing view remains fixed under wheel and keyboard zoom gestures');
  await handPage.locator('.focus-current').click();
  await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
  await settleCamera('self');await overview();
