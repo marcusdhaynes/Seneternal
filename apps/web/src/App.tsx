@@ -32,7 +32,7 @@ class CameraBoundary extends Component<{children:ReactNode;onExit:()=>void},{fai
 import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,normalizeTextureQuality,materialPreviewColor,materialPreviewImage,materialFamily,type TableMaterialId,type TableMaterials,type TextureQuality} from './lib/tableMaterials';
 import {EMERALD_FELT_REFERENCE_URL} from './lib/emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './lib/grayFeltReference';
-import {formatActionDisplay} from './lib/actionDisplay';
+import {formatLatestAction} from './lib/actionDisplay';
 import {mergeReceipt,parseReplayFile,receiptForCommand,receiptTimestamp,RECEIPT_SCHEMA,
   type ReceiptRow} from './lib/actionReceipt';
 import {DEFAULT_COIN_APPEARANCE,type CoinAppearance,type CoinFinish} from './components/CoinArt';
@@ -935,8 +935,7 @@ export default function App(){
   }
   const orderedReceipt=useMemo(()=>receipt.slice().sort((a,b)=>a.at-b.at),
     [receipt]);
-  const latestAction=history.length?formatActionDisplay(history[history.length-1],
-    initial,history):'Ready · actions appear here';
+  const latestAction=useMemo(()=>formatLatestAction(initial,history,orderedReceipt,game),[initial,history,orderedReceipt,game]);
   function botMove(){
     if(isConnected){inform('The demo bot is available offline.');return;}
     const action=choosePseudoBotAction(current.current);
