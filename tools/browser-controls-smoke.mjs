@@ -908,6 +908,10 @@ try{
  await assertFloor();
  await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.scoreOrbCount==='12',null,{timeout:30000,polling:150});
  assert.equal(await page.locator('.seneternal-score-face').count(),0,'Physical score globes must not be duplicated by screen-space score faces');
+ const globePixels=await page.evaluate(async()=>{const {qualifyScoreOrbRendering}=await import('/src/lib/ScoreOrbQualification.ts');return qualifyScoreOrbRendering();});
+ assert.equal(globePixels.length,6,'Measure all three off-axis globes in both camera poses');
+ for(const orb of globePixels){assert.ok(orb.width>=30&&orb.height>=30&&Math.abs(orb.width-orb.height)<=3&&orb.interiorInk>0,'Rendered globe must be round with visible interior score: '+JSON.stringify(orb));}
+ await writeFile('ci-diagnostics/score-globe-roundness.json',JSON.stringify(globePixels,null,2));
  await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
  const verifyNativeThrow=async()=>{
   // Capture the baseline BEFORE launch. Preserve evidence of native scene
