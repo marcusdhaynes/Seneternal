@@ -585,11 +585,20 @@ export function createStaticDice3D(
       if(projection.pose.principalY!==undefined)perspectiveCamera.setViewOffset(projection.pose.width,projection.pose.height,0,projection.pose.height/2-projection.pose.principalY,projection.pose.width,projection.pose.height);
       else perspectiveCamera.clearViewOffset();
       perspectiveCamera.updateProjectionMatrix();perspectiveCamera.updateMatrixWorld(true);
+      // Locked battle views use planar art, but solid tabletop objects must
+      // use the real perspective camera, not a CSS-distorted overhead image.
+      if(host.dataset.lockedBattle==='true'){
+        nativeScene.clear();scoreOrbs.orient(perspectiveCamera,h);
+        renderer.domElement.dataset.cameraSpace='battle-perspective';
+        delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
+        renderer.render(scene,perspectiveCamera);
+        drawHoverPreview(hoverTarget,rect);renderedRevision=entriesRevision;return;
+      }
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
-      else if(!nativeStartupPending)renderer.render(scene,camera);
+      if(ready){scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
+      else if(!nativeStartupPending){scoreOrbs.orient(camera,h);renderer.render(scene,camera);}
     }else{
       // A static drawer should not repaint the full high-DPI WebGL buffer
       // on every Pixi tick. Include transforms, clipping and opacity so
@@ -597,7 +606,7 @@ export function createStaticDice3D(
       const flatFrame=JSON.stringify([w,h,entriesRevision,scoreFrame,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
       if(!nativeStartupPending&&(force||lastFlatFrame!==flatFrame)){
         if(lastFlatFrame===null)nativeScene.clear();
-        renderer.render(scene,camera);lastFlatFrame=flatFrame;
+        scoreOrbs.orient(camera,h);renderer.render(scene,camera);lastFlatFrame=flatFrame;
       }
       // Publish overhead readiness only after the orthographic frame.
       delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
