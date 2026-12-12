@@ -78,6 +78,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  };
  const viewPoint=new THREE.Vector3();
  const orient=(camera:THREE.Camera,height:number)=>{
+  camera.updateMatrixWorld(true);
   const ortho=camera instanceof THREE.OrthographicCamera;
   glass.uniforms.orthographic.value=ortho?1:0;
   const ranked:{record:RecordEntry;depth:number}[]=[];
@@ -91,6 +92,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
    if(!r.root.visible)continue;
    const pxPerUnit=Math.abs(camera.projectionMatrix.elements[5])*height*.5/(ortho?1:Math.max(1,depth));
    const naturalRadius=SCORE_ORB_RADIUS*r.root.scale.z*pxPerUnit;
+   // Uniform local XYZ scaling preserves the actual sphere at every distance.
    const magnification=Math.max(1,Math.min(12,MIN_ORB_RADIUS_PX/Math.max(.01,naturalRadius)));
    r.orb.scale.setScalar(magnification);
    ranked.push({record:r,depth});
