@@ -5336,3 +5336,11 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-table-minimap[data-scoreboard=true] .seneternal-scoreboard-cell strong{font-size:min(var(--score-font-width,67cqi),calc(var(--map-segment,34px)*.5));line-height:1}
 .seneternal-scoreboard-grid{gap:calc(var(--map-segment,34px)/34)}
 .seneternal-scoreboard-cell.is-inactive{filter:saturate(.45) brightness(.86)}
+
+/* The globe and plinth can be grabbed directly. Keep the transparent
+   drag target below its four physical plaque controls. */
+.seneternal-score-body-drag{position:absolute;z-index:0;display:block;visibility:hidden;pointer-events:auto;touch-action:none;background:transparent!important;border:0!important;box-shadow:none!important;padding:0;cursor:grab}
+.seneternal-score-body-drag:active{cursor:grabbing}
+.seneternal-score-body-drag:focus-visible{outline:1px solid #d4b57b;outline-offset:2px}
+.seneternal-score-layer [data-score-tab]{z-index:1}
+.seneternal-score-layer .seneternal-player-score[hidden] *{visibility:hidden!important;pointer-events:none!important}
