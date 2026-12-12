@@ -157,7 +157,7 @@ export function receiptForCommand(
     const seat=Number(p.seat),old=before.playerScores?.[seat]??{value:0,unit:1},next=after.playerScores?.[seat]??old;
     location='P'+pad(seat+1)+' · Score';
     type=p.action==='move'?'Move':'Score';
-    description=p.action==='adjust'?old.value+' → '+next.value:p.action==='unit'?'Unit: '+old.unit+' → '+next.unit:'Counter repositioned';
+    description=p.action==='adjust'?old.value+' → '+next.value:p.action==='unit'?'Unit: '+(old.unit||'Blank')+' → '+(next.unit||'Blank'):p.action==='reset'?'Score and increment reset':'Counter repositioned';
   }
   if(event.type==='SET_CENTER_MERGE'){
     const targetSeat=Number(p.seat??0),boundary=Number(p.boundary??0);
