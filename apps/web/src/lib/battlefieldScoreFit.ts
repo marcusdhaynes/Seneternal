@@ -45,7 +45,7 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
    const pitch=Math.max(2*half+gap/Math.max(.01,unit),(2*ball.radius+gap)/Math.max(.01,orbUnit));
    const halfSpan=(row.length-1)*pitch/2+half;
    const orbSpan=(row.length-1)*pitch/2*orbUnit+ball.radius;
-   if(halfSpan*unit>w/2-3||orbSpan>w/2-2||!Number.isFinite(center+ball.top+ball.bottom))valid=false;
+   if(halfSpan*unit>w/2-3||orbSpan>w/2-2||depth(nearEdge,0)<=0||depth(orbY,ball.z)<=0||!Number.isFinite(center+ball.top+ball.bottom))valid=false;
    row.forEach((seat,j)=>mats.push({seat,x:cx+(j-(row.length-1)/2)*pitch,y:center,scale:s,enemy}));
    boundary=enemy?at(cx,farEdge).y-gap:ball.top-gap;
   }
