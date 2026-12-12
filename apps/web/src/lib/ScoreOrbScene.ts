@@ -6,10 +6,10 @@ export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:numb
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
 const sources=new WeakMap<HTMLElement,Source>();
 export function setScoreOrbSource(host:HTMLElement,source:Source|null){if(source)sources.set(host,source);else sources.delete(host);}
-export const SCORE_ORB_RADIUS=40;
-export const SCORE_ORB_CENTER_Z=89;
+import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX} from './scoreOrbDimensions';
+export {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z} from './scoreOrbDimensions';
 const ORB_SEAT_Z=SCORE_ORB_CENTER_Z-SCORE_ORB_RADIUS;
-const MIN_ORB_RADIUS_PX=17;
+
 export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const group=new THREE.Group();group.name='Physical player score globes';scene.add(group);
  // A sculpted mantel-clock profile, extruded into real timber furniture.
@@ -164,7 +164,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
    const pxPerUnit=Math.abs(camera.projectionMatrix.elements[5])*height*.5/(ortho?1:Math.max(1,depth));
    const naturalRadius=SCORE_ORB_RADIUS*r.root.scale.z*pxPerUnit;
    // Uniform local XYZ scaling preserves the actual sphere at every distance.
-   const magnification=Math.max(1,Math.min(12,MIN_ORB_RADIUS_PX/Math.max(.01,naturalRadius)));
+   const magnification=Math.max(1,Math.min(12,SCORE_ORB_MIN_RADIUS_PX/Math.max(.01,naturalRadius)));
    r.orb.scale.setScalar(magnification);
    r.shell.material.uniforms.viewportAspect.value=viewportAspect;
    ranked.push({record:r,depth});
