@@ -1,4 +1,5 @@
 import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
+import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
 import {TCG_MAT_WIDTH,TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
 
 type Point={x:number;y:number};
@@ -39,11 +40,7 @@ export default function PlayerScoreCounters(props:Props){
     const vx={x:(right.x-center.x)/10,y:(right.y-center.y)/10};
     const vy={x:(center.x-up.x)/10,y:(center.y-up.y)/10};
     const front=Math.abs(vx.x*vy.y-vx.y*vy.x)>Math.hypot(vx.x,vx.y)**2*.20;
-    const layout=[{key:'minus',x:-49,y:19.5,z:19,w:26,h:16,flatY:0},
-      {key:'plus',x:49,y:19.5,z:19,w:26,h:16,flatY:0},
-      {key:'unit',x:0,y:19.5,z:17,w:54,h:17,flatY:11},
-      {key:'grip',x:0,y:23.5,z:4,w:18,h:8,flatY:-17}];
-    for(const tab of layout){
+    for(const tab of SCORE_CONTROL_SURFACES){
      const node=el.querySelector<HTMLElement>('[data-score-tab="'+tab.key+'"]');if(!node)continue;
      const at=(x:number,y:number)=>p.project(s,front?{x:local.x+tab.x+x,y:local.y+tab.y,z:tab.z-y}:{x:local.x+tab.x+x,y:local.y+tab.flatY+y,z:tab.z});
      const q=at(-tab.w/2,-tab.h/2),u=at(tab.w/2,-tab.h/2),v=at(-tab.w/2,tab.h/2);
