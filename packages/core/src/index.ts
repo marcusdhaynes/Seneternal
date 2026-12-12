@@ -1190,7 +1190,7 @@ export function validateCommand(state: GameState, command: Command): string | nu
     if(state.players.length&&player?.seat!==s)return 'Only the seated player can edit their score';
     if(p.action==='adjust'){if(p.direction!==1&&p.direction!==-1)return 'Invalid score direction';}
     else if(p.action==='unit'){if(typeof p.unit!=='number'||!Number.isSafeInteger(p.unit)||p.unit<0||p.unit>999999)return 'Invalid score unit';}
-    else if(p.action==='move'){if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>TCG_MAT_WIDTH/2||Math.abs(p.y)>TCG_MAT_HEIGHT/2+100)return 'Invalid score position';}
+    else if(p.action==='move'){if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>BOARD_W||Math.abs(p.y)>BOARD_W||!(()=>{const at=tcgMatWorld(p.x as number,p.y as number,s);return at.x>=0&&at.x<=BOARD_W&&at.y>=0&&at.y<=BOARD_W;})())return 'Invalid score position';}
     else if(p.action!=='reset')return 'Invalid score action';
     return null;
   }
