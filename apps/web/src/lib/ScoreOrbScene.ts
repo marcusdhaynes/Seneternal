@@ -31,13 +31,55 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const foot=new THREE.BoxGeometry(142,46,5),step=new THREE.BoxGeometry(136,41,4),collar=new THREE.CylinderGeometry(24,28,8,40);collar.rotateX(Math.PI/2);
  const ring=new THREE.TorusGeometry(24,1.6,8,48);
  const sphere=new THREE.SphereGeometry(SCORE_ORB_RADIUS,48,32);
+ // Real sphere geometry, with a local axial projection for the glass.
+ // A conventional off-axis perspective projection stretches a sphere's
+ // silhouette into an ellipse. Keep its actual 3D center, world radius,
+ // orientation and distance, but project the sphere's cross-section at
+ // the center depth so its pixel silhouette remains a true circle.
  const glass=new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,depthTest:false,side:THREE.FrontSide,
-  uniforms:{orthographic:{value:0}},
-  vertexShader:`uniform float orthographic;varying vec3 vN;varying vec3 vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=orthographic>.5?vec3(0.0,0.0,1.0):normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float f=pow(1.0-clamp(dot(n,normalize(vV)),0.0,1.0),2.5);float h=pow(max(0.0,dot(n,normalize(vec3(-.55,.65,1.0)))),24.0);float h2=pow(max(0.0,dot(n,normalize(vec3(.8,-.25,1.0)))),48.0);vec3 green=mix(vec3(.025,.34,.095),vec3(.10,.65,.24),1.0-f);vec3 c=mix(green,vec3(.72,1.0,.79),clamp(.5*f+.75*h+.5*h2,0.0,1.0));gl_FragColor=vec4(c,clamp(.68+.26*f+.18*h+.09*h2,0.0,.98));}`
+  uniforms:{scoreMap:{value:null},viewportAspect:{value:1}},
+  vertexShader:`
+   uniform float viewportAspect;
+   varying vec3 glassNormal;
+   void main(){
+    vec4 center=modelViewMatrix*vec4(0.0,0.0,0.0,1.0);
+    vec3 offset=mat3(modelViewMatrix)*position;
+    vec4 clip=projectionMatrix*center;
+    float focal=projectionMatrix[1][1];
+    clip.xy+=vec2(offset.x*focal/viewportAspect,offset.y*focal);
+    gl_Position=clip;
+    glassNormal=normalize(normalMatrix*normal);
+   }`,
+  fragmentShader:`
+   uniform sampler2D scoreMap;
+   varying vec3 glassNormal;
+   void main(){
+    vec3 n=normalize(glassNormal);
+    float front=clamp(n.z,0.0,1.0);
+    float rim=pow(1.0-front,2.5);
+    // Sample the lettering at the equatorial plane, behind the curved
+    // front surface. Refraction is strongest toward the glass perimeter.
+    vec2 uv=vec2(.5)+n.xy*(.69+.055*(1.0-front));
+    vec4 ink=texture2D(scoreMap,clamp(uv,0.0,1.0));
+    float inside=step(0.0,uv.x)*step(uv.x,1.0)*step(0.0,uv.y)*step(uv.y,1.0);
+    float lettering=ink.a*inside*smoothstep(.12,.40,front);
+    vec3 emerald=mix(vec3(.015,.19,.055),vec3(.055,.48,.17),front);
+    float internalGlow=pow(front,3.0);
+    emerald+=vec3(.015,.10,.035)*internalGlow;
+    // The number is lit within the globe, not painted over its surface.
+    vec3 inner=mix(emerald,ink.rgb*vec3(.87,1.0,.90),lettering*.97);
+    // Glass tint, rim and both reflections are composited AFTER the ink.
+    float key=pow(max(0.0,dot(n,normalize(vec3(-.53,.63,.84)))),32.0);
+    float fill=pow(max(0.0,dot(n,normalize(vec3(.74,-.32,.62)))),55.0);
+    float glint=pow(max(0.0,dot(n,normalize(vec3(-.48,.57,.76)))),110.0);
+    vec3 color=mix(inner,vec3(.60,.94,.73),rim*.43);
+    color=mix(color,vec3(.89,1.0,.94),clamp(key*.38+fill*.19+glint*.30,0.0,.78));
+    float alpha=clamp(.68+.22*rim+.10*key+lettering*.26,0.0,.99);
+    gl_FragColor=vec4(color,alpha);
+   }`
  });
- type RecordEntry={root:THREE.Group;orb:THREE.Group;shell:THREE.Mesh;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null};
+ type RecordEntry={root:THREE.Group;orb:THREE.Group;shell:THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null};
  const records=new Map<number,RecordEntry>();
  const mesh=(geometry:THREE.BufferGeometry,material:THREE.Material,parent:THREE.Group,z:number)=>{const m=new THREE.Mesh(geometry,material);m.position.z=z;parent.add(m);return m;};
  const make=(seat:number)=>{
@@ -45,13 +87,13 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   mesh(foot,darkWood,root,2.5);mesh(step,wood,root,7);mesh(woodGeometry,wood,root,9);
   mesh(collar,brass,root,43);mesh(ring,brass,root,47);
   const orb=new THREE.Group();orb.position.z=ORB_SEAT_Z;root.add(orb);
-  const shell=mesh(sphere,glass,orb,SCORE_ORB_RADIUS);shell.renderOrder=100;
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  const number=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:false,toneMapped:false}));
-  // Camera-facing lettering is inside the actual sphere, not a DOM overlay.
-  number.position.z=SCORE_ORB_RADIUS;number.scale.set(76,76,1);number.renderOrder=101;orb.add(number);group.add(root);
-  const record:RecordEntry={root,orb,shell,number,canvas,map,value:null};records.set(seat,record);return record;
+  const material=glass.clone();material.uniforms.scoreMap.value=map;
+  const shell=new THREE.Mesh(sphere,material);shell.position.z=SCORE_ORB_RADIUS;
+  shell.name='Spherical glass with internal score';shell.renderOrder=100; shell.frustumCulled=false;orb.add(shell);
+  group.add(root);
+  const record:RecordEntry={root,orb,shell,canvas,map,value:null};records.set(seat,record);return record;
  };
  const paint=(r:ReturnType<typeof make>,value:number)=>{
   if(r.value===value)return;r.value=value;
@@ -60,13 +102,15 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const text=String(value);ctx.textAlign='center';ctx.textBaseline='middle';
   // Fill the internal display, rather than leaving a large transparent
   // margin around the digits. Measure real glyph widths for long scores.
-  let fontSize=220;ctx.font='800 '+fontSize+'px system-ui,sans-serif';
-  const width=ctx.measureText(text).width;if(width>218){fontSize=Math.floor(fontSize*218/width);ctx.font='800 '+fontSize+'px system-ui,sans-serif';}
+  let fontSize=205;ctx.font='800 '+fontSize+'px system-ui,sans-serif';
+  const width=ctx.measureText(text).width;if(width>208){fontSize=Math.floor(fontSize*208/width);ctx.font='800 '+fontSize+'px system-ui,sans-serif';}
   ctx.lineJoin='round';ctx.lineWidth=Math.max(4,fontSize*.065);ctx.strokeStyle='#032312';ctx.strokeText(text,128,128);
   ctx.fillStyle='#f5fff7';ctx.fillText(text,128,128);r.map.needsUpdate=true;
  };
- const remove=(seat:number)=>{const r=records.get(seat);if(!r)return;r.root.removeFromParent();r.map.dispose();r.number.material.dispose();records.delete(seat);};
+ const remove=(seat:number)=>{const r=records.get(seat);if(!r)return;r.root.removeFromParent();r.map.dispose();r.shell.material.dispose();records.delete(seat);};
+ let viewportAspect=1;
  const sync=(w:number,h:number)=>{
+  viewportAspect=Math.max(.01,w/Math.max(1,h));
   const source=sources.get(host),entries=source?.read()??[];
   const sx=w/Math.max(1,source?.app.screen.width??w),sy=h/Math.max(1,source?.app.screen.height??h);
   const active=new Set<number>();
@@ -80,7 +124,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const orient=(camera:THREE.Camera,height:number)=>{
   camera.updateMatrixWorld(true);
   const ortho=camera instanceof THREE.OrthographicCamera;
-  glass.uniforms.orthographic.value=ortho?1:0;
+
   const ranked:{record:RecordEntry;depth:number}[]=[];
   for(const r of records.values()){
    // Keep the base fixed to the mat. Increase only the uniformly scaled
@@ -95,11 +139,12 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
    // Uniform local XYZ scaling preserves the actual sphere at every distance.
    const magnification=Math.max(1,Math.min(12,MIN_ORB_RADIUS_PX/Math.max(.01,naturalRadius)));
    r.orb.scale.setScalar(magnification);
+   r.shell.material.uniforms.viewportAspect.value=viewportAspect;
    ranked.push({record:r,depth});
   }
   // Scores are intentionally legible over distant table assets. Sort the
   // complete globes back-to-front rather than grouping shells and numbers.
-  ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i*2;record.number.renderOrder=101+i*2;});
+  ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i;});
  };
  return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere])g.dispose();for(const m of [wood,darkWood,brass,glass])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }
