@@ -884,6 +884,8 @@ try{
   }
  };
  await assertFloor();
+ await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.scoreOrbCount==='12',null,{timeout:30000,polling:150});
+ assert.equal(await page.locator('.seneternal-score-face').count(),0,'Physical score globes must not be duplicated by screen-space score faces');
  await page.screenshot({path:'ci-diagnostics/camera-native-angled.png'});
  const verifyNativeThrow=async()=>{
   // Capture the baseline BEFORE launch. Preserve evidence of native scene
