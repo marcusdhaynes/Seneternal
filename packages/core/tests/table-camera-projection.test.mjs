@@ -229,3 +229,17 @@ test('card controls share exact projected card-local corners at native face heig
   }
  }
 });
+
+test('cursor dolly preserves the projected point under the cursor in both directions',async()=>{
+ const {dollyFreeTableCameraAt}=await import('../../../apps/web/src/lib/tableCameraProjection.ts');
+ for(const [w,h] of [[1280,900],[390,844],[1920,1080]])for(const [x,y] of [[w*.26,h*.48],[w*.72,h*.66],[w/2,h/2]]){
+  const start=createFreeTableCamera(w,h,.62),projection=makeFreeTableProjection(start);
+  const world=unprojectTablePoint(projection,x,y);
+  for(const ratio of [.85,1.18]){
+   const next=dollyFreeTableCameraAt(start,ratio,25,x,y);
+   const p=projectTablePoint(makeFreeTableProjection(next),world.x,world.y);
+   assert.ok(Math.hypot(p.x-x,p.y-y)<1e-6,JSON.stringify({x,y,p,w,h,ratio}));
+   assert.equal(next.yaw,start.yaw);assert.equal(next.tilt,start.tilt);assert.equal(next.focalLength,start.focalLength);
+  }
+ }
+});
