@@ -454,19 +454,23 @@ try{
  const scorePlus=handPage.getByRole('button',{name:'Increase player score'});
  const scoreMinus=handPage.getByRole('button',{name:'Decrease player score'});
  const scoreReset=handPage.getByRole('button',{name:'Reset player score and increment'});
+ // Software-rendered 2x qualification can spend tens of seconds on a
+ // single frame. Keep real Playwright actionability checks and identical
+ // state assertions, but give this diagnostic run a bounded input budget.
+ const scoreActionTimeout=tableDpr>1?180000:60000;
  const expectScore=(value,unit)=>handPage.waitForFunction(({value,unit})=>{
   const score=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];
   return score?.value===value&&score?.unit===unit;
- },{value,unit},{timeout:30000,polling:150});
- await scoreUnit.fill('2000');await scoreUnit.press('Enter');
+ },{value,unit},{timeout:tableDpr>1?120000:30000,polling:150});
+ await scoreUnit.fill('2000',{timeout:scoreActionTimeout});await scoreUnit.press('Enter',{timeout:scoreActionTimeout});
  await expectScore(0,2000);
- await scorePlus.click();await expectScore(2000,2000);
- await scoreMinus.click();await expectScore(0,2000);
- await scorePlus.click();await expectScore(2000,2000);
- await scoreReset.click();await expectScore(0,0);
+ await scorePlus.click({timeout:scoreActionTimeout});await expectScore(2000,2000);
+ await scoreMinus.click({timeout:scoreActionTimeout});await expectScore(0,2000);
+ await scorePlus.click({timeout:scoreActionTimeout});await expectScore(2000,2000);
+ await scoreReset.click({timeout:scoreActionTimeout});await expectScore(0,0);
  assert.equal(await scoreUnit.inputValue(),'','Reset must leave the increment visibly blank');
  console.log('PASS: projected brass controls accept increment, add, subtract and reset through real pointer targets');
- // The portal is intentionally outside the canvas; verify wheel gestures
+ // The score controls are HTML overlays within the tabletop host; verify wheel gestures
  // on its real control surface also reach the tabletop camera.
  const plusRect=await scorePlus.boundingBox();assert.ok(plusRect);
  const scoreWheelPoint={x:plusRect.x+plusRect.width/2,y:plusRect.y+plusRect.height/2};
