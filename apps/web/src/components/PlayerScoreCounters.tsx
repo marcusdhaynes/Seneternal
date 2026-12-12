@@ -10,13 +10,16 @@ type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:
 export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-23};
 export function scoreLocalPosition(score:{x?:number;y?:number}|undefined):Point{
  const x=score?.x??SCORE_ANCHOR.x,y=score?.y??SCORE_ANCHOR.y;
- // Migrate the previous default snap point while retaining custom placements.
- return x===0&&y===-TCG_MAT_HEIGHT/2-38?SCORE_ANCHOR:{x,y};
+ return {x,y};
 }
-const pos=(p:Point):Point=>Math.hypot(p.x-SCORE_ANCHOR.x,p.y-SCORE_ANCHOR.y)<55?SCORE_ANCHOR:p;
+// Snap only on release, within a tiny world-space radius of home.
+const SCORE_SNAP_RADIUS=12;
+const nearHome=(p:Point)=>Math.hypot(p.x-SCORE_ANCHOR.x,p.y-SCORE_ANCHOR.y)<=SCORE_SNAP_RADIUS;
 export default function PlayerScoreCounters(props:Props){
  const latest=useRef(props);latest.current=props;
  const refs=useRef(new Map<number,HTMLDivElement>()),drag=useRef<{seat:number;point:Point}|null>(null);
+ const pending=useRef<{seat:number;point:Point;prior:Point;expires:number}|null>(null);
+ const cleanupDrag=useRef<(()=>void)|null>(null);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState('');
  const cancelled=useRef(false),suppressReset=useRef(false);
  const own=props.state.playerScores?.[props.seat];
@@ -24,6 +27,17 @@ export default function PlayerScoreCounters(props:Props){
   let frame=0;
   const paint=()=>{
    const p=latest.current;
+   // Keep both the physical object and its controls at the dropped point
+   // until the local reducer or authoritative online snapshot acknowledges it.
+   const drop=pending.current;
+   if(drop){
+    const saved=scoreLocalPosition(p.state.playerScores?.[drop.seat]);
+    if(p.seat!==drop.seat||p.readonly||performance.now()>=drop.expires||
+      Math.hypot(saved.x-drop.point.x,saved.y-drop.point.y)<.01||
+      Math.hypot(saved.x-drop.prior.x,saved.y-drop.prior.y)>.01){
+      pending.current=null;p.onPreview(null);
+    }
+   }
    // Project every control before writing any DOM geometry. Projection
    // reads canvas bounds; interleaving it with styles forces synchronous
    // layout on every tab, especially expensive on high-density renderers.
@@ -32,7 +46,7 @@ export default function PlayerScoreCounters(props:Props){
    const hidden=(node:HTMLElement,value:boolean)=>writes.push(()=>{if(node.hidden!==value)node.hidden=value;});
    for(const [s,el] of refs.current){
     if(!p.isPresented()){hidden(el,true);continue;}
-    const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:scoreLocalPosition(v);
+    const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:pending.current?.seat===s?pending.current.point:scoreLocalPosition(v);
     // Each tab is projected from its own point on the wooden counter,
     // not from a floating panel below the orb. The flat-camera fallback
     // places the tabs on the corresponding top surfaces.
@@ -62,12 +76,13 @@ export default function PlayerScoreCounters(props:Props){
    for(const write of writes)write();
    frame=requestAnimationFrame(paint);
   };
-  paint();return()=>cancelAnimationFrame(frame);
+  paint();return()=>{cancelAnimationFrame(frame);cleanupDrag.current?.();pending.current=null;latest.current.onPreview(null);};
  },[]);
  const start=(e:PointerEvent<HTMLElement>)=>{
-  if(e.button!==0||props.readonly)return;e.stopPropagation();suppressReset.current=false;
+  if(e.button!==0||props.readonly||cleanupDrag.current)return;e.preventDefault();e.stopPropagation();suppressReset.current=false;
   const handle=e.currentTarget,id=e.pointerId,s=props.seat;
-  const v=latest.current.state.playerScores?.[s],initial=scoreLocalPosition(v);
+  const v=latest.current.state.playerScores?.[s],prior=scoreLocalPosition(v),initial=pending.current?.seat===s?pending.current.point:prior;
+  pending.current=null;
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
   const dx=initial.x-point.x,dy=initial.y-point.y,startX=e.clientX,startY=e.clientY;let moved=false;
   drag.current={seat:s,point:initial};try{handle.setPointerCapture(id);}catch{}
@@ -75,22 +90,38 @@ export default function PlayerScoreCounters(props:Props){
    if(event.pointerId!==id)return;event.preventDefault();event.stopPropagation();
    const p=latest.current.unproject(s,{x:event.clientX,y:event.clientY});if(!p)return;
    if(!moved&&Math.hypot(event.clientX-startX,event.clientY-startY)<4)return;
-   moved=true;suppressReset.current=true;drag.current={seat:s,point:latest.current.resolveMove(s,drag.current?.point??initial,pos({x:p.x+dx,y:p.y+dy}))};latest.current.onPreview({seat:s,...drag.current.point});
+   moved=true;suppressReset.current=true;drag.current={seat:s,point:latest.current.resolveMove(s,drag.current?.point??initial,{x:p.x+dx,y:p.y+dy})};latest.current.onPreview({seat:s,...drag.current.point});
   };
+  const cleanup=()=>{
+   window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);window.removeEventListener('blur',cancel);
+   cleanupDrag.current=null;drag.current=null;
+   try{if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}catch{}
+  };
+  const cancel=()=>{cleanup();latest.current.onPreview(null);suppressReset.current=true;};
   const end=(event:globalThis.PointerEvent)=>{
    if(event.pointerId!==id)return;
-   if(event.type==='pointerup')move(event);
-   const p=drag.current?.point;drag.current=null;latest.current.onPreview(null);
-   handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);
-   if(moved&&p&&event.type==='pointerup')latest.current.onAction({seat:s,action:'move',...p});
-   if(event.type==='pointercancel')suppressReset.current=true;
-   // Pointer-up is authoritative even when capture or preventDefault
-   // suppresses a synthetic click. A drag never resets the score.
-   if(!moved&&event.type==='pointerup'&&handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}
-   try{if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}catch{}
-   
+   if(event.type!=='pointerup'){cancel();return;}
+   move(event);
+   let point=drag.current?.point;
+   const raw=latest.current.unproject(s,{x:event.clientX,y:event.clientY});
+   if(moved&&point&&raw&&nearHome({x:raw.x+dx,y:raw.y+dy})&&nearHome(point)){
+    const snapped=latest.current.resolveMove(s,point,SCORE_ANCHOR);
+    if(Math.hypot(snapped.x-SCORE_ANCHOR.x,snapped.y-SCORE_ANCHOR.y)<.01)point=SCORE_ANCHOR;
+   }
+   cleanup();
+   if(moved&&point){
+    pending.current={seat:s,point,prior,expires:performance.now()+5000};
+    latest.current.onPreview({seat:s,...point});
+    latest.current.onAction({seat:s,action:'move',...point});
+   }else{
+    latest.current.onPreview(null);
+    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}
+   }
   };
-  handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
+  // A projected control may temporarily be hidden/repainted during drag.
+  // Window capture owns the entire gesture even if DOM capture is lost.
+  cleanupDrag.current=cancel;
+  window.addEventListener('pointermove',move,{capture:true,passive:false});window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',end,true);window.addEventListener('blur',cancel);
  };
  const commitUnit=()=>{if(cancelled.current){cancelled.current=false;setEditing(false);return;}const unit=Number(draft);if(Number.isSafeInteger(unit)&&unit>=0&&unit<=999999&&unit!==(own?.unit??1))props.onAction({seat:props.seat,action:'unit',unit});setEditing(false);};
  const reset=()=>{if(suppressReset.current){suppressReset.current=false;return;}cancelled.current=true;setDraft('');setEditing(false);props.onAction({seat:props.seat,action:'reset'});};
@@ -98,7 +129,7 @@ export default function PlayerScoreCounters(props:Props){
   {[props.seat].map(s=>{
    const local=s===props.seat,editable=local&&!props.readonly;if(!editable)return null;
    return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
-    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Drag the score counter; double-click to return to its playmat" onPointerDown={start} onDoubleClick={()=>props.onAction({seat:s,action:'move',...props.resolveMove(s,scoreLocalPosition(own),SCORE_ANCHOR)})}/>
+    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Drag the score counter anywhere on the tabletop; release very close to its home to snap" onPointerDown={start}/>
     {editable&&<div className="seneternal-score-buttons">
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>
