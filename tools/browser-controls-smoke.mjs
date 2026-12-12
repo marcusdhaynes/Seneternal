@@ -448,6 +448,23 @@ try{
  await clickWorld(ownCell,matPoints(0,ownCell));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self'&&document.querySelector('.focus-current')?.title==='Me');
  await settleCamera('self');
+ // Use the real projected control surfaces, not direct state injection.
+ const scoreUnit=handPage.getByRole('textbox',{name:'Score adjustment unit'});
+ const scorePlus=handPage.getByRole('button',{name:'Increase player score'});
+ const scoreMinus=handPage.getByRole('button',{name:'Decrease player score'});
+ const scoreReset=handPage.getByRole('button',{name:'Reset player score and increment'});
+ const expectScore=(value,unit)=>handPage.waitForFunction(({value,unit})=>{
+  const score=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];
+  return score?.value===value&&score?.unit===unit;
+ },{value,unit},{timeout:30000,polling:150});
+ await scoreUnit.fill('2000');await scoreUnit.press('Enter');
+ await expectScore(0,2000);
+ await scorePlus.click();await expectScore(2000,2000);
+ await scoreMinus.click();await expectScore(0,2000);
+ await scorePlus.click();await expectScore(2000,2000);
+ await scoreReset.click();await expectScore(0,0);
+ assert.equal(await scoreUnit.inputValue(),'','Reset must leave the increment visibly blank');
+ console.log('PASS: projected brass controls accept increment, add, subtract and reset through real pointer targets');
  // A second actual empty-mat double-click must return to the full table,
  // rather than reapplying the same self zoom.
  await clickWorld(ownCell,matPoints(0,ownCell));
