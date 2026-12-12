@@ -1,5 +1,5 @@
-import {makeLockedBattleProjection,projectTablePoint3D,unprojectTablePoint} from './tableCameraProjection';
-import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH} from './scoreOrbDimensions';
+import {makeLockedBattleProjection,projectTablePoint3D,unprojectTablePoint} from './tableCameraProjection.ts';
+import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH} from './scoreOrbDimensions.ts';
 
 export type BattleMatFit={seat:number;x:number;y:number;scale:number;enemy:boolean};
 export const battleBaseScale=(height:number,matHeight:number)=>Math.max(1,height)/(2*matHeight);
