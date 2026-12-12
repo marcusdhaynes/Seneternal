@@ -77,7 +77,7 @@ export function formatLatestAction(initial:GameState,history:readonly EventRecor
     return relevant.type+' · '+relevant.description;
   }
   if(!last)return 'Ready';
-  const p=last.payload??{},row=rows.findLast(r=>r.commandId===last.id);
+  const p=last.payload??{},row=[...rows].reverse().find(r=>r.commandId===last.id);
   if(last.type==='THROW_TRAY'||last.type==='REROLL_DIE'){
     const throws=last.type==='THROW_TRAY'&&Array.isArray(p.throws)?p.throws.filter(isRoll):
       last.type==='REROLL_DIE'&&Array.isArray(p.rolls)?[{sides:game.objects.find(o=>o.id===p.id)?.sides??6,rolls:p.rolls.filter((n):n is number=>typeof n==='number'&&Number.isFinite(n))}]:[];
