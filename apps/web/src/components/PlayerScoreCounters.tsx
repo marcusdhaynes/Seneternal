@@ -35,7 +35,7 @@ export default function PlayerScoreCounters(props:Props){
     const center=p.project(s,{x:local.x,y:local.y+19.5,z:20});
     const up=p.project(s,{x:local.x,y:local.y+19.5,z:30});
     const right=p.project(s,{x:local.x+10,y:local.y+19.5,z:20});
-    if(!center||!up||!right){el.style.visibility='hidden';continue;}
+    if(!center||!up||!right){el.hidden=true;continue;}el.hidden=false;
     const vx={x:(right.x-center.x)/10,y:(right.y-center.y)/10};
     const vy={x:(center.x-up.x)/10,y:(center.y-up.y)/10};
     const front=Math.abs(vx.x*vy.y-vx.y*vy.x)>Math.hypot(vx.x,vx.y)**2*.20;
