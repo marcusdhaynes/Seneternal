@@ -394,11 +394,12 @@ try{
  // click threshold, retry failures, or relax any focus assertions.
  await handPage.evaluate(()=>{
   window.__focusEvents=[];
-  for(const type of ['pointerdown','pointerup','pointercancel','gotpointercapture','lostpointercapture','dblclick']){
+  for(const type of ['pointerdown','pointerup','pointercancel','gotpointercapture','lostpointercapture','dblclick','wheel']){
    window.addEventListener(type,e=>{
     const target=e.target,host=document.querySelector('.pixi-host');
     window.__focusEvents.push({type,at:performance.now(),eventTime:e.timeStamp,x:e.clientX,y:e.clientY,
      target:target?.tagName,classes:target?.getAttribute?.('class'),pointerId:e.pointerId,
+     ancestor:target?.parentElement?.className?.toString().slice(0,160),deltaY:e.type==='wheel'?e.deltaY:undefined,
      view:host?.dataset.tableView,transform:host?.dataset.cameraTransform});
     if(window.__focusEvents.length>40)window.__focusEvents.shift();
    },{capture:true,passive:true});
@@ -465,6 +466,17 @@ try{
  await scoreReset.click();await expectScore(0,0);
  assert.equal(await scoreUnit.inputValue(),'','Reset must leave the increment visibly blank');
  console.log('PASS: projected brass controls accept increment, add, subtract and reset through real pointer targets');
+ // The portal is intentionally outside the canvas; verify wheel gestures
+ // on its real control surface also reach the tabletop camera.
+ const plusRect=await scorePlus.boundingBox();assert.ok(plusRect);
+ const scoreWheelPoint={x:plusRect.x+plusRect.width/2,y:plusRect.y+plusRect.height/2};
+ await handPage.mouse.move(scoreWheelPoint.x,scoreWheelPoint.y);
+ assert.ok(await handPage.evaluate(({x,y})=>!!document.elementFromPoint(x,y)?.closest('.seneternal-score-layer .seneternal-player-score'),scoreWheelPoint),'Score wheel target must be an actual projected score control');
+ await handPage.mouse.wheel(0,3000);
+ await settleCamera('overview');
+ await clickWorld(ownCell,matPoints(0,ownCell));
+ await settleCamera('self');
+ console.log('PASS: real wheel on projected score controls reaches full-table overview');
  // A second actual empty-mat double-click must return to the full table,
  // rather than reapplying the same self zoom.
  await clickWorld(ownCell,matPoints(0,ownCell));
@@ -477,7 +489,21 @@ try{
  await handPage.keyboard.press('-');
  await handPage.waitForFunction(scale=>Number(document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',')[2])<scale-.0001,selfTransform[2]);
  assert.equal(await host.getAttribute('data-table-view'),'self');
- await handPage.mouse.move(640,180);
+ // The projected score counter and other HTML controls can occupy a
+ // formerly empty screen coordinate after the keyboard zoom changes the
+ // framing. Find an exposed point on the actual canvas, as for focus.
+ const wheelTarget=await handPage.evaluate(selector=>{
+  const canvas=document.querySelector(selector),rect=canvas?.getBoundingClientRect();
+  if(!canvas||!rect)return null;
+  for(const [u,v] of [[.5,.2],[.4,.2],[.6,.2],[.5,.4],[.3,.3],[.7,.3],[.4,.5],[.6,.5],[.2,.6],[.8,.6]]){
+   const x=Math.round(rect.left+rect.width*u),y=Math.round(rect.top+rect.height*v);
+   if(document.elementFromPoint(x,y)===canvas)return {x,y};
+  }
+  return null;
+ },canvasSelector);
+ assert.ok(wheelTarget,'No exposed tabletop canvas point for wheel regression');
+ await handPage.mouse.move(wheelTarget.x,wheelTarget.y);
+ assert.ok(await handPage.evaluate(({selector,x,y})=>document.elementFromPoint(x,y)===document.querySelector(selector),{selector:canvasSelector,...wheelTarget}),'Wheel target became covered by a non-table overlay');
  await handPage.mouse.wheel(0,3000);
  await settleCamera('overview');
  console.log('PASS: repeated self double-click and manual wheel/keyboard zoom out reach full-table overview');
