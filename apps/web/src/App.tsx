@@ -1159,7 +1159,7 @@ export default function App(){
             freePlacement:playmat.freePlacement,play00:handPlayMode});
           }
         }} readonly={replayAt!==null}/>
-      {game.kind==='tcg'&&battleActive&&<LockedBattleCamera/>}
+      {game.kind==='tcg'&&battleActive&&<LockedBattleCamera equalSides={focusKind==='single'}/>}
       {!battleActive&&!targetingActive&&cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'&&<CameraBoundary onExit={()=>setCameraMode('flat')}><Suspense fallback={null}><PerspectiveTable mode={cameraMode} zoomSpeed={tableControlPrefs.cameraZoomSpeed??25} seatedRequest={seatedCameraRequest} initialSeated={initialSeated}/></Suspense></CameraBoundary>}
       {radialPaused&&<div className="seneternal-radial-paused" role="status">{pauseInfo?.name||playerName} paused the game. <button onClick={()=>setGamePaused(false)}>Play</button></div>}
       {(tableControlPrefs.controlMode==='card'||chatOpen||rosterOpen)&&<section ref={chatPanel} className={'seneternal-radial-social'+(tableControlPrefs.controlMode==='card'?' seneternal-movable-chat seneternal-unified-dock'+(!chatOpen&&!rosterOpen&&!userMenu?' is-minimized':''):'')} style={{...(tableControlPrefs.controlMode==='card'&&chatPosition?{left:chatPosition.x,top:chatPosition.y,right:'auto',bottom:'auto'}:{}),'--control-idle':1-tableControlPrefs.controlTransparency/100} as CSSProperties} aria-label={tableControlPrefs.controlMode==='card'?'Table control dock':'Table communication'}>
