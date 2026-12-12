@@ -6,14 +6,14 @@ type Source={app:Application;read:()=>ScoreOrbEntry[]};
 const sources=new WeakMap<HTMLElement,Source>();
 export function setScoreOrbSource(host:HTMLElement,source:Source|null){if(source)sources.set(host,source);else sources.delete(host);}
 export const SCORE_ORB_RADIUS=32;
-export const SCORE_ORB_CENTER_Z=53;
+export const SCORE_ORB_CENTER_Z=72;
 export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const group=new THREE.Group();group.name='Physical player score globes';scene.add(group);
  // A sculpted mantel-clock profile, extruded into real timber furniture.
  const profile=new THREE.Shape();
  profile.moveTo(-65,0);profile.lineTo(-65,13);
  profile.bezierCurveTo(-37,15,-32,37,-20,41);
- profile.quadraticCurveTo(0,47,20,41);
+ profile.quadraticCurveTo(0,32,20,41);
  profile.bezierCurveTo(32,37,37,15,65,13);
  profile.lineTo(65,0);profile.closePath();
  const woodGeometry=new THREE.ExtrudeGeometry(profile,{depth:34,bevelEnabled:true,bevelThickness:2,bevelSize:2,bevelSegments:3,curveSegments:16});
@@ -40,14 +40,14 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const make=(seat:number)=>{
   const root=new THREE.Group();root.name='P'+String(seat+1).padStart(2,'0')+' wooden score globe';
   mesh(foot,darkWood,root,2.5);mesh(step,wood,root,7);mesh(woodGeometry,wood,root,9);
-  mesh(collar,brass,root,27);mesh(ring,brass,root,32);
+  mesh(collar,brass,root,43);mesh(ring,brass,root,47);
   const shell=mesh(sphere,glass,root,SCORE_ORB_CENTER_Z);shell.renderOrder=22;
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
   const number=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:true,toneMapped:false}));
   // Camera-facing lettering is inside the actual sphere, not a DOM overlay.
   number.position.z=SCORE_ORB_CENTER_Z;number.scale.set(48,48,1);number.renderOrder=21;root.add(number);group.add(root);
-  const record={root,number,canvas,map,value:null};records.set(seat,record);return record;
+  const record:{root:THREE.Group;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null}={root,number,canvas,map,value:null};records.set(seat,record);return record;
  };
  const paint=(r:ReturnType<typeof make>,value:number)=>{
   if(r.value===value)return;r.value=value;
