@@ -1,5 +1,6 @@
 import {registerNativeFlightStage,noteNativeFlightFrame} from './nativeFlightScene.ts';
 import {createNativeTableScene} from './NativeTableScene';
+import {createScoreOrbScene} from './ScoreOrbScene';
 import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
  * during Cannon throws. Pixi owns hit testing; this canvas owns only visuals.
@@ -77,6 +78,7 @@ export function createStaticDice3D(
   camera.position.set(0,0,1100);
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
   const nativeScene=createNativeTableScene(host,scene);
+  const scoreOrbs=createScoreOrbScene(host,scene);
   const unregisterFlightStage=registerNativeFlightStage(host,scene);
   const shadowCanvas=document.createElement('canvas');
   shadowCanvas.width=64;shadowCanvas.height=64;
@@ -565,6 +567,7 @@ export function createStaticDice3D(
         visual.result.style.fontSize=Math.max(10,Math.min(13,11*sf))+'px';
       }
     }
+    const scoreFrame=scoreOrbs.sync(w,h);
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
     if(projection){
       lastFlatFrame=null;
@@ -591,7 +594,7 @@ export function createStaticDice3D(
       // A static drawer should not repaint the full high-DPI WebGL buffer
       // on every Pixi tick. Include transforms, clipping and opacity so
       // drags, drawer motion, replay, fading and camera movement still draw.
-      const flatFrame=JSON.stringify([w,h,entriesRevision,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
+      const flatFrame=JSON.stringify([w,h,entriesRevision,scoreFrame,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
       if(!nativeStartupPending&&(force||lastFlatFrame!==flatFrame)){
         if(lastFlatFrame===null)nativeScene.clear();
         renderer.render(scene,camera);lastFlatFrame=flatFrame;
@@ -610,7 +613,7 @@ export function createStaticDice3D(
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     host.removeEventListener('seneternal-camera-update',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
-    unregisterFlightStage();nativeScene.destroy();
+    unregisterFlightStage();scoreOrbs.destroy();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };
