@@ -118,17 +118,36 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    const b=root.getBoundingClientRect();
    for(const id of ids){
     const n=root.querySelector<HTMLElement>(selectors[id]),old=nodes.get(id);
-    if(old!==n){if(old)observed.unobserve(old);nodes.delete(id);rects.delete(id);if(n){nodes.set(id,n);observed.observe(n);styleObserver.observe(n,{attributes:true,attributeFilter:['style','class']});}}
+    if(old!==n){if(old)observed.unobserve(old);nodes.delete(id);rects.delete(id);if(n){nodes.set(id,n);observed.observe(n);styleObserver.observe(n,{attributes:true,attributeFilter:['style','class','data-scoreboard']});}}
    }
    for(const n of nodes.values())instant(n);
    const gold=nodes.get('gold'),width=gold?Math.min(root.clientWidth-18,gold.getBoundingClientRect().width):Math.min(root.clientWidth-18,250);
-   for(const id of ['receipt','map'] as const){const n=nodes.get(id);if(n&&width>0)write(n,'width',width+'px');}
+   const receiptNode=nodes.get('receipt'),mapNode=nodes.get('map');
+   if(receiptNode&&width>0)write(receiptNode,'width',width+'px');
+   const gBox=gold?.getBoundingClientRect(),rBox=receiptNode?.getBoundingClientRect();
+   const strip=mapNode?.dataset.scoreboard==='true';
+   const sideBySide=!!(gBox&&rBox&&Math.abs(gBox.top-rBox.top)<=8&&Math.max(gBox.left,rBox.left)-Math.min(gBox.right,rBox.right)>=-1&&Math.max(gBox.left,rBox.left)-Math.min(gBox.right,rBox.right)<=8);
+   const span=gBox&&rBox&&sideBySide?Math.max(gBox.right,rBox.right)-Math.min(gBox.left,rBox.left):width+(rBox?.width??width)+4;
+   if(mapNode&&width>0){write(mapNode,'width',Math.min(root.clientWidth-18,strip?span:width)+'px');write(mapNode,'height',strip?(gBox?.height??rBox?.height??42)+'px':'auto');}
    for(const [id,n] of nodes){
     const r=n.getBoundingClientRect();if(r.width<=0||r.height<=0){rects.delete(id);continue;}
     const pos=layout.positions[id];
     rects.set(id,{x:pos?.x??r.left-b.left,y:pos?.y??r.top-b.top,width:r.width,height:r.height});
    }
    const g=rects.get('gold'),m=rects.get('map'),receipt=rects.get('receipt');
+   // When a strip is docked below (or above) two adjoining controls, its
+   // leading edge is the pair's leading edge, irrespective of which one
+   // holds the lock. Preserve this normalized offset through future resizes.
+   if(strip&&sideBySide&&g&&receipt&&m){
+    const left=Math.min(g.x,receipt.x);
+    const top=Math.min(g.y,receipt.y),bottom=Math.max(g.y+g.height,receipt.y+receipt.height);
+    const verticalLinks=layout.links.filter(l=>(l.a==='map'||l.b==='map')&&(l.side==='top'||l.side==='bottom'));
+    const near=Math.abs(m.y-bottom)<=8||Math.abs(m.y+m.height-top)<=8;
+    if(verticalLinks.length||near){
+     m.x=left;layout.positions.map={x:left,y:m.y};
+     for(const l of verticalLinks){const other=rects.get(l.a==='map'?l.b:l.a);if(!other)continue;l.along=l.a==='map'?(other.x-left)/Math.max(1,m.width):(left-other.x)/Math.max(1,other.width);}
+    }
+   }
    if(g&&receipt&&!layout.positions.receipt){
     const p=dockPosition(g,receipt.width,receipt.height,{side:'bottom',align:0});
     if(p.x>=0&&p.y>=0&&p.x+receipt.width<=root.clientWidth&&p.y+receipt.height<=root.clientHeight){receipt.x=p.x;receipt.y=p.y;}
@@ -171,7 +190,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
   // React can reapply a panel's inline defaults during a view transition.
   // Observe only dock elements, not the busy tabletop subtree.
   const styleObserver=new MutationObserver(schedule);
-  for(const id of ids){const n=root.querySelector<HTMLElement>(selectors[id]);if(n)styleObserver.observe(n,{attributes:true,attributeFilter:['style','class']});}
+  for(const id of ids){const n=root.querySelector<HTMLElement>(selectors[id]);if(n)styleObserver.observe(n,{attributes:true,attributeFilter:['style','class','data-scoreboard']});}
   // Take ownership only after existing docks have had their initial layout.
   root.dataset.linkedTableDocks='true';
   const moveGroup=(members:Id[],base:Map<Id,DockPoint>,dx:number,dy:number)=>{
