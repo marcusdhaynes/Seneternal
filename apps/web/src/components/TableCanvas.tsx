@@ -6052,17 +6052,16 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     };
     const cancelCameraInput=()=>{cancelActiveDrag.current();handPointerCleanup.current();panPointer.current=null;pointers.current.clear();host.classList.remove('is-panning');cancelMatSettle();interruptFocus();};
     host.addEventListener('seneternal-camera-cancel-input',cancelCameraInput);
-    const hostWheel=(event:WheelEvent)=>wheel(event);
-    // The score counter is a portal into the host's parent, not a canvas
-    // descendant. Its transparent drag surface must not swallow camera
-    // scrolling; the controls are not scrollable. Leave other HUDs alone.
-    const wheelParent=host.parentElement;
-    const scoreWheel=(event:WheelEvent)=>{
+    // PlayerScoreCounters is portaled into mount.current (the Pixi host),
+    // not its parent. The ordinary menu guard deliberately excludes score
+    // controls from pointer panning, but their non-scrollable surfaces must
+    // still route wheel gestures to the same camera as the tabletop.
+    const hostWheel=(event:WheelEvent)=>{
       const target=event.target;
-      if(target instanceof Element&&!host.contains(target)&&target.closest('.seneternal-score-layer .seneternal-player-score'))wheel(event,true);
+      const overScoreCounter=target instanceof Element&&!!target.closest('.seneternal-score-layer .seneternal-player-score');
+      wheel(event,overScoreCounter);
     };
-    host.addEventListener('wheel',hostWheel,{passive:false});
-    wheelParent?.addEventListener('wheel',scoreWheel,{capture:true,passive:false});
+    host.addEventListener('wheel',hostWheel,{capture:true,passive:false});
     host.addEventListener('pointerdown',selectOpponent,true);
     window.addEventListener('pointermove',eyeMove,true);
     window.addEventListener('pointerup',eyeRelease,true);
@@ -6080,8 +6079,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
       cancelMatSettle();interruptFocus();focusMyMat.current=()=>{};focusOpponent.current=()=>{};resetCamera.current=()=>{};eyeTapHandler.current=()=>{};eyeHoldHandler.current=()=>{};castleTapHandler.current=()=>{};castleHoldHandler.current=()=>{};castleFocusHandler.current=()=>{};cycleOpponentHandler.current=()=>{};toggleRelationHandler.current=()=>{};
       host.removeEventListener('seneternal-camera-cancel-input',cancelCameraInput);
-      host.removeEventListener('wheel',hostWheel);
-      wheelParent?.removeEventListener('wheel',scoreWheel,true);
+      host.removeEventListener('wheel',hostWheel,true);
       host.removeEventListener('pointerdown',selectOpponent,true);
       cancelEyePress();window.removeEventListener('pointermove',eyeMove,true);window.removeEventListener('pointerup',eyeRelease,true);window.removeEventListener('pointercancel',eyeRelease,true);window.removeEventListener('blur',cancelEyePress);
       host.removeEventListener('pointerdown',down);
