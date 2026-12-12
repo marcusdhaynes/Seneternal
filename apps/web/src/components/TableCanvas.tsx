@@ -1048,8 +1048,8 @@ function drawTcgMats(
     // The procedural artwork is deterministic by seat, exact appearance,
     // region geometry, local hand label and font scale. Never cache custom
     // imagery: its decoded content can change independently of preferences.
+    if(inactive){const shade=new Graphics().roundRect(-TCG_MAT_WIDTH/2-8,backingTop,TCG_MAT_WIDTH+16,backingBottom-backingTop,duel?7:12).fill({color:0x92958e,alpha:.22});shade.eventMode='none';surface.addChild(shade);}
     if(!Object.keys(seatPlaymat.images??{}).length){
-      if(inactive){const shade=new Graphics().roundRect(-TCG_MAT_WIDTH/2-8,backingTop,TCG_MAT_WIDTH+16,backingBottom-backingTop,duel?7:12).fill({color:0x92958e,alpha:.22});shade.eventMode='none';surface.addChild(shade);}
       setProceduralMatKey(surface,JSON.stringify(['mat-v2',seat,seat!==viewerSeat&&!state.players.some(p=>p.seat===seat),seatPlaymat.sections,regionTextScale,backingTop,backingBottom,duel,handPlayMode&&seat===viewerSeat,tcgMatRegions(seat,state.centerMerges).map(c=>[c.row,c.column,c.lastRow,c.width,c.height])]));
     }
     // No separate gold/yellow outer border beneath the mat: only the
@@ -3315,7 +3315,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     if(state.kind==='tcg')for(let s=0;s<12;s++){
       if(seatGroups&&!seatGroups.has(s))continue;
       const parent=seatGroups?.get(s)??board,node=new Container();
-      const local=scoreLocalPosition(state.playerScores?.[s]),at=tcgMatWorld(local.x,local.y,s);
+      const local=scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(state.playerScores?.[s]),at=tcgMatWorld(local.x,local.y,s);
       node.label='seneternal-score-collider';node.position.set(at.x,at.y);node.rotation=playerSeatRotation(s);
       node.hitArea=new Rectangle(-71,-40,142,80);node.eventMode='none';parent.addChild(node);scoreColliders.set(s,node);
     }
@@ -6497,12 +6497,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         }
         const clampPoint=(p:{x:number;y:number})=>{
           const world=tcgMatWorld(p.x,p.y,s),x=Math.max(75,Math.min(BOARD_W-75,world.x)),y=Math.max(75,Math.min(BOARD_W-75,world.y));
-          if(!duelLayers.current&&!insideTable({x,y},worldTableEdge)){
-            let lo=0,hi=1;
-            for(let i=0;i<32;i++){const k=(lo+hi)/2;if(insideTable({x:BOARD_CENTER+(x-BOARD_CENTER)*k,y:BOARD_CENTER+(y-BOARD_CENTER)*k},worldTableEdge))lo=k;else hi=k;}
-            const k=Math.max(0,lo-75/Math.max(75,Math.hypot(x-BOARD_CENTER,y-BOARD_CENTER)));
-            return tcgMatLocal(BOARD_CENTER+(x-BOARD_CENTER)*k,BOARD_CENTER+(y-BOARD_CENTER)*k,s);
-          }
+          if(!duelLayers.current){const safe=containTablePoint({x,y},worldTableEdge,81);return tcgMatLocal(safe.x,safe.y,s);}
           return tcgMatLocal(x,y,s);
         };
         return clampPoint(slideDrag(from,clampPoint(to),obstacles));
