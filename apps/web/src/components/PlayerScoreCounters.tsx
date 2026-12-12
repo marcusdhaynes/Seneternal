@@ -24,8 +24,14 @@ export default function PlayerScoreCounters(props:Props){
   let frame=0;
   const paint=()=>{
    const p=latest.current;
+   // Project every control before writing any DOM geometry. Projection
+   // reads canvas bounds; interleaving it with styles forces synchronous
+   // layout on every tab, especially expensive on high-density renderers.
+   const writes:(()=>void)[]=[];
+   const style=(node:HTMLElement,key:'visibility'|'transform'|'left'|'top'|'width'|'height',value:string)=>writes.push(()=>{if(node.style[key]!==value)node.style[key]=value;});
+   const hidden=(node:HTMLElement,value:boolean)=>writes.push(()=>{if(node.hidden!==value)node.hidden=value;});
    for(const [s,el] of refs.current){
-    if(!p.isPresented()){el.hidden=true;continue;}
+    if(!p.isPresented()){hidden(el,true);continue;}
     const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:scoreLocalPosition(v);
     // Each tab is projected from its own point on the wooden counter,
     // not from a floating panel below the orb. The flat-camera fallback
@@ -33,7 +39,7 @@ export default function PlayerScoreCounters(props:Props){
     const center=p.project(s,{x:local.x,y:local.y+19.5,z:20});
     const up=p.project(s,{x:local.x,y:local.y+19.5,z:30});
     const right=p.project(s,{x:local.x+10,y:local.y+19.5,z:20});
-    if(!center||!up||!right){el.hidden=true;continue;}el.hidden=false;
+    if(!center||!up||!right){hidden(el,true);continue;}hidden(el,false);
     const vx={x:(right.x-center.x)/10,y:(right.y-center.y)/10};
     const vy={x:(center.x-up.x)/10,y:(center.y-up.y)/10};
     const front=Math.abs(vx.x*vy.y-vx.y*vy.x)>Math.hypot(vx.x,vx.y)**2*.20;
@@ -41,18 +47,19 @@ export default function PlayerScoreCounters(props:Props){
      const node=el.querySelector<HTMLElement>('[data-score-tab="'+tab.key+'"]');if(!node)continue;
      const at=(x:number,y:number)=>p.project(s,front?{x:local.x+tab.x+x,y:local.y+tab.y+.4,z:tab.z-y}:{x:local.x+tab.x+x,y:local.y+tab.flatY+y,z:tab.z});
      const q=at(-tab.w/2,-tab.h/2),u=at(tab.w/2,-tab.h/2),v=at(-tab.w/2,tab.h/2);
-     if(!q||!u||!v){node.style.visibility='hidden';continue;}
+     if(!q||!u||!v){style(node,'visibility','hidden');continue;}
      const transform='matrix('+[(u.x-q.x)/tab.w,(u.y-q.y)/tab.w,(v.x-q.x)/tab.h,(v.y-q.y)/tab.h,q.x,q.y].join(',')+')';
-     if(node.style.transform!==transform)node.style.transform=transform;
-     node.style.visibility='visible';
+     style(node,'transform',transform);
+     style(node,'visibility','visible');
     }
     const grab=el.querySelector<HTMLElement>('.seneternal-score-body-drag');
     if(grab){
      const a=p.project(s,{x:local.x-70,y:local.y-23,z:0}),b=p.project(s,{x:local.x+70,y:local.y+23,z:0}),orb=p.project(s,{x:local.x,y:local.y,z:89});
-     if(a&&b&&orb){const width=Math.max(12,Math.hypot(b.x-a.x,b.y-a.y));grab.style.left=(orb.x-width/2)+'px';grab.style.top=(Math.min(a.y,b.y,orb.y-width*.30))+'px';grab.style.width=width+'px';grab.style.height=(Math.max(a.y,b.y,orb.y+width*.30)-Math.min(a.y,b.y,orb.y-width*.30))+'px';grab.style.visibility='visible';}else grab.style.visibility='hidden';
+     if(a&&b&&orb){const width=Math.max(12,Math.hypot(b.x-a.x,b.y-a.y));style(grab,'left',(orb.x-width/2)+'px');style(grab,'top',Math.min(a.y,b.y,orb.y-width*.30)+'px');style(grab,'width',width+'px');style(grab,'height',(Math.max(a.y,b.y,orb.y+width*.30)-Math.min(a.y,b.y,orb.y-width*.30))+'px');style(grab,'visibility','visible');}else style(grab,'visibility','hidden');
     }
-    el.style.visibility='visible';
+    style(el,'visibility','visible');
    }
+   for(const write of writes)write();
    frame=requestAnimationFrame(paint);
   };
   paint();return()=>cancelAnimationFrame(frame);
