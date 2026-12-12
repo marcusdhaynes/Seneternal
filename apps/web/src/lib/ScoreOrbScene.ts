@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type {Application} from 'pixi.js';
+import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
 
 export type ScoreOrbEntry={seat:number;value:number;x:number;y:number;scale:number;angle:number};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
@@ -30,6 +31,8 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const brass=new THREE.MeshStandardMaterial({color:0xd1a658,metalness:.65,roughness:.27});
  const foot=new THREE.BoxGeometry(142,46,5),step=new THREE.BoxGeometry(136,41,4),collar=new THREE.CylinderGeometry(24,28,8,40);collar.rotateX(Math.PI/2);
  const ring=new THREE.TorusGeometry(24,1.6,8,48);
+ const plateGeometries=SCORE_CONTROL_SURFACES.map(tab=>new THREE.BoxGeometry(tab.w,1.5,tab.h));
+ const plateMaterial=new THREE.MeshStandardMaterial({color:0xc99b53,metalness:.6,roughness:.33});
  const sphere=new THREE.SphereGeometry(SCORE_ORB_RADIUS,48,32);
  // Real sphere geometry, with a local axial projection for the glass.
  // A conventional off-axis perspective projection stretches a sphere's
@@ -86,6 +89,11 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const root=new THREE.Group();root.name='P'+String(seat+1).padStart(2,'0')+' wooden score globe';
   mesh(foot,darkWood,root,2.5);mesh(step,wood,root,7);mesh(woodGeometry,wood,root,9);
   mesh(collar,brass,root,43);mesh(ring,brass,root,47);
+  SCORE_CONTROL_SURFACES.forEach((tab,i)=>{
+   const plate=mesh(plateGeometries[i],plateMaterial,root,tab.z);
+   plate.position.set(tab.x,-tab.y+.5,tab.z);
+   plate.name='Score counter '+tab.key+' brass plate';
+  });
   const orb=new THREE.Group();orb.position.z=ORB_SEAT_Z;root.add(orb);
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
@@ -146,5 +154,5 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   // complete globes back-to-front rather than grouping shells and numbers.
   ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i;});
  };
- return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere])g.dispose();for(const m of [wood,darkWood,brass,glass])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
+ return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }
