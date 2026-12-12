@@ -1997,7 +1997,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const canvas=minimapCanvas.current,root=mount.current?.parentElement;
       if(!canvas||!root||!canvas.isConnected||document.hidden)return;
       last=now;
-      const size=Math.max(1,Math.round(canvas.clientWidth*Math.min(2,window.devicePixelRatio||1)));
+      const pixelRatio=Math.min(2,window.devicePixelRatio||1),size=Math.max(1,Math.round(canvas.clientWidth*pixelRatio));
       if(canvas.width!==size||canvas.height!==size){canvas.width=size;canvas.height=size;}
       const ctx=canvas.getContext('2d');if(!ctx)return;
       ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,size,size);
@@ -2048,9 +2048,9 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       for(let s=0;s<12;s++){
         const p=tcgMatWorld(SCORE_ANCHOR.x,SCORE_ANCHOR.y,s),value=String(game.playerScores?.[s]?.value??0);
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-viewerTableRotation(seat));
-        const r=5.5/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
-        ctx.fillStyle='#142e23';ctx.fill();ctx.strokeStyle=s===seat?'#f2d18e':'#b49762';ctx.lineWidth=.75/scale;ctx.stroke();
-        ctx.fillStyle='#c6f8d8';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.min(7.5,15/Math.max(2,value.length))/scale+'px system-ui,sans-serif';ctx.fillText(value,0,0,9/scale);ctx.restore();
+        const r=6.5*pixelRatio/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
+        ctx.fillStyle='#142e23';ctx.fill();ctx.strokeStyle=s===seat?'#f2d18e':'#b49762';ctx.lineWidth=.75*pixelRatio/scale;ctx.stroke();
+        ctx.fillStyle='#c6f8d8';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.min(8.5,18/Math.max(2,value.length))*pixelRatio/scale+'px system-ui,sans-serif';ctx.fillText(value,0,0,11*pixelRatio/scale);ctx.restore();
       }
     };
     frame=requestAnimationFrame(paint);return()=>cancelAnimationFrame(frame);
