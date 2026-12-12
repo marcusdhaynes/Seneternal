@@ -512,11 +512,12 @@ function deckboxDropAt(root:Container,point:Point):Container|null{
  return visit(root);
 }
 const physicalPileColliders=new WeakSet<Container>();
+const scoreColliderNodes=new WeakMap<Container,Map<number,Container>>();
 function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number;height?:number}[]{
   const colliders:{left:number;top:number;right:number;bottom:number;height?:number}[]=[];
   const visit=(node:Container)=>{
     if(!node.visible||node===exclude)return;
-    if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox'||physicalPileColliders.has(node))&&node.hitArea instanceof Rectangle){
+    if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox'||node.label==='seneternal-score-collider'||physicalPileColliders.has(node))&&node.hitArea instanceof Rectangle){
       const hit=bookSolidBounds.get(node)??node.hitArea;
       let left=hit.x,right=hit.x+hit.width;
       // A docked book is stencil-clipped when the drawer retracts.
@@ -530,7 +531,7 @@ function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Contai
         const corners=[[left,hit.y],[right,hit.y],[right,hit.y+hit.height],[left,hit.y+hit.height]]
           .map(([x,y])=>{const global=node.toGlobal(new Point(x,y));return relativeTo?relativeTo.toLocal(global):global;});
         colliders.push({left:Math.min(...corners.map(p=>p.x))*sx,right:Math.max(...corners.map(p=>p.x))*sx,
-          top:Math.min(...corners.map(p=>p.y))*sy,bottom:Math.max(...corners.map(p=>p.y))*sy,...(physicalPileColliders.has(node)?{height:Math.max(1,getNativeAssetHeight(node)||8)}:{})});
+          top:Math.min(...corners.map(p=>p.y))*sy,bottom:Math.max(...corners.map(p=>p.y))*sy,...(node.label==='seneternal-score-collider'?{height:129}:physicalPileColliders.has(node)?{height:Math.max(1,getNativeAssetHeight(node)||8)}:{})});
       }
     }
     for(const child of node.children)if(child instanceof Container)visit(child);
@@ -769,6 +770,7 @@ function drawTcgMats(
     const remoteAppearance=seatActor?state.appearances?.[seatActor]:undefined;
     const seatPlaymat=seat===viewerSeat?playmat:
       remoteAppearance?.playmat??playmatAppearanceForSeat(playmat,viewerSeat,seat);
+    const inactive=seat!==viewerSeat&&!state.players.some(p=>p.seat===seat);
     const regionTextScale=seat===viewerSeat?labelScale:remoteAppearance?.labelScale??1.25;
     const parent=seatLayers?.get(seat)??board;
     const cells=tcgMatCells(seat);
@@ -1047,7 +1049,8 @@ function drawTcgMats(
     // region geometry, local hand label and font scale. Never cache custom
     // imagery: its decoded content can change independently of preferences.
     if(!Object.keys(seatPlaymat.images??{}).length){
-      setProceduralMatKey(surface,JSON.stringify(['mat-v1',seat,seatPlaymat.sections,regionTextScale,backingTop,backingBottom,duel,handPlayMode&&seat===viewerSeat,tcgMatRegions(seat,state.centerMerges).map(c=>[c.row,c.column,c.lastRow,c.width,c.height])]));
+      if(inactive){const shade=new Graphics().roundRect(-TCG_MAT_WIDTH/2-8,backingTop,TCG_MAT_WIDTH+16,backingBottom-backingTop,duel?7:12).fill({color:0x92958e,alpha:.22});shade.eventMode='none';surface.addChild(shade);}
+      setProceduralMatKey(surface,JSON.stringify(['mat-v2',seat,seat!==viewerSeat&&!state.players.some(p=>p.seat===seat),seatPlaymat.sections,regionTextScale,backingTop,backingBottom,duel,handPlayMode&&seat===viewerSeat,tcgMatRegions(seat,state.centerMerges).map(c=>[c.row,c.column,c.lastRow,c.width,c.height])]));
     }
     // No separate gold/yellow outer border beneath the mat: only the
     // central playing area keeps its colored guide lines.
@@ -2031,7 +2034,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       for(let s=0;s<12;s++){
         for(const cell of tcgMatRegions(s,game.centerMerges)){
           ctx.save();ctx.translate(cell.x,cell.y);ctx.rotate(cell.angle);
-          ctx.fillStyle=cell.column===1?'#46564b':'#343e36';
+          ctx.fillStyle=s!==seat&&!game.players.some(p=>p.seat===s)?'#50534e':cell.column===1?'#46564b':'#343e36';
           ctx.fillRect(-cell.width/2,-cell.height/2,cell.width,cell.height);
           ctx.strokeStyle='#a99b77';ctx.lineWidth=.45/scale;ctx.strokeRect(-cell.width/2,-cell.height/2,cell.width,cell.height);ctx.restore();
         }
@@ -3304,6 +3307,19 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         return result;
       },intent=>deckboxCallback.current(intent),showOpponentDrawers,showOpponentDrawerContents);
     duelLayers.current=seatGroups;
+    // Invisible physical footprints share the exact seat transform of the
+    // rendered wooden bases. All existing dice, coin, book and deck collision
+    // paths now see the score counters as solid objects.
+    const scoreColliders=new Map<number,Container>();
+    scoreColliderNodes.set(board,scoreColliders);
+    if(state.kind==='tcg')for(let s=0;s<12;s++){
+      if(seatGroups&&!seatGroups.has(s))continue;
+      const parent=seatGroups?.get(s)??board,node=new Container();
+      const local=scoreLocalPosition(state.playerScores?.[s]),at=tcgMatWorld(local.x,local.y,s);
+      node.label='seneternal-score-collider';node.position.set(at.x,at.y);node.rotation=playerSeatRotation(s);
+      node.hitArea=new Rectangle(-71,-40,142,80);node.eventMode='none';parent.addChild(node);scoreColliders.set(s,node);
+    }
+
     // Expose the exact existing twelve-sided table footprint and original
     // rim material to the native mesh renderer. No parallel game scene.
     const solidHost=mount.current;
@@ -6464,8 +6480,34 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         if(e.key==='Escape')setCoinEditing(null);
       }}/>}
 
-    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" data-scoreboard={scoreboardOpen} role="group" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><button type="button" className="seneternal-minimap-grip" aria-label="Move minimap; Enter to dock above gold controls" title="Drag to move · double-click or hold to switch scores" aria-pressed={scoreboardOpen} style={{position:'absolute',top:3,left:3,zIndex:2,display:'grid',placeItems:'center',width:18,height:18,padding:0,border:0,borderRadius:3,background:'transparent',color:'#b59b70',cursor:'grab',touchAction:'none',pointerEvents:'auto'}}><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.75"/>))}</svg></button><div className="seneternal-minimap-content" data-scoreboard={scoreboardOpen}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/><div className="seneternal-scoreboard" role="table" aria-label="All player scores" aria-hidden={!scoreboardOpen}><div className="seneternal-scoreboard-grid" role="row" aria-label="All player scores">{Array.from({length:12},(_,s)=><div key={s} className={'seneternal-scoreboard-cell'+(s===seat?' is-local':'')} title={(state.players.find(p=>p.seat===s)?.name??'P'+String(s+1).padStart(2,'0'))+': '+(state.playerScores?.[s]?.value??0)} role="cell"><span>P{String(s+1).padStart(2,'0')}</span><strong style={{fontSize:String(state.playerScores?.[s]?.value??0).length>2?'min(10px, '+Math.max(8,90/String(state.playerScores?.[s]?.value??0).length)+'cqi)':undefined}}>{state.playerScores?.[s]?.value??0}</strong></div>)}</div></div></div></div>,mount.current.parentElement)}
-    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore} onPreview={p=>{scoreDragPreview.current=p;staticDice3D.current?.sync(true);}}
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" data-scoreboard={scoreboardOpen} role="group" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><button type="button" className="seneternal-minimap-grip" aria-label="Move minimap; Enter to dock above gold controls" title="Drag to move · double-click or hold to switch scores" aria-pressed={scoreboardOpen} style={{position:'absolute',top:3,left:3,zIndex:2,display:'grid',placeItems:'center',width:18,height:18,padding:0,border:0,borderRadius:3,background:'transparent',color:'#b59b70',cursor:'grab',touchAction:'none',pointerEvents:'auto'}}><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.75"/>))}</svg></button><div className="seneternal-minimap-content" data-scoreboard={scoreboardOpen}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/><div className="seneternal-scoreboard" role="table" aria-label="All player scores" aria-hidden={!scoreboardOpen}><div className="seneternal-scoreboard-grid" role="row" aria-label="All player scores">{Array.from({length:12},(_,s)=><div key={s} className={'seneternal-scoreboard-cell'+(s===seat?' is-local':!state.players.some(p=>p.seat===s)?' is-inactive':'')} title={(state.players.find(p=>p.seat===s)?.name??'P'+String(s+1).padStart(2,'0'))+': '+(state.playerScores?.[s]?.value??0)} role="cell"><span>P{String(s+1).padStart(2,'0')}</span><strong style={{'--score-font-width':Math.min(67,150/Math.max(1,String(state.playerScores?.[s]?.value??0).length))+'cqi'} as React.CSSProperties}>{state.playerScores?.[s]?.value??0}</strong></div>)}</div></div></div></div>,mount.current.parentElement)}
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore}
+      isPresented={()=>{const host=mount.current;return !!host&&!suspendedRef.current&&host.dataset.scoreOrbsPresented==='true'&&!!host.dataset.sceneReady;}}
+      resolveMove={(s,from,to)=>{
+        const current=session.current;if(!current)return from;
+        const node=scoreColliderNodes.get(current.board)?.get(s);if(!node||node.destroyed)return from;
+        const anchor=tcgMatLocal(node.x,node.y,s);
+        const rects=visibleBookColliders(current.board,1,1,node,node);
+        const obstacles:DragObstacle[]=rects.map(b=>({left:b.left+anchor.x-71,right:b.right+anchor.x+71,top:b.top+anchor.y-40,bottom:b.bottom+anchor.y+40,radius:.01}));
+        for(const piece of visuals.current.values()){
+          if(piece.destroyed||!piece.visible)continue;
+          const at=node.toLocal(piece.toGlobal(new Point(0,0))),unit=node.toLocal(piece.toGlobal(new Point(1,0)));
+          const radius=solidRadius(piece)*Math.hypot(unit.x-at.x,unit.y-at.y);
+          if(radius>0)obstacles.push(bookAgainstDie({x:at.x+anchor.x,y:at.y+anchor.y},radius,71,40));
+        }
+        const clampPoint=(p:{x:number;y:number})=>{
+          const world=tcgMatWorld(p.x,p.y,s),x=Math.max(75,Math.min(BOARD_W-75,world.x)),y=Math.max(75,Math.min(BOARD_W-75,world.y));
+          if(!duelLayers.current&&!insideTable({x,y},worldTableEdge)){
+            let lo=0,hi=1;
+            for(let i=0;i<32;i++){const k=(lo+hi)/2;if(insideTable({x:BOARD_CENTER+(x-BOARD_CENTER)*k,y:BOARD_CENTER+(y-BOARD_CENTER)*k},worldTableEdge))lo=k;else hi=k;}
+            const k=Math.max(0,lo-75/Math.max(75,Math.hypot(x-BOARD_CENTER,y-BOARD_CENTER)));
+            return tcgMatLocal(BOARD_CENTER+(x-BOARD_CENTER)*k,BOARD_CENTER+(y-BOARD_CENTER)*k,s);
+          }
+          return tcgMatLocal(x,y,s);
+        };
+        return clampPoint(slideDrag(from,clampPoint(to),obstacles));
+      }}
+      onPreview={p=>{scoreDragPreview.current=p;const current=session.current;if(current){const nodes=scoreColliderNodes.get(current.board);if(nodes)for(const [s,node] of nodes){const at=p?.seat===s?p:scoreLocalPosition(currentState.current.playerScores?.[s]),world=tcgMatWorld(at.x,at.y,s);node.position.set(world.x,world.y);}}staticDice3D.current?.sync(true);}}
       project={(s,p)=>{
         const current=session.current,root=mount.current;if(!current||!root)return null;
         const group=duelLayers.current;if(group&&!group.has(s))return null;
