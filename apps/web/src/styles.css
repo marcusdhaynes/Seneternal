@@ -5344,3 +5344,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-score-body-drag:focus-visible{outline:1px solid #d4b57b;outline-offset:2px}
 .seneternal-score-layer [data-score-tab]{z-index:1}
 .seneternal-score-layer .seneternal-player-score[hidden] *{visibility:hidden!important;pointer-events:none!important}
+
+/* Receipt LCD keeps its established frame: compact summary, no stale scroll offset. */
+.table-world .seneternal-floating-receipt .seneternal-action-lcd-display{overflow:hidden}
+.table-world .seneternal-floating-receipt .seneternal-action-lcd-display span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
