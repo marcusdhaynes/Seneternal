@@ -5262,3 +5262,33 @@ body>.reader-backdrop.enlarged-book-backdrop{
    Use a crisp proportional face for more readable characters at this width. */
 .table-world .seneternal-floating-receipt .seneternal-action-lcd-display{box-sizing:border-box;flex:1 1 0;min-width:0;height:var(--dock-segment);min-height:0;display:flex;align-items:center;padding:0 6px;margin:0;overflow-x:auto;overflow-y:hidden;font:700 clamp(11px,calc(var(--dock-segment)*.41),19px)/1 system-ui,'Segoe UI',sans-serif;letter-spacing:.01em;text-rendering:optimizeLegibility;text-shadow:none;-webkit-font-smoothing:antialiased;scrollbar-width:none}
 .table-world .seneternal-floating-receipt .seneternal-action-lcd-display span{display:block;flex:0 0 auto;margin:0;padding:0;line-height:1;white-space:nowrap}
+
+/* Compact score instrument, in the same brass and green CRT family. */
+.seneternal-minimap-grip{color:#b59b70;touch-action:none;user-select:none}
+.seneternal-minimap-grip:focus-visible,.seneternal-score-grip:focus-visible,.seneternal-score-buttons button:focus-visible{outline:1px solid #f5d58e;outline-offset:1px}
+.seneternal-minimap-content{position:relative;width:100%;aspect-ratio:1;overflow:hidden}
+.seneternal-minimap-content>canvas,.seneternal-scoreboard{transition:opacity .2s ease!important}
+.seneternal-minimap-content[data-scoreboard=true]>canvas{opacity:0}
+.seneternal-scoreboard{position:absolute;inset:20px 1px 1px;opacity:0;display:grid;align-items:stretch;pointer-events:none}
+.seneternal-minimap-content[data-scoreboard=true] .seneternal-scoreboard{opacity:1}
+.seneternal-scoreboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:3px;min-height:0}
+.seneternal-scoreboard-cell{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:linear-gradient(#2a3e30,#12271e);border:1px solid #7d7952;border-radius:4px;box-shadow:inset 0 1px 4px #0009;overflow:hidden}
+.seneternal-scoreboard-cell span{color:#d5b982;font:600 9px/1 system-ui,sans-serif;letter-spacing:.04em}
+.seneternal-scoreboard-cell strong{color:#b8f4d3;font:700 clamp(10px,calc(var(--seneternal-gold-control-size,34px)*.36),17px)/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.seneternal-scoreboard-cell.is-local{border-color:#e5c587;background:linear-gradient(#355641,#163125)}
+.seneternal-score-layer{position:absolute;inset:0;z-index:117;pointer-events:none;overflow:hidden}
+.seneternal-player-score{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:center;gap:3px;visibility:hidden;pointer-events:none;transition:none!important}
+.seneternal-score-face{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;width:42px;height:42px;border:2px solid #b49762;border-radius:50%;background:radial-gradient(ellipse at 45% 30%,#345b44,#142b21 68%,#101b15);box-shadow:0 2px 6px #000b,inset 0 0 0 2px #291d14,inset 0 0 9px #081b13;color:#b8f4d3;overflow:hidden;pointer-events:none}
+.seneternal-score-face small{font:600 8px/1 system-ui,sans-serif;color:#d4b680;letter-spacing:.04em}
+.seneternal-score-face strong{font:700 15px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:100%;text-overflow:ellipsis;overflow:hidden}
+.seneternal-player-score.is-local .seneternal-score-face{width:62px;height:62px}
+.seneternal-player-score.is-local .seneternal-score-face strong{font-size:22px}
+.seneternal-score-grip,.seneternal-score-buttons{pointer-events:auto;touch-action:none}
+.seneternal-score-grip{position:absolute;left:-15px;top:15px;display:grid;place-items:center;width:18px;height:22px;padding:0;border:1px solid #a88b5b80;border-radius:4px;background:linear-gradient(#58412b,#302318);color:#b59b70;cursor:grab}
+.seneternal-score-grip:active{cursor:grabbing}
+.seneternal-score-buttons{display:flex;align-items:center;gap:1px;padding:2px;border:1px solid #b49762;border-radius:6px;background:repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30,#221913 72%,#523721);box-shadow:inset 0 0 0 1px #291d14,0 3px 8px #0008}
+.seneternal-score-buttons button,.seneternal-score-buttons input{box-sizing:border-box;display:grid;place-items:center;min-width:23px;height:25px;padding:0 4px;border:0;border-radius:3px;background:linear-gradient(#58412b,#302318);color:#f0dcb4;box-shadow:inset 0 0 0 1px #a88b5b60;font:600 12px/1 system-ui,sans-serif}
+.seneternal-score-buttons button{cursor:pointer}
+.seneternal-score-buttons button:hover{background:linear-gradient(#96734a,#573d26)}
+.seneternal-score-buttons input{width:64px;color:#b8f4d3;background:#173025;text-align:center}
+@media(prefers-reduced-motion:reduce){.seneternal-minimap-content>canvas,.seneternal-scoreboard{transition:none!important}}
