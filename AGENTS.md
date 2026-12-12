@@ -22,3 +22,11 @@ Security: new application schemas are private and not Data API-exposed; do not g
 Database schema provisioning is NOT the same as migrating existing Firebase, SQLite, JSON, remote service, or local app data. Do not delete existing data or switch production until backed up, imported, verified, and tested. Never commit credentials. Do not create another paid Supabase project.
 
 Canonical route directory: private `marcusdhaynes/somniel-holdings` repository, `database-routing.json`, and PostgreSQL table `app_directory.app_routes`.
+
+# Mandatory release discipline: one complete change per main update
+
+- Never push a sequence of partially implemented files directly to main. Stage all related source, tests, styles and CI changes together in one atomic commit; when the editing tool only supports per-file commits, use an isolated staging branch and advance main once with an expected-head lease and no force push.
+- Inspect the complete staged diff and run deterministic tests (`npm test`, `npm run check`, and the CI infrastructure tests) before publication when a capable execution environment is available. If not available, use a pull request or clearly disclose the verification limitation. Do not publish a known failing intermediate change.
+- Run affected real-browser regressions and keep qualification, artifact integrity, security, native package, and high-density coverage intact. Correct test contracts when a requirement intentionally changes; never silence an unexplained failure.
+- Keep one active qualification for the latest main revision wherever safe. Superseded non-publication tests may be cancelled; do not interrupt a release publication or a specifically requested native qualification of an exact revision. Do not rerun historical superseded revisions simply to turn their status green.
+- Report actual workflow conclusions and separately identify pending checks, superseded runs, and deployment verification. Do not claim success until the exact revision is green.
