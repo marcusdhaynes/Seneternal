@@ -28,3 +28,14 @@ test('reset clears score and increment, preserves placement and uses one for bla
  const next=applyCommand(result,command('plus','a',{seat:0,action:'adjust',direction:1}));
  assert.equal(next.playerScores[0].value,1);assert.equal(next.playerScores[0].unit,0);
 });
+
+test('counter can move outside its own mat, then return to its original top-center anchor',()=>{
+ const initial={...createGame('tcg','free-score',false),players:[{id:'a',seat:0,name:'A',online:true}]};
+ const outside=command('free','a',{seat:0,action:'move',x:500,y:0});
+ assert.equal(validateCommand(initial,outside),null);
+ const moved=applyCommand(initial,outside);
+ assert.equal(moved.playerScores[0].x,500);
+ const home=command('home','a',{seat:0,action:'move',x:0,y:-TCG_MAT_HEIGHT/2-23});
+ assert.deepEqual(applyCommand(moved,home).playerScores[0],{value:0,unit:1,x:0,y:-TCG_MAT_HEIGHT/2-23});
+ assert.ok(validateCommand(initial,command('outside','a',{seat:0,action:'move',x:99999,y:0})));
+});
