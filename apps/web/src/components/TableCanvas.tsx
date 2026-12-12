@@ -30,7 +30,6 @@ import {bestCardImage} from '../lib/tcgCatalog';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
-import {ownMatZoomIntent,centeredMatPan,ownMatNearCenter,matViewportCoverage,matZoomPolicy} from '../lib/playmatZoomAssist';
 /** Hover-expanded book covers must paint above the player drawer, table and
  * every other interface layer. Keep the real cover as the only hit target
  * and mirror its enlarged appearance in a pointer-transparent body overlay. */
@@ -146,7 +145,7 @@ import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
-import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,BATTLEFIELD_PLAYMAT_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
+import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,groupedMatchupLayout,oneOnOneMatchupLayout,castleGridLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
 interface Props{onPlayerScore:(payload:Record<string,unknown>)=>void;suspendRendering?:boolean;tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;heldHandPrefs?:HeldHandPrefs;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onMoveToDeck:(ids:string[],bottom:boolean)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};onFocusChange?:(kind:'me'|'single'|'multiple',view:EyeView['kind'])=>void;remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
@@ -1296,8 +1295,8 @@ function makeDuelSeatLayers(
     ?castleIndependentFocusLayout(viewerSeat,relations,
       castleMode==='focus'?castleBaseMode:castleMode,opponentSeat,
       castleMode==='focus'?focused:{ally:null,enemy:null},
-      viewport,BATTLEFIELD_PLAYMAT_PADDING,selectedEnemy)
-    :oneOnOneMatchupLayout(viewerSeat,opponentSeat!,relations,BATTLEFIELD_PLAYMAT_PADDING);
+      viewport,SCORE_BATTLEFIELD_PADDING,selectedEnemy)
+    :oneOnOneMatchupLayout(viewerSeat,opponentSeat!,relations,SCORE_BATTLEFIELD_PADDING);
   // Render the viewer last so Eye/Castle controls stay on top.
   const order=[...layout.mats.keys()].filter(seat=>seat!==viewerSeat);
   order.push(viewerSeat);
@@ -2998,7 +2997,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const width=host.clientWidth,height=host.clientHeight;
         if(width<=0||height<=0)return;
         if(controlReferencePixels.current===null){
-          const bounds=battlefieldFitBounds(1,BATTLEFIELD_PLAYMAT_PADDING,true);
+          const bounds=battlefieldFitBounds(1,SCORE_BATTLEFIELD_PADDING,true);
           controlReferencePixels.current=eyeOpponentReferencePixels(
             width,height,bounds,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
           // This is set ONCE. It never changes with camera/view zoom,
@@ -5327,15 +5326,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     // will a short easing animation finish their intended alignment.
     let cameraSight:{zoom:number;panX:number;panY:number}|null=null;
     let wheelSettleTimer:number|null=null;
-    let lastWheelZoomIn=false;
-    let ownMatZoomPending=false;
-    let lastMatZoomPointer:{x:number;y:number}|null=null;
-    let ownMatSettleTimer:number|null=null;
-    const cancelMatSettle=()=>{
-      ownMatZoomPending=false;
-      lastMatZoomPointer=null;
-      if(ownMatSettleTimer!==null){window.clearTimeout(ownMatSettleTimer);ownMatSettleTimer=null;}
-    };
+    const cancelMatSettle=()=>{cameraSight=null;};
     const interruptFocus=()=>{
       if(activeFocusAnimation.current!==null){
         cancelAnimationFrame(activeFocusAnimation.current);activeFocusAnimation.current=null;
@@ -5427,18 +5418,18 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         // mode; the player's mat remains unscaled and fixed on the left.
         const layout=castleGridLayout(seatRef.current,relationsRef.current,
           viewRef.current.castleMode==='single'?'single':'all',
-          viewRef.current.opponent,{width:w,height:h});
+          viewRef.current.opponent,{width:w,height:h},SCORE_BATTLEFIELD_PADDING);
         const fitted=fitBattleRadialZoom(layout.cameraScale,h,
           TCG_MAT_WIDTH,TCG_MAT_HEIGHT,'castle');
         battleMinZoom.current=fitted/fit;
         animateTo(battleMinZoom.current,0,0);
         return;
       }
-      const lineup=oneOnOneMatchupLayout(seatRef.current,selected!,relationsRef.current,BATTLEFIELD_PLAYMAT_PADDING);
+      const lineup=oneOnOneMatchupLayout(seatRef.current,selected!,relationsRef.current,SCORE_BATTLEFIELD_PADDING);
       // Account for the FULL PLAY 03 circle hit radius, plus a minimal
       // 3-unit safety clearance, equally on all four sides of each mat.
       // This also gives both battlefield halves breathing room at the divider.
-      const bounds=battlefieldFitBounds(lineup.columns,BATTLEFIELD_PLAYMAT_PADDING,true);
+      const bounds=battlefieldFitBounds(lineup.columns,SCORE_BATTLEFIELD_PADDING,true);
       const heightScale=h/bounds.height;
       const widthScale=w/bounds.width;
       const fitted=fitBattleRadialZoom(Math.min(heightScale,widthScale),h,
@@ -5633,7 +5624,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger, .seneternal-deck-draw, .seneternal-hand-lock');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger, .seneternal-deck-draw, .seneternal-hand-lock, .seneternal-player-score');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};
@@ -5741,36 +5732,6 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       selectView({kind:'versus',opponent:target});
       requestAnimationFrame(()=>focusOpponent.current());
     };
-    // Finish an intentional self-mat zoom at the true geometric center,
-    // at the user's chosen magnification. No game coordinates are moved.
-    const settleOwnMat=()=>{
-      if(heldPointer.current!==null||!ownMatZoomPending)return;
-      if(pointers.current.size>=2)return; // Finish only after the pinch ends.
-      ownMatZoomPending=false;
-      const current=session.current,kind=viewRef.current.kind;
-      if(!current||currentKind.current!=='tcg'||(kind!=='overview'&&kind!=='self'))return;
-      const origin=tcgMatOrigin(seatRef.current);
-      const projected=current.board.toGlobal(new Point(origin.x,origin.y));
-      const c=camera.current,w=host.clientWidth,h=host.clientHeight;
-      const strength=tablePrefsRef.current.centering/100;if(strength===0)return;
-      if(w<=0||h<=0)return;
-      // At detail magnifications, never pull the user's chosen region away.
-      if(matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,current.scene.scale.x)>1.02)return;
-      const target=centeredMatPan(w,h,projected.x,projected.y,c.panX,c.panY);
-      const settleGain=Math.min(1,strength/.75);
-      const bounded=clampTablePan(c.panX+(target.panX-c.panX)*settleGain,c.panY+(target.panY-c.panY)*settleGain,c.zoom,w,h);
-      if(Math.hypot(bounded.panX-c.panX,bounded.panY-c.panY)<.05)return;
-      // Do not change the user's chosen magnification. At low zoom the
-      // viewport boundary can limit centering; subsequent inward zooms
-      // keep correcting toward the exact same geometric target.
-      animateTo(c.zoom,bounded.panX,bounded.panY,false);
-    };
-    const scheduleMatSettle=()=>{
-      if(ownMatSettleTimer!==null)window.clearTimeout(ownMatSettleTimer);
-      ownMatSettleTimer=window.setTimeout(()=>{
-        ownMatSettleTimer=null;settleOwnMat();
-      },Math.round(240-tablePrefsRef.current.centering*1.6));
-    };
     const zoomAt=(x:number,y:number,ratio:number)=>{
       const current=session.current;if(!current||!Number.isFinite(ratio)||ratio<=0)return;
       interruptFocus();
@@ -5778,14 +5739,14 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const kind=viewRef.current.kind;
       // Self and single-opponent focus are camera presets, not zoom locks.
       // Only the independent Castle layout retains its dedicated fit floor.
-      const minimum=kind==='castle'?battleMinZoom.current:MIN_TABLE_ZOOM;
+      const minimum=isBattleView(kind)?battleMinZoom.current*.65:MIN_TABLE_ZOOM;
       const before=c.zoom;
       if(ratio<1){
         cancelMatSettle();
         // Do not magnetically snap a deliberate outward gesture back to
         // the focus preset after the wheel/pinch has stopped.
         cameraSight=null;
-        if((kind==='self'||kind==='versus')&&before*ratio<=MIN_TABLE_ZOOM){
+        if(kind==='self'&&before*ratio<=MIN_TABLE_ZOOM){
           selectView({kind:'overview',opponent:null});
           Object.assign(c,{zoom:MIN_TABLE_ZOOM,panX:0,panY:0});
           updateView.current();return;
@@ -5801,60 +5762,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const newScale=fit*after;
       c.panX=x-localX*newScale-(host.clientWidth/2-BOARD_CENTER*newScale);
       c.panY=y-localY*newScale-(host.clientHeight/2-BOARD_CENTER*newScale);
-      // Inward zoom only: bias the cursor-anchored result a little towards
-      // our own mat, never reposition a focused opponent or Castle layout.
-      if(after>before&&currentKind.current==='tcg'&&(kind==='overview'||kind==='self')){
-        const origin=tcgMatOrigin(seatRef.current);
-        const projected=current.board.toGlobal(new Point(origin.x,origin.y));
-        const previousScale=scene.scale.x;
-        const step=newScale/previousScale;
-        // Inspect the actual world position under the cursor before any
-        // camera transform is applied. Explicit opponent/object targets
-        // always beat inferred intent, including during a wheel burst.
-        const boardPoint=current.board.toLocal(new Point(x,y));
-        const local=tcgMatLocal(boardPoint.x,boardPoint.y,seatRef.current);
-        const onOwn=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
-        const nearOwn=ownMatZoomIntent(local.x,local.y,TCG_MAT_WIDTH*1.4,TCG_MAT_HEIGHT*1.4);
-        const onOpponent=opponentAtTablePoint(boardPoint.x,boardPoint.y,seatRef.current)!==null;
-        let externalObject=false;
-        if(!onOwn&&!onOpponent){
-          for(const piece of visuals.current.values()){
-            if(piece.destroyed||!piece.visible)continue;
-            const hit=piece.toLocal(new Point(x,y));
-            if(piece.hitArea?.contains(hit.x,hit.y)){externalObject=true;break;}
-            if(!piece.hitArea){
-              const b=piece.getLocalBounds();
-              if(hit.x>=b.minX&&hit.x<=b.maxX&&hit.y>=b.minY&&hit.y<=b.maxY){
-                externalObject=true;break;
-              }
-            }
-          }
-        }
-        const w=host.clientWidth,h=host.clientHeight;
-        const beforeCoverage=matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,previousScale);
-        const afterCoverage=matViewportCoverage(w,h,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,newScale);
-        const stablePointer=lastMatZoomPointer!==null&&Math.hypot(x-lastMatZoomPointer.x,y-lastMatZoomPointer.y)<=Math.min(w,h)*.055;
-        const nearCenter=ownMatNearCenter(w,h,projected.x,projected.y)
-          &&Math.abs(x-w/2)<=w*.25&&Math.abs(y-h/2)<=h*.25;
-        const policy=matZoomPolicy({beforeCoverage,afterCoverage,onOwn,nearOwn,nearCenter,
-          explicitOther:onOpponent||externalObject,continuing:ownMatZoomPending&&stablePointer,strength:tablePrefsRef.current.centering});
-        if(policy.assist){
-          // Split a large wheel step at full-mat fit. Center the approach
-          // portion; leave any remaining magnification cursor-anchored.
-          const approachStep=step*policy.approachFraction;
-          const approachX=x+(projected.x-x)*approachStep;
-          const approachY=y+(projected.y-y)*approachStep;
-          const remaining=step/approachStep;
-          const gain=policy.gain;
-          c.panX+=(w/2-approachX)*gain*remaining;
-          c.panY+=(h/2-approachY)*gain*remaining;
-          if(policy.settle){
-            ownMatZoomPending=true;lastMatZoomPointer={x,y};scheduleMatSettle();
-          }else cancelMatSettle();
-        }else cancelMatSettle();
-      }else if(after>before){
-        cancelMatSettle();
-      }
+      cancelMatSettle();cameraSight=null;
       updateView.current();
     };
     const pan=(dx:number,dy:number,fromPinch=false)=>{
@@ -5864,31 +5772,32 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       updateView.current();
     };
     const wheel=(event:WheelEvent)=>{
-      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true'){if(!onCardMenu(event.target))event.preventDefault();return;}
       if(heldPointer.current!==null){event.preventDefault();return;}
       // Action tray owns its own scroll; never zoom or pan the table
       // while scrolling the tray on a touchpad or with a mouse wheel.
       if(onCardMenu(event.target))return;
       event.preventDefault();
       // Shift-scroll pans in every view; scroll/pinch zooms from the fitted minimum.
-      const point=coordinates(event);
+      const bounds=host.getBoundingClientRect();
+      const hasPointer=Number.isFinite(event.clientX+event.clientY)&&event.clientX>=bounds.left&&event.clientX<=bounds.right&&event.clientY>=bounds.top&&event.clientY<=bounds.bottom;
+      const sx=hasPointer?event.clientX-bounds.left:bounds.width/2,sy=hasPointer?event.clientY-bounds.top:bounds.height/2;
+      const point=coordinates({clientX:bounds.left+sx,clientY:bounds.top+sy});
       const factor=event.deltaMode===1?16:event.deltaMode===2?host.clientHeight:1;
-      lastWheelZoomIn=false;
       if(event.shiftKey&&!event.ctrlKey){
+        if(host.dataset.lockedBattle==='true')return;
         if(activeTableProjection(host)){host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{panX:-event.deltaX*factor,panY:-event.deltaY*factor}}));return;}
         pan(-event.deltaY*factor,-event.deltaX*factor);
       }else{
         // Standard mouse wheel, high-resolution touchpad two-finger scroll,
         // and browser touchpad pinch (ctrlKey wheel) use the same camera.
-        lastWheelZoomIn=event.deltaY<0;
         const ratio=Math.exp(-event.deltaY*factor*(event.ctrlKey?.009:.0018));
-        if(activeTableProjection(host)){cancelMatSettle();host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio}}));return;}
+        if(activeTableProjection(host)&&host.dataset.lockedBattle!=='true'){cancelMatSettle();host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio,x:sx,y:sy}}));return;}
         zoomAt(point.x,point.y,ratio);
       }
       // Wheel/trackpad have no pointer-up: settle only after input stops.
       if(wheelSettleTimer!==null)window.clearTimeout(wheelSettleTimer);
       wheelSettleTimer=window.setTimeout(()=>{
-        wheelSettleTimer=null;if(!lastWheelZoomIn)maybeSettleToSight();
+        wheelSettleTimer=null;
       },210);
     };
     // Track completed, stationary mouse clicks, not DOM dblclick targets:
@@ -6071,11 +5980,10 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       if(heldPointer.current===event.pointerId)return;
       if(controlPointer.current===event.pointerId)controlPointer.current=null;
       pointers.current.delete(event.pointerId);
-      if(ownMatZoomPending&&pointers.current.size<2)scheduleMatSettle();
       if(panPointer.current?.id===event.pointerId){
         panPointer.current=null;
         host.classList.remove('is-panning');
-        if(!activeTableProjection(host)&&requestedSeat===null&&pointers.current.size===0&&!ownMatZoomPending)maybeSettleToSight();
+        if(!activeTableProjection(host)&&requestedSeat===null&&pointers.current.size===0)maybeSettleToSight();
       }
       if(host.hasPointerCapture(event.pointerId)){
         try{host.releasePointerCapture(event.pointerId);}catch{/* Capture already released. */}
@@ -6105,7 +6013,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           event.preventDefault();callbacks.current.onCardAction(card.id,key==='t'?'tap':'flip');return;
         }
       }
-      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true'&&['0','+','=','-'].includes(event.key)){event.preventDefault();return;}
+      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true'&&['0','+','=','-'].includes(event.key)){event.preventDefault();if(event.key==='0')focusOpponent.current();else{const b=host.getBoundingClientRect(),p=coordinates({clientX:b.left+b.width/2,clientY:b.top+b.height/2});zoomAt(p.x,p.y,event.key==='-'?1/1.25:1.25);}return;}
       // Single-opponent focus shares the ordinary zoom and reset controls.
       // Castle is a separate multi-mat layout and keeps its fitted floor.
       if(viewRef.current.kind==='castle'){
