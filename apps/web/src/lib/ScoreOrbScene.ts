@@ -5,8 +5,8 @@ export type ScoreOrbEntry={seat:number;value:number;x:number;y:number;scale:numb
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
 const sources=new WeakMap<HTMLElement,Source>();
 export function setScoreOrbSource(host:HTMLElement,source:Source|null){if(source)sources.set(host,source);else sources.delete(host);}
-export const SCORE_ORB_RADIUS=32;
-export const SCORE_ORB_CENTER_Z=72;
+export const SCORE_ORB_RADIUS=34;
+export const SCORE_ORB_CENTER_Z=74;
 export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const group=new THREE.Group();group.name='Physical player score globes';scene.add(group);
  // A sculpted mantel-clock profile, extruded into real timber furniture.
@@ -28,12 +28,12 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const brass=new THREE.MeshStandardMaterial({color:0xd1a658,metalness:.65,roughness:.27});
  const foot=new THREE.BoxGeometry(142,46,5),step=new THREE.BoxGeometry(136,41,4),collar=new THREE.CylinderGeometry(24,28,8,40);collar.rotateX(Math.PI/2);
  const ring=new THREE.TorusGeometry(24,1.6,8,48);
- const sphere=new THREE.SphereGeometry(SCORE_ORB_RADIUS,36,24);
+ const sphere=new THREE.SphereGeometry(SCORE_ORB_RADIUS,48,32);
  const glass=new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,side:THREE.FrontSide,
   uniforms:{},
   vertexShader:`varying vec3 vN;varying vec3 vV;void main(){vec4 p=modelViewMatrix*vec4(position,1.0);vN=normalize(normalMatrix*normal);vV=normalize(-p.xyz);gl_Position=projectionMatrix*p;}`,
-  fragmentShader:`varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float f=pow(1.0-clamp(dot(n,normalize(vV)),0.0,1.0),2.5);float h=pow(max(0.0,dot(n,normalize(vec3(-.55,.65,1.0)))),24.0);float h2=pow(max(0.0,dot(n,normalize(vec3(.8,-.25,1.0)))),48.0);vec3 c=mix(vec3(.45,.76,.68),vec3(.96,1.0,.98),clamp(f+h+h2,0.0,1.0));gl_FragColor=vec4(c,clamp(.025+.55*f+.42*h+.19*h2,0.0,.82));}`
+  fragmentShader:`varying vec3 vN;varying vec3 vV;void main(){vec3 n=normalize(vN);float f=pow(1.0-clamp(dot(n,normalize(vV)),0.0,1.0),2.5);float h=pow(max(0.0,dot(n,normalize(vec3(-.55,.65,1.0)))),24.0);float h2=pow(max(0.0,dot(n,normalize(vec3(.8,-.25,1.0)))),48.0);vec3 c=mix(vec3(.035,.52,.18),vec3(.68,1.0,.77),clamp(.72*f+.65*h+.5*h2,0.0,1.0));gl_FragColor=vec4(c,clamp(.22+.48*f+.28*h+.12*h2,0.0,.86));}`
  });
  const records=new Map<number,{root:THREE.Group;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null}>();
  const mesh=(geometry:THREE.BufferGeometry,material:THREE.Material,parent:THREE.Group,z:number)=>{const m=new THREE.Mesh(geometry,material);m.position.z=z;parent.add(m);return m;};
@@ -46,14 +46,20 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
   const number=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:true,toneMapped:false}));
   // Camera-facing lettering is inside the actual sphere, not a DOM overlay.
-  number.position.z=SCORE_ORB_CENTER_Z;number.scale.set(48,48,1);number.renderOrder=21;root.add(number);group.add(root);
+  number.position.z=SCORE_ORB_CENTER_Z;number.scale.set(64,64,1);number.renderOrder=23;root.add(number);group.add(root);
   const record:{root:THREE.Group;number:THREE.Sprite;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null}={root,number,canvas,map,value:null};records.set(seat,record);return record;
  };
  const paint=(r:ReturnType<typeof make>,value:number)=>{
   if(r.value===value)return;r.value=value;
   const ctx=r.canvas.getContext('2d')!;ctx.clearRect(0,0,256,256);
-  const glow=ctx.createRadialGradient(128,128,10,128,128,117);glow.addColorStop(0,'#152f27f5');glow.addColorStop(.8,'#123329dd');glow.addColorStop(1,'#153f3000');ctx.fillStyle=glow;ctx.fillRect(0,0,256,256);
-  const text=String(value);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 '+Math.min(116,Math.floor(235/(Math.max(1,text.length)*.64)))+'px system-ui,sans-serif';ctx.shadowColor='#77f9b6';ctx.shadowBlur=12;ctx.fillStyle='#d3ffdf';ctx.fillText(text,128,128,235);r.map.needsUpdate=true;
+  const glow=ctx.createRadialGradient(128,128,10,128,128,117);glow.addColorStop(0,'#053b1bf5');glow.addColorStop(.63,'#064724d9');glow.addColorStop(.87,'#073a1d78');glow.addColorStop(1,'#153f3000');ctx.fillStyle=glow;ctx.fillRect(0,0,256,256);
+  const text=String(value);ctx.textAlign='center';ctx.textBaseline='middle';
+  // Fill the internal display, rather than leaving a large transparent
+  // margin around the digits. Measure real glyph widths for long scores.
+  let fontSize=208;ctx.font='800 '+fontSize+'px system-ui,sans-serif';
+  const width=ctx.measureText(text).width;if(width>218){fontSize=Math.floor(fontSize*218/width);ctx.font='800 '+fontSize+'px system-ui,sans-serif';}
+  ctx.lineJoin='round';ctx.lineWidth=Math.max(4,fontSize*.065);ctx.strokeStyle='#032312';ctx.strokeText(text,128,128);
+  ctx.fillStyle='#f5fff7';ctx.fillText(text,128,128);r.map.needsUpdate=true;
  };
  const remove=(seat:number)=>{const r=records.get(seat);if(!r)return;r.root.removeFromParent();r.map.dispose();r.number.material.dispose();records.delete(seat);};
  const sync=(w:number,h:number)=>{
