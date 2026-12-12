@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type {Application} from 'pixi.js';
 import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
 
-export type ScoreOrbEntry={seat:number;value:number;x:number;y:number;scale:number;angle:number};
+export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
 const sources=new WeakMap<HTMLElement,Source>();
 export function setScoreOrbSource(host:HTMLElement,source:Source|null){if(source)sources.set(host,source);else sources.delete(host);}
@@ -32,6 +32,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  const foot=new THREE.BoxGeometry(142,46,5),step=new THREE.BoxGeometry(136,41,4),collar=new THREE.CylinderGeometry(24,28,8,40);collar.rotateX(Math.PI/2);
  const ring=new THREE.TorusGeometry(24,1.6,8,48);
  const plateGeometries=SCORE_CONTROL_SURFACES.map(tab=>new THREE.BoxGeometry(tab.w,1.5,tab.h));
+ const labelGeometries=SCORE_CONTROL_SURFACES.map(tab=>new THREE.PlaneGeometry(tab.w*.91,tab.h*.86));
  const plateMaterial=new THREE.MeshStandardMaterial({color:0xc99b53,metalness:.6,roughness:.33});
  const sphere=new THREE.SphereGeometry(SCORE_ORB_RADIUS,48,32);
  // Real sphere geometry, with a local axial projection for the glass.
@@ -82,17 +83,25 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
     gl_FragColor=vec4(color,alpha);
    }`
  });
- type RecordEntry={root:THREE.Group;orb:THREE.Group;shell:THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null};
+ type PlateLabel={canvas:HTMLCanvasElement;map:THREE.CanvasTexture;material:THREE.MeshBasicMaterial};
+ type RecordEntry={labels:Map<string,PlateLabel>;unit:number|null;root:THREE.Group;orb:THREE.Group;shell:THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>;canvas:HTMLCanvasElement;map:THREE.CanvasTexture;value:number|null};
  const records=new Map<number,RecordEntry>();
  const mesh=(geometry:THREE.BufferGeometry,material:THREE.Material,parent:THREE.Group,z:number)=>{const m=new THREE.Mesh(geometry,material);m.position.z=z;parent.add(m);return m;};
  const make=(seat:number)=>{
   const root=new THREE.Group();root.name='P'+String(seat+1).padStart(2,'0')+' wooden score globe';
   mesh(foot,darkWood,root,2.5);mesh(step,wood,root,7);mesh(woodGeometry,wood,root,9);
   mesh(collar,brass,root,43);mesh(ring,brass,root,47);
+  const labels=new Map<string,PlateLabel>();
   SCORE_CONTROL_SURFACES.forEach((tab,i)=>{
    const plate=mesh(plateGeometries[i],plateMaterial,root,tab.z);
    plate.position.set(tab.x,-tab.y+.5,tab.z);
    plate.name='Score counter '+tab.key+' brass plate';
+   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=128;
+   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+   const material=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+   const label=mesh(labelGeometries[i],material,root,tab.z);
+   label.position.set(tab.x,-tab.y-.4,tab.z);label.rotation.x=Math.PI/2;
+   label.name='Score counter '+tab.key+' engraved label';labels.set(tab.key,{canvas,map,material});
   });
   const orb=new THREE.Group();orb.position.z=ORB_SEAT_Z;root.add(orb);
   const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
@@ -101,7 +110,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const shell=new THREE.Mesh(sphere,material);shell.position.z=SCORE_ORB_RADIUS;
   shell.name='Spherical glass with internal score';shell.renderOrder=100; shell.frustumCulled=false;orb.add(shell);
   group.add(root);
-  const record:RecordEntry={root,orb,shell,canvas,map,value:null};records.set(seat,record);return record;
+  const record:RecordEntry={root,orb,shell,canvas,map,value:null,labels,unit:null};records.set(seat,record);return record;
  };
  const paint=(r:ReturnType<typeof make>,value:number)=>{
   if(r.value===value)return;r.value=value;
@@ -115,7 +124,17 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   ctx.lineJoin='round';ctx.lineWidth=Math.max(4,fontSize*.065);ctx.strokeStyle='#032312';ctx.strokeText(text,128,128);
   ctx.fillStyle='#f5fff7';ctx.fillText(text,128,128);r.map.needsUpdate=true;
  };
- const remove=(seat:number)=>{const r=records.get(seat);if(!r)return;r.root.removeFromParent();r.map.dispose();r.shell.material.dispose();records.delete(seat);};
+ const paintLabels=(r:RecordEntry,unit:number)=>{
+  if(r.unit===unit)return;r.unit=unit;
+  for(const [key,label] of r.labels){const ctx=label.canvas.getContext('2d')!;ctx.clearRect(0,0,256,128);
+   ctx.strokeStyle='#f4d79a';ctx.fillStyle='#211406';ctx.lineWidth=5;ctx.lineCap='round';ctx.lineJoin='round';
+   if(key==='unit'){ctx.beginPath();ctx.roundRect(7,8,242,112,10);ctx.stroke();}
+   const value=key==='minus'?'−':key==='plus'?'+':key==='reset'?'↺':unit?String(unit):'';
+   if(value){ctx.textAlign='center';ctx.textBaseline='middle';let size=key==='unit'?95:112;ctx.font='800 '+size+'px system-ui,sans-serif';const width=ctx.measureText(value).width;if(width>222){size=Math.floor(size*222/width);ctx.font='800 '+size+'px system-ui,sans-serif';}ctx.strokeText(value,128,64);ctx.fillText(value,128,64);}
+   label.map.needsUpdate=true;
+  }
+ };
+ const remove=(seat:number)=>{const r=records.get(seat);if(!r)return;r.root.removeFromParent();r.map.dispose();r.shell.material.dispose();for(const label of r.labels.values()){label.map.dispose();label.material.dispose();}records.delete(seat);};
  let viewportAspect=1;
  const sync=(w:number,h:number)=>{
   viewportAspect=Math.max(.01,w/Math.max(1,h));
@@ -123,7 +142,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const sx=w/Math.max(1,source?.app.screen.width??w),sy=h/Math.max(1,source?.app.screen.height??h);
   const active=new Set<number>();
   for(const a of entries){if(!Number.isFinite(a.x+a.y+a.scale+a.angle)||a.scale<=0)continue;active.add(a.seat);
-   const r=records.get(a.seat)??make(a.seat);paint(r,a.value);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
+   const r=records.get(a.seat)??make(a.seat);paint(r,a.value);paintLabels(r,a.unit??1);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
   for(const seat of records.keys())if(!active.has(seat))remove(seat);
   host.dataset.scoreOrbCount=String(records.size);
   return JSON.stringify(entries);
@@ -154,5 +173,5 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   // complete globes back-to-front rather than grouping shells and numbers.
   ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i;});
  };
- return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
+ return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }
