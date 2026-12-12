@@ -3,7 +3,14 @@ import {TCG_MAT_WIDTH,TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
 
 type Point={x:number;y:number};
 type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:Point)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void};
-export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-38};
+// The wooden plinth is 46 world units deep. Its inner edge must meet the
+// top edge of the mat exactly, without a gap or an overlapping footprint.
+export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-23};
+export function scoreLocalPosition(score:{x?:number;y?:number}|undefined):Point{
+ const x=score?.x??SCORE_ANCHOR.x,y=score?.y??SCORE_ANCHOR.y;
+ // Migrate the previous default snap point while retaining custom placements.
+ return x===0&&y===-TCG_MAT_HEIGHT/2-38?SCORE_ANCHOR:{x,y};
+}
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 const pos=(p:Point):Point=>{
  const x=clamp(p.x,-TCG_MAT_WIDTH/2,TCG_MAT_WIDTH/2),y=clamp(p.y,-TCG_MAT_HEIGHT/2-100,TCG_MAT_HEIGHT/2);
@@ -20,7 +27,7 @@ export default function PlayerScoreCounters(props:Props){
   const paint=()=>{
    const p=latest.current;
    for(const [s,el] of refs.current){
-    const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:{x:v?.x??SCORE_ANCHOR.x,y:v?.y??SCORE_ANCHOR.y};
+    const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:scoreLocalPosition(v);
     const pt=p.project(s,{x:local.x,y:local.y+32});
     if(!pt||!Number.isFinite(pt.x)||!Number.isFinite(pt.y)){el.style.visibility='hidden';continue;}
     const transform='translate3d('+pt.x+'px,'+pt.y+'px,0) translateX(-50%)';
@@ -34,7 +41,7 @@ export default function PlayerScoreCounters(props:Props){
  const start=(e:PointerEvent<HTMLButtonElement>)=>{
   if(e.button!==0||props.readonly)return;e.preventDefault();e.stopPropagation();
   const handle=e.currentTarget,id=e.pointerId,s=props.seat;
-  const v=latest.current.state.playerScores?.[s],initial={x:v?.x??SCORE_ANCHOR.x,y:v?.y??SCORE_ANCHOR.y};
+  const v=latest.current.state.playerScores?.[s],initial=scoreLocalPosition(v);
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
   const dx=initial.x-point.x,dy=initial.y-point.y;let moved=false;
   drag.current={seat:s,point:initial};try{handle.setPointerCapture(id);}catch{}
