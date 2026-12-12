@@ -87,7 +87,7 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initial
    // Coalesce both fingers in one paint: a symmetric pinch does not pan.
    const dx=next.x-prior.x,dy=next.y-prior.y;
    if(Math.hypot(dx,dy)>.1){seatedLocked=false;seatedPending=false;camera=panFreeTableCamera(ensureCamera(),dx,dy);}
-   if(prior.span>6&&next.span>6&&Math.abs(next.span-prior.span)>.1){seatedLocked=false;seatedPending=false;const rect=host.getBoundingClientRect();camera=dollyFreeTableCameraAt(ensureCamera(),next.span/prior.span,zoomSpeedRef.current,next.x-rect.left,next.y-rect.top);}
+   if(prior.span>6&&next.span>6&&Math.abs(next.span-prior.span)>.1){seatedLocked=false;seatedPending=false;const rect=host!.getBoundingClientRect();camera=dollyFreeTableCameraAt(ensureCamera(),next.span/prior.span,zoomSpeedRef.current,next.x-rect.left,next.y-rect.top);}
   }
   const down=(e:PointerEvent)=>{
    if(e.pointerType==='touch'&&e.target instanceof Element&&host.contains(e.target)&&!e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs,.seneternal-stack-count')){
