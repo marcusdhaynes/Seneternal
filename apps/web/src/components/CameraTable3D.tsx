@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from 'react';
-import {createFreeTableCamera,createSeatedTableCamera,getTableSolid,resizeFreeTableCamera,makeFreeTableProjection,lookFreeTableCamera,panFreeTableCamera,dollyFreeTableCamera,freeCameraBasis,projectTablePoint3D,setTableProjection,type CameraMode,type FreeTableCamera} from '../lib/tableCameraProjection';
+import {createFreeTableCamera,createSeatedTableCamera,getTableSolid,resizeFreeTableCamera,makeFreeTableProjection,lookFreeTableCamera,panFreeTableCamera,dollyFreeTableCameraAt,freeCameraBasis,projectTablePoint3D,setTableProjection,type CameraMode,type FreeTableCamera} from '../lib/tableCameraProjection';
 export type {CameraMode} from '../lib/tableCameraProjection';
 /** Native 3D owns the room and physical objects. The original Pixi
  * canvas stays untransformed as the input surface. This small DOM layer
@@ -87,7 +87,7 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initial
    // Coalesce both fingers in one paint: a symmetric pinch does not pan.
    const dx=next.x-prior.x,dy=next.y-prior.y;
    if(Math.hypot(dx,dy)>.1){seatedLocked=false;seatedPending=false;camera=panFreeTableCamera(ensureCamera(),dx,dy);}
-   if(prior.span>6&&next.span>6&&Math.abs(next.span-prior.span)>.1){seatedLocked=false;seatedPending=false;camera=dollyFreeTableCamera(ensureCamera(),next.span/prior.span,zoomSpeedRef.current);}
+   if(prior.span>6&&next.span>6&&Math.abs(next.span-prior.span)>.1){seatedLocked=false;seatedPending=false;const rect=host.getBoundingClientRect();camera=dollyFreeTableCameraAt(ensureCamera(),next.span/prior.span,zoomSpeedRef.current,next.x-rect.left,next.y-rect.top);}
   }
   const down=(e:PointerEvent)=>{
    if(e.pointerType==='touch'&&e.target instanceof Element&&host.contains(e.target)&&!e.target.closest('.seneternal-held-hand,.seneternal-full-card-peek,.seneternal-card-tabs,.seneternal-stack-count')){
@@ -120,7 +120,7 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initial
   };
   const context=(e:MouseEvent)=>{if(e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
   const key=(e:KeyboardEvent)=>{if(e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='0'){if(initialSeated||seatedLocked){seated();return;}camera=createFreeTableCamera(Math.max(1,host.clientWidth),Math.max(1,host.clientHeight),defaultTilt);schedule();}};
-  const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number;panX?:number;panY?:number}>).detail;if(!d)return;seatedLocked=false;seatedPending=false;let view=ensureCamera();if(Number.isFinite(d.dx)||Number.isFinite(d.dy))view=lookFreeTableCamera(view,d.dx??0,d.dy??0);if(Number.isFinite(d.panX)||Number.isFinite(d.panY))view=panFreeTableCamera(view,d.panX??0,d.panY??0);if(Number.isFinite(d.ratio))view=dollyFreeTableCamera(view,d.ratio!,zoomSpeedRef.current);camera=view;schedule();};
+  const gesture=(e:Event)=>{const d=(e as CustomEvent<{dx?:number;dy?:number;ratio?:number;panX?:number;panY?:number;x?:number;y?:number}>).detail;if(!d)return;seatedLocked=false;seatedPending=false;let view=ensureCamera();if(Number.isFinite(d.dx)||Number.isFinite(d.dy))view=lookFreeTableCamera(view,d.dx??0,d.dy??0);if(Number.isFinite(d.panX)||Number.isFinite(d.panY))view=panFreeTableCamera(view,d.panX??0,d.panY??0);if(Number.isFinite(d.ratio))view=dollyFreeTableCameraAt(view,d.ratio!,zoomSpeedRef.current,Number.isFinite(d.x)?d.x:view.width/2,Number.isFinite(d.y)?d.y:view.height/2);camera=view;schedule();};
   const seated=()=>{
    const solid=getTableSolid(host);
    seatedLocked=true;seatedPending=!solid;
