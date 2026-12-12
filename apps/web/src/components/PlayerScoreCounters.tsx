@@ -14,7 +14,6 @@ export default function PlayerScoreCounters(props:Props){
  const latest=useRef(props);latest.current=props;
  const refs=useRef(new Map<number,HTMLDivElement>()),drag=useRef<{seat:number;point:Point}|null>(null);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState('1');
- const [open,setOpen]=useState(false);
  const own=props.state.playerScores?.[props.seat];
  useLayoutEffect(()=>{
   let frame=0;
@@ -24,7 +23,7 @@ export default function PlayerScoreCounters(props:Props){
     const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:{x:v?.x??SCORE_ANCHOR.x,y:v?.y??SCORE_ANCHOR.y};
     const pt=p.project(s,local);
     if(!pt||!Number.isFinite(pt.x)||!Number.isFinite(pt.y)){el.style.visibility='hidden';continue;}
-    const transform='translate3d('+pt.x+'px,'+pt.y+'px,0) translate(-50%,-50%)';
+    const transform='translate3d('+pt.x+'px,'+pt.y+'px,0) translate(-50%,'+(s===p.seat?'-31px':'-21px')+')';
     if(el.style.transform!==transform)el.style.transform=transform;
     el.style.visibility='visible';
    }
@@ -51,7 +50,7 @@ export default function PlayerScoreCounters(props:Props){
    const p=drag.current?.point;drag.current=null;
    handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',end);handle.removeEventListener('pointercancel',end);
    if(moved&&p&&event.type==='pointerup')latest.current.onAction({seat:s,action:'move',...p});
-   else if(!moved&&event.type==='pointerup')setOpen(v=>!v);
+   
   };
   handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',end);handle.addEventListener('pointercancel',end);
  };
@@ -60,9 +59,9 @@ export default function PlayerScoreCounters(props:Props){
   {Array.from({length:12},(_,s)=>{
    const score=props.state.playerScores?.[s],local=s===props.seat,editable=local&&!props.readonly;
    return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
-    {editable&&<button className="seneternal-score-grip" type="button" title="Drag score counter; click for controls" aria-label="Move "+name(s)+" score counter" onPointerDown={start} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();setOpen(v=>!v);}}}><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.8"/>))}</svg></button>}
-    <div className="seneternal-score-face" aria-label={name(s)+' score '+(score?.value??0)}><small>{name(s)}</small><strong>{score?.value??0}</strong></div>
-    {editable&&<div className={'seneternal-score-buttons'+(open?' is-expanded':'')}>
+    {editable&&<button className="seneternal-score-grip" type="button" title="Drag score counter; double-click to reset to the top center" aria-label="Move "+name(s)+" score counter" onPointerDown={start} onDoubleClick={()=>props.onAction({seat:s,action:'move',...SCORE_ANCHOR})} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();props.onAction({seat:s,action:'move',...SCORE_ANCHOR});}}}><svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.8"/>))}</svg></button>}
+    <div className="seneternal-score-face" aria-label={name(s)+' score '+(score?.value??0)}><small>{name(s)}</small><strong style={{fontSize:String(score?.value??0).length>5?(local?10:8):String(score?.value??0).length>3?(local?15:11):undefined}}>{score?.value??0}</strong></div>
+    {editable&&<div className="seneternal-score-buttons">
      <button type="button" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      {editing?<input aria-label="Score adjustment unit" type="number" min="1" max="999999" autoFocus value={draft} onChange={e=>setDraft(e.target.value)} onBlur={commitUnit} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();setEditing(false);}}}/>:<button type="button" title="Set score adjustment unit" aria-label="Set score adjustment unit" onClick={()=>{setDraft(String(own?.unit??1));setEditing(true);}}>×{own?.unit??1}</button>}
      <button type="button" title="Increase score" aria-label="Increase player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:1})}>+</button>
