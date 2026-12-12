@@ -238,6 +238,9 @@ try{
  // Find a real, unobstructed point on the current card, including the
  // partially clipped fan. Do not reuse a stale pre-camera/hover rectangle.
  const aimHeldCard=async()=>{
+  const deadline=Date.now()+60000;
+  let lastHit;
+  do{
   const point=await handCard.evaluate(el=>{
    const b=el.getBoundingClientRect();
    const h=el.closest('.pixi-host').getBoundingClientRect();
@@ -247,13 +250,17 @@ try{
     const x=left+(right-left)*fx,y=top+(bottom-top)*fy;
     if(right>left&&bottom>top&&document.elementFromPoint(x,y)?.closest('.seneternal-held-card')===el)return {x,y};
    }
-   throw Error('No exposed pointer target on held card: '+JSON.stringify({card:b.toJSON(),host:h.toJSON(),hit:document.elementFromPoint((left+right)/2,(top+bottom)/2)?.outerHTML.slice(0,300)}));
+   return null;
   });
-  await handPage.mouse.move(point.x,point.y);
-  await handPage.waitForFunction(({x,y})=>document.elementFromPoint(x,y)?.closest('.seneternal-held-card')?.dataset.gameCardId==='hand-smoke-card',point,{timeout:5000,polling:100});
-  return point;
+  if(point){
+   await handPage.mouse.move(point.x,point.y);
+   lastHit=await handPage.evaluate(({x,y})=>{const hit=document.elementFromPoint(x,y);return {id:hit?.closest('.seneternal-held-card')?.dataset.gameCardId,hit:hit?.outerHTML.slice(0,300)};},point);
+   if(lastHit.id==='hand-smoke-card')return point;
+  }
+  await handPage.waitForTimeout(100);
+  }while(Date.now()<deadline);
+  throw Error('No stable exposed held card pointer target: '+JSON.stringify(lastHit));
  };
- await aimHeldCard();
  // Wait for actual camera rendering to settle, rather than sleeping an
  // assumed amount of wall time on a software-rendered CI runner.
  const settled=await handPage.waitForFunction(()=>{
