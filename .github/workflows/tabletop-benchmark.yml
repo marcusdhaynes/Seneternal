@@ -2,10 +2,14 @@ name: Qualify high-density tabletop and benchmark rendering (no publication)
 on:
   push:
     branches: [main]
-    paths: ['apps/**','packages/**','package-lock.json','tools/browser-controls-smoke.mjs']
+    paths: ['apps/**','packages/**','package-lock.json','tools/browser-controls-smoke.mjs','.github/workflows/tabletop-benchmark.yml']
   workflow_dispatch:
 permissions:
   contents: read
+# No publication occurs in this workflow; obsolete benchmarks can stop safely.
+concurrency:
+  group: seneternal-tabletop-benchmark-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   benchmark:
     runs-on: ubuntu-24.04
@@ -24,7 +28,14 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci --no-audit --no-fund
-      - run: npm install --no-save --package-lock=false playwright@1.56.1 && npx playwright install chromium --with-deps
+      - name: Qualify deterministic tests before launching expensive rendering
+        run: npm test
+      - name: Cache pinned Chromium binaries
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-ubuntu-24.04-${{ runner.arch }}-1.56.1
+      - run: npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1 && npx playwright install chromium --with-deps
       - name: Full unchanged tabletop assertions
         env:
           SENETERNAL_BROWSER_SUITE: table
