@@ -385,6 +385,8 @@ export const PLAYMAT_BOTTOM_BUTTON_OFFSET=22;
  * Applied equally at the divider, outer viewport edges, and between mats.
  */
 export const BATTLEFIELD_PLAYMAT_PADDING=PLAYMAT_BOTTOM_BUTTON_HIT_RADIUS+3;
+// Room for the physical plinth, elevated glass, and the opposing counter.
+export const SCORE_BATTLEFIELD_PADDING=150;
 export function battlefieldFitBounds(columns:number,padding=BATTLEFIELD_PLAYMAT_PADDING,
   includeSideBoxes=false){
   const pad=Math.max(0,padding);
@@ -548,7 +550,7 @@ export const CASTLE_GRID_GAP=6;
  * Vertical seams allow the scaled Play 03 button to protrude beyond its mat.
  * Horizontal seams can be very tight because buttons sit near the center.
  */
-export function bestCastleGridShape(count:number,areaW:number,areaH:number){
+export function bestCastleGridShape(count:number,areaW:number,areaH:number,scoreClearance=VIEW_BUTTON_HIT_RADIUS){
   const n=Math.max(0,Math.trunc(count));
   if(!n)return {cols:0,rows:0,scale:0,gapX:CASTLE_GRID_GAP,gapY:CASTLE_GRID_GAP};
   let bestCols=1,bestRows=n,bestScale=0;
@@ -559,7 +561,7 @@ export function bestCastleGridShape(count:number,areaW:number,areaH:number){
     if(availableW<=0||availableH<=0)continue;
     const scale=Math.min(1,
       availableW/(cols*TCG_MAT_WIDTH),
-      availableH/(rows*TCG_MAT_HEIGHT+(rows-1)*VIEW_BUTTON_HIT_RADIUS));
+      availableH/(rows*TCG_MAT_HEIGHT+(rows-1)*scoreClearance));
     if(scale>bestScale+1e-9||
       (Math.abs(scale-bestScale)<=1e-9&&rows<bestRows)){
       bestScale=scale;bestCols=cols;bestRows=rows;
@@ -568,7 +570,7 @@ export function bestCastleGridShape(count:number,areaW:number,areaH:number){
   const s=Math.max(0.000001,bestScale);
   return {cols:bestCols,rows:bestRows,scale:s,
     gapX:CASTLE_GRID_GAP,
-    gapY:CASTLE_GRID_GAP+VIEW_BUTTON_HIT_RADIUS*s};
+    gapY:CASTLE_GRID_GAP+scoreClearance*s};
 }
 
 export function castleAllySeats(
@@ -636,7 +638,7 @@ export function castleGridLayout(
     const areaW=rect.right-rect.left,areaH=rect.bottom-rect.top;
     // Compute the mathematically largest uniform scale for this count,
     // for every shape from a tall column to a single horizontal row.
-    const shape=bestCastleGridShape(seats.length,areaW,areaH);
+    const shape=bestCastleGridShape(seats.length,areaW,areaH,pad>=SCORE_BATTLEFIELD_PADDING?SCORE_BATTLEFIELD_PADDING:VIEW_BUTTON_HIT_RADIUS);
     const {cols,scale:s,gapX,gapY}=shape;
     const cellW=TCG_MAT_WIDTH*s,cellH=TCG_MAT_HEIGHT*s;
     const totalH=shape.rows*cellH+(shape.rows-1)*gapY;
@@ -665,7 +667,7 @@ export function castleGridLayout(
     const right=drawnAllies.filter((_,i)=>i%2===0);
     const left=drawnAllies.filter((_,i)=>i%2===1);
     const maxCount=Math.max(right.length,left.length);
-    const shape=bestCastleGridShape(maxCount,availableWidth,availableHeight);
+    const shape=bestCastleGridShape(maxCount,availableWidth,availableHeight,pad>=SCORE_BATTLEFIELD_PADDING?SCORE_BATTLEFIELD_PADDING:VIEW_BUTTON_HIT_RADIUS);
     const s=shape.scale,cellW=TCG_MAT_WIDTH*s,cellH=TCG_MAT_HEIGHT*s;
     const placeWing=(seats:readonly number[],side:'left'|'right')=>{
       const totalH=shape.rows*cellH+(shape.rows-1)*shape.gapY;
