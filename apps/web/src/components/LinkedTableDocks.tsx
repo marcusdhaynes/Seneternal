@@ -224,7 +224,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
     if(holdTimer)window.clearTimeout(holdTimer);
     window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
     try{if(handle.hasPointerCapture(pointer))handle.releasePointerCapture(pointer);}catch{}
-    dragging=false;stopDrag=null;delete root.dataset.linkedDockDragging;
+    dragging=false;stopDrag=null;delete root.dataset.linkedDockDragging;schedule();
    };
    const up=(v:PointerEvent)=>{
     if(v.pointerId!==pointer)return;
