@@ -195,7 +195,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    }
    applyDelta(members,base,delta);refreshLocks();
   };
-  let stopDrag:(()=>void)|null=null;
+  let stopDrag:(()=>void)|null=null,lastMapTap=0;
   const down=(e:PointerEvent)=>{
    if(e.button!==0||!(e.target instanceof Element))return;
    const id=ids.find(i=>e.target instanceof Element&&e.target.closest(handles[i]));if(!id||!rects.has(id))return;
@@ -203,17 +203,21 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    stopDrag?.();fit();const members=group(id),base=new Map(members.map(m=>{const r=rects.get(m)!;return [m,{x:r.x,y:r.y}] as const;}));
    const startX=e.clientX,startY=e.clientY,pointer=e.pointerId;
    const handle=(e.target as Element).closest<HTMLElement>(handles[id])!;
-   let moved=false;dragging=true;
+   let moved=false,held=false;dragging=true;
+   const toggleMap=()=>root.dispatchEvent(new CustomEvent('seneternal-toggle-scoreboard'));
+   const holdTimer=id==='map'?window.setTimeout(()=>{if(!moved){held=true;lastMapTap=0;toggleMap();}},500):0;
    try{handle.setPointerCapture(pointer);}catch{}
    root.dataset.linkedDockDragging=id;
    const update=(v:PointerEvent)=>{
     const dx=v.clientX-startX,dy=v.clientY-startY;
-    if(!moved&&Math.hypot(dx,dy)<4)return;
+    if(held||!moved&&Math.hypot(dx,dy)<4)return;
+    if(holdTimer)window.clearTimeout(holdTimer);
     if(!moved)root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'close'}));
     moved=true;moveGroup(members,base,dx,dy);
    };
    const move=(v:PointerEvent)=>{if(v.pointerId!==pointer)return;v.preventDefault();v.stopImmediatePropagation();update(v);};
    const stop=()=>{
+    if(holdTimer)window.clearTimeout(holdTimer);
     window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',up,true);
     try{if(handle.hasPointerCapture(pointer))handle.releasePointerCapture(pointer);}catch{}
     dragging=false;stopDrag=null;delete root.dataset.linkedDockDragging;
@@ -225,7 +229,8 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
     // coalesces move events or drops the last one under renderer load.
     if(v.type==='pointerup')update(v);
     stop();
-    if(moved){save(layout);schedule();}
+    if(moved){lastMapTap=0;save(layout);schedule();}
+    else if(id==='map'&&!held&&v.type==='pointerup'){const now=performance.now();if(lastMapTap&&now-lastMapTap<=420){lastMapTap=0;toggleMap();}else lastMapTap=now;}
     else if(id==='gold'&&v.type==='pointerup')root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'toggle'}));
    };
    stopDrag=stop;window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
