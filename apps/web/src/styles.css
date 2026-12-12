@@ -5298,3 +5298,20 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-score-buttons button:hover{background:linear-gradient(#96734a,#573d26)}
 .seneternal-score-buttons input{width:64px;color:#b8f4d3;background:#173025;text-align:center}
 @media(prefers-reduced-motion:reduce){.seneternal-minimap-content>canvas,.seneternal-scoreboard{transition:none!important}}
+
+/* The counter controls are independent, surface-projected brass inlays.
+   Their positions and dimensions are derived from the wooden mesh's plane. */
+.seneternal-score-layer .seneternal-player-score{position:absolute;inset:0;display:block;pointer-events:none;transform:none!important;visibility:hidden}
+.seneternal-score-layer .seneternal-score-buttons{display:contents;border:0;background:none;box-shadow:none;padding:0;pointer-events:none}
+.seneternal-score-layer [data-score-tab]{position:absolute;top:0;left:0;right:auto;bottom:auto;transform-origin:0 0;transition:none!important;visibility:hidden;pointer-events:auto;box-sizing:border-box;display:grid;place-items:center;margin:0;padding:0;min-width:0;min-height:0;max-width:none;max-height:none;border:1px solid #ac7937;border-radius:3px;background:linear-gradient(160deg,#ffe6a7 0%,#be914c 17%,#8e622b 60%,#c6974d 100%);box-shadow:inset 0 1px 0 #fff0bc,inset 0 -1px 0 #563b1b,0 1px 2px #211307b0;color:#26180b;font:800 13px/1 system-ui,sans-serif;text-shadow:0 1px 0 #f8d99780;cursor:pointer}
+.seneternal-score-layer [data-score-tab="minus"],.seneternal-score-layer [data-score-tab="plus"]{width:26px;height:16px;font-size:15px}
+.seneternal-score-layer [data-score-tab="unit"]{width:54px;height:17px;font-size:12px;font-variant-numeric:tabular-nums;text-align:center}
+.seneternal-score-layer [data-score-tab="grip"]{width:18px;height:8px;border-radius:2px;cursor:grab}
+.seneternal-score-layer [data-score-tab="grip"] svg{width:10px;height:7px;pointer-events:none}
+.seneternal-score-layer [data-score-tab]:hover,.seneternal-score-layer [data-score-tab]:focus-visible{background:linear-gradient(150deg,#fff1be,#d9b477 40%,#b17a36);color:#231307;outline:1px solid #ffe5a6}
+.seneternal-score-layer input[data-score-tab="unit"]{background:#f5dba0;outline:1px solid #ffe5a6;color:#29190b;user-select:text;cursor:text;text-shadow:none}
+.seneternal-score-layer .seneternal-player-score[hidden]{display:none!important}
+/* Expanding communication or opening Settings never changes the instrument
+   bar's frame. Its auxiliary content lives above the bar, out of flow. */
+.table-world .seneternal-unified-dock.seneternal-movable-chat{overflow:visible;height:calc(var(--dock-segment) + 8px);min-height:0;flex-wrap:nowrap}
+.table-world .seneternal-unified-dock .seneternal-dock-content:not([hidden]){position:absolute;left:0;bottom:calc(100% + 4px);z-index:210;width:min(250px,calc(100vw - 32px));max-width:none;margin:0;padding:6px;border:1px solid #b49762;border-radius:8px;background:linear-gradient(#58412b,#302318);box-shadow:0 3px 12px #0009}
