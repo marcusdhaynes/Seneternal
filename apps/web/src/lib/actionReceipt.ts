@@ -153,6 +153,12 @@ export function receiptForCommand(
     ?(updated.sides===2?'Flip':'D'+(updated.sides??6))+
       ' ×'+(updated.throwQuantity??1)+' = '+(updated.throwTotal??updated.value??0)
     :(description||'Die')+' · Reroll';
+  if(event.type==='PLAYER_SCORE'){
+    const seat=Number(p.seat),old=before.playerScores?.[seat]??{value:0,unit:1},next=after.playerScores?.[seat]??old;
+    location='P'+pad(seat+1)+' · Score';
+    type=p.action==='move'?'Move':'Score';
+    description=p.action==='adjust'?old.value+' → '+next.value:p.action==='unit'?'Unit: '+old.unit+' → '+next.unit:'Counter repositioned';
+  }
   if(event.type==='SET_CENTER_MERGE'){
     const targetSeat=Number(p.seat??0),boundary=Number(p.boundary??0);
     location='P'+(targetSeat+1)+' · '+
