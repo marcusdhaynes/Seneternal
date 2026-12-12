@@ -1308,7 +1308,7 @@ function makeDuelSeatLayers(
   const shown=[...layout.mats.keys()];
   const near=[viewerSeat,...shown.filter(s=>s!==viewerSeat&&castleActive&&relations[s]==='ally')];
   const far=shown.filter(s=>!near.includes(s));
-  const packed=fitScoreBattlefield(viewport.width,viewport.height,near,far,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18);
+  const packed=fitScoreBattlefield(viewport.width,viewport.height,near,far,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,!castleActive);
   const fitted=new Map(packed.mats.map(p=>[p.seat,p]));
   const rotation=viewerTableRotation(viewerSeat),cos=Math.cos(rotation),sin=Math.sin(rotation);
   battleDividerOffsets.set(board,(packed.dividerPlaneY-viewport.height/2)/packed.baseScale);
@@ -3096,6 +3096,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const fit=Math.min(w/(TABLE_VIEW_RADIUS*2),h/(TABLE_VIEW_RADIUS*2));
         const c=camera.current;
         if(heldCamera.current)Object.assign(c,heldCamera.current);
+        if(viewRef.current.kind==='versus'&&!heldCamera.current){c.zoom=battleBaseScale(h,TCG_MAT_HEIGHT)/fit;c.panX=0;c.panY=0;}
         const scale=fit*c.zoom;
         // The startup view is a hard camera boundary. Any pointer, wheel,
         // touchpad or pinch gesture can only reveal space already visible
@@ -5748,6 +5749,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     };
     const zoomAt=(x:number,y:number,ratio:number)=>{
       const current=session.current;if(!current||!Number.isFinite(ratio)||ratio<=0)return;
+      // Single-opponent mode is an invariant fitted view, not a zoomable camera.
+      if(viewRef.current.kind==='versus')return;
       interruptFocus();
       const {scene}=current,c=camera.current;
       const kind=viewRef.current.kind;
@@ -5788,6 +5791,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     const wheel=(event:WheelEvent,overScoreCounter=false)=>{
       if(suspendedRef.current)return;
       if(heldPointer.current!==null){event.preventDefault();return;}
+      if(viewRef.current.kind==='versus'){if(overScoreCounter||!onCardMenu(event.target))event.preventDefault();return;}
       // Action tray owns its own scroll; never zoom or pan the table
       // while scrolling the tray on a touchpad or with a mouse wheel.
       if(!overScoreCounter&&onCardMenu(event.target))return;
