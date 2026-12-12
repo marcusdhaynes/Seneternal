@@ -5268,13 +5268,14 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-minimap-grip:focus-visible,.seneternal-score-grip:focus-visible,.seneternal-score-buttons button:focus-visible{outline:1px solid #f5d58e;outline-offset:1px}
 .seneternal-minimap-content{position:relative;width:100%;aspect-ratio:1;overflow:hidden}
 .seneternal-minimap-content>canvas,.seneternal-scoreboard{transition:opacity .2s ease!important}
-.seneternal-minimap-content[data-scoreboard=true]>canvas{opacity:0}
-.seneternal-scoreboard{position:absolute;inset:20px 1px 1px;opacity:0;display:grid;align-items:stretch;pointer-events:none}
+.seneternal-minimap-content[data-scoreboard=true]{aspect-ratio:auto;height:44px}
+.seneternal-minimap-content[data-scoreboard=true]>canvas{opacity:0;pointer-events:none}
+.seneternal-scoreboard{position:absolute;inset:18px 0 0;opacity:0;display:grid;align-items:stretch;pointer-events:none}
 .seneternal-minimap-content[data-scoreboard=true] .seneternal-scoreboard{opacity:1}
-.seneternal-scoreboard-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:3px;min-height:0}
-.seneternal-scoreboard-cell{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:linear-gradient(#2a3e30,#12271e);border:1px solid #7d7952;border-radius:4px;box-shadow:inset 0 1px 4px #0009;overflow:hidden}
-.seneternal-scoreboard-cell span{color:#d5b982;font:600 9px/1 system-ui,sans-serif;letter-spacing:.04em}
-.seneternal-scoreboard-cell strong{color:#b8f4d3;font:700 clamp(10px,calc(var(--seneternal-gold-control-size,34px)*.36),17px)/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.seneternal-scoreboard-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:1px;min-height:0;width:100%}
+.seneternal-scoreboard-cell{container-type:inline-size;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:linear-gradient(#2a3e30,#12271e);border:1px solid #7d7952;border-radius:3px;box-shadow:inset 0 1px 4px #0009;overflow:hidden}
+.seneternal-scoreboard-cell span{color:#d5b982;font:700 clamp(5px,43cqi,10px)/1 system-ui,sans-serif;letter-spacing:0;white-space:nowrap}
+.seneternal-scoreboard-cell strong{color:#d0ffe2;font:800 clamp(6px,67cqi,13px)/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .seneternal-scoreboard-cell.is-local{border-color:#e5c587;background:linear-gradient(#355641,#163125)}
 .seneternal-score-layer{position:absolute;inset:0;z-index:79;pointer-events:none;overflow:hidden}
 .seneternal-player-score{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:center;gap:3px;visibility:hidden;pointer-events:none;transition:none!important}
