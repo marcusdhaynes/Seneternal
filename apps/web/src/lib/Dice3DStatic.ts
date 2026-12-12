@@ -568,6 +568,7 @@ export function createStaticDice3D(
       }
     }
     const scoreFrame=scoreOrbs.sync(w,h);
+    const publishScoreFrame=()=>{host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';};
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
     if(projection){
       lastFlatFrame=null;
@@ -591,14 +592,14 @@ export function createStaticDice3D(
         nativeScene.clear();scoreOrbs.orient(perspectiveCamera,h);
         renderer.domElement.dataset.cameraSpace='battle-perspective';
         delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
-        renderer.render(scene,perspectiveCamera);
+        renderer.render(scene,perspectiveCamera);publishScoreFrame();
         drawHoverPreview(hoverTarget,rect);renderedRevision=entriesRevision;return;
       }
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
-      else if(!nativeStartupPending){scoreOrbs.orient(camera,h);renderer.render(scene,camera);}
+      if(ready){scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);publishScoreFrame();host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
+      else if(!nativeStartupPending){scoreOrbs.orient(camera,h);renderer.render(scene,camera);publishScoreFrame();}
     }else{
       // A static drawer should not repaint the full high-DPI WebGL buffer
       // on every Pixi tick. Include transforms, clipping and opacity so
@@ -606,7 +607,7 @@ export function createStaticDice3D(
       const flatFrame=JSON.stringify([w,h,entriesRevision,scoreFrame,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
       if(!nativeStartupPending&&(force||lastFlatFrame!==flatFrame)){
         if(lastFlatFrame===null)nativeScene.clear();
-        scoreOrbs.orient(camera,h);renderer.render(scene,camera);lastFlatFrame=flatFrame;
+        scoreOrbs.orient(camera,h);renderer.render(scene,camera);publishScoreFrame();lastFlatFrame=flatFrame;
       }
       // Publish overhead readiness only after the orthographic frame.
       delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
@@ -622,7 +623,7 @@ export function createStaticDice3D(
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     host.removeEventListener('seneternal-camera-update',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
-    unregisterFlightStage();scoreOrbs.destroy();nativeScene.destroy();
+    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;scoreOrbs.destroy();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };
