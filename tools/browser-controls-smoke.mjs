@@ -208,7 +208,13 @@ try{
  },handGame);
  await handPage.goto('http://127.0.0.1:5173/');
  const handCard=handPage.getByRole('button',{name:'Hand card Held Placement Test',exact:true});
- await handCard.waitFor({state:'visible',timeout:30000});
+ // The 2x headful software GPU can take longer to initialize than a normal
+ // browser. Retain the same required visible card and scene assertions.
+ try{await handCard.waitFor({state:'visible',timeout:120000});}
+ catch(error){
+  const diagnostics=await handPage.evaluate(()=>({ready:document.readyState,visibility:document.visibilityState,host:document.querySelector('.pixi-host')?.outerHTML.slice(0,1200),hand:document.querySelector('.seneternal-held-hand')?.outerHTML.slice(0,1800),body:document.body.innerText.slice(0,800),stored:!!localStorage.getItem('seneternal.last-play-session.v1')}));
+  await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/held-hand-startup-failure.json',JSON.stringify(diagnostics,null,2));console.error('Held hand startup:',diagnostics);throw error;
+ }
  const sentinel=handPage.locator('img[alt="Placement Target"]');
  const focus=handPage.locator('.seneternal-view-choice button[title="Me"]');
  // The fan can render before the Pixi scene exists. Wait for the actual
@@ -509,7 +515,9 @@ try{
  await waitDockWidths();
  const m0=await mapPanel.boundingBox(),g0=await goldPanel.boundingBox();
  assert.ok(Math.abs(m0.width-g0.width)<1,JSON.stringify({map:m0,gold:g0}));
+ const originalScoreboard=await mapGrip.getAttribute('aria-pressed');
  await dragDock(mapGrip,65,-25);
+ assert.equal(await mapGrip.getAttribute('aria-pressed'),originalScoreboard,'Dragging must not switch the scoreboard even when a slow frame exceeds the hold threshold');
  const movedMap=await mapPanel.boundingBox(),stillGold=await goldPanel.boundingBox();
  assert.ok(Math.hypot(movedMap.x-m0.x,movedMap.y-m0.y)>20&&Math.abs(stillGold.x-g0.x)<1&&Math.abs(stillGold.y-g0.y)<1,'Unlocked minimap should move independently');
  await dragDock(mapGrip,g0.x-movedMap.x,g0.y-movedMap.height-4-movedMap.y);
