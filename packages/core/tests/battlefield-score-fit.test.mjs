@@ -5,8 +5,8 @@ import {fitScoreBattlefield} from '../../../apps/web/src/lib/battlefieldScoreFit
 import {makeLockedBattleProjection,projectTablePoint3D} from '../../../apps/web/src/lib/tableCameraProjection.ts';
 import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH} from '../../../apps/web/src/lib/scoreOrbDimensions.ts';
 
-function measure(w,h,m){
- const p=makeLockedBattleProjection(w,h),s=m.scale,hh=TCG_MAT_HEIGHT*s/2;
+function measure(w,h,m,equalSides=false){
+ const p=makeLockedBattleProjection(w,h,equalSides),s=m.scale,hh=TCG_MAT_HEIGHT*s/2;
  const top=projectTablePoint3D(p,m.x,m.y-hh,0).y,bottom=projectTablePoint3D(p,m.x,m.y+hh,0).y;
  const y=m.y+(m.enemy?1:-1)*(TCG_MAT_HEIGHT/2+SCORE_PLINTH_HALF_DEPTH)*s;
  const depth=z=>p.matrix3D[7]*y+p.matrix3D[11]*z+p.matrix3D[15];
@@ -15,17 +15,19 @@ function measure(w,h,m){
  const z=z0+(mag-1)*SCORE_ORB_RADIUS*s,r=SCORE_ORB_RADIUS*s*mag*p.pose.zoom/depth(z),center=projectTablePoint3D(p,m.x,y,z);
  return {top,bottom,orbTop:center.y-r,orbBottom:center.y+r,orbX:center.x,r};
 }
-test('opposing playmat is flush with bottom and two score circles touch the projected divider',()=>{
- for(const [w,h] of [[1280,900],[1920,1080],[957,672],[390,844]]){
-  const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18);
+test('one-on-one uses equal mat scale, centered divider and maximum unclipped outer-edge fit',()=>{
+ for(const [w,h] of [[1280,900],[1920,1080],[957,672],[1410,1008],[390,844]]){
+  const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,true);
   assert.equal(layout.mats.length,2);
-  const a=measure(w,h,layout.mats[0]),b=measure(w,h,layout.mats[1]);
-  assert.ok(Math.abs(a.bottom-h)<.01,JSON.stringify({w,h,a}));
-  assert.ok(Math.abs(a.orbTop-layout.dividerY)<.01);
-  assert.ok(Math.abs(b.orbBottom-layout.dividerY)<.01);
+  const [own,enemy]=layout.mats,a=measure(w,h,own,true),b=measure(w,h,enemy,true);
+  assert.equal(own.scale,enemy.scale);
+  assert.equal(layout.dividerY,h/2);
+  assert.ok(Math.abs(a.bottom-h)<.01&&Math.abs(b.top)<.01,JSON.stringify({w,h,a,b}));
+  assert.ok(Math.abs((a.bottom-a.top)-(b.bottom-b.top))<.01);
+  assert.ok(a.orbTop>=layout.dividerY-.01&&b.orbBottom<=layout.dividerY+.01);
   assert.ok(Math.abs(a.orbX-b.orbX)<.01);
-  assert.ok(b.top>=-.01);
-  if(w>=h)assert.ok(Math.abs(b.top)<.01||layout.mats[1].scale>0);
+  const widthLimited=(TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18)*own.scale>=w/2-3-.01;
+  if(!widthLimited)assert.ok(Math.abs(a.orbTop-layout.dividerY)<.01&&Math.abs(b.orbBottom-layout.dividerY)<.01,JSON.stringify({w,h,a,b}));
  }
 });
 test('team layouts keep every selected mat in the visible area and counters on their respective sides',()=>{
