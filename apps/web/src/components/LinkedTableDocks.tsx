@@ -56,11 +56,22 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
   const rects=new Map<Id,DockRect>();
   const observed=new ResizeObserver(()=>schedule());
   observed.observe(root);
-  const write=(node:HTMLElement,property:string,value:string)=>{if(node.style.getPropertyValue(property)!==value)node.style.setProperty(property,value);};
+  const write=(node:HTMLElement,property:string,value:string)=>{
+   if(node.style.getPropertyValue(property)!==value)node.style.setProperty(property,value);
+  };
+  // All panels must move on the same layout sample. In reduced-motion
+  // mode the global transition-duration rule activates the default "all"
+  // transition on otherwise unanimated panels (notably the minimap).
+  // Explicitly exclude geometric properties, even under that rule.
+  const instant=(node:HTMLElement)=>{
+   for(const [property,value] of [['transition-property','none'],['transition-duration','0s'],['transition-delay','0s']] as const){
+    if(node.style.getPropertyValue(property)!==value||node.style.getPropertyPriority(property)!=='important')node.style.setProperty(property,value,'important');
+   }
+  };
   const put=(id:Id,p:DockPoint)=>{
    const n=nodes.get(id),r=rects.get(id);if(!n||!r)return;
    r.x=p.x;r.y=p.y;layout.positions[id]={x:p.x,y:p.y};
-   write(n,'left',p.x+'px');write(n,'top',p.y+'px');write(n,'right','auto');write(n,'bottom','auto');
+   instant(n);write(n,'left',p.x+'px');write(n,'top',p.y+'px');write(n,'right','auto');write(n,'bottom','auto');
   };
   const group=(start:Id)=>{
    const seen=new Set<Id>([start]);let changed=true;
@@ -99,7 +110,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
      overlay.appendChild(button);buttons.set(k,button);
     }
     if(button.getAttribute('aria-pressed')!==String(locked)){button.setAttribute('aria-pressed',String(locked));button.innerHTML=icon(locked);button.style.background=locked?'#6b4a30':'#302318';button.title=(locked?'Unlock':'Lock')+' adjoining panels';button.setAttribute('aria-label',button.title+' '+a+' and '+b);}
-    write(button,'left',hit.x+'px');write(button,'top',hit.y+'px');
+    instant(button);write(button,'left',hit.x+'px');write(button,'top',hit.y+'px');
    }
    for(const [k,b] of buttons)if(!active.has(k)){b.remove();buttons.delete(k);}
   };
@@ -109,6 +120,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
     const n=root.querySelector<HTMLElement>(selectors[id]),old=nodes.get(id);
     if(old!==n){if(old)observed.unobserve(old);nodes.delete(id);rects.delete(id);if(n){nodes.set(id,n);observed.observe(n);styleObserver.observe(n,{attributes:true,attributeFilter:['style','class']});}}
    }
+   for(const n of nodes.values())instant(n);
    const gold=nodes.get('gold'),width=gold?Math.min(root.clientWidth-18,gold.getBoundingClientRect().width):Math.min(root.clientWidth-18,250);
    for(const id of ['receipt','map'] as const){const n=nodes.get(id);if(n&&width>0)write(n,'width',width+'px');}
    for(const [id,n] of nodes){
