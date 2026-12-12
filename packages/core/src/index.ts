@@ -16,7 +16,9 @@ export interface TableObject {
 }
 export interface Player { id: string; seat: number; name: string; online: boolean; bot?: boolean }
 export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;overrides:Record<string,string>};coin?:{finish:string;shine:number;bevel:number;size:number};coinText?:string;coinValue?:number;labelScale?:number;bookDesign?:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookDock?:'left'|'right'|'free'|'hidden';bookOffset?:{x:number;y:number};bookFreeScale?:1|1.5|2|2.5|3}
+export interface PlayerScore {value:number;unit:number;x?:number;y?:number}
 export interface GameState {
+  playerScores?:Record<number,PlayerScore>;
   lastShuffleIds?:string[];
   version: 1; roomId: string; kind: GameKind; mode: PlayMode;
   seq: number; turnSeat: number; round: number; objects: TableObject[];
@@ -25,7 +27,7 @@ export interface GameState {
 /** Loose thrown dice (including the two-sided flipcoin) are permanent
  * deletions after 10 seconds; unlike the drawer generators themselves. */
 export const THROWN_DIE_LIFETIME_MS=10_000;
-export type CommandType = 'ADD' | 'ADD_MANY' | 'MOVE' | 'MOVE_STACK' | 'SET_CENTER_MERGE' | 'ROTATE' | 'FLIP' | 'DELETE' | 'CLONE' | 'ROLL' | 'DRAW' | 'SHUFFLE' | 'NEXT_TURN' | 'SET_MODE' | 'ADJUST_COUNTER' | 'SET_ZONE' | 'BATCH_CARD_ACTION' | 'TOKEN_PLACE' | 'TOKEN_ADJUST' | 'THROW_TRAY' | 'COIN_MODIFY' | 'REROLL_DIE';
+export type CommandType = 'ADD' | 'ADD_MANY' | 'MOVE' | 'MOVE_STACK' | 'SET_CENTER_MERGE' | 'ROTATE' | 'FLIP' | 'DELETE' | 'CLONE' | 'ROLL' | 'DRAW' | 'SHUFFLE' | 'NEXT_TURN' | 'SET_MODE' | 'ADJUST_COUNTER' | 'SET_ZONE' | 'BATCH_CARD_ACTION' | 'TOKEN_PLACE' | 'TOKEN_ADJUST' | 'THROW_TRAY' | 'COIN_MODIFY' | 'REROLL_DIE' | 'PLAYER_SCORE';
 export interface Command {
   id: string; actor: string; type: CommandType; payload: Record<string, unknown>;
 }
@@ -1178,8 +1180,18 @@ const isLooseAccessory=(object:TableObject)=>
 export function validateCommand(state: GameState, command: Command): string | null {
   if (!command || typeof command !== 'object' || !command.payload || typeof command.payload !== 'object' || Array.isArray(command.payload)) return 'Invalid command';
   if (!command.actor || !command.id || command.id.length > 120 || command.actor.length > 120) return 'Invalid actor or command ID';
-  const types: CommandType[]=['ADD','ADD_MANY','MOVE','MOVE_STACK','SET_CENTER_MERGE','ROTATE','FLIP','DELETE','CLONE','ROLL','DRAW','SHUFFLE','NEXT_TURN','SET_MODE','ADJUST_COUNTER','SET_ZONE','BATCH_CARD_ACTION','TOKEN_PLACE','TOKEN_ADJUST','THROW_TRAY','COIN_MODIFY','REROLL_DIE'];
+  const types: CommandType[]=['ADD','ADD_MANY','MOVE','MOVE_STACK','SET_CENTER_MERGE','ROTATE','FLIP','DELETE','CLONE','ROLL','DRAW','SHUFFLE','NEXT_TURN','SET_MODE','ADJUST_COUNTER','SET_ZONE','BATCH_CARD_ACTION','TOKEN_PLACE','TOKEN_ADJUST','THROW_TRAY','COIN_MODIFY','REROLL_DIE','PLAYER_SCORE'];
   if (!types.includes(command.type)) return 'Unsupported action';
+  if(command.type==='PLAYER_SCORE'){
+    const p=command.payload,s=Number(p.seat),player=state.players.find(v=>v.id===command.actor);
+    if(state.kind!=='tcg'||!Number.isInteger(s)||s<0||s>=SEATS)return 'Invalid score seat';
+    if(state.players.length&&player?.seat!==s)return 'Only the seated player can edit their score';
+    if(p.action==='adjust'){if(p.direction!==1&&p.direction!==-1)return 'Invalid score direction';}
+    else if(p.action==='unit'){if(typeof p.unit!=='number'||!Number.isSafeInteger(p.unit)||p.unit<1||p.unit>999999)return 'Invalid score unit';}
+    else if(p.action==='move'){if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>TCG_MAT_WIDTH/2||Math.abs(p.y)>TCG_MAT_HEIGHT/2+100)return 'Invalid score position';}
+    else return 'Invalid score action';
+    return null;
+  }
   if (state.mode !== 'sandbox' && command.type !== 'SET_MODE' && command.type !== 'SET_CENTER_MERGE') {
     const current = state.players.find(p=>p.seat===state.turnSeat);
     if (state.players.length && current?.id!==command.actor) return `Waiting for seat ${state.turnSeat+1}`;
@@ -1469,6 +1481,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
   let message=`${command.actor.slice(0,12)} · ${command.type.toLowerCase().replaceAll('_',' ')}`;
   let turnSeat=state.turnSeat,round=state.round,mode=state.mode;
   let centerMerges=state.centerMerges??[];
+  let playerScores=state.playerScores;
   const obj=objects.find(o=>o.id===p.id);
   const beforeById=new Map(state.objects.map(o=>[o.id,o]));
   // Respect the actual landing card rather than letting the grid magnet
@@ -2002,6 +2015,16 @@ export function applyCommand(state: GameState, command: Command): GameState {
       const next=seats.find(s=>s>state.turnSeat)??seats[0]??((state.turnSeat+1)%SEATS);
       if(next<=state.turnSeat)round++;turnSeat=next;message=`Seat ${next+1}'s turn`;break;
     }
+    case 'PLAYER_SCORE':{
+      const seat=Number(p.seat),old=playerScores?.[seat]??{value:0,unit:1};
+      const next={...old};
+      if(p.action==='adjust')next.value=Math.max(-999999999,Math.min(999999999,old.value+old.unit*Number(p.direction)));
+      else if(p.action==='unit')next.unit=Number(p.unit);
+      else {next.x=Number(p.x);next.y=Number(p.y);}
+      playerScores={...playerScores,[seat]:next};
+      message='P'+String(seat+1).padStart(2,'0')+(p.action==='adjust'?' Score: '+next.value:p.action==='unit'?' Score Unit: '+next.unit:' Score Counter Moved');
+      break;
+    }
     case 'SET_CENTER_MERGE':{
       const key=centerMergeKey(Number(p.seat),Number(p.boundary));
       centerMerges=(p.merged?[...centerMerges.filter(v=>v!==key),key]:
@@ -2108,7 +2131,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
   for(const piece of objects)
     if(piece.carrierId&&!objects.some(parent=>parent.id===piece.carrierId))
       delete piece.carrierId;
-  return {...state,objects,turnSeat,round,mode,centerMerges,seq:state.seq+1,message,...(lastShuffleIds?{lastShuffleIds}:{lastShuffleIds:undefined})};
+  return {...state,objects,turnSeat,round,mode,centerMerges,...(playerScores?{playerScores}:{}),seq:state.seq+1,message,...(lastShuffleIds?{lastShuffleIds}:{lastShuffleIds:undefined})};
 }
 /** Legacy saves did not timestamp thrown dice: recover their creation
  * and most recent reroll from the persisted action log if available.
