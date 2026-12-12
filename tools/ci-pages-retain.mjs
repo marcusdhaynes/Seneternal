@@ -3,14 +3,17 @@ import {readFile,writeFile,readdir,lstat,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-const manifestName='ci-retained-assets.json',maxBytes=512*1024*1024,maxEntries=5000;
+// Retain all verified generations up to a bounded 768 MiB asset budget.
+// Reserve room below the Pages 1 GB site limit for the current shell and
+// non-hashed static files. Individual HTTP responses keep the old cap.
+const manifestName='ci-retained-assets.json',maxBytes=768*1024*1024,maxResponseBytes=512*1024*1024,maxSiteBytes=900*1024*1024,maxEntries=5000;
 const allowed=/^[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(?:js(?:\.map)?|css(?:\.map)?|wasm|svg|png|webp|jpg|jpeg|gif|avif|woff2?|ttf|ico|json|bin|mp3|ogg|mp4)$/;
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 function validate(m){
  assert.equal(m?.schema,1);assert.ok(Array.isArray(m.assets)&&m.assets.length<=maxEntries);
  const names=new Set();let size=0;
  for(const e of m.assets){assert.ok(typeof e.name==='string'&&allowed.test(e.name)&&!e.name.includes('..'),'Unsafe asset path');assert.ok(!names.has(e.name),'Duplicate asset');names.add(e.name);assert.match(e.sha256,/^[a-f0-9]{64}$/);assert.ok(Number.isSafeInteger(e.bytes)&&e.bytes>0);size+=e.bytes;}
- assert.ok(size<=maxBytes,'Retention safety capacity exceeded; preserve existing publication and review retention');
+ assert.ok(size<=maxBytes,`Retention safety capacity exceeded (${size} / ${maxBytes} bytes); preserve existing publication and review retention`);
  return m;
 }
 async function fetchBytes(url,{missing=false}={}){
@@ -19,8 +22,8 @@ async function fetchBytes(url,{missing=false}={}){
    const r=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
    if(r.status===404&&missing)return null;
    if(!r.ok){if(r.status===429||r.status>=500)throw Error('Transient HTTP '+r.status);throw Object.assign(Error('Non-retryable HTTP '+r.status+' '+url),{permanent:true});}
-   assert.ok(Number(r.headers.get('content-length')||0)<=maxBytes,'Response exceeds capacity');
-   const bytes=Buffer.from(await r.arrayBuffer());assert.ok(bytes.length<=maxBytes);return bytes;
+   assert.ok(Number(r.headers.get('content-length')||0)<=maxResponseBytes,'Response exceeds capacity');
+   const bytes=Buffer.from(await r.arrayBuffer());assert.ok(bytes.length<=maxResponseBytes);return bytes;
   }catch(e){if(e.permanent||e.code==='ERR_ASSERTION'||i===3)throw e;await new Promise(r=>setTimeout(r,250*2**i));}
  }
 }
@@ -45,7 +48,13 @@ export async function merge(dist,base,prior,bootstrap=[]){
   entries.set(e.name,e);retained.push(e);
  }
  if(prior!==null){
-  for(const e of validate(prior).assets)await add(e,()=>fetchBytes(new URL('assets/'+e.name,base)));
+  const previous=validate(prior).assets;
+  const union=new Map(entries);
+  for(const e of previous){const found=union.get(e.name);if(found)assert.deepEqual(found,e,'Hash-named asset collision '+e.name);else union.set(e.name,e);}
+  // Fail before expensive network transfers if retaining every old file
+  // would exceed the site budget. No historical files are silently pruned.
+  validate({schema:1,assets:[...union.values()]});
+  for(const e of previous)await add(e,()=>fetchBytes(new URL('assets/'+e.name,base)));
  }else{
   assert.equal(bootstrap.length,2,'Bootstrap requires verified current and former-live archives');
   // On a missing manifest, require actual live shell and entry match the known
@@ -61,7 +70,11 @@ export async function merge(dist,base,prior,bootstrap=[]){
  }
  const result=validate({schema:1,assets:[...entries.values()].sort((a,b)=>a.name.localeCompare(b.name))});
  for(const [f,digest] of protectedFiles)assert.equal(hash(await readFile(join(dist,f))),digest,'Current shell changed');
- await writeFile(join(dist,manifestName),JSON.stringify(result)+'\n',{flag:'wx'});
+ const manifest=JSON.stringify(result)+'\n';
+ const siteBytes=async dir=>{let total=0;for(const name of await readdir(dir)){const file=join(dir,name),st=await lstat(file);assert.ok(!st.isSymbolicLink(),'Unsafe publication symlink '+file);if(st.isDirectory())total+=await siteBytes(file);else{assert.ok(st.isFile(),'Unsafe publication file '+file);total+=st.size;}}return total;};
+ const total=await siteBytes(dist)+Buffer.byteLength(manifest);
+ assert.ok(total<=maxSiteBytes,`Publication size ${total} exceeds bounded site budget ${maxSiteBytes}`);
+ await writeFile(join(dist,manifestName),manifest,{flag:'wx'});
  console.log('PASS: exact current shell preserved; '+retained.length+' prior hashed assets retained; '+result.assets.length+' verified manifest entries');
  return retained;
 }
