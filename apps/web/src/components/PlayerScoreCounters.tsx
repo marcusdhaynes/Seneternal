@@ -1,10 +1,10 @@
 import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
-import {TCG_MAT_WIDTH,TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
+import {TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
 
 type Point={x:number;y:number};
 type SurfacePoint=Point&{z?:number};
-type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:SurfacePoint)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void};
+type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:SurfacePoint)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void;isPresented:()=>boolean;resolveMove:(seat:number,from:Point,to:Point)=>Point};
 // The wooden plinth is 46 world units deep. Its inner edge must meet the
 // top edge of the mat exactly, without a gap or an overlapping footprint.
 export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-23};
@@ -13,11 +13,7 @@ export function scoreLocalPosition(score:{x?:number;y?:number}|undefined):Point{
  // Migrate the previous default snap point while retaining custom placements.
  return x===0&&y===-TCG_MAT_HEIGHT/2-38?SCORE_ANCHOR:{x,y};
 }
-const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
-const pos=(p:Point):Point=>{
- const x=clamp(p.x,-TCG_MAT_WIDTH/2,TCG_MAT_WIDTH/2),y=clamp(p.y,-TCG_MAT_HEIGHT/2-100,TCG_MAT_HEIGHT/2);
- return Math.hypot(x-SCORE_ANCHOR.x,y-SCORE_ANCHOR.y)<90?SCORE_ANCHOR:{x,y};
-};
+const pos=(p:Point):Point=>Math.hypot(p.x-SCORE_ANCHOR.x,p.y-SCORE_ANCHOR.y)<55?SCORE_ANCHOR:p;
 export default function PlayerScoreCounters(props:Props){
  const latest=useRef(props);latest.current=props;
  const refs=useRef(new Map<number,HTMLDivElement>()),drag=useRef<{seat:number;point:Point}|null>(null);
@@ -29,6 +25,7 @@ export default function PlayerScoreCounters(props:Props){
   const paint=()=>{
    const p=latest.current;
    for(const [s,el] of refs.current){
+    if(!p.isPresented()){el.hidden=true;continue;}
     const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:scoreLocalPosition(v);
     // Each tab is projected from its own point on the wooden counter,
     // not from a floating panel below the orb. The flat-camera fallback
@@ -49,13 +46,18 @@ export default function PlayerScoreCounters(props:Props){
      if(node.style.transform!==transform)node.style.transform=transform;
      node.style.visibility='visible';
     }
+    const grab=el.querySelector<HTMLElement>('.seneternal-score-body-drag');
+    if(grab){
+     const a=p.project(s,{x:local.x-70,y:local.y-23,z:0}),b=p.project(s,{x:local.x+70,y:local.y+23,z:0}),orb=p.project(s,{x:local.x,y:local.y,z:89});
+     if(a&&b&&orb){const width=Math.max(12,Math.hypot(b.x-a.x,b.y-a.y));grab.style.left=(orb.x-width/2)+'px';grab.style.top=(Math.min(a.y,b.y,orb.y-width*.30))+'px';grab.style.width=width+'px';grab.style.height=(Math.max(a.y,b.y,orb.y+width*.30)-Math.min(a.y,b.y,orb.y-width*.30))+'px';grab.style.visibility='visible';}else grab.style.visibility='hidden';
+    }
     el.style.visibility='visible';
    }
    frame=requestAnimationFrame(paint);
   };
   paint();return()=>cancelAnimationFrame(frame);
  },[]);
- const start=(e:PointerEvent<HTMLButtonElement>)=>{
+ const start=(e:PointerEvent<HTMLElement>)=>{
   if(e.button!==0||props.readonly)return;e.stopPropagation();suppressReset.current=false;
   const handle=e.currentTarget,id=e.pointerId,s=props.seat;
   const v=latest.current.state.playerScores?.[s],initial=scoreLocalPosition(v);
@@ -66,7 +68,7 @@ export default function PlayerScoreCounters(props:Props){
    if(event.pointerId!==id)return;event.preventDefault();event.stopPropagation();
    const p=latest.current.unproject(s,{x:event.clientX,y:event.clientY});if(!p)return;
    if(!moved&&Math.hypot(event.clientX-startX,event.clientY-startY)<4)return;
-   moved=true;suppressReset.current=true;drag.current={seat:s,point:pos({x:p.x+dx,y:p.y+dy})};latest.current.onPreview({seat:s,...drag.current.point});
+   moved=true;suppressReset.current=true;drag.current={seat:s,point:latest.current.resolveMove(s,drag.current?.point??initial,pos({x:p.x+dx,y:p.y+dy}))};latest.current.onPreview({seat:s,...drag.current.point});
   };
   const end=(event:globalThis.PointerEvent)=>{
    if(event.pointerId!==id)return;
@@ -77,7 +79,7 @@ export default function PlayerScoreCounters(props:Props){
    if(event.type==='pointercancel')suppressReset.current=true;
    // Pointer-up is authoritative even when capture or preventDefault
    // suppresses a synthetic click. A drag never resets the score.
-   if(!moved&&event.type==='pointerup'){reset();suppressReset.current=true;}
+   if(!moved&&event.type==='pointerup'&&handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}
    try{if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}catch{}
    
   };
@@ -89,6 +91,7 @@ export default function PlayerScoreCounters(props:Props){
   {[props.seat].map(s=>{
    const local=s===props.seat,editable=local&&!props.readonly;if(!editable)return null;
    return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
+    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Drag the score counter; double-click to return to its playmat" onPointerDown={start} onDoubleClick={()=>props.onAction({seat:s,action:'move',...props.resolveMove(s,scoreLocalPosition(own),SCORE_ANCHOR)})}/>
     {editable&&<div className="seneternal-score-buttons">
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>
