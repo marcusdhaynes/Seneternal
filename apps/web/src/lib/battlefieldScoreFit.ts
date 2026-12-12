@@ -7,9 +7,9 @@ export const battleBaseScale=(height:number,matHeight:number)=>Math.max(1,height
 /** Fit in the real locked-perspective projection, not the overhead rectangle.
  * Coordinates are in the unprojected CSS plane at the initial camera fit.
  * Each side retains uniform mat proportions; only whole-mat size changes. */
-export function fitScoreBattlefield(width:number,height:number,near:readonly number[],far:readonly number[],matWidth:number,matHeight:number,sideReach:number){
+export function fitScoreBattlefield(width:number,height:number,near:readonly number[],far:readonly number[],matWidth:number,matHeight:number,sideReach:number,equalSides=near.length===1&&far.length===1){
  const w=Math.max(100,width),h=Math.max(100,height),cx=w/2;
- const p=makeLockedBattleProjection(w,h),m=p.matrix3D;
+ const p=makeLockedBattleProjection(w,h,equalSides),m=p.matrix3D;
  const at=(x:number,y:number,z=0)=>projectTablePoint3D(p,x,y,z);
  const plane=(y:number)=>unprojectTablePoint(p,cx,y).y;
  const depth=(y:number,z:number)=>m[7]*y+m[11]*z+m[15];
@@ -64,6 +64,25 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
   }
   return best??{mats:[] as BattleMatFit[],edge:start,scale:0};
  };
+ // In one-on-one view both sides use exactly the same ground scale.
+ // The outer edges are fixed at the viewport boundaries and the divider
+ // stays centered. Choose the largest scale that keeps both counter
+ // silhouettes inside their own half and all side controls visible.
+ if(equalSides&&near.length===1&&far.length===1){
+  const divider=h/2;
+  const fits=(s:number)=>{
+   const a=h-matHalf*s,b=matHalf*s;
+   const own=orb(a-orbOffset*s,s),other=orb(b+orbOffset*s,s);
+   return (matWidth/2+sideReach)*s<=w/2-gap&&
+     own.top>=divider&&other.bottom<=divider&&
+     own.radius<=w/2-gap&&other.radius<=w/2-gap;
+  };
+  let lo=0,hi=Math.min(h/matHeight,w/(matWidth+2*sideReach));
+  for(let i=0;i<48;i++){const s=(lo+hi)/2;if(fits(s))lo=s;else hi=s;}
+  return {mats:[{seat:near[0],x:cx,y:h-matHalf*lo,scale:lo,enemy:false},
+   {seat:far[0],x:cx,y:matHalf*lo,scale:lo,enemy:true}],
+   dividerY:divider,dividerPlaneY:divider,baseScale:battleBaseScale(h,matHeight)};
+ }
  // Anchor the local team's outer edge to the very bottom. Width-limited
  // screens move the divider down to the actual counter silhouette instead
  // of leaving a dead gap in front of the player.
