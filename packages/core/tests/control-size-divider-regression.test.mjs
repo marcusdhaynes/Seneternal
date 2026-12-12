@@ -44,14 +44,19 @@ test('merge positions remain in their true playmat gutters',()=>{
   assert.ok(!table.includes('merge.position.x='));
 });
 
-test('Eye/Castle divider follows camera panning without a duplicate stroke',()=>{
+test('Castle divider follows camera panning; fixed opponent view stays centered without duplicate stroke',()=>{
   assert.match(styles,/\.opponent-battle-divider\s*\{[^}]*top:50%/s);
   assert.ok(table.includes('battleDividerRef.current.style.transform='));
   assert.match(table,/battleDividerRef\.current\.style\.transform=`translateY\(calc\(-50% \+ \$\{c\.panY\+\(battleDividerOffsets\.get\(board\)\?\?0\)\*scale\}px\)\)`/);
   assert.match(table,/battleDividerOffsets\.set\(board,\(packed\.dividerPlaneY-viewport\.height\/2\)\/packed\.baseScale\)/);
   const gestures=table.split(/const pan=\(dx:number,dy:number(?:,fromPinch=false)?\)=>\{/)[1].split('const up=(event:PointerEvent)=>{')[0];
   assert.ok(!gestures.includes('if(isBattleView(viewRef.current.kind))return;'));
-  assert.ok(!table.includes('c.panX=0;c.panY=0;'));
+  // The previous blanket ban on zero pan contradicted the fixed one-on-one
+  // fit. Assert the reset is explicitly scoped to versus, never Castle.
+  const rescale=table.split('const rescale=()=>{')[1].split('const scale=fit*c.zoom;')[0];
+  assert.match(rescale,/if\(viewRef\.current\.kind==='versus'&&!heldCamera\.current\)\{c\.zoom=battleBaseScale\(h,TCG_MAT_HEIGHT\)\/fit;c\.panX=0;c\.panY=0;\}/);
+  assert.equal((table.match(/c\.panX=0;c\.panY=0;/g)??[]).length,1);
+  assert.match(table,/const zoomAt=[\s\S]*?if\(viewRef\.current\.kind==='versus'\)return;/);
   const between=table.split('if(duelOpponent!==null||castleActive){')[1]
     .split('}else{')[0];
   assert.ok(!between.includes('.lineTo(span/2,0)'),
