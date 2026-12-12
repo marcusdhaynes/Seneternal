@@ -6573,7 +6573,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         if(at.x<-100||at.y<-100||at.x>r.width+100||at.y>r.height+100)return null;
         return {x:r.left-b.left+at.x,y:r.top-b.top+at.y};
       }}
-      unproject={(s,p)=>{const current=session.current;if(!current)return null;const group=duelLayers.current;if(group&&!group.has(s))return null;const parent=group?.get(s)??current.board;if(parent.destroyed)return null;const world=parent.toLocal(tableStagePoint(current.app,p.x,p.y));return tcgMatLocal(world.x,world.y,s);}}/>,mount.current.parentElement)}
+      unproject={(s,p)=>{const current=session.current;if(!current)return null;const group=duelLayers.current;if(group&&!group.has(s))return null;const parent=group?.get(s)??current.board;if(parent.destroyed)return null;const world=parent.toLocal(tableStagePoint(current.app,p.x,p.y));return tcgMatLocal(world.x,world.y,s);}}/>,mount.current)}
 
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<FloatingReceiptDock root={mount.current.parentElement}>
         <button type="button" className="seneternal-action-lcd-button"
