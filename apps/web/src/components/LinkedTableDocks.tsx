@@ -210,7 +210,11 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
    root.dataset.linkedDockDragging=id;
    const update=(v:PointerEvent)=>{
     const dx=v.clientX-startX,dy=v.clientY-startY;
-    if(held||!moved&&Math.hypot(dx,dy)<4)return;
+    if(!moved&&Math.hypot(dx,dy)<4)return;
+    // A busy renderer can delay pointer delivery past the hold timer.
+    // Movement always wins: undo any provisional hold toggle and continue
+    // the original drag from its captured origin.
+    if(held){held=false;toggleMap();}
     if(holdTimer)window.clearTimeout(holdTimer);
     if(!moved)root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'close'}));
     moved=true;moveGroup(members,base,dx,dy);
@@ -230,7 +234,7 @@ export default function LinkedTableDocks({root}:{root:HTMLElement}){
     if(v.type==='pointerup')update(v);
     stop();
     if(moved){lastMapTap=0;save(layout);schedule();}
-    else if(id==='map'&&!held&&v.type==='pointerup'){const now=performance.now();if(lastMapTap&&now-lastMapTap<=420){lastMapTap=0;toggleMap();}else lastMapTap=now;}
+    else if(id==='map'&&!held&&v.type==='pointerup'){const now=v.timeStamp;if(lastMapTap&&now-lastMapTap<=420){lastMapTap=0;toggleMap();}else lastMapTap=now;}
     else if(id==='gold'&&v.type==='pointerup')root.dispatchEvent(new CustomEvent('seneternal-linked-dock-resize',{bubbles:true,detail:'toggle'}));
    };
    stopDrag=stop;window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',up,true);
