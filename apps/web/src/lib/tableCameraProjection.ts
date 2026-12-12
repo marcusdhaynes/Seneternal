@@ -115,6 +115,18 @@ export function dollyFreeTableCamera(camera:FreeTableCamera,ratio:number,speed=2
  else if(forward[2]>1e-8)step=Math.max((minHeight-camera.eye[2])/forward[2],Math.min((maxHeight-camera.eye[2])/forward[2],step));
  return {...camera,eye:[camera.eye[0]+forward[0]*step,camera.eye[1]+forward[1]*step,camera.eye[2]+forward[2]*step]};
 }
+/** Dolly along the ray through the cursor, rather than the optical axis.
+ * All points on that ray retain their projected location, even off-center. */
+export function dollyFreeTableCameraAt(camera:FreeTableCamera,ratio:number,speed=25,x=camera.width/2,y=camera.height/2):FreeTableCamera{
+ const next=dollyFreeTableCamera(camera,ratio,speed);
+ const {forward,right,up}=freeCameraBasis(camera.yaw,camera.tilt);
+ const dx=(x-camera.width/2)/camera.focalLength,dy=((camera.principalY??camera.height/2)-y)/camera.focalLength;
+ const step=dot(forward,[next.eye[0]-camera.eye[0],next.eye[1]-camera.eye[1],next.eye[2]-camera.eye[2]]);
+ const ray=forward.map((v,i)=>v+right[i]*dx+up[i]*dy);
+ let travel=step;const dz=ray[2];
+ if(Math.abs(dz)>1e-8){const a=(8-camera.eye[2])/dz,b=(camera.referenceDistance*8-camera.eye[2])/dz;travel=Math.max(Math.min(a,b),Math.min(Math.max(a,b),travel));}
+ return {...camera,eye:[camera.eye[0]+ray[0]*travel,camera.eye[1]+ray[1]*travel,camera.eye[2]+ray[2]*travel]};
+}
 export function makeFreeTableProjection(camera:FreeTableCamera):TableProjection{
  const {width,height,eye,yaw,tilt,focalLength,referenceDistance:distance}=camera;
  const {forward,right,up}=freeCameraBasis(yaw,tilt),cx=width/2,cy=camera.principalY??height/2;
