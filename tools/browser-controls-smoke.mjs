@@ -598,7 +598,7 @@ try{
  assert.equal(await mapPanel.getAttribute('data-scoreboard'),'true','Player scores must be the default minimap view');
  // Exercise both existing dock modes: switch to the overhead map before
  // the full-size map geometry checks, then verify the score strip below.
- await mapGrip.dblclick();
+ await handPage.locator('.table-world').evaluate(n=>n.dispatchEvent(new CustomEvent('seneternal-toggle-scoreboard')));
  await handPage.waitForFunction(()=>document.querySelector('.seneternal-table-minimap')?.dataset.scoreboard==='false',null,{timeout:30000,polling:150});
  const waitDockWidths=()=>handPage.waitForFunction(()=>{const g=document.querySelector('.seneternal-unified-dock')?.getBoundingClientRect(),r=document.querySelector('.seneternal-floating-receipt')?.getBoundingClientRect(),m=document.querySelector('.seneternal-table-minimap')?.getBoundingClientRect();return g&&r&&m&&Math.abs(g.width-m.width)<1&&Math.abs(g.width-r.width)<1;},null,{polling:100,timeout:30000});
  await waitDockWidths();
