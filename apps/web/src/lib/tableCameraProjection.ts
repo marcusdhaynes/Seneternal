@@ -162,10 +162,11 @@ export function cardAttachedProjection(p:TableProjection,a:readonly [number,numb
 /** Fixed arena lens: keep the existing complete matchup layout inside the
  * viewport, with a wider near edge and receding opposing play area. */
 export function makeLockedBattleProjection(width:number,height:number,equalSides=false):TableProjection{
- // A head-on fixed lens gives both opposing ground planes identical scale.
- // Castle retains its existing angled multi-seat perspective.
- const tilt=equalSides?0:.46,distance=Math.max(1,height)*(equalSides?8:2.6);
- const focalLength=equalSides?distance:distance*(1-Math.sin(tilt)*height/(2*distance))*.985;
+ // Restore the Arena-style forward-facing tilt. A longer lens in the
+ // one-on-one view limits perspective size disparity; the paired fit
+ // compensates for remaining foreshortening without distorting the mats.
+ const tilt=.46,distance=Math.max(1,height)*(equalSides?8:2.6);
+ const focalLength=distance*(1-Math.sin(tilt)*height/(2*distance))*.985;
  return makeFreeTableProjection({width,height,eye:[width/2,height/2-distance*Math.sin(tilt),distance*Math.cos(tilt)],yaw:0,tilt,focalLength,referenceDistance:distance});
 }
 export type FloorSource=HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas;
