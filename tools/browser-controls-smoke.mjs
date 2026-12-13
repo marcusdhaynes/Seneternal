@@ -5,6 +5,9 @@ const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host
 let browser;
 const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
 const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
+const tablePhase=process.env.SENETERNAL_TABLE_PHASE||'all';
+assert.ok(['all','transfers','interactions'].includes(tablePhase),'Unknown tabletop benchmark phase');
+assert.ok(tablePhase==='all'||suite==='table','Tabletop phase requires the dedicated table suite');
 assert.ok([1,2].includes(tableDpr),'Unsupported tabletop benchmark DPR');
 assert.ok(['all','controls','table','flight','deck','camera'].includes(suite),'Unknown browser suite');
 try{
@@ -301,6 +304,10 @@ try{
  const readZone=zone=>handPage.waitForFunction(zone=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.objects.some(c=>c.id==='hand-smoke-card'&&c.zone===zone),zone,{timeout:90000,polling:150});
  const rail=handPage.locator('.seneternal-hand-drop-rail');
  const tableCard=handPage.locator('img[data-game-card-id="hand-smoke-card"]');
+ // The full deployment suite still runs every assertion sequentially.
+ // High-DPR qualification may run the same transfer and interaction
+ // sections in parallel, each with its own real initial placement.
+ if(tablePhase!=='interactions'){
  for(let round=0;round<10;round++){
   const roundStarted=performance.now();
   // Persisted state can advance before Pixi has finished rebuilding
@@ -354,6 +361,8 @@ try{
  console.log('CI_TABLE_TRANSFER_TIMING '+JSON.stringify(transferTiming));
  await mkdir('ci-diagnostics',{recursive:true});
  await writeFile('ci-diagnostics/table-transfer-timing.json',JSON.stringify(transferTiming,null,2));
+ }
+ if(tablePhase!=='transfers'){
  // Real double-click focus from overview, using world-space positions
  // transformed by the actual rendered camera. Use empty row centers.
  // A mode label can change before its queued requestAnimationFrame camera
@@ -693,6 +702,8 @@ try{
  console.log('CI_TABLE_TIMING '+JSON.stringify(timing));
  await mkdir('ci-diagnostics',{recursive:true});
  await writeFile('ci-diagnostics/table-timing.json',JSON.stringify(timing,null,2));
+ }
+ console.log('PASS: tabletop phase '+tablePhase+' at DPR '+tableDpr);
  await handPage.close();
  }
  if(suite==='all'||suite==='flight'){

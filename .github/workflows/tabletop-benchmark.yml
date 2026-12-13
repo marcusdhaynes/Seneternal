@@ -13,11 +13,13 @@ concurrency:
 jobs:
   benchmark:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    # Preserve a bounded reserve for slow software-rendered CI workers.
+    timeout-minutes: ${{ matrix.phase == 'transfers' && 50 || 35 }}
     strategy:
       fail-fast: false
       matrix:
         dpr: ${{ fromJSON(github.event_name == 'push' && '[2]' || '[1,2]') }}
+        phase: [transfers, interactions]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -40,12 +42,13 @@ jobs:
         env:
           SENETERNAL_BROWSER_SUITE: table
           SENETERNAL_TABLE_DPR: ${{ matrix.dpr }}
+          SENETERNAL_TABLE_PHASE: ${{ matrix.phase }}
           SENETERNAL_HEADFUL: ${{ matrix.dpr == 2 && '1' || '0' }}
         run: xvfb-run -a node --experimental-strip-types tools/browser-controls-smoke.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)
         if: always()
         with:
-          name: tabletop-benchmark-dpr-${{ matrix.dpr }}-${{ github.sha }}
+          name: tabletop-benchmark-dpr-${{ matrix.dpr }}-${{ matrix.phase }}-${{ github.sha }}
           path: ci-diagnostics/
           if-no-files-found: warn
           retention-days: 30
