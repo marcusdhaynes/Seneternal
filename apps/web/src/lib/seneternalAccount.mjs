@@ -1,4 +1,8 @@
-import {SomnielIdentity,oauthURL} from './somniel/identity.mjs';
+import {loadSomnielIdentity} from './somnielLive.mjs';
+// Provider ids accepted by the canonical Somniel Identity oauthURL(). Kept as
+// a local allowlist so makeOAuthStart stays synchronous; the identity client
+// itself is loaded live (see createAccount).
+const SOCIAL_PROVIDERS=new Set(['apple','google','azure','github','custom:amazon','facebook','twitter','linkedin_oidc','custom:tiktok','custom:reddit','custom:snapchat','custom:telegram','custom:line','discord','twitch']);
 export const RPC_NAMES=['seneternal_username','seneternal_nickname_available','seneternal_profile','seneternal_save_profile','seneternal_search','seneternal_friends_list','seneternal_friend_request','seneternal_friend_accept','seneternal_friend_remove','seneternal_invite_send','seneternal_invite_list','seneternal_invite_dismiss'];
 export const CALLBACK='https://marcusdhaynes.github.io/Somniel/somniel-login/account/';
 const PENDING='seneternal.oauth.pending.v1';
@@ -9,7 +13,7 @@ export function validRoom(room){return typeof room==='string'&&/^[a-z0-9_-]{3,48
 export function validNickname(value){return typeof value==='string'&&/^[A-Za-z0-9_ -]{3,32}$/.test(value.trim());}
 export function makeOAuthStart(origin,provider,challenge,nonce){
  if(!oauthDestination(origin)||!/^[-A-Za-z0-9_]{43}$/.test(challenge)||!/^[-A-Za-z0-9_]{32}$/.test(nonce))throw Error('Invalid secure sign-in request.');
- oauthURL(provider,CALLBACK,challenge);
+ if(!SOCIAL_PROVIDERS.has(provider))throw Error('Unsupported sign-in provider.');
  return CALLBACK+'#'+new URLSearchParams({seneternal_oauth:'1',origin,nonce,provider,challenge});
 }
 export function validateOAuthReturn(url,pending,now=Date.now()){
@@ -27,7 +31,27 @@ export async function beginOAuth(provider,win=window){
  win.sessionStorage.setItem(PENDING,JSON.stringify({verifier,nonce,started:Date.now()}));
  win.location.assign(target);
 }
-export function createAccount(storage){return new SomnielIdentity(undefined,undefined,storage,{sessionKey:'seneternal.somniel.session.v1',rpcNames:RPC_NAMES});}
+// Synchronous facade over the live-loaded Somniel Identity client (local copy
+// is recovery fallback only). Same session key and RPC allowlist as before, so
+// existing sessions keep working. The identity module loads on first use.
+export function createAccount(storage){
+ let inner=null,loading=null;
+ const ready=async()=>{
+  if(!inner){
+   loading??=loadSomnielIdentity().then(({SomnielIdentity})=>new SomnielIdentity(undefined,undefined,storage,{sessionKey:'seneternal.somniel.session.v1',rpcNames:RPC_NAMES}));
+   inner=await loading;
+  }
+  return inner;
+ };
+ const call=name=>async(...args)=>(await ready())[name](...args);
+ return {
+  get signedIn(){return !!inner?.signedIn;},
+  restore:call('restore'),exchangeCode:call('exchangeCode'),providers:call('providers'),
+  request:call('request'),signIn:call('signIn'),signUp:call('signUp'),signOut:call('signOut'),
+  authenticatedToken:call('authenticatedToken'),rpc:call('rpc'),getUser:call('getUser'),
+  clear(){try{storage?.removeItem('seneternal.somniel.session.v1');}catch{}inner?.clear();}
+ };
+}
 export async function restoreAccount(account,win=window){
  const url=new URL(win.location.href);
  if(url.searchParams.has('seneternal_oauth')){

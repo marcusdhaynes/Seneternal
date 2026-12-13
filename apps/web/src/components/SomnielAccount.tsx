@@ -3,7 +3,7 @@ import type {CloudStatus} from '../lib/accountCloud';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Check,LogOut,Plus,Search,Settings2,UserRound,Users,X,Gamepad2,Send,Link2} from 'lucide-react';
-import {mountSomnielLogin,applyProviderAvailability,showSomnielAccount,showSomnielSignIn} from '../lib/somniel/panel.mjs';
+import {loadSomnielPanel} from '../lib/somnielLive.mjs';
 import {createAccount,restoreAccount,beginOAuth,CALLBACK,validNickname,checkNickname,readSomnielUsername,validRoom,validRelay,type Account,type IdentityUser} from '../lib/seneternalAccount.mjs';
 import './SomnielAccount.css';
 type Profile={username:string|null;nickname:string;display_name:string;discoverable:boolean};
@@ -42,9 +42,9 @@ export function SomnielAccount(p:Props){
  },[account,user?.id,p.open,sharedNameRetry]);
  useEffect(()=>{
   if(!p.open||!user||!memberRoot.current||!(tab==='profile'||(!profile&&tab==='friends'))||!(usernameState==='ready'||usernameState==='missing'))return;
-  const root=memberRoot.current;mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host',inlineAccount:true});
-  showSomnielAccount(root,{identity:account,user,username:actualUsername,onSaved:(value:string)=>{setSharedName({userId:user.id,status:'ready',value});}});
-  return()=>{showSomnielSignIn(root);root.replaceChildren();};
+  const root=memberRoot.current;let alive=true;let panel:Awaited<ReturnType<typeof loadSomnielPanel>>|null=null;
+  void loadSomnielPanel().then(loaded=>{if(!alive)return;panel=loaded;loaded.mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host',inlineAccount:true});loaded.showSomnielAccount(root,{identity:account,user,username:actualUsername,onSaved:(value:string)=>{setSharedName({userId:user.id,status:'ready',value});}});}).catch(()=>{if(alive)root.textContent='Somniel Login could not be loaded.';});
+  return()=>{alive=false;panel?.showSomnielSignIn(root);root.replaceChildren();};
  },[account,user?.id,p.open,tab,profile===null,usernameState,actualUsername]);
  const [nameCheck,setNameCheck]=useState<{value:string;status:'checking'|'available'|'taken'|'error'}>({value:'',status:'checking'});
  const [nameRetry,setNameRetry]=useState(0);
@@ -87,10 +87,14 @@ export function SomnielAccount(p:Props){
  },[account]);
  useEffect(()=>{if(!user||!profile||!p.open)return;let alive=true;const refresh=()=>{if(alive&&!busyRef.current&&document.visibilityState==='visible')void sync().catch(()=>{});};refresh();const timer=window.setInterval(refresh,8000);return()=>{alive=false;window.clearInterval(timer);};},[user?.id,profile?.username,p.open]);
  useEffect(()=>{if(!p.open||user||boot||!loginRoot.current)return;
-  const root=loginRoot.current;mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host'});
+  const root=loginRoot.current;let alive=true;
+  void (async()=>{
+  const {mountSomnielLogin,applyProviderAvailability}=await loadSomnielPanel();
+  if(!alive)return;
+  mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host'});
   const get=(id:string)=>root.querySelector<HTMLElement>('#'+id)!;
   const field=(id:string)=>get(id) as HTMLInputElement;
-  let mode='login',enabled:Record<string,boolean>={},running=false,alive=true,pendingEmail='';
+  let mode='login',enabled:Record<string,boolean>={},running=false,pendingEmail='';
   const message=(s:string)=>{if(alive)get('accountInlineStatus').textContent=s;};
   const availability=()=>{applyProviderAvailability(root,enabled,running);for(const id of ['accountLogin','accountSignup','showLogin','showSignup','backToLogin','resendEmail'])(get(id) as HTMLButtonElement).disabled=running;};
   const screen=(next:string)=>{mode=next;const signup=next==='signup',verify=next==='verify';get('authForm').hidden=verify;get('verificationPanel').hidden=!verify;for(const id of ['signupNameRow','signupEmailRow','signupPasswordRow','accountSignup'])get(id).hidden=!signup;get('accountLogin').hidden=signup;for(const id of ['confirmEmail','confirmPassword','signupName'])field(id).required=signup;field('accountPassword').autocomplete=signup?'new-password':'current-password';get('showLogin').setAttribute('aria-pressed',String(next==='login'));get('showSignup').setAttribute('aria-pressed',String(next!=='login'));get('authTitle').textContent=verify?'Verify Your Email':signup?'Create Account':'Welcome Back';get('authSubtitle').textContent=verify?'Confirm your email, then return to sign in.':'Sign in with your Somniel account to continue.';field('accountPassword').value='';field('confirmPassword').value='';};
@@ -108,6 +112,7 @@ export function SomnielAccount(p:Props){
   root.querySelectorAll<HTMLButtonElement>('[data-provider]').forEach(b=>{b.onclick=()=>void perform(async()=>{const provider=b.dataset.provider;if(!provider||enabled[provider]!==true)throw Error('This sign-in method is not configured.');message('Opening secure sign-in…');await beginOAuth(provider);});});
   screen('login');message(notice||'Signed Out.');availability();
   account.providers().then(value=>{if(alive){enabled=value;availability();}}).catch(e=>message(err(e)));
+  })().catch(()=>{if(alive)root.textContent='Somniel Login could not be loaded.';});
   return()=>{alive=false;root.replaceChildren();};
  },[p.open,user,boot,account]);
  useEffect(()=>{if(!p.open)return;const listener=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();latest.current.onClose();}};document.addEventListener('keydown',listener);return()=>document.removeEventListener('keydown',listener);},[p.open]);
