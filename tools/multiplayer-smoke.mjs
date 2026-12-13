@@ -170,3 +170,18 @@ try{
  }
  console.log('PASS: live relay 10/10 Play 00 placements and explicit hand returns; draw is outside Play 00');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}
+
+// Catch stale deployed reducers: score movement must work over the actual relay.
+room='table-'+randomBytes(8).toString('hex');
+await call('join',a,{create:true,kind:'tcg'});
+try{
+ await call('join',b,{kind:'tcg'});
+ const score=(identity,seat,action,rest={},expected=200)=>call('command',identity,{command:{id:randomUUID(),actor:identity.actor,type:'PLAYER_SCORE',payload:{seat,action,...rest}}},expected);
+ await score(a,0,'unit',{unit:7});await score(a,0,'adjust',{direction:1});
+ const moved=await score(a,0,'move',{x:100,y:0});
+ assert.deepEqual(moved.state.playerScores[0],{value:7,unit:7,x:100,y:0});
+ assert.deepEqual((await call('sync',b)).state.playerScores[0],moved.state.playerScores[0]);
+ await score(b,0,'move',{x:150,y:0},400);
+ assert.deepEqual((await call('sync',a)).state.playerScores[0],moved.state.playerScores[0]);
+ console.log('PASS: production relay accepts persistent score counter movement and rejects unauthorized movement');
+}finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}

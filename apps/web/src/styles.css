@@ -5348,3 +5348,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 /* Receipt LCD keeps its established frame: compact summary, no stale scroll offset. */
 .table-world .seneternal-floating-receipt .seneternal-action-lcd-display{overflow:hidden}
 .table-world .seneternal-floating-receipt .seneternal-action-lcd-display span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Native stone masonry replaces the old projected guide, never the hit surface. */
+.pixi-host[data-battle-wall-presented="true"] .opponent-battle-divider{visibility:hidden!important;pointer-events:none!important}

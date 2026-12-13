@@ -69,13 +69,16 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
  // so fit each uniform mat in its own unprojected interval. Outer edges
  // stay flush and the two home score silhouettes meet at the divider.
  if(equalSides&&near.length===1&&far.length===1){
+  // Leave only enough clearance for the stitched binding and fixed
+  // controls at the outer edge. Reserve a narrow space for the stone wall.
+  const margin=Math.min(12,h*.025),wallGap=6;
   const pair=(visibleHeight:number)=>{
-   const ownTop=plane(h-visibleHeight),ownBottom=plane(h);
-   const enemyTop=plane(0),enemyBottom=plane(visibleHeight);
+   const ownTop=plane(h-margin-visibleHeight),ownBottom=plane(h-margin);
+   const enemyTop=plane(margin),enemyBottom=plane(margin+visibleHeight);
    const a=(ownBottom-ownTop)/matHeight,b=(enemyBottom-enemyTop)/matHeight;
    const ay=(ownTop+ownBottom)/2,by=(enemyTop+enemyBottom)/2;
    const own=orb(ay-orbOffset*a,a),other=orb(by+orbOffset*b,b);
-   const half=matWidth/2+sideReach;
+   const half=matWidth/2+sideReach+12;
    const extent=(s:number,y:number)=>Math.abs(at(cx+half*s,y).x-cx);
    const width=Math.max(extent(a,ownTop),extent(a,ownBottom),extent(b,enemyTop),extent(b,enemyBottom),own.radius,other.radius);
    return {a,b,ay,by,own,other,width};
@@ -83,7 +86,7 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
   let lo=0,hi=h/2;
   for(let i=0;i<48;i++){
    const t=(lo+hi)/2,q=pair(t);
-   if(q.own.top>=q.other.bottom&&q.width<=w/2-gap)lo=t;else hi=t;
+   if(q.own.top>=q.other.bottom+wallGap&&q.width<=w/2-margin)lo=t;else hi=t;
   }
   const q=pair(lo);
   const divider=(q.own.top+q.other.bottom)/2;

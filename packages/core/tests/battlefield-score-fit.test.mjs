@@ -24,15 +24,16 @@ test('one-on-one restores angled lens with equal visible mat height and maximum 
   assert.ok(projection.pose.tilt>.4&&projection.pose.yaw===0,'Camera must face the opponent at the Arena tilt');
   assert.ok(enemy.scale>own.scale,'Uniform distant mat scale must compensate for perspective');
   assert.ok(layout.dividerY>h*.35&&layout.dividerY<h*.65);
-  assert.ok(Math.abs(a.bottom-h)<.01&&Math.abs(b.top)<.01,JSON.stringify({w,h,a,b}));
+  const margin=Math.min(12,h*.025);
+  assert.ok(Math.abs(a.bottom-(h-margin))<.01&&Math.abs(b.top-margin)<.01,JSON.stringify({w,h,a,b}));
   assert.ok(Math.abs((a.bottom-a.top)-(b.bottom-b.top))<.01);
   assert.ok(a.orbTop>=layout.dividerY-.01&&b.orbBottom<=layout.dividerY+.01);
   assert.ok(Math.abs(a.orbX-b.orbX)<.01);
-  const half=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18;
+  const half=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18+12;
   const width=Math.max(...layout.mats.flatMap(m=>[-1,1].map(sign=>Math.abs(projectTablePoint3D(projection,m.x+half*m.scale,m.y+sign*TCG_MAT_HEIGHT*m.scale/2,0).x-w/2))));
-  assert.ok(width<=w/2-3+.01);
-  const widthLimited=width>=w/2-3-.01;
-  if(!widthLimited)assert.ok(Math.abs(a.orbTop-layout.dividerY)<.01&&Math.abs(b.orbBottom-layout.dividerY)<.01,JSON.stringify({w,h,a,b}));
+  assert.ok(width<=w/2-margin+.01);
+  const widthLimited=width>=w/2-margin-.01;
+  if(!widthLimited)assert.ok(Math.abs(a.orbTop-layout.dividerY-3)<.01&&Math.abs(layout.dividerY-b.orbBottom-3)<.01,JSON.stringify({w,h,a,b}));
  }
 });
 test('team layouts keep every selected mat in the visible area and counters on their respective sides',()=>{

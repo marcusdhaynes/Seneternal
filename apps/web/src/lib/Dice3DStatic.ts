@@ -1,6 +1,7 @@
 import {registerNativeFlightStage,noteNativeFlightFrame} from './nativeFlightScene.ts';
 import {createNativeTableScene} from './NativeTableScene';
 import {createScoreOrbScene} from './ScoreOrbScene';
+import {createBattleStoneWall} from './BattleStoneWall';
 import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
  * during Cannon throws. Pixi owns hit testing; this canvas owns only visuals.
@@ -79,6 +80,7 @@ export function createStaticDice3D(
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
   const nativeScene=createNativeTableScene(host,scene);
   const scoreOrbs=createScoreOrbScene(host,scene);
+  const battleWall=createBattleStoneWall(scene);
   const unregisterFlightStage=registerNativeFlightStage(host,scene);
   const shadowCanvas=document.createElement('canvas');
   shadowCanvas.width=64;shadowCanvas.height=64;
@@ -568,6 +570,10 @@ export function createStaticDice3D(
       }
     }
     const scoreFrame=scoreOrbs.sync(w,h);
+    const wallY=Number(host.dataset.battleWallY);
+    const wallVisible=!!projection&&host.dataset.lockedBattle==='true'&&Number.isFinite(wallY);
+    battleWall.sync(w,h,wallY,wallVisible);
+    if(wallVisible)host.dataset.battleWallPresented='true';else delete host.dataset.battleWallPresented;
     const publishScoreFrame=()=>{host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';};
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
     if(projection){
@@ -623,7 +629,7 @@ export function createStaticDice3D(
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     host.removeEventListener('seneternal-camera-update',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
-    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;scoreOrbs.destroy();nativeScene.destroy();
+    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;delete host.dataset.battleWallPresented;battleWall.destroy();scoreOrbs.destroy();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };

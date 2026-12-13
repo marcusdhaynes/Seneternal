@@ -844,7 +844,7 @@ function drawTcgMats(
     binding.eventMode='none';surface.addChild(binding);
     // Two empty trays are siblings of the mat pockets in the SAME transformed
     // container, so Castle/Eye/ordinary views all carry them automatically.
-    if(seat===viewerSeat||seatActor&&showOpponentDrawers){
+    if(seat===viewerSeat||(seatActor||seatLayers)&& (showOpponentDrawers||seatLayers)){
       const trayW=TCG_MAT.cardWidth;
       // Exact zone edges: row 1 = PLAY 02; row 3 = HAND.
       // Match the pockets, including the gaps between their rows.
@@ -3038,18 +3038,18 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         // No button x/y/rotation/pivot/anchor is ever changed.
         const fix=(node:Container,sourceDiameter:number)=>{
           if(node.destroyed||!node.parent)return;
-          // These four controls belong to the table, like the dice.
-          // Keep native artwork proportions and inherit the full camera transform.
-          if(node.label==='table-scale-control'){
-            node.scale.set(1);
-            return;
-          }
           const p=node.parent;
-          const origin=p.toGlobal(new Point(0,0));
-          const oneX=p.toGlobal(new Point(1,0));
-          const oneY=p.toGlobal(new Point(0,1));
-          const worldX=Math.hypot((oneX.x-origin.x)*sx,(oneX.y-origin.y)*sy);
-          const worldY=Math.hypot((oneY.x-origin.x)*sx,(oneY.y-origin.y)*sy);
+          // Measure at the actual button anchor, not the mat origin.
+          // The battle lens changes magnification and foreshortening by
+          // depth, even when two mats have the same visible height.
+          const origin=p.toGlobal(new Point(node.x,node.y));
+          const oneX=p.toGlobal(new Point(node.x+1,node.y));
+          const oneY=p.toGlobal(new Point(node.x,node.y+1));
+          const projection=host.dataset.lockedBattle==='true'?activeTableProjection(host):undefined;
+          const screen=(q:Point)=>projection?projectTablePoint3D(projection,q.x*sx,q.y*sy,0):{x:q.x*sx,y:q.y*sy};
+          const a=screen(origin),b=screen(oneX),d=screen(oneY);
+          const worldX=Math.hypot(b.x-a.x,b.y-a.y);
+          const worldY=Math.hypot(d.x-a.x,d.y-a.y);
           if(!(worldX>0&&worldY>0))return;
           const desired=referencePixels;
           const factor=desired/sourceDiameter;
@@ -3106,6 +3106,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         c.panX=bounded.panX;c.panY=bounded.panY;
         if(battleDividerRef.current)
           battleDividerRef.current.style.transform=`translateY(calc(-50% + ${c.panY+(battleDividerOffsets.get(board)??0)*scale}px))`;
+        if(isBattleView(viewRef.current.kind))mount.current.dataset.battleWallY=String(h/2+c.panY+(battleDividerOffsets.get(board)??0)*scale);
+        else delete mount.current.dataset.battleWallY;
         scene.scale.set(scale);
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
         const cameraTransform=[scene.x,scene.y,scene.scale.x,scene.scale.y].join(',');
