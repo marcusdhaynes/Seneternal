@@ -49,3 +49,22 @@ export function cardGestureOptions(o:TableObject,kind:string):GestureOption[]{
  }
  return options;
 }
+
+export type MatFocusClick={seat:number;at:number;x:number;y:number};
+/** Classify the actual browser input, not the time the rendering thread
+ * finally processes it. A busy frame can delay pointerup by seconds.
+ * Keep the original duration, distance and same-seat thresholds. */
+export function completeMatFocusClick(
+ press:MatFocusClick, prior:MatFocusClick|null,
+ release:{type:string;timeStamp:number;clientX:number;clientY:number}
+):{requestedSeat:number|null;last:MatFocusClick|null}{
+ const at=release.timeStamp;
+ if(release.type!=='pointerup'||!Number.isFinite(at)||!Number.isFinite(press.at)||
+   at<press.at||at-press.at>500||
+   Math.hypot(release.clientX-press.x,release.clientY-press.y)>5)
+  return {requestedSeat:null,last:null};
+ if(prior&&prior.seat===press.seat&&at>=prior.at&&at-prior.at<=500&&
+   Math.hypot(press.x-prior.x,press.y-prior.y)<=10)
+  return {requestedSeat:press.seat,last:null};
+ return {requestedSeat:null,last:{seat:press.seat,x:press.x,y:press.y,at}};
+}

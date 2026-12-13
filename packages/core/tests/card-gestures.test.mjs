@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardGestureOptions,isDoubleCardTap,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD}
+import {cardGestureOptions,isDoubleCardTap,completeMatFocusClick,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD}
  from '../../../apps/web/src/lib/cardGestures.ts';
 import {applyCommand,createGame,createId,cardStackMembers,replay,tcgMatCells,projectForActor}
  from '../src/index.ts';
@@ -107,4 +107,30 @@ test('Counter and pile gestures cannot modify locked or opponent-owned cards',()
   {...o,owner:'different-user'}:o)};
  assert.throws(()=>run(owned,'SET_ZONE',{id:card.id,matSeat:0,zone:'HAND'},21),/belongs to another player/);
  assert.throws(()=>run(owned,'ADJUST_COUNTER',{id:card.id,delta:1},22),/belongs to another player/);
+});
+
+test('Mat focus uses real event timestamps even when software rendering delays handlers',()=>{
+ // Exact input timestamps from the failed 2x interaction benchmark.
+ const first={seat:0,at:165355.80000000005,x:640,y:760};
+ const release={type:'pointerup',timeStamp:165356,clientX:640,clientY:760};
+ const a=completeMatFocusClick(first,null,release);
+ assert.equal(a.requestedSeat,null);
+ assert.equal(a.last.at,165356);
+ const b=completeMatFocusClick({...first,at:165356},a.last,release);
+ assert.equal(b.requestedSeat,0);
+ assert.equal(b.last,null);
+ for(let i=0;i<10;i++){
+  const press={seat:6,at:1000+i*10000,x:200,y:150};
+  const up={type:'pointerup',timeStamp:press.at+30,clientX:200,clientY:150};
+  const result=completeMatFocusClick(press,null,up);
+  const next={...press,at:press.at+180};
+  assert.equal(completeMatFocusClick(next,result.last,{...up,timeStamp:next.at+20}).requestedSeat,6);
+  assert.equal(completeMatFocusClick(press,null,{...up,timeStamp:press.at+501}).last,null);
+  assert.equal(completeMatFocusClick(press,null,{...up,clientX:206}).last,null);
+  assert.equal(completeMatFocusClick(press,result.last,{...up,type:'pointercancel'}).last,null);
+  assert.equal(completeMatFocusClick({...next,seat:3},result.last,{...up,timeStamp:next.at+20}).requestedSeat,null);
+  assert.equal(completeMatFocusClick({...next,x:220},result.last,{...up,clientX:220,timeStamp:next.at+20}).requestedSeat,null);
+  assert.equal(completeMatFocusClick({...press,at:press.at+600},result.last,{...up,timeStamp:press.at+620}).requestedSeat,null);
+  assert.equal(completeMatFocusClick(press,null,{...up,timeStamp:press.at-1}).last,null);
+ }
 });
