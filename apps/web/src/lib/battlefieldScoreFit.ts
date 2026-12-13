@@ -64,24 +64,32 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
   }
   return best??{mats:[] as BattleMatFit[],edge:start,scale:0};
  };
- // In one-on-one view both sides use exactly the same ground scale.
- // The outer edges are fixed at the viewport boundaries and the divider
- // stays centered. Choose the largest scale that keeps both counter
- // silhouettes inside their own half and all side controls visible.
+ // One-on-one: maximize a shared *projected* mat height, not a shared
+ // world scale. A real angled lens makes distant objects appear smaller,
+ // so fit each uniform mat in its own unprojected interval. Outer edges
+ // stay flush and the two home score silhouettes meet at the divider.
  if(equalSides&&near.length===1&&far.length===1){
-  const divider=h/2;
-  const fits=(s:number)=>{
-   const a=h-matHalf*s,b=matHalf*s;
-   const own=orb(a-orbOffset*s,s),other=orb(b+orbOffset*s,s);
-   return (matWidth/2+sideReach)*s<=w/2-gap&&
-     own.top>=divider&&other.bottom<=divider&&
-     own.radius<=w/2-gap&&other.radius<=w/2-gap;
+  const pair=(visibleHeight:number)=>{
+   const ownTop=plane(h-visibleHeight),ownBottom=plane(h);
+   const enemyTop=plane(0),enemyBottom=plane(visibleHeight);
+   const a=(ownBottom-ownTop)/matHeight,b=(enemyBottom-enemyTop)/matHeight;
+   const ay=(ownTop+ownBottom)/2,by=(enemyTop+enemyBottom)/2;
+   const own=orb(ay-orbOffset*a,a),other=orb(by+orbOffset*b,b);
+   const half=matWidth/2+sideReach;
+   const extent=(s:number,y:number)=>Math.abs(at(cx+half*s,y).x-cx);
+   const width=Math.max(extent(a,ownTop),extent(a,ownBottom),extent(b,enemyTop),extent(b,enemyBottom),own.radius,other.radius);
+   return {a,b,ay,by,own,other,width};
   };
-  let lo=0,hi=Math.min(h/matHeight,w/(matWidth+2*sideReach));
-  for(let i=0;i<48;i++){const s=(lo+hi)/2;if(fits(s))lo=s;else hi=s;}
-  return {mats:[{seat:near[0],x:cx,y:h-matHalf*lo,scale:lo,enemy:false},
-   {seat:far[0],x:cx,y:matHalf*lo,scale:lo,enemy:true}],
-   dividerY:divider,dividerPlaneY:divider,baseScale:battleBaseScale(h,matHeight)};
+  let lo=0,hi=h/2;
+  for(let i=0;i<48;i++){
+   const t=(lo+hi)/2,q=pair(t);
+   if(q.own.top>=q.other.bottom&&q.width<=w/2-gap)lo=t;else hi=t;
+  }
+  const q=pair(lo);
+  const divider=(q.own.top+q.other.bottom)/2;
+  return {mats:[{seat:near[0],x:cx,y:q.ay,scale:q.a,enemy:false},
+   {seat:far[0],x:cx,y:q.by,scale:q.b,enemy:true}],
+   dividerY:divider,dividerPlaneY:plane(divider),baseScale:battleBaseScale(h,matHeight)};
  }
  // Anchor the local team's outer edge to the very bottom. Width-limited
  // screens move the divider down to the actual counter silhouette instead
