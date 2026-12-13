@@ -162,11 +162,15 @@ export function cardAttachedProjection(p:TableProjection,a:readonly [number,numb
 /** Fixed arena lens: keep the existing complete matchup layout inside the
  * viewport, with a wider near edge and receding opposing play area. */
 export function makeLockedBattleProjection(width:number,height:number,equalSides=false):TableProjection{
- // Restore the Arena-style forward-facing tilt. A longer lens in the
- // one-on-one view limits perspective size disparity; the paired fit
- // compensates for remaining foreshortening without distorting the mats.
- const tilt=.46,distance=Math.max(1,height)*(equalSides?8:2.6);
- const focalLength=distance*(1-Math.sin(tilt)*height/(2*distance))*.985;
+ // The duel uses a centered elevated eye with visible convergence,
+ // like the supplied TCG references. The optical magnification makes
+ // the SOURCE Pixi viewport cover the complete destination viewport:
+ // fitting only projected corners otherwise clips the unrendered edges.
+ // This does not zoom the gameplay view: the paired mat fit compensates.
+ const tilt=equalSides?.72:.46,distance=Math.max(1,height)*2.6;
+ const focalLength=equalSides
+  ?distance*(1+Math.sin(tilt)*height/(2*distance))/Math.cos(tilt)*1.12
+  :distance*(1-Math.sin(tilt)*height/(2*distance))*.985;
  return makeFreeTableProjection({width,height,eye:[width/2,height/2-distance*Math.sin(tilt),distance*Math.cos(tilt)],yaw:0,tilt,focalLength,referenceDistance:distance});
 }
 export type FloorSource=HTMLCanvasElement|HTMLImageElement|ImageBitmap|OffscreenCanvas;

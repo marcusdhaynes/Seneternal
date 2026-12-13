@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT} from '../src/index.ts';
 import {fitScoreBattlefield} from '../../../apps/web/src/lib/battlefieldScoreFit.ts';
 import {makeLockedBattleProjection,projectTablePoint3D} from '../../../apps/web/src/lib/tableCameraProjection.ts';
-import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH} from '../../../apps/web/src/lib/scoreOrbDimensions.ts';
+import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH,DUEL_WALL_DEPTH} from '../../../apps/web/src/lib/scoreOrbDimensions.ts';
 
 function measure(w,h,m,equalSides=false){
  const p=makeLockedBattleProjection(w,h,equalSides),s=m.scale,hh=TCG_MAT_HEIGHT*s/2;
@@ -15,25 +15,26 @@ function measure(w,h,m,equalSides=false){
  const z=z0+(mag-1)*SCORE_ORB_RADIUS*s,r=SCORE_ORB_RADIUS*s*mag*p.pose.zoom/depth(z),center=projectTablePoint3D(p,m.x,y,z);
  return {top,bottom,orbTop:center.y-r,orbBottom:center.y+r,orbX:center.x,r};
 }
-test('one-on-one restores angled lens with equal visible mat height and maximum unclipped outer-edge fit',()=>{
- for(const [w,h] of [[1280,900],[1920,1080],[957,672],[1410,1008],[390,844]]){
+test('duel lens fits both full source and projected play areas; counter backs touch the stone wall',()=>{
+ for(const [w,h] of [[1280,900],[1920,1080],[957,672],[1410,1008],[390,844],[844,390],[3440,1440],[320,568]]){
   const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,true);
-  assert.equal(layout.mats.length,2);
   const [own,enemy]=layout.mats,a=measure(w,h,own,true),b=measure(w,h,enemy,true);
   const projection=makeLockedBattleProjection(w,h,true);
-  assert.ok(projection.pose.tilt>.4&&projection.pose.yaw===0,'Camera must face the opponent at the Arena tilt');
-  assert.ok(enemy.scale>own.scale,'Uniform distant mat scale must compensate for perspective');
-  assert.ok(layout.dividerY>h*.35&&layout.dividerY<h*.65);
-  const margin=Math.min(12,h*.025);
-  assert.ok(Math.abs(a.bottom-(h-margin))<.01&&Math.abs(b.top-margin)<.01,JSON.stringify({w,h,a,b}));
-  assert.ok(Math.abs((a.bottom-a.top)-(b.bottom-b.top))<.01);
-  assert.ok(a.orbTop>=layout.dividerY-.01&&b.orbBottom<=layout.dividerY+.01);
-  assert.ok(Math.abs(a.orbX-b.orbX)<.01);
-  const half=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18+12;
-  const width=Math.max(...layout.mats.flatMap(m=>[-1,1].map(sign=>Math.abs(projectTablePoint3D(projection,m.x+half*m.scale,m.y+sign*TCG_MAT_HEIGHT*m.scale/2,0).x-w/2))));
-  assert.ok(width<=w/2-margin+.01);
-  const widthLimited=width>=w/2-margin-.01;
-  if(!widthLimited)assert.ok(Math.abs(a.orbTop-layout.dividerY-3)<.01&&Math.abs(layout.dividerY-b.orbBottom-3)<.01,JSON.stringify({w,h,a,b}));
+  assert.equal(projection.pose.yaw,0);assert.ok(projection.pose.tilt>.65&&projection.pose.tilt<.85);
+  assert.ok(own.scale>0&&enemy.scale>own.scale);
+  assert.ok(Math.abs((a.bottom-a.top)-(b.bottom-b.top))<.001);
+  assert.ok(Math.abs(own.y-(TCG_MAT_HEIGHT/2+2*SCORE_PLINTH_HALF_DEPTH)*own.scale-layout.dividerPlaneY-DUEL_WALL_DEPTH/2)<.001);
+  assert.ok(Math.abs(layout.dividerPlaneY-DUEL_WALL_DEPTH/2-enemy.y-(TCG_MAT_HEIGHT/2+2*SCORE_PLINTH_HALF_DEPTH)*enemy.scale)<.001);
+  assert.ok(a.orbTop>=0&&a.orbBottom<=h&&b.orbTop>=0&&b.orbBottom<=h);
+  const half=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18+32;
+  for(const m of layout.mats)for(const sx of [-1,1])for(const sy of [-1,1]){
+   const x=m.x+sx*half*m.scale,y=m.y+sy*(TCG_MAT_HEIGHT/2+12)*m.scale;
+   assert.ok(x>=2-.001&&x<=w-2+.001&&y>=2-.001&&y<=h-2+.001,'Unprojected Pixi source must contain complete mat');
+   const q=projectTablePoint3D(projection,x,y,0);
+   assert.ok(q.x>=Math.min(24,w*.05)-.001&&q.x<=w-Math.min(24,w*.05)+.001);
+   assert.ok(q.y>=Math.min(26,h*.04)-.001&&q.y<=h-Math.min(54,h*.08)+.001);
+  }
+  assert.ok(Math.abs(projectTablePoint3D(projection,w/2,layout.dividerPlaneY,0).y-layout.dividerY)<.001);
  }
 });
 test('team layouts keep every selected mat in the visible area and counters on their respective sides',()=>{

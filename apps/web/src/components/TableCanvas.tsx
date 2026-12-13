@@ -3942,13 +3942,15 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const p=piece.toGlobal(new Point(0,0));
         const height=Math.max(0,...Array.from(visuals.current.values()).filter(a=>!a.destroyed&&a.visible).map(a=>{const q=a.toGlobal(new Point(0,0));return Math.hypot(q.x-p.x,q.y-p.y)<2?getNativeAssetHeight(a):0;}));
         button.style.setProperty('--draw-native-height',(height+.5)+'px');
-        // Match the gear's actual projected 34-unit medallion, including
-        // its native response to camera and playmat zoom. Do not modify gear.
+        // The locked camera projects only the anchor. The actual HTML
+        // button stays in the host, outside the perspective surface.
+        const root=mount.current,projection=root?.dataset.lockedBattle==='true'?activeTableProjection(root):undefined;
+        const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,0):{x:p.x*sx,y:p.y*sy};
         const gear=mergeHitTargets.current.find(node=>node.label==='table-scale-control'&&!node.destroyed&&node.parent);
         const reference=gear??piece;
         const origin=reference.toGlobal(new Point(0,0)),edge=reference.toGlobal(new Point(VIEW_BUTTON_RADIUS*2+2,0));
-        const diameter=Math.hypot((edge.x-origin.x)*sx,(edge.y-origin.y)*sy);
-        button.style.left=p.x*sx+'px';button.style.top=p.y*sy+'px';
+        const diameter=projection?(controlReferencePixels.current??16):Math.hypot((edge.x-origin.x)*sx,(edge.y-origin.y)*sy);
+        button.style.left=at.x+'px';button.style.top=at.y+'px';
         button.style.setProperty('--seneternal-control-size',diameter+'px');
       }
     };
@@ -3978,7 +3980,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         overlay.style.visibility='visible';
       };
       const eye=eyeHitTarget.current;
-      const diameter=eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
+      const battleProjection=root.dataset.lockedBattle==='true'?activeTableProjection(root):undefined;
+      const diameter=battleProjection?(controlReferencePixels.current??16):eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
       for(const {piece,el} of shuffleFx){
         if(piece.destroyed||!el.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
@@ -3989,8 +3992,9 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         if(piece.destroyed||!button.isConnected)continue;
         // Project the attachment point, never the size.
         const p=piece.toGlobal(offset);
-        button.style.left=(p.x*sx)+'px';
-        button.style.top=(p.y*sy)+'px';
+        const at=battleProjection?projectTablePoint3D(battleProjection,p.x*sx,p.y*sy,0):{x:p.x*sx,y:p.y*sy};
+        button.style.left=at.x+'px';
+        button.style.top=at.y+'px';
         button.style.setProperty('--seneternal-control-size',diameter+'px');
         button.style.setProperty('width',diameter+'px','important');button.style.setProperty('height',diameter+'px','important');
         button.style.display=size>0?'grid':'none';

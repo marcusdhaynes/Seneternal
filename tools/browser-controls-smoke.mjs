@@ -549,6 +549,9 @@ try{
  const lockedTransform=await host.getAttribute('data-camera-transform');
  const lockedProjection=await host.evaluate(n=>n.style.getPropertyValue('--battle-projection'));
  const dividerBefore=await handPage.locator('.opponent-battle-divider').boundingBox();
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.battleWallPresented==='true');
+ const controlSizes=await handPage.locator('.pixi-host>.seneternal-stack-count:visible').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect();return [b.width,b.height,Number.parseFloat(getComputedStyle(n).getPropertyValue('--seneternal-control-size'))];}));
+ assert.ok(controlSizes.every(([w,h,d])=>Math.abs(w-d)<1&&Math.abs(h-d)<1),'Battle HTML buttons must remain unprojected at their normal screen diameter');
  await handPage.mouse.move(640,450);
  await handPage.mouse.wheel(0,-120);
  await handPage.mouse.wheel(0,120);

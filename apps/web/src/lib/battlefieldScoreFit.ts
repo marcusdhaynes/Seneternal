@@ -1,5 +1,5 @@
 import {makeLockedBattleProjection,projectTablePoint3D,unprojectTablePoint} from './tableCameraProjection.ts';
-import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH} from './scoreOrbDimensions.ts';
+import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH,DUEL_WALL_DEPTH} from './scoreOrbDimensions.ts';
 
 export type BattleMatFit={seat:number;x:number;y:number;scale:number;enemy:boolean};
 export const battleBaseScale=(height:number,matHeight:number)=>Math.max(1,height)/(2*matHeight);
@@ -64,35 +64,50 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
   }
   return best??{mats:[] as BattleMatFit[],edge:start,scale:0};
  };
- // One-on-one: maximize a shared *projected* mat height, not a shared
- // world scale. A real angled lens makes distant objects appear smaller,
- // so fit each uniform mat in its own unprojected interval. Outer edges
- // stay flush and the two home score silhouettes meet at the divider.
+ // A single continuous face-to-face field. Start at the physical backs
+ // of the home counters, not their elevated projected silhouettes. Keep
+ // the wall touching both back edges even on a narrow width-limited screen.
+ // Fit both the raster source and the final projected physical envelope.
  if(equalSides&&near.length===1&&far.length===1){
-  // Leave only enough clearance for the stitched binding and fixed
-  // controls at the outer edge. Reserve a narrow space for the stone wall.
-  const margin=Math.min(12,h*.025),wallGap=6;
+  const top=Math.min(26,h*.04),bottom=Math.min(54,h*.08),side=Math.min(24,w*.05);
+  const half=matWidth/2+sideReach+32;
+  const halfWall=DUEL_WALL_DEPTH/2;
+  const mat=(wallY:number,visibleHeight:number,enemy:boolean)=>{
+   const sign=enemy?-1:1;
+   const edges=(s:number)=>{
+    const inner=wallY+sign*(halfWall+2*SCORE_PLINTH_HALF_DEPTH*s);
+    const outer=inner+sign*matHeight*s;
+    return {inner,outer,visible:Math.abs(at(cx,outer).y-at(cx,inner).y)};
+   };
+   let l=0,r=h/matHeight;
+   for(let i=0;i<30;i++){const s=(l+r)/2;if(edges(s).visible<visibleHeight)l=s;else r=s;}
+   const {inner,outer}=edges(l);
+   return {seat:enemy?far[0]:near[0],x:cx,y:(inner+outer)/2,scale:l,enemy,inner,outer};
+  };
   const pair=(visibleHeight:number)=>{
-   const ownTop=plane(h-margin-visibleHeight),ownBottom=plane(h-margin);
-   const enemyTop=plane(margin),enemyBottom=plane(margin+visibleHeight);
-   const a=(ownBottom-ownTop)/matHeight,b=(enemyBottom-enemyTop)/matHeight;
-   const ay=(ownTop+ownBottom)/2,by=(enemyTop+enemyBottom)/2;
-   const own=orb(ay-orbOffset*a,a),other=orb(by+orbOffset*b,b);
-   const half=matWidth/2+sideReach+12;
-   const extent=(s:number,y:number)=>Math.abs(at(cx+half*s,y).x-cx);
-   const width=Math.max(extent(a,ownTop),extent(a,ownBottom),extent(b,enemyTop),extent(b,enemyBottom),own.radius,other.radius);
-   return {a,b,ay,by,own,other,width};
+   let l=h*.22,r=h*.78;
+   for(let i=0;i<30;i++){
+    const y=(l+r)/2,a=mat(y,visibleHeight,false),b=mat(y,visibleHeight,true);
+    if(at(cx,a.outer).y+at(cx,b.outer).y<h+top-bottom)l=y;else r=y;
+   }
+   const wallY=(l+r)/2,own=mat(wallY,visibleHeight,false),other=mat(wallY,visibleHeight,true);
+   const fits=[own,other].every(m=>{
+    // Binding and drawer/pull envelopes in source and screen coordinates.
+    for(const x of [cx-half*m.scale,cx+half*m.scale]){
+     for(const y of [m.inner-12*m.scale,m.inner+12*m.scale,m.outer-12*m.scale,m.outer+12*m.scale]){
+      const q=at(x,y);
+      if(x<2||x>w-2||y<2||y>h-2||q.x<side||q.x>w-side||q.y<top||q.y>h-bottom)return false;
+     }
+    }
+    const ball=orb(m.y+(m.enemy?1:-1)*orbOffset*m.scale,m.scale);
+    return ball.top>=0&&ball.bottom<=h&&ball.radius<=w/2-side;
+   });
+   return {wallY,own,other,fits};
   };
   let lo=0,hi=h/2;
-  for(let i=0;i<48;i++){
-   const t=(lo+hi)/2,q=pair(t);
-   if(q.own.top>=q.other.bottom+wallGap&&q.width<=w/2-margin)lo=t;else hi=t;
-  }
+  for(let i=0;i<32;i++){const t=(lo+hi)/2;if(pair(t).fits)lo=t;else hi=t;}
   const q=pair(lo);
-  const divider=(q.own.top+q.other.bottom)/2;
-  return {mats:[{seat:near[0],x:cx,y:q.ay,scale:q.a,enemy:false},
-   {seat:far[0],x:cx,y:q.by,scale:q.b,enemy:true}],
-   dividerY:divider,dividerPlaneY:plane(divider),baseScale:battleBaseScale(h,matHeight)};
+  return {mats:[q.own,q.other],dividerY:at(cx,q.wallY).y,dividerPlaneY:q.wallY,baseScale:battleBaseScale(h,matHeight)};
  }
  // Anchor the local team's outer edge to the very bottom. Width-limited
  // screens move the divider down to the actual counter silhouette instead

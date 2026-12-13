@@ -1,6 +1,6 @@
 import {useLayoutEffect,useRef} from 'react';
 import {makeLockedBattleProjection,setTableProjection} from '../lib/tableCameraProjection';
-const worldNodes='img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw,.opponent-battle-divider';
+const worldNodes='img[data-game-card-id],.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.opponent-battle-divider';
 export default function LockedBattleCamera({equalSides=false}:{equalSides?:boolean}){
  const marker=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{

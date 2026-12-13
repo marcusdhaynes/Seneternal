@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {DUEL_WALL_DEPTH,DUEL_WALL_HEIGHT} from './scoreOrbDimensions';
 /** A real low masonry divider in the existing native scene. Instancing
  * keeps this decorative, varied stonework cheap even on software GPUs. */
 export function createBattleStoneWall(scene:THREE.Scene){
@@ -24,20 +25,21 @@ export function createBattleStoneWall(scene:THREE.Scene){
  const mesh=new THREE.InstancedMesh(brick,stone,512);mesh.frustumCulled=false;group.add(mesh);
  const mortarGeometry=new THREE.BoxGeometry(1,1,1),mortarMaterial=new THREE.MeshStandardMaterial({color:0x48443a,roughness:1});
  const mortar=new THREE.Mesh(mortarGeometry,mortarMaterial);group.add(mortar);
- const dummy=new THREE.Object3D(),color=new THREE.Color();let lastWidth=0;
- function sync(w:number,h:number,y:number,visible:boolean){
+ const dummy=new THREE.Object3D(),color=new THREE.Color();let lastWidth=0,lastDuel=false;
+ function sync(w:number,h:number,y:number,visible:boolean,duel=false){
   group.visible=visible;if(!visible)return;
   group.position.set(w/2,h-y,0);
-  if(lastWidth===w)return;lastWidth=w;seed=7193;
-  const length=w*1.4,unit=Math.max(14,w/58),depth=7,height=5;
-  mortar.position.set(0,0,4);mortar.scale.set(length,depth-1,8);
+  if(lastWidth===w&&lastDuel===duel)return;lastWidth=w;lastDuel=duel;seed=7193;
+  const length=w*1.4,unit=Math.max(18,w/46),depth=duel?DUEL_WALL_DEPTH:7;
+  const courses=duel?3:2,height=duel?DUEL_WALL_HEIGHT/courses:5;
+  mortar.position.set(0,0,courses*height*.45);mortar.scale.set(length,depth-1,courses*height*.9);
   let count=0;
-  for(let row=0;row<2;row++){
+  for(let row=0;row<courses;row++){
    let x=-length/2-(row?unit*.43:0);
    while(x<length/2&&count<512){
     const size=unit*(.72+rand()*.55),z=height*(.86+rand()*.24);
     dummy.position.set(x+size/2,(rand()-.5)*.7,row*height+z/2);
-    dummy.scale.set(size-.65,depth*(.87+rand()*.2),z-.45);
+    dummy.scale.set(size-.85,depth*(.82+rand()*.16),z-.55);
     dummy.rotation.set((rand()-.5)*.035,(rand()-.5)*.025,(rand()-.5)*.04);dummy.updateMatrix();
     mesh.setMatrixAt(count,dummy.matrix);
     color.setHSL(.095+rand()*.045,.06+rand()*.13,.34+rand()*.22);mesh.setColorAt(count,color);
