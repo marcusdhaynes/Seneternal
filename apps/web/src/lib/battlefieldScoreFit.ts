@@ -3,6 +3,9 @@ import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH
 
 export type BattleMatFit={seat:number;x:number;y:number;scale:number;enemy:boolean};
 export const battleBaseScale=(height:number,matHeight:number)=>Math.max(1,height)/(2*matHeight);
+// Foreground-biased, face-to-face TCG framing: 60/40 of visible mat height.
+// The nearer player gets more readable space; the far field remains complete.
+export const DUEL_FOREGROUND_HEIGHT_RATIO=1.5;
 
 /** Fit in the real locked-perspective projection, not the overhead rectangle.
  * Coordinates are in the unprojected CSS plane at the initial camera fit.
@@ -68,6 +71,8 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
  // of the home counters, not their elevated projected silhouettes. Keep
  // the wall touching both back edges even on a narrow width-limited screen.
  // Fit both the raster source and the final projected physical envelope.
+ // Never equalize the distant and near projected heights: the five duel
+ // references prioritize the viewer's foreground and receding opponent.
  if(equalSides&&near.length===1&&far.length===1){
   const top=Math.min(26,h*.04),bottom=Math.min(54,h*.08),side=Math.min(24,w*.05);
   const half=matWidth/2+sideReach+32;
@@ -87,10 +92,10 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
   const pair=(visibleHeight:number)=>{
    let l=h*.22,r=h*.78;
    for(let i=0;i<30;i++){
-    const y=(l+r)/2,a=mat(y,visibleHeight,false),b=mat(y,visibleHeight,true);
+    const y=(l+r)/2,a=mat(y,visibleHeight,false),b=mat(y,visibleHeight/DUEL_FOREGROUND_HEIGHT_RATIO,true);
     if(at(cx,a.outer).y+at(cx,b.outer).y<h+top-bottom)l=y;else r=y;
    }
-   const wallY=(l+r)/2,own=mat(wallY,visibleHeight,false),other=mat(wallY,visibleHeight,true);
+   const wallY=(l+r)/2,own=mat(wallY,visibleHeight,false),other=mat(wallY,visibleHeight/DUEL_FOREGROUND_HEIGHT_RATIO,true);
    const fits=[own,other].every(m=>{
     // Binding and drawer/pull envelopes in source and screen coordinates.
     for(const x of [cx-half*m.scale,cx+half*m.scale]){
@@ -104,7 +109,9 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
    });
    return {wallY,own,other,fits};
   };
-  let lo=0,hi=h/2;
+  // The larger foreground may exceed half the viewport's height. The
+  // physical envelope, not a symmetric half-screen cap, limits the fit.
+  let lo=0,hi=h*.7;
   for(let i=0;i<32;i++){const t=(lo+hi)/2;if(pair(t).fits)lo=t;else hi=t;}
   const q=pair(lo);
   return {mats:[q.own,q.other],dividerY:at(cx,q.wallY).y,dividerPlaneY:q.wallY,baseScale:battleBaseScale(h,matHeight)};

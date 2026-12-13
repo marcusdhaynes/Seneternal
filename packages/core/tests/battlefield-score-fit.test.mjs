@@ -15,14 +15,21 @@ function measure(w,h,m,equalSides=false){
  const z=z0+(mag-1)*SCORE_ORB_RADIUS*s,r=SCORE_ORB_RADIUS*s*mag*p.pose.zoom/depth(z),center=projectTablePoint3D(p,m.x,y,z);
  return {top,bottom,orbTop:center.y-r,orbBottom:center.y+r,orbX:center.x,r};
 }
-test('duel lens fits both full source and projected play areas; counter backs touch the stone wall',()=>{
- for(const [w,h] of [[1280,900],[1920,1080],[957,672],[1410,1008],[390,844],[844,390],[3440,1440],[320,568]]){
+test('foreground-biased duel fits complete mats and counter backs touch the stone wall',()=>{
+ // Five supplied reference aspect ratios, plus desktop, portrait phone,
+ // landscape phone and ultrawide. Ten nearby viewport passes per case.
+ const sizes=[[738,414],[399,300],[480,360],[1408,1056],[1000,597],[1280,900],[1920,1080],[957,672],[1410,1008],[390,844],[844,390],[3440,1440],[320,568]];
+ for(let pass=0;pass<10;pass++)for(const [width,height] of sizes){
+  const w=width+pass*3,h=height+pass*2;
   const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,true);
   const [own,enemy]=layout.mats,a=measure(w,h,own,true),b=measure(w,h,enemy,true);
   const projection=makeLockedBattleProjection(w,h,true);
   assert.equal(projection.pose.yaw,0);assert.ok(projection.pose.tilt>.65&&projection.pose.tilt<.85);
-  assert.ok(own.scale>0&&enemy.scale>own.scale);
-  assert.ok(Math.abs((a.bottom-a.top)-(b.bottom-b.top))<.001);
+  assert.ok(own.scale>enemy.scale&&enemy.scale>0,'Do not enlarge the opponent to cancel perspective');
+  assert.ok(Math.abs((a.bottom-a.top)/(b.bottom-b.top)-1.5)<.001,'Foreground field must be 50% taller');
+  const visibleWidth=m=>projectTablePoint3D(projection,m.x+TCG_MAT_WIDTH*m.scale/2,m.y,0).x-projectTablePoint3D(projection,m.x-TCG_MAT_WIDTH*m.scale/2,m.y,0).x;
+  assert.ok(visibleWidth(own)/visibleWidth(enemy)>1.25,'Foreground must also be visibly wider');
+  assert.ok(layout.dividerY<h/2,'Divider must sit above screen midpoint');
   assert.ok(Math.abs(own.y-(TCG_MAT_HEIGHT/2+2*SCORE_PLINTH_HALF_DEPTH)*own.scale-layout.dividerPlaneY-DUEL_WALL_DEPTH/2)<.001);
   assert.ok(Math.abs(layout.dividerPlaneY-DUEL_WALL_DEPTH/2-enemy.y-(TCG_MAT_HEIGHT/2+2*SCORE_PLINTH_HALF_DEPTH)*enemy.scale)<.001);
   assert.ok(a.orbTop>=0&&a.orbBottom<=h&&b.orbTop>=0&&b.orbBottom<=h);

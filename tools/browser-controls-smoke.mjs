@@ -550,7 +550,7 @@ try{
  const opponentMat=tcgMatOrigin(6);
  await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
- // Single-opponent view is a fixed equal-size fit. Neither wheel nor
+ // Single-opponent view is a fixed foreground-biased fit. Neither wheel nor
  // keyboard magnification may change its camera or divider.
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.lockedBattle==='true',null,{polling:150});
  await handPage.waitForFunction(()=>{const n=document.querySelector('.pixi-host>.seneternal-static-dice-3d');return n?.dataset.cameraSpace==='battle-perspective'&&getComputedStyle(n).transform==='none';},null,{timeout:30000,polling:150});
