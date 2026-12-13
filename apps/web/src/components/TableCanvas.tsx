@@ -2007,7 +2007,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
   const session=useRef<{app:Application;scene:Container;board:Container}|null>(null);
   const minimapCanvas=useRef<HTMLCanvasElement>(null);
   const scoreDragPreview=useRef<{seat:number;x:number;y:number}|null>(null);
-  const [scoreboardOpen,setScoreboardOpen]=useState(false);
+  const [scoreboardOpen,setScoreboardOpen]=useState(true);
   useEffect(()=>{const root=mount.current?.parentElement;if(!ready||!root)return;const toggle=()=>setScoreboardOpen(v=>!v);root.addEventListener('seneternal-toggle-scoreboard',toggle);return()=>root.removeEventListener('seneternal-toggle-scoreboard',toggle);},[ready]);
   useEffect(()=>{
     if(!ready||state.kind!=='tcg')return;
