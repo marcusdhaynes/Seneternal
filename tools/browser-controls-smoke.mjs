@@ -1083,6 +1083,14 @@ try{
   }finally{await page.mouse.up({button:'right'});}
   await page.waitForFunction(()=>!document.querySelector('.seneternal-perspective-stage')?.dataset.cameraOrbit);
   const looked=await stage.evaluate(n=>({eye:JSON.parse(n.dataset.cameraEye),facing:JSON.parse(n.dataset.cameraFacing),lens:Number(n.dataset.cameraFocalLength)}));
+  // A released gesture must have applied every pixel, even when the
+  // final move and pointerup arrive before the next software-rendered frame.
+  const expectedFacing=await page.evaluate(async facing=>{
+   const {freeCameraBasis}=await import('/src/lib/tableCameraProjection.ts');
+   const yaw=Math.atan2(-facing[0],facing[1]),tilt=Math.acos(-facing[2]);
+   return freeCameraBasis(yaw-65*.006,Math.max(.025,Math.min(Math.PI-.025,tilt-35*.004))).forward;
+  },prior.facing);
+  assert.ok(Math.hypot(...looked.facing.map((v,i)=>v-expectedFacing[i]))<1e-6,'Pointer release must publish the complete drag orientation');
   assert.deepEqual(looked.eye,prior.eye,'Rotating must not orbit or translate the camera');
   assert.equal(looked.lens,prior.lens,'Rotating must not zoom the lens');
   assert.ok(looked.facing[0]>prior.facing[0]&&looked.facing[2]<prior.facing[2],'Right/down drag must look right/down');

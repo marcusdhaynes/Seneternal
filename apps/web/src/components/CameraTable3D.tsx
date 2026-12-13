@@ -115,7 +115,17 @@ export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initial
    if(touches.has(e.pointerId)&&multiTouch)flushTouchGesture();
    if(touches.delete(e.pointerId)&&multiTouch){touchBaseline=pair();schedule();e.stopImmediatePropagation();try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}if(!touches.size){multiTouch=false;delete node.dataset.cameraOrbit;}return;}
    if(!orbit||orbit.id!==e.pointerId)return;
-   e.stopImmediatePropagation();orbit=null;delete node.dataset.cameraOrbit;
+   e.stopImmediatePropagation();
+   // The last pointermove may still be waiting for an animation frame
+   // on a busy GPU. Commit the final orientation and its inverse mapping
+   // before declaring the gesture finished or accepting a dolly gesture.
+   if(e.type==='pointerup'&&(e.clientX!==orbit.x||e.clientY!==orbit.y)){
+    seatedLocked=false;seatedPending=false;
+    camera=lookFreeTableCamera(ensureCamera(),e.clientX-orbit.x,e.clientY-orbit.y);
+   }
+   if(frame){cancelAnimationFrame(frame);frame=0;}
+   apply();
+   orbit=null;delete node.dataset.cameraOrbit;
    try{if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);}catch{}
   };
   const context=(e:MouseEvent)=>{if(e.target instanceof Element&&host.contains(e.target))e.preventDefault();};
