@@ -15,18 +15,23 @@ function measure(w,h,m,equalSides=false){
  const z=z0+(mag-1)*SCORE_ORB_RADIUS*s,r=SCORE_ORB_RADIUS*s*mag*p.pose.zoom/depth(z),center=projectTablePoint3D(p,m.x,y,z);
  return {top,bottom,orbTop:center.y-r,orbBottom:center.y+r,orbX:center.x,r};
 }
-test('one-on-one uses equal mat scale, centered divider and maximum unclipped outer-edge fit',()=>{
+test('one-on-one restores angled lens with equal visible mat height and maximum unclipped outer-edge fit',()=>{
  for(const [w,h] of [[1280,900],[1920,1080],[957,672],[1410,1008],[390,844]]){
   const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,true);
   assert.equal(layout.mats.length,2);
   const [own,enemy]=layout.mats,a=measure(w,h,own,true),b=measure(w,h,enemy,true);
-  assert.equal(own.scale,enemy.scale);
-  assert.equal(layout.dividerY,h/2);
+  const projection=makeLockedBattleProjection(w,h,true);
+  assert.ok(projection.pose.tilt>.4&&projection.pose.yaw===0,'Camera must face the opponent at the Arena tilt');
+  assert.ok(enemy.scale>own.scale,'Uniform distant mat scale must compensate for perspective');
+  assert.ok(layout.dividerY>h*.35&&layout.dividerY<h*.65);
   assert.ok(Math.abs(a.bottom-h)<.01&&Math.abs(b.top)<.01,JSON.stringify({w,h,a,b}));
   assert.ok(Math.abs((a.bottom-a.top)-(b.bottom-b.top))<.01);
   assert.ok(a.orbTop>=layout.dividerY-.01&&b.orbBottom<=layout.dividerY+.01);
   assert.ok(Math.abs(a.orbX-b.orbX)<.01);
-  const widthLimited=(TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18)*own.scale>=w/2-3-.01;
+  const half=TCG_MAT_WIDTH/2+TCG_MAT.cardWidth+18;
+  const width=Math.max(...layout.mats.flatMap(m=>[-1,1].map(sign=>Math.abs(projectTablePoint3D(projection,m.x+half*m.scale,m.y+sign*TCG_MAT_HEIGHT*m.scale/2,0).x-w/2))));
+  assert.ok(width<=w/2-3+.01);
+  const widthLimited=width>=w/2-3-.01;
   if(!widthLimited)assert.ok(Math.abs(a.orbTop-layout.dividerY)<.01&&Math.abs(b.orbBottom-layout.dividerY)<.01,JSON.stringify({w,h,a,b}));
  }
 });
