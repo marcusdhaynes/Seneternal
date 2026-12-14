@@ -48,5 +48,10 @@ export function createBattleStoneWall(scene:THREE.Scene){
   }
   mesh.count=count;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
  }
- return {sync,destroy(){scene.remove(group);brick.dispose();mortarGeometry.dispose();stone.dispose();mortarMaterial.dispose();tex.dispose();bump.dispose();mesh.dispose();}};
+ return {sync,frame(w:number,h:number,camera:THREE.Camera){
+  if(!group.visible)return null;
+  // Read the actual drawn mesh transform, not the requested DOM position.
+  const p=group.position.clone().project(camera);
+  return {planeX:group.position.x,planeY:h-group.position.y,zoom:group.scale.x,x:(p.x+1)*w/2,y:(1-p.y)*h/2};
+ },destroy(){scene.remove(group);brick.dispose();mortarGeometry.dispose();stone.dispose();mortarMaterial.dispose();tex.dispose();bump.dispose();mesh.dispose();}};
 }

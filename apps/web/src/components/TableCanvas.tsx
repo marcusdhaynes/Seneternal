@@ -2103,7 +2103,6 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     frame=requestAnimationFrame(paint);return()=>cancelAnimationFrame(frame);
   },[ready,state.kind,seat,scoreboardOpen]);
   useEffect(()=>installTopLayerBookHover(),[]);
-  const battleDividerRef=useRef<HTMLDivElement|null>(null);
   const camera=useRef({zoom:MIN_TABLE_ZOOM,panX:0,panY:0});
   const updateView=useRef<()=>void>(()=>{});
   // Every Pixi control is normalized in ONE place before each render.
@@ -3134,15 +3133,18 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const bounded=heldCamera.current||isBattleView(viewRef.current.kind)
           ?{panX:c.panX,panY:c.panY}:clampTablePan(c.panX,c.panY,c.zoom,w,h);
         c.panX=bounded.panX;c.panY=bounded.panY;
-        if(battleDividerRef.current)
-          battleDividerRef.current.style.transform=`translateY(calc(-50% + ${c.panY+(battleDividerOffsets.get(board)??0)*scale}px))`;
         if(isBattleView(viewRef.current.kind)){
-          mount.current.dataset.battleWallY=String(h/2+c.panY+(battleDividerOffsets.get(board)??0)*scale);
+          // One camera-owned coordinate for the fallback, collision plane
+          // and native wall. React renders must not overwrite it with an
+          // offset captured before the seat layers were fitted.
+          const dividerOffset=c.panY+(battleDividerOffsets.get(board)??0)*scale;
+          mount.current.style.setProperty('--battle-divider-offset',dividerOffset+'px');
+          mount.current.dataset.battleWallY=String(h/2+dividerOffset);
           if(viewRef.current.kind==='versus'){
             mount.current.dataset.battleWallZoom=String(scale/battleBaseScale(h,TCG_MAT_HEIGHT));
             mount.current.dataset.battleWallX=String(w/2+c.panX);
           }else{delete mount.current.dataset.battleWallZoom;delete mount.current.dataset.battleWallX;}
-        }else{delete mount.current.dataset.battleWallY;delete mount.current.dataset.battleWallZoom;delete mount.current.dataset.battleWallX;}
+        }else{mount.current.style.removeProperty('--battle-divider-offset');delete mount.current.dataset.battleWallY;delete mount.current.dataset.battleWallZoom;delete mount.current.dataset.battleWallX;}
         scene.scale.set(scale);
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
         const cameraTransform=[scene.x,scene.y,scene.scale.x,scene.scale.y].join(',');
@@ -6451,7 +6453,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
   });
   const cardTabsFor=(item:TableObject)=>{const stack=cardStackMembers(state,item.id);const shuffleSide='top-left';return ([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]);};
   return <div ref={mount} className="pixi-host" inert={suspendRendering||undefined} style={suspendRendering?{visibility:"hidden",pointerEvents:"none"}:undefined} data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">
-    {isBattleView(eyeView.kind)&&<div ref={battleDividerRef} className="opponent-battle-divider" style={{transform:`translateY(calc(-50% + ${camera.current.panY+(session.current?battleDividerOffsets.get(session.current.board)??0:0)*(session.current?.scene.scale.x??1)}px))`}} aria-hidden="true"/>}
+    {isBattleView(eyeView.kind)&&<div className="opponent-battle-divider" aria-hidden="true"/>}
     {(cardPeek||remoteReveal)&&(()=>{
       const items:SharedCardPreview[]=remoteReveal?remoteReveal.cards:(peekIds.length?peekIds:[cardPeek!]).map(id=>state.objects.find(o=>o.id===id)).filter((o):o is TableObject=>!!o&&['card','deck'].includes(o.kind)).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
       if(!items.length)return null;

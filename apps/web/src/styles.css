@@ -23,7 +23,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   right:0;
   top:50%;
   height:3px;
-  transform:translateY(-50%);
+  transform:translateY(calc(-50% + var(--battle-divider-offset,0px)));
+  transition:none;
   pointer-events:none;
   background:#dbc18c;
   box-shadow:0 -2px 0 #11231e,0 2px 0 #122c25,0 0 10px #e3be8077;

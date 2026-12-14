@@ -47,8 +47,10 @@ test('merge positions remain in their true playmat gutters',()=>{
 
 test('Castle divider follows camera panning; fixed opponent view stays centered without duplicate stroke',()=>{
   assert.match(styles,/\.opponent-battle-divider\s*\{[^}]*top:50%/s);
-  assert.ok(table.includes('battleDividerRef.current.style.transform='));
-  assert.match(table,/battleDividerRef\.current\.style\.transform=`translateY\(calc\(-50% \+ \$\{c\.panY\+\(battleDividerOffsets\.get\(board\)\?\?0\)\*scale\}px\)\)`/);
+  assert.match(table,/const dividerOffset=c\.panY\+\(battleDividerOffsets\.get\(board\)\?\?0\)\*scale;/);
+  assert.match(table,/setProperty\('--battle-divider-offset',dividerOffset\+'px'\)/);
+  assert.match(table,/dataset\.battleWallY=String\(h\/2\+dividerOffset\)/);
+  assert.match(styles,/transform:translateY\(calc\(-50% \+ var\(--battle-divider-offset,0px\)\)\)/);
   assert.match(table,/battleDividerOffsets\.set\(board,\(packed\.dividerPlaneY-viewport\.height\/2\)\/packed\.baseScale\)/);
   const gestures=table.split(/const pan=\(dx:number,dy:number(?:,fromPinch=false)?\)=>\{/)[1].split('const up=(event:PointerEvent)=>{')[0];
   assert.ok(!gestures.includes('if(isBattleView(viewRef.current.kind))return;'));

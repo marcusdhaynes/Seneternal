@@ -556,8 +556,25 @@ try{
  await handPage.waitForTimeout(600);
  const lockedTransform=await host.getAttribute('data-camera-transform');
  const lockedProjection=await host.evaluate(n=>n.style.getPropertyValue('--battle-projection'));
- const dividerBefore=await handPage.locator('.opponent-battle-divider').boundingBox();
- await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.battleWallPresented==='true');
+ // The HTML fallback is deliberately hidden once the native wall has
+ // rendered. Its Playwright bounding box is not a reliable wall reading.
+ // Wait for the actual native mesh transform and compare its plane and
+ // projected center against the CSS fallback and current camera.
+ const readWall=async()=>{
+  const frame=await handPage.waitForFunction(()=>{
+   const host=document.querySelector('.pixi-host'),fallback=host?.querySelector('.opponent-battle-divider'),surface=host?.querySelector('.seneternal-battle-surface');
+   if(!host||!fallback||!surface||host.dataset.battleWallPresented!=='true'||!host.dataset.battleWallFrame)return false;
+   const frame=JSON.parse(host.dataset.battleWallFrame);
+   const planeY=Number(host.dataset.battleWallY),planeX=Number(host.dataset.battleWallX),zoom=Number(host.dataset.battleWallZoom);
+   if(![planeY,planeX,zoom].every(Number.isFinite)||Math.abs(frame.planeY-planeY)>1e-6||Math.abs(frame.planeX-planeX)>1e-6||Math.abs(frame.zoom-zoom)>1e-6)return false;
+   const css=getComputedStyle(fallback),localY=parseFloat(css.top)+parseFloat(css.height)/2+new DOMMatrix(css.transform).m42;
+   const projected=new DOMMatrix(getComputedStyle(surface).transform).transformPoint(new DOMPoint(planeX,localY,0,1));
+   if(Math.abs(localY-planeY)>.02||Math.abs(projected.x/projected.w-frame.x)>.1||Math.abs(projected.y/projected.w-frame.y)>.1)return false;
+   return {...frame,localY};
+  },null,{timeout:30000,polling:150});
+  const value=await frame.jsonValue();await frame.dispose();return value;
+ };
+ const dividerBefore=await readWall();
  const controlSizes=await handPage.locator('.pixi-host>.seneternal-stack-count:visible').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect();return [b.width,b.height,Number.parseFloat(getComputedStyle(n).getPropertyValue('--seneternal-control-size'))];}));
  assert.ok(controlSizes.every(([w,h,d])=>Math.abs(w-d)<1&&Math.abs(h-d)<1),'Battle HTML buttons must remain unprojected at their normal screen diameter');
  const fittedScale=Number(lockedTransform.split(',')[2]);
@@ -565,6 +582,7 @@ try{
  const waitFit=()=>handPage.waitForFunction(t=>document.querySelector('.pixi-host')?.dataset.cameraTransform===t,lockedTransform,{timeout:30000,polling:150});
  await handPage.keyboard.press('-');await waitFit();
  await handPage.keyboard.press('+');await waitZoom(fittedScale*1.1);
+ const dividerZoomed=await readWall();assert.ok(dividerZoomed.zoom>dividerBefore.zoom*1.1,'Native wall must magnify with the playmats');
  await handPage.keyboard.press('-');await waitFit();
  await handPage.mouse.move(640,450);
  await handPage.mouse.wheel(0,-120);await waitZoom(fittedScale*1.05);
@@ -574,8 +592,8 @@ try{
  assert.equal(await host.getAttribute('data-camera-transform'),lockedTransform,'Outward zoom and reset must restore the exact fitted opponent view');
  assert.equal(await host.getAttribute('data-table-view'),'versus');
  assert.equal(await host.evaluate(n=>n.style.getPropertyValue('--battle-projection')),lockedProjection);
- const dividerAfter=await handPage.locator('.opponent-battle-divider').boundingBox();
- assert.ok(dividerBefore&&dividerAfter&&Math.abs(dividerAfter.y-dividerBefore.y)<.01);
+ const dividerAfter=await readWall();
+ for(const key of ['planeX','planeY','zoom','x','y','localY'])assert.ok(Math.abs(dividerAfter[key]-dividerBefore[key])<.01,'Divider must return to exact fitted '+key+': '+JSON.stringify({dividerBefore,dividerAfter}));
  console.log('PASS: opposing view zooms inward and stops exactly at the fitted floor');
  await handPage.locator('.focus-current').click();
  await handPage.locator('.seneternal-view-choice button[title="Me"]').click();

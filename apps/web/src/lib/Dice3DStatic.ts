@@ -573,7 +573,7 @@ export function createStaticDice3D(
     const wallY=Number(host.dataset.battleWallY);
     const wallVisible=!!projection&&host.dataset.lockedBattle==='true'&&Number.isFinite(wallY);
     battleWall.sync(w,h,wallY,wallVisible,host.dataset.tableView==='versus',Number(host.dataset.battleWallZoom)||1,host.dataset.battleWallX===undefined?w/2:Number(host.dataset.battleWallX));
-    if(wallVisible)host.dataset.battleWallPresented='true';else delete host.dataset.battleWallPresented;
+    if(!wallVisible){delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;}
     const publishScoreFrame=()=>{host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';};
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
     if(projection){
@@ -599,6 +599,8 @@ export function createStaticDice3D(
         renderer.domElement.dataset.cameraSpace='battle-perspective';
         delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
         renderer.render(scene,perspectiveCamera);publishScoreFrame();
+        const wallFrame=battleWall.frame(w,h,perspectiveCamera);
+        if(wallFrame){host.dataset.battleWallFrame=JSON.stringify(wallFrame);host.dataset.battleWallPresented='true';}
         drawHoverPreview(hoverTarget,rect);renderedRevision=entriesRevision;return;
       }
       const ready=nativeScene.sync(projection);
@@ -629,7 +631,7 @@ export function createStaticDice3D(
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     host.removeEventListener('seneternal-camera-update',onCameraExit);
     stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
-    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;delete host.dataset.battleWallPresented;battleWall.destroy();scoreOrbs.destroy();nativeScene.destroy();
+    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;battleWall.destroy();scoreOrbs.destroy();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };
