@@ -143,7 +143,8 @@ import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
 import {makeDrawerDeckbox} from './DrawerDeckbox';
 import {DECKBOX_HOLD_MS,DECKBOX_DRAG_SLOP,DECKBOX_RETURN_HOLD_MS,deckboxReturnReady,deckboxIntent,type DeckboxIntent} from '../lib/deckboxGesture';
 import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
-import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,type DragObstacle} from '../lib/dragCollision';
+import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,softWallDrag,type SoftWallContact,type DragObstacle} from '../lib/dragCollision';
+import {DUEL_WALL_DEPTH} from '../lib/scoreOrbDimensions';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,completeMatFocusClick,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
 import {cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,oneOnOneMatchupLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
@@ -670,6 +671,7 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
     const from=new Point(event.global.x,event.global.y);
     const origin=mat.toLocal(book.toGlobal(new Point(0,0)));
     let moved=false,dockCandidate=false,holdTimer:number|undefined;
+    const wallGesture={};
     const pressedAt=performance.now();
     const rack=(scale:number)=>{
       const rightDrawer=mat.children.find(child=>child.label==='seneternal-right-drawer');
@@ -705,8 +707,18 @@ function placePersistentBook(board:Container,bookKey:string,mat:Container,layers
       // animated cover cannot grow through a stationary coin or die.
       const scale=Math.max(book.scale.x,targetScale);
       const current={x:book.x,y:book.y};
-      const travel=Math.hypot(destination.x-current.x,destination.y-current.y);
-      const next=slideDrag(current,destination,[...rack(scale),...getSolidContacts(mat,halfWidth*scale,halfHeight*scale)],
+      let adjusted=destination;
+      const host=stage.closest<HTMLElement>('.pixi-host');
+      if(host?.dataset.tableView==='versus'&&rect.width>0&&rect.height>0){
+        const worldFrom=mat.toGlobal(new Point(current.x,current.y)),worldTo=mat.toGlobal(new Point(destination.x,destination.y));
+        const axisX=mat.toGlobal(new Point(current.x+halfWidth*scale,current.y)),axisY=mat.toGlobal(new Point(current.x,current.y+halfHeight*scale));
+        const sx=rect.width/Math.max(1,stage.clientWidth),sy=rect.height/Math.max(1,stage.clientHeight);
+        const goal={x:worldTo.x*sx,y:worldTo.y*sy};
+        const resisted=resistDuelWall(host,wallGesture,{x:worldFrom.x*sx,y:worldFrom.y*sy},goal,(Math.abs(axisX.y-worldFrom.y)+Math.abs(axisY.y-worldFrom.y))*sy);
+        if(resisted!==goal)adjusted=mat.toLocal(new Point(resisted.x/sx,resisted.y/sy));
+      }
+      const travel=Math.hypot(adjusted.x-current.x,adjusted.y-current.y);
+      const next=slideDrag(current,adjusted,[...rack(scale),...getSolidContacts(mat,halfWidth*scale,halfHeight*scale)],
         Math.max(42,Math.min(2000,travel*2.2+80)));
       book.position.set(next.x,next.y);
     };
@@ -1290,6 +1302,16 @@ function drawTcgMats(
  */
 // The divider is a world-plane anchor, so zoom and pan move it with the mats.
 const battleDividerOffsets=new WeakMap<Container,number>();
+// Each active gesture owns its own contact state; ordinary views and
+// remote motion never enter this local, visual drag response.
+const duelWallContacts=new WeakMap<object,SoftWallContact>();
+function resistDuelWall(host:HTMLElement|null,gesture:object,from:{x:number;y:number},target:{x:number;y:number},footprint:number){
+ if(host?.dataset.tableView!=='versus'||host.dataset.battleWallY===undefined)return target;
+ const center=Number(host.dataset.battleWallY),zoom=Number(host.dataset.battleWallZoom)||1;
+ let contact=duelWallContacts.get(gesture);
+ if(!contact){contact={};duelWallContacts.set(gesture,contact);}
+ return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.min(14,8*zoom),contact);
+}
 function makeDuelSeatLayers(
   board:Container,viewerSeat:number,opponentSeat:number|null,
   relations:Readonly<Record<number,OpponentRelation>>,castleActive:boolean,
@@ -4774,7 +4796,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const obstacles=solidDragObstacles(session.current.board,visuals.current,sx,sy,projectedRadius(d.ghost,sx,sy));
       const target={x:point.x*sx,y:point.y*sy};const edge=projectedTableEdge(session.current.board,sx,sy);
       const bounded=isBattleView(viewRef.current.kind)?target:containTablePoint(target,edge,projectedRadius(d.ghost,sx,sy));
-      const safe=slideDrag({x:start.x*sx,y:start.y*sy},bounded,obstacles);
+      const from={x:start.x*sx,y:start.y*sy};
+      const safe=slideDrag(from,resistDuelWall(mount.current,d,from,bounded,projectedRadius(d.ghost,sx,sy)),obstacles);
       d.ghost.position.copyFrom(session.current.board.toLocal(new Point(safe.x/sx,safe.y/sy),app.stage));
       if(paint)staticDice3D.current?.sync();
     };
@@ -4813,7 +4836,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,projectedRadius(piece,sx,sy),active.id);
       // A held die glides around the book and other dice, preserving
       // tangential pointer motion rather than stopping at first contact.
-      const ending=slideDrag(start,destination,colliders);
+      const ending=slideDrag(start,resistDuelWall(mount.current,active,start,destination,projectedRadius(piece,sx,sy)),colliders);
       const stagePoint=new Point(ending.x/sx,ending.y/sy);
       const local=piece.parent.toLocal(stagePoint,current.app.stage);
       // The die stays outside the collider, but remains freely draggable.
@@ -5003,8 +5026,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const center=d.ghost.toGlobal(new Point(0,0));
       const radius=projectedRadius(d.ghost,sx,sy);
       const colliders=solidDragObstacles(current.board,visuals.current,sx,sy,radius,undefined,d.ghost);
-      const placed=slideDrag({x:center.x*sx,y:center.y*sy},
-        {x:at.x*sx,y:at.y*sy},colliders);
+      const from={x:center.x*sx,y:center.y*sy};
+      const placed=slideDrag(from,resistDuelWall(mount.current,d,from,{x:at.x*sx,y:at.y*sy},radius),colliders);
       const origin=sourceCoinOrigins.get(d.ghost);
       if(origin){const other=projectedSolid(origin,sx,sy);if(!other||!leavingCoinSource(placed,other,radius,other.radius))sourceCoinOrigins.delete(d.ghost);}
       const local=d.mat.toLocal(new Point(placed.x/sx,placed.y/sy),current.app.stage);
@@ -5180,9 +5203,19 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const origin=parent.toLocal(coord(d.startClientX,d.startClientY),current.app.stage);
       const point=parent.toLocal(coord(event.clientX,event.clientY),current.app.stage);
       const factor=1;
-      const candidateX=Math.max(0,Math.min(BOARD_W,d.startX+(point.x-origin.x)*factor));
-      const candidateY=Math.max(0,Math.min(BOARD_W,d.startY+(point.y-origin.y)*factor));
+      let candidateX=Math.max(0,Math.min(BOARD_W,d.startX+(point.x-origin.x)*factor));
+      let candidateY=Math.max(0,Math.min(BOARD_W,d.startY+(point.y-origin.y)*factor));
       const movedObject=currentState.current.objects.find(o=>o.id===d.id);
+      if(viewRef.current.kind==='versus'&&!d.visual.destroyed&&rect.width>0&&rect.height>0){
+        const sx=rect.width/current.app.screen.width,sy=rect.height/current.app.screen.height;
+        const from=d.visual.toGlobal(new Point(0,0)),goal=parent.toGlobal(new Point(candidateX,candidateY));
+        const radius=projectedRadius(d.visual,sx,sy);
+        const a=d.visual.toGlobal(new Point(TCG_MAT.cardWidth/2,0)),b=d.visual.toGlobal(new Point(0,TCG_MAT.cardHeight/2));
+        const footprint=d.card?Math.abs(a.y-from.y)*sy+Math.abs(b.y-from.y)*sy:radius;
+        const resisted=resistDuelWall(mount.current,d,{x:from.x*sx,y:from.y*sy},{x:goal.x*sx,y:goal.y*sy},footprint);
+        const local=parent.toLocal(new Point(resisted.x/sx,resisted.y/sy),current.app.stage);
+        candidateX=Math.max(0,Math.min(BOARD_W,local.x));candidateY=Math.max(0,Math.min(BOARD_W,local.y));
+      }
       if(movedObject?.tokenCoin||movedObject&&['die','miniature','marker','token'].includes(movedObject.kind)){
         const sx=rect.width/current.app.screen.width,
           sy=rect.height/current.app.screen.height;
@@ -6510,7 +6543,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" data-scoreboard={scoreboardOpen} role="group" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><button type="button" className="seneternal-minimap-grip" aria-label="Move minimap; Enter to dock above gold controls" title="Drag to move · double-click or hold to switch scores" aria-pressed={scoreboardOpen} style={{position:'absolute',top:3,left:3,zIndex:2,display:'grid',placeItems:'center',width:18,height:18,padding:0,border:0,borderRadius:3,background:'transparent',color:'#b59b70',cursor:'grab',touchAction:'none',pointerEvents:'auto'}}><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.75"/>))}</svg></button><div className="seneternal-minimap-content" data-scoreboard={scoreboardOpen}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/><div className="seneternal-scoreboard" role="table" aria-label="All player scores" aria-hidden={!scoreboardOpen}><div className="seneternal-scoreboard-grid" role="row" aria-label="All player scores">{Array.from({length:12},(_,s)=><div key={s} className={'seneternal-scoreboard-cell'+(s===seat?' is-local':!state.players.some(p=>p.seat===s)?' is-inactive':'')} title={(state.players.find(p=>p.seat===s)?.name??'P'+String(s+1).padStart(2,'0'))+': '+(state.playerScores?.[s]?.value??0)} role="cell"><span>P{String(s+1).padStart(2,'0')}</span><strong style={{'--score-font-width':Math.min(67,150/Math.max(1,String(state.playerScores?.[s]?.value??0).length))+'cqi'} as React.CSSProperties}>{state.playerScores?.[s]?.value??0}</strong></div>)}</div></div></div></div>,mount.current.parentElement)}
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore}
       isPresented={()=>{const host=mount.current;return !!host&&!suspendedRef.current&&host.dataset.scoreOrbsPresented==='true'&&!!host.dataset.sceneReady;}}
-      resolveMove={(s,from,to)=>{
+      resolveMove={(s,from,to,gesture)=>{
         const current=session.current;if(!current)return from;
         const node=scoreColliderNodes.get(current.board)?.get(s);if(!node||node.destroyed)return from;
         const anchor=tcgMatLocal(node.x,node.y,s);
@@ -6533,7 +6566,21 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           if(!duelLayers.current){const safe=containTablePoint({x,y},worldTableEdge,81);return tcgMatLocal(safe.x,safe.y,s);}
           return tcgMatLocal(x,y,s);
         };
-        return clampPoint(slideDrag(from,clampPoint(to),obstacles));
+        let target=clampPoint(to);
+        // Only the actual pointer gesture feels the wall. The explicit
+        // short home-snap sweep retains its existing solid collisions.
+        if(gesture&&viewRef.current.kind==='versus'&&node.parent){
+          const parent=node.parent,rect=tableCanvasRect(current.app.canvas);
+          const sx=rect.width/current.app.screen.width,sy=rect.height/current.app.screen.height;
+          if(sx>0&&sy>0){
+            const a=tcgMatWorld(from.x,from.y,s),b=tcgMatWorld(target.x,target.y,s),edge=tcgMatWorld(from.x,from.y+23,s);
+            const start=parent.toGlobal(new Point(a.x,a.y)),end=parent.toGlobal(new Point(b.x,b.y)),rim=parent.toGlobal(new Point(edge.x,edge.y));
+            const resisted=resistDuelWall(mount.current,gesture,{x:start.x*sx,y:start.y*sy},{x:end.x*sx,y:end.y*sy},Math.abs(rim.y-start.y)*sy);
+            const world=parent.toLocal(new Point(resisted.x/sx,resisted.y/sy),current.app.stage);
+            target=clampPoint(tcgMatLocal(world.x,world.y,s));
+          }
+        }
+        return clampPoint(slideDrag(from,target,obstacles));
       }}
       onPreview={p=>{scoreDragPreview.current=p;const current=session.current;if(current){const nodes=scoreColliderNodes.get(current.board);if(nodes)for(const [s,node] of nodes){const at=p?.seat===s?p:scoreLocalPosition(currentState.current.playerScores?.[s]),world=tcgMatWorld(at.x,at.y,s);node.position.set(world.x,world.y);}}staticDice3D.current?.sync(true);}}
       project={(s,p)=>{

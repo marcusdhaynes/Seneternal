@@ -98,3 +98,22 @@ export function leavingCoinSource(clone:DragPoint,source:DragPoint,cloneRadius:n
  return Math.hypot(clone.x-source.x,clone.y-source.y)<cloneRadius+sourceRadius+.001;
 }
 export const dieContactRadius=(sides:number)=>sides===2?13.4:sides===100?14:13.7;
+
+/** Per-gesture contact side prevents repeated identical pointer samples from
+ * creeping through the wall. The response is continuous, reversible, and
+ * exactly identity outside the small contact band. */
+export interface SoftWallContact {side?:-1|1}
+export function softWallDrag(from:DragPoint,target:DragPoint,centerY:number,halfDepth:number,footprint:number,pressure:number,contact:SoftWallContact):DragPoint{
+ if(![from.y,target.x,target.y,centerY,halfDepth,footprint,pressure].every(Number.isFinite)||halfDepth<=0||pressure<=0)return target;
+ const reach=halfDepth+Math.max(0,footprint);
+ if(contact.side===undefined||(from.y-centerY)*contact.side<-reach-.001)
+  contact.side=from.y>=centerY?1:-1;
+ const side=contact.side,entry=centerY+side*reach;
+ const penetration=(entry-target.y)*side;
+ const band=Math.min(pressure,reach*.8);
+ if(penetration<=0||penetration>=2*band)return target;
+ // Give the initial push 35% of normal travel, then smoothly recover
+ // the lag over the next few pixels. Never affect tangential motion.
+ const actual=penetration<=band?penetration*.35:band*.35+(penetration-band)*1.65;
+ return {x:target.x,y:entry-side*actual};
+}

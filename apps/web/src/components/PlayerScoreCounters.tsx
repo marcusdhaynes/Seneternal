@@ -5,7 +5,7 @@ import {TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
 
 type Point={x:number;y:number};
 type SurfacePoint=Point&{z?:number};
-type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:SurfacePoint)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void;isPresented:()=>boolean;resolveMove:(seat:number,from:Point,to:Point)=>Point};
+type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:SurfacePoint)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void;isPresented:()=>boolean;resolveMove:(seat:number,from:Point,to:Point,gesture?:object)=>Point};
 // The wooden plinth is 46 world units deep. Its inner edge must meet the
 // top edge of the mat exactly, without a gap or an overlapping footprint.
 export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-23};
@@ -84,12 +84,13 @@ export default function PlayerScoreCounters(props:Props){
   pending.current=null;
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
   const dx=initial.x-point.x,dy=initial.y-point.y,startX=e.clientX,startY=e.clientY;let moved=false;
+  const wallGesture={};
   drag.current={seat:s,point:initial};try{handle.setPointerCapture(id);}catch{}
   const move=(event:globalThis.PointerEvent)=>{
    if(event.pointerId!==id)return;event.preventDefault();event.stopPropagation();
    const p=latest.current.unproject(s,{x:event.clientX,y:event.clientY});if(!p)return;
    if(!moved&&Math.hypot(event.clientX-startX,event.clientY-startY)<4)return;
-   moved=true;suppressReset.current=true;drag.current={seat:s,point:latest.current.resolveMove(s,drag.current?.point??initial,{x:p.x+dx,y:p.y+dy})};latest.current.onPreview({seat:s,...drag.current.point});
+   moved=true;suppressReset.current=true;drag.current={seat:s,point:latest.current.resolveMove(s,drag.current?.point??initial,{x:p.x+dx,y:p.y+dy},wallGesture)};latest.current.onPreview({seat:s,...drag.current.point});
   };
   const cleanup=()=>{
    window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);window.removeEventListener('blur',cancel);
