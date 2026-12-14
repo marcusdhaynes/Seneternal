@@ -378,6 +378,8 @@ function label(text:string,size:number,color:number,weight:'normal'|'bold'='norm
  * readability against walnut grain, felt, coin rims and every dice finish. */
 function drawerLabel(text:string,size=8.8){
   const t=label(text,size,0xffedbe,'bold');
+  // Preserve engraving dimensions; allocate more glyph samples before the lens.
+  t.resolution=6;
   t.style.stroke={color:0x11150f,width:2.2,join:'round'};
   t.style.dropShadow={color:0x070906,alpha:.98,blur:2.2,distance:1.1,angle:Math.PI/2};
   t.style.letterSpacing=.25;
@@ -3013,7 +3015,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const p=tableStagePoint(app,x,y);point.x=p.x;point.y=p.y;
       };
       session.current={app,scene,board};setReady(true);
-      let lastWidth=0,lastHeight=0;
+      let lastWidth=0,lastHeight=0,lastRasterResolution=app.renderer.resolution;
       const normalizeFixedControls=()=>{
         const host=mount.current;
         if(!host||!app.canvas.isConnected)return;
@@ -3086,10 +3088,15 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const rescale=()=>{
         if(!mount.current)return;
         const w=Math.max(100,mount.current.clientWidth),h=Math.max(100,mount.current.clientHeight);
-        // Zoom and pan never resize the GPU framebuffer. Resizing is only
-        // necessary when the actual viewport dimensions have changed.
-        if(w!==lastWidth||h!==lastHeight){
-          app.renderer.resize(w,h);lastWidth=w;lastHeight=h;
+        // The locked duel magnifies its source raster before presenting it.
+        // Supersample that source only, with a fixed pixel budget to avoid
+        // penalizing ordinary overhead play or enormous desktop windows.
+        const normalResolution=Math.min(window.devicePixelRatio||1,2);
+        const rasterResolution=viewRef.current.kind==='versus'
+          ?Math.max(normalResolution,Math.min(3,normalResolution*2,Math.sqrt(8_000_000/(w*h))))
+          :normalResolution;
+        if(w!==lastWidth||h!==lastHeight||Math.abs(lastRasterResolution-rasterResolution)>.001){
+          app.renderer.resize(w,h,rasterResolution);lastWidth=w;lastHeight=h;lastRasterResolution=rasterResolution;
           setViewport(previous=>previous.width===w&&previous.height===h
             ?previous:{width:w,height:h});
         }
@@ -6504,7 +6511,13 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const node=scoreColliderNodes.get(current.board)?.get(s);if(!node||node.destroyed)return from;
         const anchor=tcgMatLocal(node.x,node.y,s);
         const rects=visibleBookColliders(current.board,1,1,node,node);
-        const obstacles:DragObstacle[]=rects.map(b=>({left:b.left+anchor.x-71,right:b.right+anchor.x+71,top:b.top+anchor.y-40,bottom:b.bottom+anchor.y+40,radius:.01}));
+        // Flat card piles touch the wooden plinth, not the elevated orb.
+        // Using the orb's full depth here blocked the home anchor when
+        // cards occupied PLAY 03, despite no physical intersection.
+        const obstacles:DragObstacle[]=rects.map(b=>{
+          const depth=b.height!==undefined&&b.height<=20?23:40;
+          return {left:b.left+anchor.x-71,right:b.right+anchor.x+71,top:b.top+anchor.y-depth,bottom:b.bottom+anchor.y+depth,radius:.01};
+        });
         for(const piece of visuals.current.values()){
           if(piece.destroyed||!piece.visible)continue;
           const at=node.toLocal(piece.toGlobal(new Point(0,0))),unit=node.toLocal(piece.toGlobal(new Point(1,0)));

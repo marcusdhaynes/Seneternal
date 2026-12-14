@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
+import {isScoreHomeDrop} from '../lib/scoreOrbDimensions';
 import {TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
 
 type Point={x:number;y:number};
@@ -12,9 +13,7 @@ export function scoreLocalPosition(score:{x?:number;y?:number}|undefined):Point{
  const x=score?.x??SCORE_ANCHOR.x,y=score?.y??SCORE_ANCHOR.y;
  return {x,y};
 }
-// Snap only on release, within a tiny world-space radius of home.
-const SCORE_SNAP_RADIUS=12;
-const nearHome=(p:Point)=>Math.hypot(p.x-SCORE_ANCHOR.x,p.y-SCORE_ANCHOR.y)<=SCORE_SNAP_RADIUS;
+// The home magnet is evaluated only on pointer release.
 export default function PlayerScoreCounters(props:Props){
  const latest=useRef(props);latest.current=props;
  const refs=useRef(new Map<number,HTMLDivElement>()),drag=useRef<{seat:number;point:Point}|null>(null);
@@ -104,9 +103,16 @@ export default function PlayerScoreCounters(props:Props){
    move(event);
    let point=drag.current?.point;
    const raw=latest.current.unproject(s,{x:event.clientX,y:event.clientY});
-   if(moved&&point&&raw&&nearHome({x:raw.x+dx,y:raw.y+dy})&&nearHome(point)){
-    const snapped=latest.current.resolveMove(s,point,SCORE_ANCHOR);
-    if(Math.hypot(snapped.x-SCORE_ANCHOR.x,snapped.y-SCORE_ANCHOR.y)<.01)point=SCORE_ANCHOR;
+   if(moved&&point&&raw){
+    const desired={x:raw.x+dx,y:raw.y+dy};
+    const near=(p:Point)=>isScoreHomeDrop(p,SCORE_ANCHOR,q=>latest.current.project(s,q));
+    // Collision-adjusted positions may be a few pixels off the pointer.
+    // Accept either close candidate, but never jump across a distant
+    // blocker: the final short sweep must actually reach the anchor.
+    if((near(desired)||near(point))&&Math.hypot(point.x-SCORE_ANCHOR.x,point.y-SCORE_ANCHOR.y)<=48){
+     const snapped=latest.current.resolveMove(s,point,SCORE_ANCHOR);
+     if(Math.hypot(snapped.x-SCORE_ANCHOR.x,snapped.y-SCORE_ANCHOR.y)<.01)point=SCORE_ANCHOR;
+    }
    }
    cleanup();
    if(moved&&point){

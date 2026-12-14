@@ -27,7 +27,7 @@ function rng(seed:number){
   return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
 }
 function canvasOf(w:number,h:number,render:(ctx:CanvasRenderingContext2D)=>void):HTMLCanvasElement{
-  const c=document.createElement('canvas'),pixelScale=3;
+  const c=document.createElement('canvas'),pixelScale=Math.min(5,3072/Math.max(w,h));
   c.width=Math.ceil(w*pixelScale);c.height=Math.ceil(h*pixelScale);
   const ctx=c.getContext('2d');
   if(ctx){ctx.setTransform(pixelScale,0,0,pixelScale,0,0);
@@ -139,7 +139,7 @@ export function createDrawerBody(
 
 /** Furniture pull: a sculpted wood tongue with an inset, aged-metal grip.
  * Its origin is the drawer's actual outer wall, not the center of a badge.
- * Cached at 3x density with the same material palette and grain as the tray. */
+ * Cached at up to 5x density with the same material palette and grain as the tray. */
 export const DRAWER_PULL_WIDTH=37;
 export const DRAWER_PULL_HEIGHT=52;
 export const DRAWER_PULL_ROOT=8;

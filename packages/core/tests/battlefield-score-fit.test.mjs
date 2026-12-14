@@ -18,17 +18,29 @@ function measure(w,h,m,equalSides=false){
 test('foreground-biased duel fits complete mats and counter backs touch the stone wall',()=>{
  // Five supplied reference aspect ratios, plus desktop, portrait phone,
  // landscape phone and ultrawide. Ten nearby viewport passes per case.
- const sizes=[[738,414],[399,300],[480,360],[1408,1056],[1000,597],[1280,900],[1920,1080],[957,672],[1410,1008],[390,844],[844,390],[3440,1440],[320,568]];
+ const sizes=[[725,407],[638,480],[960,720],[738,414],[399,300],[480,360],[1408,1056],[1000,597],[1280,900],[1920,1080],[957,672],[1410,1008],[390,844],[844,390],[3440,1440],[320,568]];
  for(let pass=0;pass<10;pass++)for(const [width,height] of sizes){
   const w=width+pass*3,h=height+pass*2;
   const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,true);
   const [own,enemy]=layout.mats,a=measure(w,h,own,true),b=measure(w,h,enemy,true);
   const projection=makeLockedBattleProjection(w,h,true);
   assert.equal(projection.pose.yaw,0);assert.ok(projection.pose.tilt>.65&&projection.pose.tilt<.85);
-  assert.ok(own.scale>enemy.scale&&enemy.scale>0,'Do not enlarge the opponent to cancel perspective');
-  assert.ok(Math.abs((a.bottom-a.top)/(b.bottom-b.top)-1.5)<.001,'Foreground field must be 50% taller');
+  assert.ok(own.scale>0&&Math.abs(own.scale-enemy.scale)<1e-9,'Mats share one physical width, not independent perspective compensation');
+  assert.ok((a.bottom-a.top)/(b.bottom-b.top)>1.15,'Foreground field must appear taller through genuine perspective');
   const visibleWidth=m=>projectTablePoint3D(projection,m.x+TCG_MAT_WIDTH*m.scale/2,m.y,0).x-projectTablePoint3D(projection,m.x-TCG_MAT_WIDTH*m.scale/2,m.y,0).x;
-  assert.ok(visibleWidth(own)/visibleWidth(enemy)>1.25,'Foreground must also be visibly wider');
+  assert.ok(visibleWidth(own)/visibleWidth(enemy)>1.05,'Foreground must also be visibly wider');
+  const edge=(m,side,end)=>projectTablePoint3D(projection,m.x+side*TCG_MAT_WIDTH*m.scale/2,m.y+end*TCG_MAT_HEIGHT*m.scale/2,0);
+  // All four longitudinal edge segments must share the same vanishing
+  // point, far behind the opponent, exactly as a continuous duel table.
+  const vanishing=(m)=>{
+   const a=edge(m,-1,-1),b=edge(m,-1,1),c=edge(m,1,-1),d=edge(m,1,1);
+   const k=(b.x-a.x)/(b.y-a.y),j=(d.x-c.x)/(d.y-c.y);
+   const y=(c.x-a.x+k*a.y-j*c.y)/(k-j);
+   return {x:a.x+k*(y-a.y),y};
+  };
+  const v=vanishing(own),u=vanishing(enemy);
+  assert.ok(Math.hypot(v.x-u.x,v.y-u.y)<.001);
+  assert.ok(Math.abs(v.x-w/2)<.001&&v.y<-h&&v.y>-3*h);
   assert.ok(layout.dividerY<h/2,'Divider must sit above screen midpoint');
   assert.ok(Math.abs(own.y-(TCG_MAT_HEIGHT/2+2*SCORE_PLINTH_HALF_DEPTH)*own.scale-layout.dividerPlaneY-DUEL_WALL_DEPTH/2)<.001);
   assert.ok(Math.abs(layout.dividerPlaneY-DUEL_WALL_DEPTH/2-enemy.y-(TCG_MAT_HEIGHT/2+2*SCORE_PLINTH_HALF_DEPTH)*enemy.scale)<.001);

@@ -26,7 +26,7 @@ test('stitched binding and sheen are shared baked textures, preserving custom im
   assert.match(materials,/playmatEdgeCache\.get\(key\)/);
   assert.match(materials,/playmatGlossTexture\(\)/);
   const cloth=read('lib/playmatCloth.ts');
-  assert.match(cloth,/binding\?Math.min\(3\.5,2048\/Math.max\(w,h\)\)/);
+  assert.match(cloth,/binding\?Math.min\(5,3072\/Math.max\(w,h\)\)/);
   assert.match(cloth,/paintStrand\(start\+\.09,end-\.09,phase\+Math.PI,true\)/);
   assert.match(cloth,/Math.sin\(d\/pitch\*TAU\+phase\)/);
 });

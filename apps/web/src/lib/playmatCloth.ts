@@ -41,7 +41,7 @@ export function playmatWeaveCanvas():HTMLCanvasElement{
  * Transparent center leaves custom artwork, printed cloth and labels intact.
  */
 export function playmatEdgeCanvas(w:number,h:number,r:number,binding:boolean):HTMLCanvasElement{
-  const scale=binding?Math.min(3.5,2048/Math.max(w,h)):Math.min(2,768/Math.max(w,h));
+  const scale=binding?Math.min(5,3072/Math.max(w,h)):Math.min(3,1024/Math.max(w,h));
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.ceil(w*scale));canvas.height=Math.max(1,Math.ceil(h*scale));
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Playmat edge unavailable');

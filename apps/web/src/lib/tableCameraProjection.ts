@@ -167,7 +167,8 @@ export function makeLockedBattleProjection(width:number,height:number,equalSides
  // the SOURCE Pixi viewport cover the complete destination viewport:
  // fitting only projected corners otherwise clips the unrendered edges.
  // This does not zoom the gameplay view: the paired mat fit compensates.
- const tilt=equalSides?.72:.46,distance=Math.max(1,height)*2.6;
+ const tilt=equalSides?.78:.46;
+ const distance=equalSides?Math.max(1,height*.85,Math.min(height*1.35,width*1.5)):Math.max(1,height)*2.6;
  const focalLength=equalSides
   ?distance*(1+Math.sin(tilt)*height/(2*distance))/Math.cos(tilt)*1.12
   :distance*(1-Math.sin(tilt)*height/(2*distance))*.985;
