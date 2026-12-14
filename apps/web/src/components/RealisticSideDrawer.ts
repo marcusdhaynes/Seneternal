@@ -143,8 +143,10 @@ export function createDrawerBody(
 export const DRAWER_PULL_WIDTH=37;
 export const DRAWER_PULL_HEIGHT=52;
 export const DRAWER_PULL_ROOT=8;
-export function createDrawerPull(finish:string,side:-1|1,closed:boolean):Sprite{
- const key=['drawer-pull-v2',finish,closed?'out':'in'].join(':');
+export function createDrawerPull(finish:string,side:-1|1,closed:boolean,oppositionRelief=false):Sprite{
+ // Isolate the relief variant in the existing cache. The ordinary view
+ // still uses the exact original texture, including its original key.
+ const key=['drawer-pull-v2',finish,closed?'out':'in',...(oppositionRelief?['opposition-relief-v1']:[])].join(':');
  let texture=textureCache.get(key);
  if(!texture){
   const p=drawerPalette(finish),random=rng(79241+finish.length*753);
@@ -163,6 +165,20 @@ export function createDrawerPull(finish:string,side:-1|1,closed:boolean):Sprite{
    };
    ctx.save();ctx.shadowColor='#040706d9';ctx.shadowBlur=3;ctx.shadowOffsetX=1.5;ctx.shadowOffsetY=2.3;
    shape();ctx.fillStyle=p.deep;ctx.fill();ctx.restore();
+   if(oppositionRelief){
+    // Extrude the approved contour down into the existing shadow area.
+    // Only the exposed underside is visible: the original face is painted
+    // over it at its unchanged coordinates. No new hit target or artwork.
+    ctx.save();
+    const underside=ctx.createLinearGradient(3,7,32,50);
+    underside.addColorStop(0,p.base);underside.addColorStop(.45,p.grain);
+    underside.addColorStop(.8,p.deep);underside.addColorStop(1,p.deep);
+    for(let step=10;step>=1;step--){
+     ctx.save();ctx.translate(.055*step,.24*step);shape();
+     ctx.fillStyle=underside;ctx.fill();ctx.restore();
+    }
+    ctx.restore();
+   }
    const grain=ctx.createLinearGradient(0,4,30,48);
    grain.addColorStop(0,p.deep);grain.addColorStop(.15,p.highlight);grain.addColorStop(.35,p.base);grain.addColorStop(.72,p.base);grain.addColorStop(1,p.deep);
    shape();ctx.fillStyle=grain;ctx.fill();
@@ -175,6 +191,21 @@ export function createDrawerPull(finish:string,side:-1|1,closed:boolean):Sprite{
    ctx.restore();
    shape(.9);ctx.strokeStyle=p.deep;ctx.lineWidth=1.25;ctx.stroke();
    shape(2.1);ctx.strokeStyle=p.highlight+'a8';ctx.lineWidth=.72;ctx.stroke();
+   if(oppositionRelief){
+    // A narrow lighting pass within the approved outer contour produces
+    // rounded wooden shoulders and contact occlusion at the mounting root.
+    // The metal plate, grain, chevrons and fasteners below remain unchanged.
+    ctx.save();shape();ctx.clip();
+    const bevel=ctx.createLinearGradient(3,5,32,47);
+    bevel.addColorStop(0,p.highlight+'b0');bevel.addColorStop(.26,p.highlight+'42');
+    bevel.addColorStop(.52,p.base+'00');bevel.addColorStop(.75,p.deep+'80');
+    bevel.addColorStop(1,p.deep+'e0');
+    shape(.65);ctx.lineWidth=1.1;ctx.strokeStyle=bevel;ctx.stroke();
+    const rootShade=ctx.createLinearGradient(1,0,9,0);
+    rootShade.addColorStop(0,p.deep+'96');rootShade.addColorStop(.55,p.deep+'32');rootShade.addColorStop(1,p.deep+'00');
+    ctx.fillStyle=rootShade;ctx.fillRect(1,5,8,42);
+    ctx.restore();
+   }
    // Recessed patinated-brass finger plate, physically embedded in wood.
    const metal=ctx.createLinearGradient(13,14,29,39);
    metal.addColorStop(0,p.hardwareDark);metal.addColorStop(.16,p.hardware);metal.addColorStop(.40,p.hardwareDark);metal.addColorStop(.67,p.hardwareDark);metal.addColorStop(.87,p.hardware);metal.addColorStop(1,p.deep);

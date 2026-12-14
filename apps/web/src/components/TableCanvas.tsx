@@ -912,9 +912,10 @@ function drawTcgMats(
           const pull=new Container();pull.label='seneternal-drawer-pull';
           pull.position.set(bodyOuterX-side*5,cy);
           const closed=side===-1?drawerState.left:drawerState.right;
-          const face=createDrawerPull(woodFinish,side as -1|1,closed);
+          const oppositionRelief=duel&&!castleActive;
+          const face=createDrawerPull(woodFinish,side as -1|1,closed,oppositionRelief);
           pull.addChild(face);
-          pull.on('drawer-state',(nextClosed:boolean)=>{const next=createDrawerPull(woodFinish,side as -1|1,nextClosed);face.texture=next.texture;next.destroy();});
+          pull.on('drawer-state',(nextClosed:boolean)=>{const next=createDrawerPull(woodFinish,side as -1|1,nextClosed,oppositionRelief);face.texture=next.texture;next.destroy();});
           pull.hitArea=new Rectangle(side===1?-DRAWER_PULL_ROOT:-(DRAWER_PULL_WIDTH-DRAWER_PULL_ROOT),-DRAWER_PULL_HEIGHT/2,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT);
           pull.eventMode='static';pull.cursor='pointer';
           pull.on('pointerover',()=>{face.tint=0xfff2dd;});
