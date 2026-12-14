@@ -8,12 +8,13 @@ export const SCORE_PLINTH_HALF_DEPTH=23;
 export const DUEL_WALL_DEPTH=16;
 export const DUEL_WALL_HEIGHT=20;
 
-/** A small, zoom-aware magnet, bounded in both physical and screen space.
- * At distant viewpoints the world cap prevents long-distance snapping. */
-export function isScoreHomeDrop(point:{x:number;y:number},home:{x:number;y:number},project:(p:{x:number;y:number})=>{x:number;y:number}|null):boolean{
- const distance=Math.hypot(point.x-home.x,point.y-home.y);
- if(!Number.isFinite(distance)||distance>48)return false;
- if(distance<=24)return true;
+/** Docking uses the actual projected counter center plus a bounded
+ * physical ellipse. A retained magnet has a slightly wider exit zone
+ * to avoid jitter at the edge while the pointer is held. */
+export function isScoreHomeDrop(point:{x:number;y:number},home:{x:number;y:number},project:(p:{x:number;y:number})=>{x:number;y:number}|null,retained=false):boolean{
+ const dx=point.x-home.x,dy=point.y-home.y,factor=retained?1.25:1;
+ if(!Number.isFinite(dx)||!Number.isFinite(dy)||Math.hypot(dx/(104*factor),dy/(80*factor))>1)return false;
+ if(Math.hypot(dx,dy)<=36*factor)return true;
  const a=project(point),b=project(home);
- return !!a&&!!b&&Math.hypot(a.x-b.x,a.y-b.y)<=22;
+ return !!a&&!!b&&Math.hypot(a.x-b.x,a.y-b.y)<=46*factor;
 }

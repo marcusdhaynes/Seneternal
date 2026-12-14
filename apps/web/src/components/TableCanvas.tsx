@@ -516,12 +516,12 @@ function deckboxDropAt(root:Container,point:Point):Container|null{
 }
 const physicalPileColliders=new WeakSet<Container>();
 const scoreColliderNodes=new WeakMap<Container,Map<number,Container>>();
-function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container):{left:number;top:number;right:number;bottom:number;height?:number}[]{
+function visibleBookColliders(root:Container,sx:number,sy:number,exclude?:Container,relativeTo?:Container,plinthOnly=false):{left:number;top:number;right:number;bottom:number;height?:number}[]{
   const colliders:{left:number;top:number;right:number;bottom:number;height?:number}[]=[];
   const visit=(node:Container)=>{
     if(!node.visible||node===exclude)return;
     if((node.label==='seneternal-physical-book'||node.label==='seneternal-drawer-deckbox'||node.label==='seneternal-score-collider'||physicalPileColliders.has(node))&&node.hitArea instanceof Rectangle){
-      const hit=bookSolidBounds.get(node)??node.hitArea;
+      const hit=plinthOnly&&node.label==='seneternal-score-collider'?new Rectangle(-71,-23,142,46):bookSolidBounds.get(node)??node.hitArea;
       let left=hit.x,right=hit.x+hit.width;
       // A docked book is stencil-clipped when the drawer retracts.
       // Clip collision bounds by the same exposed local edge.
@@ -1310,7 +1310,7 @@ function resistDuelWall(host:HTMLElement|null,gesture:object,from:{x:number;y:nu
  const center=Number(host.dataset.battleWallY),zoom=Number(host.dataset.battleWallZoom)||1;
  let contact=duelWallContacts.get(gesture);
  if(!contact){contact={};duelWallContacts.set(gesture,contact);}
- return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.min(14,8*zoom),contact);
+ return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.max(14,Math.min(30,22*zoom)),contact);
 }
 function makeDuelSeatLayers(
   board:Container,viewerSeat:number,opponentSeat:number|null,
@@ -6549,19 +6549,22 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const current=session.current;if(!current)return from;
         const node=scoreColliderNodes.get(current.board)?.get(s);if(!node||node.destroyed)return from;
         const anchor=tcgMatLocal(node.x,node.y,s);
-        const rects=visibleBookColliders(current.board,1,1,node,node);
+        const docking=gesture===undefined;
+        const rects=visibleBookColliders(current.board,1,1,node,node,docking);
         // Flat card piles touch the wooden plinth, not the elevated orb.
         // Using the orb's full depth here blocked the home anchor when
         // cards occupied PLAY 03, despite no physical intersection.
         const obstacles:DragObstacle[]=rects.map(b=>{
-          const depth=b.height!==undefined&&b.height<=20?23:40;
-          return {left:b.left+anchor.x-71,right:b.right+anchor.x+71,top:b.top+anchor.y-depth,bottom:b.bottom+anchor.y+depth,radius:.01};
+          const depth=docking||b.height!==undefined&&b.height<=20?23:40;
+          // At a dock, tangent plinth/board edges are contact, not overlap.
+          const tolerance=docking?.75:0;
+          return {left:b.left+anchor.x-71+tolerance,right:b.right+anchor.x+71-tolerance,top:b.top+anchor.y-depth+tolerance,bottom:b.bottom+anchor.y+depth-tolerance,radius:.01};
         });
         for(const piece of visuals.current.values()){
           if(piece.destroyed||!piece.visible)continue;
           const at=node.toLocal(piece.toGlobal(new Point(0,0))),unit=node.toLocal(piece.toGlobal(new Point(1,0)));
           const radius=solidRadius(piece)*Math.hypot(unit.x-at.x,unit.y-at.y);
-          if(radius>0)obstacles.push(bookAgainstDie({x:at.x+anchor.x,y:at.y+anchor.y},radius,71,40));
+          if(radius>0)obstacles.push(bookAgainstDie({x:at.x+anchor.x,y:at.y+anchor.y},radius,71,docking?23:40));
         }
         const clampPoint=(p:{x:number;y:number})=>{
           const world=tcgMatWorld(p.x,p.y,s),x=Math.max(75,Math.min(BOARD_W-75,world.x)),y=Math.max(75,Math.min(BOARD_W-75,world.y));
@@ -6569,6 +6572,11 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           return tcgMatLocal(x,y,s);
         };
         let target=clampPoint(to);
+        // The magnet is a docking operation, not a free-drag sweep. A
+        // clear destination can accept a short snap even if the ordinary
+        // path skimmed a pile or the opposite counter. Never dock into an
+        // occupied physical plinth footprint.
+        if(docking)return obstacles.some(o=>overlapsDragObstacle(target,o))?from:target;
         // Only the actual pointer gesture feels the wall. The explicit
         // short home-snap sweep retains its existing solid collisions.
         if(gesture&&viewRef.current.kind==='versus'&&node.parent){

@@ -13,7 +13,7 @@ export function scoreLocalPosition(score:{x?:number;y?:number}|undefined):Point{
  const x=score?.x??SCORE_ANCHOR.x,y=score?.y??SCORE_ANCHOR.y;
  return {x,y};
 }
-// The home magnet is evaluated only on pointer release.
+// The home magnet engages while dragging and persists on release.
 export default function PlayerScoreCounters(props:Props){
  const latest=useRef(props);latest.current=props;
  const refs=useRef(new Map<number,HTMLDivElement>()),drag=useRef<{seat:number;point:Point}|null>(null);
@@ -84,13 +84,19 @@ export default function PlayerScoreCounters(props:Props){
   pending.current=null;
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
   const dx=initial.x-point.x,dy=initial.y-point.y,startX=e.clientX,startY=e.clientY;let moved=false;
-  const wallGesture={};
+  const wallGesture={};let docked=false;
   drag.current={seat:s,point:initial};try{handle.setPointerCapture(id);}catch{}
   const move=(event:globalThis.PointerEvent)=>{
    if(event.pointerId!==id)return;event.preventDefault();event.stopPropagation();
    const p=latest.current.unproject(s,{x:event.clientX,y:event.clientY});if(!p)return;
    if(!moved&&Math.hypot(event.clientX-startX,event.clientY-startY)<4)return;
-   moved=true;suppressReset.current=true;drag.current={seat:s,point:latest.current.resolveMove(s,drag.current?.point??initial,{x:p.x+dx,y:p.y+dy},wallGesture)};latest.current.onPreview({seat:s,...drag.current.point});
+   moved=true;suppressReset.current=true;
+   const desired={x:p.x+dx,y:p.y+dy},from=drag.current?.point??initial;
+   const near=isScoreHomeDrop(desired,SCORE_ANCHOR,q=>latest.current.project(s,{...q,z:89}),docked);
+   const snapped=near?latest.current.resolveMove(s,from,SCORE_ANCHOR):null;
+   docked=!!snapped&&Math.hypot(snapped.x-SCORE_ANCHOR.x,snapped.y-SCORE_ANCHOR.y)<.01;
+   const next=docked?SCORE_ANCHOR:latest.current.resolveMove(s,from,desired,wallGesture);
+   drag.current={seat:s,point:next};latest.current.onPreview({seat:s,...next});
   };
   const cleanup=()=>{
    window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);window.removeEventListener('blur',cancel);
@@ -102,19 +108,7 @@ export default function PlayerScoreCounters(props:Props){
    if(event.pointerId!==id)return;
    if(event.type!=='pointerup'){cancel();return;}
    move(event);
-   let point=drag.current?.point;
-   const raw=latest.current.unproject(s,{x:event.clientX,y:event.clientY});
-   if(moved&&point&&raw){
-    const desired={x:raw.x+dx,y:raw.y+dy};
-    const near=(p:Point)=>isScoreHomeDrop(p,SCORE_ANCHOR,q=>latest.current.project(s,q));
-    // Collision-adjusted positions may be a few pixels off the pointer.
-    // Accept either close candidate, but never jump across a distant
-    // blocker: the final short sweep must actually reach the anchor.
-    if((near(desired)||near(point))&&Math.hypot(point.x-SCORE_ANCHOR.x,point.y-SCORE_ANCHOR.y)<=48){
-     const snapped=latest.current.resolveMove(s,point,SCORE_ANCHOR);
-     if(Math.hypot(snapped.x-SCORE_ANCHOR.x,snapped.y-SCORE_ANCHOR.y)<.01)point=SCORE_ANCHOR;
-    }
-   }
+   const point=drag.current?.point;
    cleanup();
    if(moved&&point){
     pending.current={seat:s,point,prior,expires:performance.now()+5000};
@@ -136,7 +130,7 @@ export default function PlayerScoreCounters(props:Props){
   {[props.seat].map(s=>{
    const local=s===props.seat,editable=local&&!props.readonly;if(!editable)return null;
    return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
-    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Drag the score counter anywhere on the tabletop; release very close to its home to snap" onPointerDown={start}/>
+    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Drag the score counter anywhere on the tabletop; drag near its top-center home to snap" onPointerDown={start}/>
     {editable&&<div className="seneternal-score-buttons">
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>

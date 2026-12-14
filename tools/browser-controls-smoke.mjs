@@ -503,9 +503,9 @@ try{
  const movedPointer={x:movedGrip.x+movedGrip.width/2,y:movedGrip.y+movedGrip.height/2};
  await handPage.mouse.move(movedPointer.x,movedPointer.y);
  assert.ok(await handPage.evaluate(({x,y})=>document.elementFromPoint(x,y)===document.querySelector('[data-score-tab="reset"]'),movedPointer),'Return drag must grab the same settled reset plaque');
- await handPage.mouse.down();await handPage.mouse.move(homePointer.x,homePointer.y,{steps:8});await handPage.mouse.up();
+ await handPage.mouse.down();await handPage.mouse.move(homePointer.x+28,homePointer.y+8,{steps:8});await handPage.mouse.up();
  await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.x===0&&p?.y===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});
- console.log('PASS: score counter snaps exactly to home only when dropped nearby');
+ console.log('PASS: score counter snaps exactly to home from a deliberately off-center drop');
  // The score controls are HTML overlays within the tabletop host; verify wheel gestures
  // on its real control surface also reach the tabletop camera.
  const plusRect=await scorePlus.boundingBox();assert.ok(plusRect);
@@ -595,6 +595,39 @@ try{
  const dividerAfter=await readWall();
  for(const key of ['planeX','planeY','zoom','x','y','localY'])assert.ok(Math.abs(dividerAfter[key]-dividerBefore[key])<.01,'Divider must return to exact fitted '+key+': '+JSON.stringify({dividerBefore,dividerAfter}));
  console.log('PASS: opposing view zooms inward and stops exactly at the fitted floor');
+ // Exercise the actual projected score grip in opposition, not merely
+ // an exact drop in the overhead self view.
+ const duelGrip=await scoreReset.boundingBox();assert.ok(duelGrip);
+ const duelHome={x:duelGrip.x+duelGrip.width/2,y:duelGrip.y+duelGrip.height/2};
+ await handPage.mouse.move(duelHome.x,duelHome.y);
+ assert.ok(await handPage.evaluate(({x,y})=>document.elementFromPoint(x,y)===document.querySelector('[data-score-tab="reset"]'),duelHome),'Opposition score grip must be exposed');
+ await handPage.mouse.down();await handPage.mouse.move(duelHome.x+135,duelHome.y,{steps:8});await handPage.mouse.up();
+ await handPage.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]?.x??0)>104,null,{timeout:scoreActionTimeout,polling:150});
+ await handPage.waitForFunction(({x})=>{const n=document.querySelector('[data-score-tab="reset"]'),b=n?.getBoundingClientRect();return b&&Math.abs(b.x+b.width/2-x)>80&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===n;},duelHome,{timeout:scoreActionTimeout,polling:150});
+ const duelMoved=await scoreReset.boundingBox();assert.ok(duelMoved);
+ await handPage.mouse.move(duelMoved.x+duelMoved.width/2,duelMoved.y+duelMoved.height/2);
+ await handPage.mouse.down();await handPage.mouse.move(duelHome.x+18,duelHome.y+5,{steps:8});await handPage.mouse.up();
+ await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.x===0&&p?.y===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});
+ console.log('PASS: actual opposition-view counter docks at top center from a nearby off-center drop');
+ // Verify contact with a real card, including a pointer event that leaps
+ // over the entire wall. Inspect live artwork before releasing the card.
+ const wallCard=await tableCard.boundingBox();assert.ok(wallCard);
+ const start={x:wallCard.x+wallCard.width/2,y:wallCard.y+wallCard.height/2};
+ const hb=await host.boundingBox();assert.ok(hb);
+ const wallY=hb.y+dividerAfter.y;
+ assert.ok(start.y>wallY+25,'Wall-crossing fixture must start on the near mat');
+ await handPage.mouse.move(start.x,start.y);await handPage.mouse.down();
+ await handPage.mouse.move(start.x,wallY-45);
+ await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.draggingCardId==='hand-smoke-card',null,{timeout:scoreActionTimeout,polling:150});
+ await handPage.waitForFunction(y=>{const b=document.querySelector('img[data-game-card-id="hand-smoke-card"]')?.getBoundingClientRect();return b&&b.y+b.height/2>y-10&&b.y+b.height/2<y+100;},wallY,{timeout:scoreActionTimeout,polling:150});
+ await handPage.mouse.move(start.x,wallY-105);
+ await handPage.waitForFunction(y=>{const b=document.querySelector('img[data-game-card-id="hand-smoke-card"]')?.getBoundingClientRect();return b&&b.y+b.height/2<y-35;},wallY,{timeout:scoreActionTimeout,polling:150});
+ // Reverse across the soft detent, then restore the starting point.
+ await handPage.mouse.move(start.x,start.y);
+ await handPage.mouse.move(start.x,Math.min(hb.y+hb.height-20,start.y+35));
+ await handPage.mouse.move(start.x,start.y);
+ await handPage.mouse.up();
+ console.log('PASS: real card meets resistance on a skipped-wall pointer sample and crosses on continued movement');
  await handPage.locator('.focus-current').click();
  await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
  await settleCamera('self');await overview();

@@ -99,21 +99,38 @@ export function leavingCoinSource(clone:DragPoint,source:DragPoint,cloneRadius:n
 }
 export const dieContactRadius=(sides:number)=>sides===2?13.4:sides===100?14:13.7;
 
-/** Per-gesture contact side prevents repeated identical pointer samples from
- * creeping through the wall. The response is continuous, reversible, and
- * exactly identity outside the small contact band. */
-export interface SoftWallContact {side?:-1|1}
+/** A soft detent on the physical wall, with swept entry detection. A
+ * fast pointer sample cannot skip contact, and stationary samples do
+ * not push through. Continued normal movement releases the detent. */
+export interface SoftWallContact {side?:-1|1;hit?:boolean;firstDepth?:number;passed?:boolean}
 export function softWallDrag(from:DragPoint,target:DragPoint,centerY:number,halfDepth:number,footprint:number,pressure:number,contact:SoftWallContact):DragPoint{
  if(![from.y,target.x,target.y,centerY,halfDepth,footprint,pressure].every(Number.isFinite)||halfDepth<=0||pressure<=0)return target;
  const reach=halfDepth+Math.max(0,footprint);
- if(contact.side===undefined||(from.y-centerY)*contact.side<-reach-.001)
+ if(contact.side===undefined||(from.y-centerY)*contact.side<-reach-.001){
   contact.side=from.y>=centerY?1:-1;
+  contact.hit=false;contact.firstDepth=undefined;contact.passed=false;
+ }
  const side=contact.side,entry=centerY+side*reach;
  const penetration=(entry-target.y)*side;
- const band=Math.min(pressure,reach*.8);
- if(penetration<=0||penetration>=2*band)return target;
- // Give the initial push 35% of normal travel, then smoothly recover
- // the lag over the next few pixels. Never affect tangential motion.
- const actual=penetration<=band?penetration*.35:band*.35+(penetration-band)*1.65;
+ if(penetration<=0){contact.hit=false;contact.firstDepth=undefined;contact.passed=false;return target;}
+ if(contact.passed)return target;
+ // A drag that starts inside the wall should be allowed to leave its
+ // original side, without a sudden jump backwards to the contact face.
+ const startingDepth=Math.max(0,(entry-from.y)*side);
+ if(!contact.hit){
+  if(startingDepth>0&&penetration<=startingDepth)return target;
+  contact.hit=true;contact.firstDepth=Math.max(startingDepth,penetration);
+  const actual=Math.max(startingDepth,Math.min(pressure*.12,penetration*.12));
+  return {x:target.x,y:entry-side*actual};
+ }
+ const first=contact.firstDepth??0;
+ const extra=Math.max(0,penetration-first);
+ if(Math.abs(penetration-first)<1e-9)return {x:target.x,y:from.y};
+ const threshold=pressure+Math.min(first,pressure)*.25;
+ // Even if the pointer jumped completely across on the first sample,
+ // a small additional deliberate push breaks through.
+ const pushNeeded=first>pressure*2?Math.min(6,pressure*.4):threshold;
+ if(extra>=pushNeeded){contact.passed=true;return target;}
+ const actual=Math.max(startingDepth,Math.min(penetration*.22,pressure*.35));
  return {x:target.x,y:entry-side*actual};
 }
