@@ -575,8 +575,11 @@ try{
   const value=await frame.jsonValue();await frame.dispose();return value;
  };
  const dividerBefore=await readWall();
+ await handPage.waitForFunction(()=>{const h=document.querySelector('.pixi-host');return h?.dataset.nativeScene==='ready'&&h.dataset.nativePresented==='true'&&JSON.parse(h.dataset.nativeAssets||'{}').missing===0;},null,{timeout:180000,polling:200});
+ const battleAssets=await host.evaluate(n=>JSON.parse(n.dataset.nativeAssets));
+ assert.ok(battleAssets.mat===2&&battleAssets.card>=2&&battleAssets.drawer>0&&battleAssets.pull>0&&battleAssets.control>0,'Opposition must present individual native meshes: '+JSON.stringify(battleAssets));
  const controlSizes=await handPage.locator('.pixi-host>.seneternal-stack-count:visible').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect();return [b.width,b.height,Number.parseFloat(getComputedStyle(n).getPropertyValue('--seneternal-control-size'))];}));
- assert.ok(controlSizes.every(([w,h,d])=>Math.abs(w-d)<1&&Math.abs(h-d)<1),'Battle HTML buttons must remain unprojected at their normal screen diameter');
+ assert.ok(controlSizes.every(([w,h,d])=>Math.abs(w-16)<1&&Math.abs(h-16)<1&&Math.abs(d-16)<.01),'Battle HTML buttons must remain unprojected at their normal screen diameter');
  const fittedScale=Number(lockedTransform.split(',')[2]);
  const waitZoom=minimum=>handPage.waitForFunction(v=>Number(document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',')[2])>v,minimum,{timeout:30000,polling:150});
  const waitFit=()=>handPage.waitForFunction(t=>document.querySelector('.pixi-host')?.dataset.cameraTransform===t,lockedTransform,{timeout:30000,polling:150});

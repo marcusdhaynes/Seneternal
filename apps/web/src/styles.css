@@ -5352,3 +5352,13 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* Native stone masonry replaces the old projected guide, never the hit surface. */
 .pixi-host[data-battle-wall-presented="true"] .opponent-battle-divider{visibility:hidden!important;pointer-events:none!important}
+
+/* The duel uses the same object-local native meshes as free 3D. Keep
+   the original hit canvas alive but never double-paint the flat art. */
+.pixi-host[data-locked-battle="true"][data-native-presented="true"]>canvas:not(.seneternal-static-dice-3d):not(.seneternal-dice-3d-layer):not(.seneternal-coin-3d-layer){opacity:0!important}
+.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-native-art="true"],.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>.seneternal-coin-above-card{visibility:hidden!important}
+.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-game-card-id]{translate:0 0 var(--native-art-height,0px)}
+/* Native brass surfaces and engraved glyphs are the visual controls;
+   HTML only receives input at their actual projected corners. */
+.seneternal-score-layer [data-physical-controls="true"] [data-score-tab]:not(:focus-visible):not(input:focus){background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:transparent!important;text-shadow:none!important;outline:none!important}
+.table-world .seneternal-unified-dock .seneternal-card-mode-hud button:disabled{opacity:.48;cursor:default}

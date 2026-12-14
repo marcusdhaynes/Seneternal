@@ -595,10 +595,12 @@ export function createStaticDice3D(
       // Locked battle views use planar art, but solid tabletop objects must
       // use the real perspective camera, not a CSS-distorted overhead image.
       if(host.dataset.lockedBattle==='true'){
-        nativeScene.clear();scoreOrbs.orient(perspectiveCamera,h);
+        const solidBattle=host.dataset.tableView==='versus';
+        if(solidBattle)nativeScene.sync(projection,true);else nativeScene.clear();
+        scoreOrbs.orient(perspectiveCamera,h);
         renderer.domElement.dataset.cameraSpace='battle-perspective';
         delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
-        renderer.render(scene,perspectiveCamera);publishScoreFrame();
+        renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);
         const wallFrame=battleWall.frame(w,h,perspectiveCamera);
         if(wallFrame){host.dataset.battleWallFrame=JSON.stringify(wallFrame);host.dataset.battleWallPresented='true';}
         drawHoverPreview(hoverTarget,rect);renderedRevision=entriesRevision;return;
@@ -606,7 +608,7 @@ export function createStaticDice3D(
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);publishScoreFrame();host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
+      if(ready){scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
       else if(!nativeStartupPending){scoreOrbs.orient(camera,h);renderer.render(scene,camera);publishScoreFrame();}
     }else{
       // A static drawer should not repaint the full high-DPI WebGL buffer

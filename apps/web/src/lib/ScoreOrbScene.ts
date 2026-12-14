@@ -5,6 +5,11 @@ import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
 export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
 const sources=new WeakMap<HTMLElement,Source>();
+type ScoreControlQuad={x:number;y:number}[];
+type ScoreControlFrame=Record<string,ScoreControlQuad>;
+const controlFrames=new WeakMap<HTMLElement,Map<number,ScoreControlFrame>>();
+export const readScoreControlFrame=(host:HTMLElement,seat:number)=>controlFrames.get(host)?.get(seat);
+
 export function setScoreOrbSource(host:HTMLElement,source:Source|null){if(source)sources.set(host,source);else sources.delete(host);}
 import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX} from './scoreOrbDimensions';
 export {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z} from './scoreOrbDimensions';
@@ -173,5 +178,20 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   // complete globes back-to-front rather than grouping shells and numbers.
   ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i;});
  };
- return {sync,orient,destroy:()=>{for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
+ // Project actual physical plate corners from the SAME scene and
+ // camera that just rendered. DOM hit targets no longer estimate a second
+ // independently timed transform or switch between unrelated faces.
+ const publishControls=(camera:THREE.Camera,w:number,h:number)=>{
+  const frames=new Map<number,ScoreControlFrame>();
+  const screen=(r:RecordEntry,x:number,y:number,z:number)=>{const p=r.root.localToWorld(new THREE.Vector3(x,-y,z)).project(camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};};
+  for(const [seat,r] of records){if(!r.root.visible)continue;
+   const frame:ScoreControlFrame={};
+   for(const tab of SCORE_CONTROL_SURFACES){
+    frame[tab.key]=[screen(r,tab.x-tab.w/2,tab.y+.4,tab.z+tab.h/2),screen(r,tab.x+tab.w/2,tab.y+.4,tab.z+tab.h/2),screen(r,tab.x-tab.w/2,tab.y+.4,tab.z-tab.h/2)];
+   }
+   frames.set(seat,frame);
+  }
+  controlFrames.set(host,frames);host.dispatchEvent(new Event('seneternal-score-control-frame'));
+ };
+ return {sync,orient,publishControls,destroy:()=>{controlFrames.delete(host);for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }

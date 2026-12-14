@@ -12,7 +12,7 @@ export function getProceduralMatKey(node:Container){return proceduralMatKeys.get
  * the perspective renderer owns all visual geometry and depth. */
 export type NativeKind='mat'|'drawer'|'book'|'deckbox'|'card'|'coin'|'control'|'label'|'piece'|'effect'|'pull';
 export type NativeAsset={key:string;revision:string;node:Container;kind:NativeKind;depth:number;base:number;layers?:number;order:number;priority?:number;cacheKey?:string;footprint?:Rectangle;art?:HTMLImageElement;clip?:Container};
-type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number};
+type AssetSource={app:Application;assets:()=>NativeAsset[];expectedMats:number;battleFelt?:FloorSource|null};
 const sources=new WeakMap<HTMLElement,AssetSource>();
 const nativeHeights=new WeakMap<Container,number>();
 export function getNativeAssetHeight(node:Container){return nativeHeights.get(node)??0;}
@@ -127,6 +127,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  };
  const floor=makeSurface('Floor',room),felt=makeSurface('Felt inset',table),rim=makeSurface('Wooden rim',table),edge=makeSurface('Timber edge',table,0x342b23);
  const inlay=makeSurface('Brass inlay',table,0xd6b681);
+ const duelFar=makeSurface('Opponent felt surface',table,0xb8c5bf),duelNear=makeSurface('Local felt surface',table);duelFar.visible=duelNear.visible=false;
  const shadow=makeSurface('Table cast shadow',room);shadow.material.transparent=true;shadow.material.depthWrite=false;shadow.material.opacity=.42;shadow.material.polygonOffset=true;shadow.material.polygonOffsetFactor=-1;shadow.material.polygonOffsetUnits=-2;shadow.renderOrder=-100;
  const timberMaterial=new THREE.MeshBasicMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,toneMapped:false,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2});
  const apron=new THREE.Mesh(new THREE.BufferGeometry(),timberMaterial);apron.name='Wooden apron';apron.frustumCulled=false;table.add(apron);
@@ -140,7 +141,19 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  const topology=()=>{root.updateMatrixWorld(true);const floorBounds=new THREE.Box3().setFromObject(floor),tableBounds=new THREE.Box3().setFromObject(apron);const feet=legs.children.map(leg=>new THREE.Box3().setFromObject(leg).min.z);return {independent:floor.parent===room&&table.parent===root&&room.parent===root&&objects.parent===table,closed:legs.children.length===6,tableDepth:tableBounds.max.z-tableBounds.min.z,tableBottom:tableBounds.min.z,floorZ:floorBounds.min.z,footError:Math.max(...feet.map(z=>Math.abs(z-floorBounds.min.z))),feet:feet.length};};
  let floorSource:unknown,rimSource:unknown,feltSource:unknown,shadowSource:unknown,roomKey='',tableKey='',shadowKey='',stopped=false;
  const setMap=(m:THREE.MeshBasicMaterial,source:FloorSource,repeat=true)=>{m.map?.dispose();m.map=texture(source,repeat);m.needsUpdate=true;};
+ let duelTexture:FloorSource|null=null,duelKey='',battleMode=false;
+ const syncBattle=(projection:TableProjection,source:AssetSource)=>{
+  if(!source.battleFelt)return false;
+  if(duelTexture!==source.battleFelt){duelTexture=source.battleFelt;setMap(duelFar.material,duelTexture);setMap(duelNear.material,duelTexture);}
+  room.visible=false;for(const m of [felt,rim,edge,inlay,apron,legs,contacts])m.visible=false;
+  duelFar.visible=duelNear.visible=true;tableOrigin.set(0,0,0);table.position.copy(tableOrigin);
+  const {width:w,height:h}=projection.pose,zoom=Number(host.dataset.battleWallZoom)||1,divider=Number(host.dataset.battleWallY)||h/2;
+  const extent=Math.max(w,h)*8,tile=240*zoom,key=[w,h,divider,zoom].join('|');
+  if(duelKey!==key){duelKey=key;for(const [mesh,top,bottom] of [[duelFar,-extent,divider],[duelNear,divider,h+extent]] as const){const p:number[]=[],uv:number[]=[];for(const [x,y] of [[-extent,top],[w+extent,top],[w+extent,bottom],[-extent,top],[w+extent,bottom],[-extent,bottom]]){p.push(x,h-y,-.15);uv.push(x/tile,1-y/tile);}replaceGeometry(mesh,geometry(p,uv));}}
+  return true;
+ };
  const syncRoom=(projection:TableProjection)=>{
+  room.visible=true;for(const m of [felt,rim,edge,inlay,apron,legs,contacts])m.visible=true;duelFar.visible=duelNear.visible=false;
   const f=getTableFloor(host),s=getTableSolid(host);if(!f||!s||!s.felt||!s.rim)return false;
   const {width:w,height:h}=projection.pose;
   if(floorSource!==f.texture){floorSource=f.texture;setMap(floor.material,f.texture);}
@@ -252,9 +265,10 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   delete host.dataset.nativePresented;
   delete host.dataset.nativeScene;delete host.dataset.nativeFloor;delete host.dataset.nativeAssets;delete host.dataset.nativeArtworks;delete host.dataset.nativeTopology;
  };
- const sync=(projection:TableProjection)=>{
+ const sync=(projection:TableProjection,battle=false)=>{
   const source=sources.get(host);
-  if(!source||!syncRoom(projection)){clear();host.dataset.nativeScene='unavailable';return false;}
+  if(battleMode!==battle){clear();battleMode=battle;tableKey='';duelKey='';}
+  if(!source||!(battle?syncBattle(projection,source):syncRoom(projection))){clear();host.dataset.nativeScene='unavailable';return false;}
   const assets=source.assets().filter(a=>{if(!shown(a.node))return false;const b=a.node.getLocalBounds();return Number.isFinite(b.width+b.height)&&b.width>=.5&&b.height>=.5;});
   const keep=new Set(assets.map(a=>a.key));
   for(const [key,r] of records)if(!keep.has(key)){dispose(r);records.delete(key);}
@@ -264,7 +278,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   // Keep the first visible frame cheap. Once presented, amortize the
   // expensive GPU readback and subsequent full-scene draw across up to
   // five captures instead of rendering a full frame for each asset.
-  let budget=presented?5:1,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
+  let budget=presented?5:battle?5:1,missing=0,mats=0,cards=0,cardLayers=0,maxCardDepth=0;
   const missingKeys:string[]=[];
   const hasMissing=assets.some(a=>!records.has(a.key));
   const counts:Record<string,number>={};
@@ -294,14 +308,14 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   // retain their full-resolution capture and stream in without resetting
   // the camera. Full qualification remains distinct from first presentation.
   const localMat=assets.find(a=>a.kind==='mat'&&a.priority===0);
-  if(initialized||localMat&&records.has(localMat.key))presented=true;
+  if(battle){presented=initialized&&missing===0;}else if(initialized||localMat&&records.has(localMat.key))presented=true;
   root.visible=presented;
   host.dataset.nativeScene=initialized?'ready':'building';
-  if(presented){host.dataset.nativePresented='true';host.dataset.nativeFloor='true';if(!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());}else{delete host.dataset.nativePresented;delete host.dataset.nativeFloor;}
+  if(presented){host.dataset.nativePresented='true';host.dataset.nativeFloor='true';if(!battle&&!host.dataset.nativeTopology)host.dataset.nativeTopology=JSON.stringify(topology());}else{delete host.dataset.nativePresented;delete host.dataset.nativeFloor;}
   if(initialized&&missing===0)delete host.dataset.nativeSceneError;
-  host.dataset.nativeAssets=JSON.stringify({floor:1,felt:1,rim:1,apron:1,supports:legs.children.length,...counts,meshes:records.size,missing,missingKeys,cards,cardLayers,maxCardDepth});
+  host.dataset.nativeAssets=JSON.stringify({floor:battle?0:1,felt:battle?2:1,rim:battle?0:1,apron:battle?0:1,supports:battle?0:legs.children.length,...counts,meshes:records.size,missing,missingKeys,cards,cardLayers,maxCardDepth});
   host.dataset.nativeArtworks=String([...records.values()].filter(r=>r.art.visible).length);
   return presented;
  };
- return {sync,clear,destroy:()=>{stopped=true;clear();for(const m of [floor,felt,rim,edge,inlay,shadow]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}apron.geometry.dispose();for(const leg of legs.children)(leg as THREE.Mesh).geometry.dispose();timberMaterial.map?.dispose();timberMaterial.dispose();for(const c of contacts.children)(c as THREE.Mesh).geometry.dispose();contactMaterial.map?.dispose();contactMaterial.dispose();root.removeFromParent();}};
+ return {sync,clear,destroy:()=>{stopped=true;clear();for(const m of [floor,felt,rim,edge,inlay,shadow,duelFar,duelNear]){m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}apron.geometry.dispose();for(const leg of legs.children)(leg as THREE.Mesh).geometry.dispose();timberMaterial.map?.dispose();timberMaterial.dispose();for(const c of contacts.children)(c as THREE.Mesh).geometry.dispose();contactMaterial.map?.dispose();contactMaterial.dispose();root.removeFromParent();}};
 }

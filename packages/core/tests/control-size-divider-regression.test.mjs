@@ -92,10 +92,10 @@ test('mat controls only change inverse scale; world anchor and merge positions r
   assert.ok(!/\.position\.set|\.position\.x\s*=|\.position\.y\s*=/.test(fragment));
 });
 
-test('one session reference uses the opponent Sword/Shield size in initial Eye view',()=>{
+test('one session reference restores the original 16 CSS pixel diameter in every view',()=>{
   assert.match(table,/controlReferencePixels=useRef<number\|null>\(null\)/);
   assert.match(table,/if\(controlReferencePixels\.current===null\)\{/);
-  assert.match(table,/eyeOpponentReferencePixels\(/);
+  assert.match(table,/controlReferencePixels\.current=EYE_CONTROL_DIAMETER_PX;/);
   assert.match(table,/host\.style\.setProperty\('--seneternal-control-size'/);
   assert.match(table,/const factor=desired\/sourceDiameter/);
   assert.match(table,/const pxX=factor\/worldX,pxY=factor\/worldY/);

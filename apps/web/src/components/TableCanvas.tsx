@@ -136,7 +136,7 @@ import {tossCoin3D} from '../lib/Coin3D';
 import {prepareCoinArtwork,clearPreparedCoinFlights} from '../lib/Coin3D';
 import {actionScreenContactCenter,ACTION_LCD_HEIGHT} from '../lib/actionScreenFit';
 import {fitMatAttachedRadial,fitSelfMatWithHud,
-  EYE_CONTROL_DIAMETER_PX,eyeOpponentReferencePixels} from '../lib/actionRadialFit';
+  EYE_CONTROL_DIAMETER_PX} from '../lib/actionRadialFit';
 import {TABLE_PAINT_ORDER,playmatPaintLayer} from '../lib/castlePaintOrder';
 import {DICE_THEMES,resolveDiceTheme,normalizeDiceAppearance,type DiceAppearance} from '../lib/diceThemes';
 import {makePseudo3DBook,bookSolidBounds} from './Pseudo3DBook';
@@ -1310,7 +1310,7 @@ function resistDuelWall(host:HTMLElement|null,gesture:object,from:{x:number;y:nu
  const center=Number(host.dataset.battleWallY),zoom=Number(host.dataset.battleWallZoom)||1;
  let contact=duelWallContacts.get(gesture);
  if(!contact){contact={};duelWallContacts.set(gesture,contact);}
- return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.max(14,Math.min(30,22*zoom)),contact);
+ return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.max(24,Math.min(48,34*zoom)),contact);
 }
 function makeDuelSeatLayers(
   board:Container,viewerSeat:number,opponentSeat:number|null,
@@ -3044,9 +3044,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const width=host.clientWidth,height=host.clientHeight;
         if(width<=0||height<=0)return;
         if(controlReferencePixels.current===null){
-          const bounds=battlefieldFitBounds(1,SCORE_BATTLEFIELD_PADDING,true);
-          controlReferencePixels.current=eyeOpponentReferencePixels(
-            width,height,bounds,TCG_MAT_WIDTH,TCG_MAT_HEIGHT);
+          // Restore the original 16 CSS pixel control diameter.
+          controlReferencePixels.current=EYE_CONTROL_DIAMETER_PX;
           // This is set ONCE. It never changes with camera/view zoom,
           // including Castle all-grid and distant overview views.
           host.style.setProperty('--seneternal-control-size',
@@ -3069,7 +3068,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           const origin=p.toGlobal(new Point(node.x,node.y));
           const oneX=p.toGlobal(new Point(node.x+1,node.y));
           const oneY=p.toGlobal(new Point(node.x,node.y+1));
-          const projection=host.dataset.lockedBattle==='true'?activeTableProjection(host):undefined;
+          const projection=activeTableProjection(host);
           const screen=(q:Point)=>projection?projectTablePoint3D(projection,q.x*sx,q.y*sy,0):{x:q.x*sx,y:q.y*sy};
           const a=screen(origin),b=screen(oneX),d=screen(oneY);
           const worldX=Math.hypot(b.x-a.x,b.y-a.y);
@@ -3982,11 +3981,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         // The locked camera projects only the anchor. The actual HTML
         // button stays in the host, outside the perspective surface.
         const root=mount.current,projection=root?.dataset.lockedBattle==='true'?activeTableProjection(root):undefined;
-        const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,0):{x:p.x*sx,y:p.y*sy};
-        const gear=mergeHitTargets.current.find(node=>node.label==='table-scale-control'&&!node.destroyed&&node.parent);
-        const reference=gear??piece;
-        const origin=reference.toGlobal(new Point(0,0)),edge=reference.toGlobal(new Point(VIEW_BUTTON_RADIUS*2+2,0));
-        const diameter=projection?(controlReferencePixels.current??16):Math.hypot((edge.x-origin.x)*sx,(edge.y-origin.y)*sy);
+        const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,root?.dataset.nativePresented==='true'?height+.5:0):{x:p.x*sx,y:p.y*sy};
+        const diameter=EYE_CONTROL_DIAMETER_PX;
         button.style.left=at.x+'px';button.style.top=at.y+'px';
         button.style.setProperty('--seneternal-control-size',diameter+'px');
       }
@@ -4012,13 +4008,12 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const affine=[(u.x-p.x)*sx,(u.y-p.y)*sy,(v.x-p.x)*sx,(v.y-p.y)*sy,p.x*sx,p.y*sy] as const;
         const projection=activeTableProjection(root);
         const height=getNativeAssetHeight(activePiece)+.035*Math.sqrt(Math.hypot(affine[0],affine[1])*Math.hypot(affine[2],affine[3]));
-        const matrix=projection&&(root.dataset.nativePresented==='true'||root.dataset.lockedBattle==='true')?cardAttachedProjection(projection,affine,root.dataset.lockedBattle==='true'?0:height):'matrix('+affine.join(',')+')';
+        const matrix=projection&&(root.dataset.nativePresented==='true'||root.dataset.lockedBattle==='true')?cardAttachedProjection(projection,affine,root.dataset.nativePresented==='true'?height:0):'matrix('+affine.join(',')+')';
         if(overlay.style.getPropertyValue('--card-attached-transform')!==matrix)overlay.style.setProperty('--card-attached-transform',matrix);
         overlay.style.visibility='visible';
       };
-      const eye=eyeHitTarget.current;
       const battleProjection=root.dataset.lockedBattle==='true'?activeTableProjection(root):undefined;
-      const diameter=battleProjection?(controlReferencePixels.current??16):eye&&!eye.destroyed&&eye.parent?Math.hypot((eye.parent.toGlobal(new Point(34,0)).x-eye.parent.toGlobal(new Point(0,0)).x)*sx,(eye.parent.toGlobal(new Point(34,0)).y-eye.parent.toGlobal(new Point(0,0)).y)*sy):(controlReferencePixels.current??16);
+      const diameter=EYE_CONTROL_DIAMETER_PX;
       for(const {piece,el} of shuffleFx){
         if(piece.destroyed||!el.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
@@ -4029,7 +4024,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         if(piece.destroyed||!button.isConnected)continue;
         // Project the attachment point, never the size.
         const p=piece.toGlobal(offset);
-        const at=battleProjection?projectTablePoint3D(battleProjection,p.x*sx,p.y*sy,0):{x:p.x*sx,y:p.y*sy};
+        const at=battleProjection?projectTablePoint3D(battleProjection,p.x*sx,p.y*sy,root.dataset.nativePresented==='true'?getNativeAssetHeight(piece):0):{x:p.x*sx,y:p.y*sy};
         button.style.left=at.x+'px';
         button.style.top=at.y+'px';
         button.style.setProperty('--seneternal-control-size',diameter+'px');
@@ -4524,8 +4519,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     // The canonical scene is only the source of object-local art and the
     // authoritative transform graph. The native renderer builds each asset
     // separately; the original screen-sized canvas is never a 3D texture.
-    if(solidHost)setNativeAssetSource(solidHost,{app,expectedMats:state.kind==='tcg'?12:0,assets:()=>{
-      if(board.destroyed||seatGroups)return [];
+    if(solidHost)setNativeAssetSource(solidHost,{app,expectedMats:state.kind==='tcg'?(seatGroups?.size??12):0,battleFelt:eyeView.kind==='versus'?sourceOf(tableMaterialTexture(tableMaterials.table.includes('felt')?tableMaterials.table:'emerald-felt',textureQuality)):null,assets:()=>{
+      if(board.destroyed||seatGroups&&eyeView.kind!=='versus')return [];
       const items:NativeAsset[]=[];
       const byObjectId=new Map(currentState.current.objects.map(o=>[o.id,o] as const));
       const objectByPiece=new Map([...visuals.current].map(([id,piece])=>[piece,byObjectId.get(id)] as const));
@@ -4575,7 +4570,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           add(node,key,'drawer',1.1/scale,.2/scale,new Rectangle(b.x+insetX,b.y+insetY,b.width-2*insetX,b.height-2*insetY),clip);return;
         }
         if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',2.4,.35,undefined,clip);return;}
-        add(node,key,'control',node.label==='table-scale-control'?0:1.8,3.1,undefined,clip);
+        add(node,key,'control',node.label==='table-scale-control'?(seatGroups?1:0):1.8,3.1,undefined,clip);
       };
       for(const name of TABLE_PAINT_ORDER){
         let index=0;

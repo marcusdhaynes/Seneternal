@@ -1,5 +1,6 @@
 import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
+import {readScoreControlFrame} from '../lib/ScoreOrbScene';
 import {isScoreHomeDrop} from '../lib/scoreOrbDimensions';
 import {TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
 
@@ -55,11 +56,15 @@ export default function PlayerScoreCounters(props:Props){
     if(!center||!up||!right){hidden(el,true);continue;}hidden(el,false);
     const vx={x:(right.x-center.x)/10,y:(right.y-center.y)/10};
     const vy={x:(center.x-up.x)/10,y:(center.y-up.y)/10};
+    const host=el.closest<HTMLElement>('.pixi-host');
+    const perspective=!!host&&(host.dataset.lockedBattle==='true'||!!host.dataset.projectedCamera);
+    const physical=perspective&&host?readScoreControlFrame(host,s):undefined;
     const front=Math.abs(vx.x*vy.y-vx.y*vy.x)>Math.hypot(vx.x,vx.y)**2*.20;
+    el.dataset.physicalControls=String(!!physical&&front);
     for(const tab of SCORE_CONTROL_SURFACES){
      const node=el.querySelector<HTMLElement>('[data-score-tab="'+tab.key+'"]');if(!node)continue;
      const at=(x:number,y:number)=>p.project(s,front?{x:local.x+tab.x+x,y:local.y+tab.y+.4,z:tab.z-y}:{x:local.x+tab.x+x,y:local.y+tab.flatY+y,z:tab.z});
-     const q=at(-tab.w/2,-tab.h/2),u=at(tab.w/2,-tab.h/2),v=at(-tab.w/2,tab.h/2);
+     const [q,u,v]=physical&&front&&physical[tab.key]?physical[tab.key]:[at(-tab.w/2,-tab.h/2),at(tab.w/2,-tab.h/2),at(-tab.w/2,tab.h/2)];
      if(!q||!u||!v){style(node,'visibility','hidden');continue;}
      const transform='matrix('+[(u.x-q.x)/tab.w,(u.y-q.y)/tab.w,(v.x-q.x)/tab.h,(v.y-q.y)/tab.h,q.x,q.y].join(',')+')';
      style(node,'transform',transform);
@@ -73,9 +78,13 @@ export default function PlayerScoreCounters(props:Props){
     style(el,'visibility','visible');
    }
    for(const write of writes)write();
-   frame=requestAnimationFrame(paint);
+   if(!eventPaint)frame=requestAnimationFrame(paint);
   };
-  paint();return()=>{cancelAnimationFrame(frame);cleanupDrag.current?.();pending.current=null;latest.current.onPreview(null);};
+  let eventPaint=false;
+  const onPhysicalFrame=()=>{eventPaint=true;paint();eventPaint=false;};
+  const host=Array.from(refs.current.values())[0]?.closest<HTMLElement>('.pixi-host');
+  host?.addEventListener('seneternal-score-control-frame',onPhysicalFrame);
+  paint();return()=>{host?.removeEventListener('seneternal-score-control-frame',onPhysicalFrame);cancelAnimationFrame(frame);cleanupDrag.current?.();pending.current=null;latest.current.onPreview(null);};
  },[]);
  const start=(e:PointerEvent<HTMLElement>)=>{
   if(e.button!==0||props.readonly||cleanupDrag.current)return;e.preventDefault();e.stopPropagation();suppressReset.current=false;
