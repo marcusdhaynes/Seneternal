@@ -572,7 +572,7 @@ export function createStaticDice3D(
     const scoreFrame=scoreOrbs.sync(w,h);
     const wallY=Number(host.dataset.battleWallY);
     const wallVisible=!!projection&&host.dataset.lockedBattle==='true'&&Number.isFinite(wallY);
-    battleWall.sync(w,h,wallY,wallVisible,host.dataset.tableView==='versus');
+    battleWall.sync(w,h,wallY,wallVisible,host.dataset.tableView==='versus',Number(host.dataset.battleWallZoom)||1,host.dataset.battleWallX===undefined?w/2:Number(host.dataset.battleWallX));
     if(wallVisible)host.dataset.battleWallPresented='true';else delete host.dataset.battleWallPresented;
     const publishScoreFrame=()=>{host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';};
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;

@@ -550,8 +550,7 @@ try{
  const opponentMat=tcgMatOrigin(6);
  await clickWorld(opponentMat,matPoints(6,opponentMat));
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='versus'&&document.querySelector('.pixi-host')?.dataset.opponentSeat==='6'&&document.querySelector('.focus-current')?.title==='Single opponent');
- // Single-opponent view is a fixed foreground-biased fit. Neither wheel nor
- // keyboard magnification may change its camera or divider.
+ // Single-opponent view keeps its fitted floor and lens, but can zoom in.
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.lockedBattle==='true',null,{polling:150});
  await handPage.waitForFunction(()=>{const n=document.querySelector('.pixi-host>.seneternal-static-dice-3d');return n?.dataset.cameraSpace==='battle-perspective'&&getComputedStyle(n).transform==='none';},null,{timeout:30000,polling:150});
  await handPage.waitForTimeout(600);
@@ -561,21 +560,23 @@ try{
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.battleWallPresented==='true');
  const controlSizes=await handPage.locator('.pixi-host>.seneternal-stack-count:visible').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect();return [b.width,b.height,Number.parseFloat(getComputedStyle(n).getPropertyValue('--seneternal-control-size'))];}));
  assert.ok(controlSizes.every(([w,h,d])=>Math.abs(w-d)<1&&Math.abs(h-d)<1),'Battle HTML buttons must remain unprojected at their normal screen diameter');
+ const fittedScale=Number(lockedTransform.split(',')[2]);
+ const waitZoom=minimum=>handPage.waitForFunction(v=>Number(document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',')[2])>v,minimum,{timeout:30000,polling:150});
+ const waitFit=()=>handPage.waitForFunction(t=>document.querySelector('.pixi-host')?.dataset.cameraTransform===t,lockedTransform,{timeout:30000,polling:150});
+ await handPage.keyboard.press('-');await waitFit();
+ await handPage.keyboard.press('+');await waitZoom(fittedScale*1.1);
+ await handPage.keyboard.press('-');await waitFit();
  await handPage.mouse.move(640,450);
- await handPage.mouse.wheel(0,-120);
- await handPage.mouse.wheel(0,120);
- await handPage.keyboard.press('+');
- await handPage.keyboard.press('-');
- await handPage.keyboard.press('0');
- // Observe a real rendered frame after the inputs rather than relying on
- // immediate event dispatch or a queued browser input.
- await handPage.waitForTimeout(600);
- assert.equal(await host.getAttribute('data-camera-transform'),lockedTransform,'Opponent view must never zoom');
+ await handPage.mouse.wheel(0,-120);await waitZoom(fittedScale*1.05);
+ await handPage.mouse.wheel(0,3000);await waitFit();
+ await handPage.keyboard.press('+');await waitZoom(fittedScale*1.1);
+ await handPage.keyboard.press('0');await waitFit();
+ assert.equal(await host.getAttribute('data-camera-transform'),lockedTransform,'Outward zoom and reset must restore the exact fitted opponent view');
  assert.equal(await host.getAttribute('data-table-view'),'versus');
  assert.equal(await host.evaluate(n=>n.style.getPropertyValue('--battle-projection')),lockedProjection);
  const dividerAfter=await handPage.locator('.opponent-battle-divider').boundingBox();
  assert.ok(dividerBefore&&dividerAfter&&Math.abs(dividerAfter.y-dividerBefore.y)<.01);
- console.log('PASS: opposing view remains fixed under wheel and keyboard zoom gestures');
+ console.log('PASS: opposing view zooms inward and stops exactly at the fitted floor');
  await handPage.locator('.focus-current').click();
  await handPage.locator('.seneternal-view-choice button[title="Me"]').click();
  await settleCamera('self');await overview();

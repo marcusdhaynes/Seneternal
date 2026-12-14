@@ -26,9 +26,9 @@ export function createBattleStoneWall(scene:THREE.Scene){
  const mortarGeometry=new THREE.BoxGeometry(1,1,1),mortarMaterial=new THREE.MeshStandardMaterial({color:0x48443a,roughness:1});
  const mortar=new THREE.Mesh(mortarGeometry,mortarMaterial);group.add(mortar);
  const dummy=new THREE.Object3D(),color=new THREE.Color();let lastWidth=0,lastDuel=false;
- function sync(w:number,h:number,y:number,visible:boolean,duel=false){
+ function sync(w:number,h:number,y:number,visible:boolean,duel=false,zoom=1,x=w/2){
   group.visible=visible;if(!visible)return;
-  group.position.set(w/2,h-y,0);
+  group.position.set(x,h-y,0);group.scale.setScalar(duel?zoom:1);
   if(lastWidth===w&&lastDuel===duel)return;lastWidth=w;lastDuel=duel;seed=7193;
   const length=w*1.4,unit=Math.max(18,w/46),depth=duel?DUEL_WALL_DEPTH:7;
   const courses=duel?3:2,height=duel?DUEL_WALL_HEIGHT/courses:5;

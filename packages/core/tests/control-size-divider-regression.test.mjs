@@ -6,6 +6,7 @@ import {
   EYE_CONTROL_DIAMETER_PX,WOODEN_CONTROL_WORLD_DIAMETER,fixedMatControlScale,fitMatAttachedRadial
 } from '../../../apps/web/src/lib/actionRadialFit.ts';
 
+import {boundDuelCamera} from '../../../apps/web/src/lib/battlefieldScoreFit.ts';
 const table=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../../../apps/web/src/styles.css',import.meta.url),'utf8');
 
@@ -51,12 +52,10 @@ test('Castle divider follows camera panning; fixed opponent view stays centered 
   assert.match(table,/battleDividerOffsets\.set\(board,\(packed\.dividerPlaneY-viewport\.height\/2\)\/packed\.baseScale\)/);
   const gestures=table.split(/const pan=\(dx:number,dy:number(?:,fromPinch=false)?\)=>\{/)[1].split('const up=(event:PointerEvent)=>{')[0];
   assert.ok(!gestures.includes('if(isBattleView(viewRef.current.kind))return;'));
-  // The previous blanket ban on zero pan contradicted the fixed one-on-one
-  // fit. Assert the reset is explicitly scoped to versus, never Castle.
   const rescale=table.split('const rescale=()=>{')[1].split('const scale=fit*c.zoom;')[0];
-  assert.match(rescale,/if\(viewRef\.current\.kind==='versus'&&!heldCamera\.current\)\{c\.zoom=battleBaseScale\(h,TCG_MAT_HEIGHT\)\/fit;c\.panX=0;c\.panY=0;\}/);
-  assert.equal((table.match(/c\.panX=0;c\.panY=0;/g)??[]).length,1);
-  assert.match(table,/const zoomAt=[\s\S]*?if\(viewRef\.current\.kind==='versus'\)return;/);
+  assert.match(rescale,/if\(viewRef\.current\.kind==='versus'&&!heldCamera\.current\)\{Object\.assign\(c,boundDuelCamera\(c,battleBaseScale\(h,TCG_MAT_HEIGHT\)\/fit,w,h\)\);\}/);
+  assert.match(table,/const minimum=kind==='versus'\?battleBaseScale/);
+  assert.doesNotMatch(table,/if\(viewRef\.current\.kind==='versus'\)return;/);
   const between=table.split('if(duelOpponent!==null||castleActive){')[1]
     .split('}else{')[0];
   assert.ok(!between.includes('.lineTo(span/2,0)'),
@@ -144,4 +143,13 @@ test('fixed controls are normalized on every frame, every camera change and befo
       }
     }
   }
+});
+
+test('duel zoom floor is centered and permits inward magnification',()=>{
+ for(const minimum of [.2,1,4,15,60]){
+  assert.deepEqual(boundDuelCamera({zoom:minimum/10,panX:90,panY:-90},minimum,1280,900),{zoom:minimum,panX:0,panY:0});
+  assert.deepEqual(boundDuelCamera({zoom:minimum,panX:900,panY:-900},minimum,1280,900),{zoom:minimum,panX:0,panY:0});
+  const inner=boundDuelCamera({zoom:minimum*1.5,panX:1000,panY:-1000},minimum,1280,900);
+  assert.ok(Math.abs(inner.panX-320)<1e-8&&Math.abs(inner.panY+225)<1e-8&&inner.zoom>minimum);
+ }
 });

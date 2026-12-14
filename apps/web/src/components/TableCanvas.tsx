@@ -11,7 +11,7 @@ import FloatingReceiptDock from './FloatingReceiptDock';
 import LinkedTableDocks from './LinkedTableDocks';
 import PlayerScoreCounters,{scoreLocalPosition} from './PlayerScoreCounters';
 import {setScoreOrbSource} from '../lib/ScoreOrbScene';
-import {fitScoreBattlefield,battleBaseScale} from '../lib/battlefieldScoreFit';
+import {fitScoreBattlefield,battleBaseScale,boundDuelCamera} from '../lib/battlefieldScoreFit';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
@@ -3104,7 +3104,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         const fit=Math.min(w/(TABLE_VIEW_RADIUS*2),h/(TABLE_VIEW_RADIUS*2));
         const c=camera.current;
         if(heldCamera.current)Object.assign(c,heldCamera.current);
-        if(viewRef.current.kind==='versus'&&!heldCamera.current){c.zoom=battleBaseScale(h,TCG_MAT_HEIGHT)/fit;c.panX=0;c.panY=0;}
+        if(viewRef.current.kind==='versus'&&!heldCamera.current){Object.assign(c,boundDuelCamera(c,battleBaseScale(h,TCG_MAT_HEIGHT)/fit,w,h));}
         const scale=fit*c.zoom;
         // The startup view is a hard camera boundary. Any pointer, wheel,
         // touchpad or pinch gesture can only reveal space already visible
@@ -3114,8 +3114,13 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         c.panX=bounded.panX;c.panY=bounded.panY;
         if(battleDividerRef.current)
           battleDividerRef.current.style.transform=`translateY(calc(-50% + ${c.panY+(battleDividerOffsets.get(board)??0)*scale}px))`;
-        if(isBattleView(viewRef.current.kind))mount.current.dataset.battleWallY=String(h/2+c.panY+(battleDividerOffsets.get(board)??0)*scale);
-        else delete mount.current.dataset.battleWallY;
+        if(isBattleView(viewRef.current.kind)){
+          mount.current.dataset.battleWallY=String(h/2+c.panY+(battleDividerOffsets.get(board)??0)*scale);
+          if(viewRef.current.kind==='versus'){
+            mount.current.dataset.battleWallZoom=String(scale/battleBaseScale(h,TCG_MAT_HEIGHT));
+            mount.current.dataset.battleWallX=String(w/2+c.panX);
+          }else{delete mount.current.dataset.battleWallZoom;delete mount.current.dataset.battleWallX;}
+        }else{delete mount.current.dataset.battleWallY;delete mount.current.dataset.battleWallZoom;delete mount.current.dataset.battleWallX;}
         scene.scale.set(scale);
         scene.position.set(w/2-BOARD_CENTER*scale+c.panX,h/2-BOARD_CENTER*scale+c.panY);
         const cameraTransform=[scene.x,scene.y,scene.scale.x,scene.scale.y].join(',');
@@ -5763,14 +5768,13 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     };
     const zoomAt=(x:number,y:number,ratio:number)=>{
       const current=session.current;if(!current||!Number.isFinite(ratio)||ratio<=0)return;
-      // Single-opponent mode is an invariant fitted view, not a zoomable camera.
-      if(viewRef.current.kind==='versus')return;
+      // Keep the opponent lens fixed, but allow magnification of its world.
       interruptFocus();
       const {scene}=current,c=camera.current;
       const kind=viewRef.current.kind;
       // Self and single-opponent focus are camera presets, not zoom locks.
       // Only the independent Castle layout retains its dedicated fit floor.
-      const minimum=isBattleView(kind)?battleMinZoom.current*.65:MIN_TABLE_ZOOM;
+      const minimum=kind==='versus'?battleBaseScale(host.clientHeight,TCG_MAT_HEIGHT)/Math.min(host.clientWidth/(TABLE_VIEW_RADIUS*2),host.clientHeight/(TABLE_VIEW_RADIUS*2)):isBattleView(kind)?battleMinZoom.current*.65:MIN_TABLE_ZOOM;
       const before=c.zoom;
       if(ratio<1){
         cancelMatSettle();
@@ -5783,7 +5787,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           updateView.current();return;
         }
       }
-      const after=Math.min(48,Math.max(minimum,before*ratio));
+      const after=Math.min(kind==='versus'?Math.max(48,minimum*4):48,Math.max(minimum,before*ratio));
       if(after===before)return;
       const localX=(x-scene.x)/scene.scale.x;
       const localY=(y-scene.y)/scene.scale.y;
@@ -5805,7 +5809,6 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     const wheel=(event:WheelEvent,overScoreCounter=false)=>{
       if(suspendedRef.current)return;
       if(heldPointer.current!==null){event.preventDefault();return;}
-      if(viewRef.current.kind==='versus'){if(overScoreCounter||!onCardMenu(event.target))event.preventDefault();return;}
       // Action tray owns its own scroll; never zoom or pan the table
       // while scrolling the tray on a touchpad or with a mouse wheel.
       if(!overScoreCounter&&onCardMenu(event.target))return;
@@ -5817,8 +5820,8 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const point=coordinates({clientX:bounds.left+sx,clientY:bounds.top+sy});
       const factor=event.deltaMode===1?16:event.deltaMode===2?host.clientHeight:1;
       if(event.shiftKey&&!event.ctrlKey){
-        if(host.dataset.lockedBattle==='true')return;
-        if(activeTableProjection(host)){host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{panX:-event.deltaX*factor,panY:-event.deltaY*factor}}));return;}
+        if(host.dataset.lockedBattle==='true'&&viewRef.current.kind!=='versus')return;
+        if(activeTableProjection(host)&&host.dataset.lockedBattle!=='true'){host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{panX:-event.deltaX*factor,panY:-event.deltaY*factor}}));return;}
         pan(-event.deltaY*factor,-event.deltaX*factor);
       }else{
         // Standard mouse wheel, high-resolution touchpad two-finger scroll,
@@ -5933,7 +5936,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       }
       // Matchup perspective is locked. Card, drawer and die handlers above
       // still own their pointer gestures; empty space never pans the board.
-      if(isBattleView(viewRef.current.kind)&&host.dataset.lockedBattle==='true')return;
+      if(viewRef.current.kind==='castle'&&host.dataset.lockedBattle==='true')return;
       // All modes track touch pointers, including Castle/Eye views.
       // A second finger always cancels any pending card move or stack
       // hold before the two touches can be mistaken for two card drags.
@@ -5981,7 +5984,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
           const oldDistance=Math.hypot(a.x-b.x,a.y-b.y);
           const newDistance=Math.hypot(c.x-d.x,c.y-d.y);
           const target=coordinates({clientX:oldCenter.x,clientY:oldCenter.y});
-          if(oldDistance>5&&newDistance>5){const ratio=newDistance/oldDistance;if(activeTableProjection(host)){if(Math.abs(ratio-1)>.003)host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio}}));}else zoomAt(target.x,target.y,ratio);}
+          if(oldDistance>5&&newDistance>5){const ratio=newDistance/oldDistance;if(activeTableProjection(host)&&host.dataset.lockedBattle!=='true'){if(Math.abs(ratio-1)>.003)host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{ratio}}));}else zoomAt(target.x,target.y,ratio);}
           const start=tableLocalPointer(host,oldCenter.x,oldCenter.y),end=tableLocalPointer(host,newCenter.x,newCenter.y);
           pan(end.x-start.x,end.y-start.y,true);
           return;
@@ -5996,7 +5999,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       const dx=to.x-from.x,dy=to.y-from.y;
       const screenDx=event.clientX-active.x,screenDy=event.clientY-active.y;
       active.x=event.clientX;active.y=event.clientY;
-      if(activeTableProjection(host)){if(screenDx||screenDy)host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{dx:screenDx,dy:screenDy}}));}else if(dx||dy)pan(dx,dy);
+      if(activeTableProjection(host)&&host.dataset.lockedBattle!=='true'){if(screenDx||screenDy)host.dispatchEvent(new CustomEvent('seneternal-perspective-gesture',{detail:{dx:screenDx,dy:screenDy}}));}else if(dx||dy)pan(dx,dy);
     };
     const up=(event:PointerEvent)=>{
       let requestedSeat:number|null=null;

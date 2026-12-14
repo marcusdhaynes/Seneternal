@@ -115,3 +115,12 @@ export function fitScoreBattlefield(width:number,height:number,near:readonly num
  const opposing=maximize(far,true,divider,0);
  return {mats:[...own.mats,...opposing.mats],dividerY:divider,dividerPlaneY:plane(divider),baseScale:battleBaseScale(h,matHeight)};
 }
+
+/** Keep the full single-opponent fit as the zoom floor, and restore its
+ * exact center when returning to the floor. */
+export function boundDuelCamera(camera:{zoom:number;panX:number;panY:number},minimum:number,width:number,height:number){
+ const zoom=Math.max(minimum,Math.min(Math.max(48,minimum*4),Number.isFinite(camera.zoom)?camera.zoom:minimum));
+ const factor=zoom/minimum;
+ const clamp=(v:number,limit:number)=>Math.max(-limit,Math.min(limit,Number.isFinite(v)?v:0));
+ return {zoom,panX:factor<=1?0:clamp(camera.panX,width*(factor-1)/2),panY:factor<=1?0:clamp(camera.panY,height*(factor-1)/2)};
+}
