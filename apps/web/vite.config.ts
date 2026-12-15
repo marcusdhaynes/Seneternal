@@ -9,5 +9,5 @@ export default defineConfig({
   // reloads the entire deck builder while the validation is in flight.
   optimizeDeps: { include: ['wasmoon'] },
   server: { host: '0.0.0.0', port: 5173, strictPort: true },
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 1100 }
+  build: { target: 'es2022', sourcemap: process.env.TAURI_ENV_PLATFORM !== 'android', chunkSizeWarningLimit: 1100 }
 });

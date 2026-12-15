@@ -2,7 +2,8 @@ import {deflateSync} from 'node:zlib';
 import {writeFileSync,mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 // Periodic wave refraction baked into a lossless animated PNG. No browser GPU or JS clock required.
-const W=128,H=180,FPS=25,SECONDS=8,FRAMES=FPS*SECONDS,DEPTH=.55,ETA=1/1.333;
+const ANDROID=process.env.TAURI_ENV_PLATFORM==='android'||(process.env.TAURI_ENV_TARGET_TRIPLE||'').includes('android');
+const W=128,H=180,FPS=ANDROID?12:25,SECONDS=8,FRAMES=FPS*SECONDS,DEPTH=.55,ETA=1/1.333;
 const WAVES=[[.970,.243,.43,.010,3,.25],[-.342,.940,.32,.008,4,1.7],[.707,-.707,.24,.0048,5,4],[.196,.981,.18,.0026,6,2.2],[-.866,-.5,.55,.010,2,5.1],[.906,.423,.13,.0014,7,3.4]];
 const crcTable=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i>>>0;});
 const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32BE(n);return b;};

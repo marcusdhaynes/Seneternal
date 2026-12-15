@@ -4,7 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {deflateSync} from 'node:zlib';
 // High-resolution, seamless material bake. Each alloy has independent
 // anisotropic roughness, machining direction, scratch wear and patina.
-const N=2048;
+const ANDROID=process.env.TAURI_ENV_PLATFORM==='android'||(process.env.TAURI_ENV_TARGET_TRIPLE||'').includes('android');
+// Android APK embeds these textures: bake at 1024 there (web/desktop keep 2048).
+const N=ANDROID?1024:2048;const S=N/2048;
 const materials=[
  // alloy, reference tint, direction, roughness, polish, patina, seed
  ['titanium',[60,56,72],0,.32,.64,.06,194],
@@ -47,13 +49,13 @@ function bake([name,base,dir,rough,polish,patina,seed]){
   }
  }
  const brush=(gx,gy,a)=>field(height,dir===1?gy:gx,dir===1?gx:gy,a);
- brush(11,1024,dir===2?.22:.59);brush(31,512,.25);brush(5,256,.14);brush(81,1536,.09);
- if(dir===2){field(height,1024,19,.24);field(height,512,43,.14);}
- field(height,1024,1024,.075);field(height,256,256,.055);
- field(oxidation,9,11,.56);field(oxidation,37,41,.31);field(oxidation,128,128,.13);
+ brush(11,1024*S,dir===2?.22:.59);brush(31,512*S,.25);brush(5,256*S,.14);brush(81,1536*S,.09);
+ if(dir===2){field(height,1024*S,19,.24);field(height,512*S,43,.14);}
+ field(height,1024*S,1024*S,.075);field(height,256*S,256*S,.055);
+ field(oxidation,9,11,.56);field(oxidation,37,41,.31);field(oxidation,128*S,128*S,.13);
  // Fine irregular elongated micro-scratches, faded ends and subpixel edges.
- for(let i=0;i<18000;i++){
-  const x=rand()*N,y=rand()*N,length=5+Math.pow(rand(),2)*175,depth=(.07+rand()*.26)*(rand()<.72?-1:1);
+ for(let i=0;i<18000*S*S;i++){
+  const x=rand()*N,y=rand()*N,length=(5+Math.pow(rand(),2)*175)*S,depth=(.07+rand()*.26)*(rand()<.72?-1:1);
   const angle=(dir===1?Math.PI/2:dir===2?rand()*Math.PI:0)+(rand()-.5)*.08;
   const vx=Math.cos(angle),vy=Math.sin(angle);
   for(let j=0;j<length;j++){
@@ -83,4 +85,4 @@ function bake([name,base,dir,rough,polish,patina,seed]){
  writeFileSync(join(outputDirectory,name+'.png'),png(pixels,base));
 }
 for(const m of materials)bake(m);
-console.log('Baked six distinct 2048 x 2048 physically shaded metal surfaces.');
+console.log('Baked six distinct '+N+' x '+N+' physically shaded metal surfaces.');
