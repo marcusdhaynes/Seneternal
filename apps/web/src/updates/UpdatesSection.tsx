@@ -2,7 +2,7 @@
 // See updates/UPDATES_SPEC.md.
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  CURRENT_VERSION, checkForUpdate, applyUpdate, type ReleaseInfo,
+  CURRENT_VERSION, checkForUpdate, applyUpdate, isNativeApp, type ReleaseInfo,
 } from './updateCheck';
 
 export const UpdatesSection: React.FC = () => {
@@ -20,7 +20,9 @@ export const UpdatesSection: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => { void run(); }, [run]);
+  useEffect(() => { if (isNativeApp()) void run(); }, [run]);
+
+  if (!isNativeApp()) return null;
 
   return (
     <section aria-label="Updates" className="updates-section">

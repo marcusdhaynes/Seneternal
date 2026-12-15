@@ -2,6 +2,13 @@
 // Fetches the latest GitHub Release for this repo and compares semver.
 export const GITHUB_REPO = 'marcusdhaynes/Seneternal';
 export const CURRENT_VERSION = '0.1.0';
+export function isNativeApp(): boolean {
+  // Web apps never show update prompts; native shells only (Tauri/Capacitor).
+  if (typeof window === 'undefined') return false;
+  const w = window as any;
+  return '__TAURI_INTERNALS__' in w || '__TAURI__' in w || w.Capacitor?.isNativePlatform?.() === true;
+}
+
 export const LATEST_RELEASE_URL =
   `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
 // Dismissal is persisted PER VERSION: localStorage key
@@ -31,6 +38,7 @@ export function isNewer(candidate: string, current: string): boolean {
 }
 
 export async function checkForUpdate(): Promise<ReleaseInfo | null> {
+  if (!isNativeApp()) return null;
   const res = await fetch(LATEST_RELEASE_URL, {
     headers: { Accept: 'application/vnd.github+json' },
   });
@@ -62,9 +70,9 @@ export function dismissVersion(version: string): void {
 }
 
 export function applyUpdate(info: ReleaseInfo): void {
+  if (!isNativeApp()) return;
   // Web: open the release asset/page, then refresh to pick up the new
   // deployed version. Native (Tauri/APK) builds hand the download URL to
   // the platform installer; Android still requires the user's install tap.
   if (info.downloadUrl) window.open(info.downloadUrl, '_blank', 'noopener');
-  window.location.reload();
 }

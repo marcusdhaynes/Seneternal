@@ -3,7 +3,7 @@
 // version. See updates/UPDATES_SPEC.md.
 import React, { useEffect, useState } from 'react';
 import {
-  checkForUpdate, applyUpdate, isDismissed, dismissVersion, type ReleaseInfo,
+  checkForUpdate, applyUpdate, isDismissed, dismissVersion, isNativeApp, type ReleaseInfo,
 } from './updateCheck';
 
 const ribbonStyle: React.CSSProperties = {
@@ -19,6 +19,7 @@ export const UpdateBanner: React.FC = () => {
   const [info, setInfo] = useState<ReleaseInfo | null>(null);
 
   useEffect(() => {
+    if (!isNativeApp()) return;
     let live = true;
     checkForUpdate()
       .then((found) => {
@@ -28,7 +29,7 @@ export const UpdateBanner: React.FC = () => {
     return () => { live = false; };
   }, []);
 
-  if (!info) return null;
+  if (!isNativeApp() || !info) return null;
   return (
     <div
       style={ribbonStyle}
