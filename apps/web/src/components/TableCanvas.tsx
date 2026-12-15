@@ -364,6 +364,9 @@ function bindApprovedHover(owner:Container,kind:ApprovedViewControl){
   const face=owner.children[0];
   if(face instanceof Sprite)bindMedallionHover(owner,face,engravedMedallions.referenceHover(kind));
 }
+// Real mat anchors and original callbacks survive independently of their
+// screen-space medallion. Neither camera can magnify the button artwork.
+const zoneMergeMedallions=new WeakMap<Container,{seat:number;boundary:number;merged:boolean;editable:boolean;activate:()=>void}>();
 function addEngravedControl(owner:Container,kind:EngravedSymbol,radius:number,active=false){
   const face=new Sprite({texture:engravedMedallions.texture(kind,active,false)});
   face.anchor.set(.5);
@@ -1085,6 +1088,7 @@ function drawTcgMats(
       marker.hitArea=new Circle(0,0,19);
       marker.cursor='default';
       addEngravedControl(marker,merged?'minus':'plus',VIEW_BUTTON_RADIUS,merged);
+      zoneMergeMedallions.set(marker,{seat,boundary,merged,editable:seat===viewerSeat&&!readonly,activate:()=>onMerge(seat,boundary,!merged)});
       onMergeReady(marker);
       if(seat===viewerSeat&&!readonly){
         let armed=false;
@@ -1120,6 +1124,9 @@ function drawTcgMats(
       }
       mat.addChild(marker);
       layers.buttons.attach(marker);
+      // The original artwork is presented by one 16px medallion above the
+      // native scene. Do not also render a tiny occluded mesh or hit target.
+      marker.renderable=false;marker.eventMode='none';
     }
 
     // These are visual-view controls, not game commands. On the opponent's
@@ -1310,7 +1317,7 @@ function resistDuelWall(host:HTMLElement|null,gesture:object,from:{x:number;y:nu
  const center=Number(host.dataset.battleWallY),zoom=Number(host.dataset.battleWallZoom)||1;
  let contact=duelWallContacts.get(gesture);
  if(!contact){contact={};duelWallContacts.set(gesture,contact);}
- return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.max(24,Math.min(48,34*zoom)),contact);
+ return softWallDrag(from,target,center,DUEL_WALL_DEPTH*zoom/2,footprint,Math.max(44,Math.min(80,60*zoom)),contact);
 }
 function makeDuelSeatLayers(
   board:Container,viewerSeat:number,opponentSeat:number|null,
@@ -3668,6 +3675,39 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
     // are efficiently culled from Pixi and the browser's image compositor.
     const stackBadges:{piece:Container;button:HTMLButtonElement;size:number;offset:Point}[]=[];
     const drawButtons:{piece:Container;button:HTMLButtonElement}[]=[];
+    const mergeButtons:{piece:Container;button:HTMLButtonElement}[]=[];
+    for(const piece of mergeHitTargets.current){
+      const spec=zoneMergeMedallions.get(piece);if(!spec)continue;
+      const button=document.createElement('button');button.type='button';
+      button.className='seneternal-stack-count seneternal-zone-merge';
+      button.dataset.mergeSeat=String(spec.seat);button.dataset.mergeBoundary=String(spec.boundary);
+      button.setAttribute('aria-label',(spec.merged?'Unmerge':'Merge')+' zones '+(spec.boundary+1)+' and '+(spec.boundary+2)+' · Player '+(spec.seat+1));
+      button.title=button.getAttribute('aria-label')!;
+      button.disabled=!spec.editable;
+      const kind=spec.merged?'minus':'plus',img=document.createElement('img');
+      img.alt='';img.draggable=false;img.src=engravedMedallions.imageUrl(kind,spec.merged,false);
+      button.appendChild(img);
+      button.style.opacity=String(Math.max(.45,mergeOpacity));
+      let hoverStarted=Infinity;
+      button.addEventListener('pointerenter',()=>{hoverStarted=performance.now();img.src=engravedMedallions.imageUrl(kind,spec.merged,true);button.style.opacity='1';});
+      button.addEventListener('pointerleave',()=>{hoverStarted=Infinity;img.src=engravedMedallions.imageUrl(kind,spec.merged,false);button.style.opacity=String(Math.max(.45,mergeOpacity));});
+      button.addEventListener('pointerdown',e=>{e.stopPropagation();controlPointer.current=e.pointerId;});
+      button.addEventListener('click',e=>{e.stopPropagation();if(spec.editable&&heldPointer.current===null&&!drag.current&&!handGesture.current&&(e.detail===0||performance.now()-hoverStarted>=mergeHoverMs))spec.activate();});
+      mount.current?.appendChild(button);mergeButtons.push({piece,button});
+    }
+    // One anchor-projection path, one screen-space diameter, all views.
+    const positionMedallion=(button:HTMLButtonElement,p:Point,sx:number,sy:number,z=0)=>{
+      const host=mount.current;if(!host)return;
+      if(button.parentElement!==host)host.appendChild(button);
+      const projection=activeTableProjection(host);
+      if(projection){const m=projection.matrix3D;if(m[3]*p.x*sx+m[7]*p.y*sy+m[11]*z+m[15]<=.001){button.style.visibility='hidden';return;}}
+      const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,z):{x:p.x*sx,y:p.y*sy};
+      if(!Number.isFinite(at.x+at.y)){button.style.visibility='hidden';return;}
+      button.style.visibility='visible';button.style.left=at.x+'px';button.style.top=at.y+'px';
+      const diameter=EYE_CONTROL_DIAMETER_PX+'px';
+      button.style.setProperty('--seneternal-control-size',diameter);
+      for(const key of ['width','height','min-width','min-height','max-width','max-height'])button.style.setProperty(key,diameter,'important');
+    };
     const shuffleFx:{piece:Container;el:HTMLDivElement}[]=[];
     // Only the VISUAL copy is magnified. Every source or placed coin keeps
     // its Pixi pointer hit area, center click and drag behavior unchanged.
@@ -3973,18 +4013,22 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       }
     };
     const syncDrawButtons=(sx:number,sy:number)=>{
+      const root=mount.current,native=root?.dataset.nativePresented==='true';
       for(const {piece,button} of drawButtons){
         if(piece.destroyed||!button.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
         const height=Math.max(0,...Array.from(visuals.current.values()).filter(a=>!a.destroyed&&a.visible).map(a=>{const q=a.toGlobal(new Point(0,0));return Math.hypot(q.x-p.x,q.y-p.y)<2?getNativeAssetHeight(a):0;}));
-        button.style.setProperty('--draw-native-height',(height+.5)+'px');
-        // The locked camera projects only the anchor. The actual HTML
-        // button stays in the host, outside the perspective surface.
-        const root=mount.current,projection=root?.dataset.lockedBattle==='true'?activeTableProjection(root):undefined;
-        const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,root?.dataset.nativePresented==='true'?height+.5:0):{x:p.x*sx,y:p.y*sy};
-        const diameter=EYE_CONTROL_DIAMETER_PX;
-        button.style.left=at.x+'px';button.style.top=at.y+'px';
-        button.style.setProperty('--seneternal-control-size',diameter+'px');
+        positionMedallion(button,p,sx,sy,native?height+.5:0);
+      }
+      for(const {piece,button} of mergeButtons){
+        if(piece.destroyed||!piece.parent||!button.isConnected)continue;
+        const p=piece.toGlobal(new Point(0,0)),edge=piece.parent.toGlobal(new Point(piece.x+1,piece.y));
+        positionMedallion(button,p,sx,sy,native?3.2*Math.hypot((edge.x-p.x)*sx,(edge.y-p.y)*sy):0);
+      }
+      for(const {piece,button,size,offset} of stackBadges){
+        if(piece.destroyed||!button.isConnected)continue;
+        positionMedallion(button,piece.toGlobal(offset),sx,sy,native?getNativeAssetHeight(piece):0);
+        button.style.display=size>0?'grid':'none';
       }
     };
     syncCameraArtwork.current=()=>{const rect=tableCanvasRect(app.canvas);const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;syncArtGeometry(sx,sy);syncDrawButtons(sx,sy);};
@@ -4012,24 +4056,11 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
         if(overlay.style.getPropertyValue('--card-attached-transform')!==matrix)overlay.style.setProperty('--card-attached-transform',matrix);
         overlay.style.visibility='visible';
       };
-      const battleProjection=root.dataset.lockedBattle==='true'?activeTableProjection(root):undefined;
-      const diameter=EYE_CONTROL_DIAMETER_PX;
       for(const {piece,el} of shuffleFx){
         if(piece.destroyed||!el.isConnected)continue;
         const p=piece.toGlobal(new Point(0,0));
         el.style.left=(p.x*sx)+'px';
         el.style.top=(p.y*sy)+'px';
-      }
-      for(const {piece,button,size,offset} of stackBadges){
-        if(piece.destroyed||!button.isConnected)continue;
-        // Project the attachment point, never the size.
-        const p=piece.toGlobal(offset);
-        const at=battleProjection?projectTablePoint3D(battleProjection,p.x*sx,p.y*sy,root.dataset.nativePresented==='true'?getNativeAssetHeight(piece):0):{x:p.x*sx,y:p.y*sy};
-        button.style.left=at.x+'px';
-        button.style.top=at.y+'px';
-        button.style.setProperty('--seneternal-control-size',diameter+'px');
-        button.style.setProperty('width',diameter+'px','important');button.style.setProperty('height',diameter+'px','important');
-        button.style.display=size>0?'grid':'none';
       }
       syncArtGeometry(sx,sy);syncDrawButtons(sx,sy);
       // A separate DOM layer at z-index 6 keeps every coin above every
@@ -4668,6 +4699,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       for(const {el} of coinLayers)el.remove();
       for(const {button} of stackBadges)button.remove();
       for(const {button} of drawButtons)button.remove();
+      for(const {button} of mergeButtons)button.remove();
       for(const {el} of shuffleFx)el.remove();
     };
   },[sceneKey,seat,playerName,actorId,selected,selectedIds,readonly,ready,mergeOpacity,mergeHoverMs,playmat,labelScale,tableMaterials,textureQuality,customFloorPattern,bookDesign,bookCoverRevision,bookDock,bookOffset,bookFreeScale,eyeView,relations,viewport,coinAppearance,diceAppearance,customCoinValue,customCoinText,coinSources,diceFadeMs,diceHoldMs,handPlayMode,handHoldView,showOpponentDrawers,showOpponentDrawerContents,wheelMode,tableControlPrefs.hoverZoom,tableControlPrefs.corner,tableControlPrefs.size,tableControlPrefs.lockSize,tableControlPrefs.controlMode,tableControlPrefs.controlTransparency]);
@@ -5688,7 +5720,7 @@ export default function TableCanvas({onPlayerScore,suspendRendering=false,tableM
       resetCamera.current();
     };
     const onCardMenu=(target:EventTarget|null)=>target instanceof Element&&
-      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger, .seneternal-deck-draw, .seneternal-hand-lock, .seneternal-player-score');
+      !!target.closest('.tcg-card-action-menu, .seneternal-coin-radial-layer, .seneternal-dice-selection, .seneternal-dice-engine-error, .seneternal-action-lcd, .card-radial-wheel, .seneternal-radial-overlay, .seneternal-card-tabs, .seneternal-full-card-peek, .seneternal-held-card, .seneternal-micro-hand-trigger, .seneternal-depth-trigger, .seneternal-stack-count, .seneternal-hand-lock, .seneternal-player-score');
     let eyePress:{id:number;x:number;y:number;held:boolean;timer:number}|null=null;
     const cancelEyePress=()=>{if(eyePress)window.clearTimeout(eyePress.timer);eyePress=null;};
     const eyeMove=(event:PointerEvent)=>{if(eyePress?.id===event.pointerId&&Math.hypot(event.clientX-eyePress.x,event.clientY-eyePress.y)>12&&!eyePress.held)cancelEyePress();};

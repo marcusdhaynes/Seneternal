@@ -120,7 +120,7 @@ export function softWallDrag(from:DragPoint,target:DragPoint,centerY:number,half
  if(!contact.hit){
   if(startingDepth>0&&penetration<=startingDepth)return target;
   contact.hit=true;contact.firstDepth=Math.max(startingDepth,penetration);
-  const actual=Math.max(startingDepth,Math.min(pressure*.12,penetration*.12));
+  const actual=Math.max(startingDepth,Math.min(pressure*.06,penetration*.06));
   return {x:target.x,y:entry-side*actual};
  }
  const first=contact.firstDepth??0;
@@ -129,8 +129,8 @@ export function softWallDrag(from:DragPoint,target:DragPoint,centerY:number,half
  const threshold=pressure+Math.min(first,pressure)*.25;
  // Even if the pointer jumped completely across on the first sample,
  // a small additional deliberate push breaks through.
- const pushNeeded=first>pressure*2?Math.min(6,pressure*.4):threshold;
+ const pushNeeded=first>pressure*2?Math.min(30,pressure*.55):threshold;
  if(extra>=pushNeeded){contact.passed=true;return target;}
- const actual=Math.max(startingDepth,Math.min(penetration*.22,pressure*.35));
+ const actual=Math.max(startingDepth,Math.min(penetration*.10,pressure*.16));
  return {x:target.x,y:entry-side*actual};
 }

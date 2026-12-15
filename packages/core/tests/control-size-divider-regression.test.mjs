@@ -155,3 +155,16 @@ test('duel zoom floor is centered and permits inward magnification',()=>{
   assert.ok(Math.abs(inner.panX-320)<1e-8&&Math.abs(inner.panY+225)<1e-8&&inner.zoom>minimum);
  }
 });
+
+ test('merge, draw and stack medallions stay outside every perspective surface',()=>{
+ const regular=readFileSync(new URL('../../../apps/web/src/components/CameraTable3D.tsx',import.meta.url),'utf8');
+ const battle=readFileSync(new URL('../../../apps/web/src/components/LockedBattleCamera.tsx',import.meta.url),'utf8');
+ for(const src of [regular,battle]){
+  const selector=src.match(/const (?:WORLD_NODES|worldNodes)='([^']+)'/)?.[1];
+  assert.ok(selector);assert.doesNotMatch(selector,/seneternal-stack-count|seneternal-deck-draw|seneternal-zone-merge/);
+ }
+ assert.match(table,/button.className='seneternal-stack-count seneternal-zone-merge'/);
+ assert.match(table,/positionMedallion\(button,piece.toGlobal\(offset\)/);
+ assert.match(table,/button.parentElement!==host\)host.appendChild\(button\)/);
+ assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:16px!important;height:16px!important/);
+ });

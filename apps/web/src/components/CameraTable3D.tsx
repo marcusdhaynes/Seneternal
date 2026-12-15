@@ -4,7 +4,7 @@ export type {CameraMode} from '../lib/tableCameraProjection';
 /** Native 3D owns the room and physical objects. The original Pixi
  * canvas stays untransformed as the input surface. This small DOM layer
  * contains only interactive labels and CORS-safe per-card art fallbacks. */
-const WORLD_NODES='img[data-game-card-id],.seneternal-stack-count,.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx,.seneternal-deck-draw';
+const WORLD_NODES='img[data-game-card-id],.seneternal-coin-above-card,.seneternal-rolled-die-above-card,.seneternal-dice-source-count,.seneternal-dice-result-bubble,.seneternal-shuffle-fx';
 export default function CameraTable3D({mode,zoomSpeed=25,seatedRequest=0,initialSeated=false}:{mode:Exclude<CameraMode,'flat'>;zoomSpeed?:number;seatedRequest?:number;initialSeated?:boolean}){
  const marker=useRef<HTMLDivElement>(null);
  const frameCount=useRef(0);const zoomSpeedRef=useRef(zoomSpeed);zoomSpeedRef.current=zoomSpeed;

@@ -5362,3 +5362,9 @@ body>.reader-backdrop.enlarged-book-backdrop{
    HTML only receives input at their actual projected corners. */
 .seneternal-score-layer [data-physical-controls="true"] [data-score-tab]:not(:focus-visible):not(input:focus){background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:transparent!important;text-shadow:none!important;outline:none!important}
 .table-world .seneternal-unified-dock .seneternal-card-mode-hud button:disabled{opacity:.48;cursor:default}
+
+/* All three medallions share a fixed screen-pixel silhouette, not a
+   projected CSS layer or the size of the underlying 3D object. */
+.pixi-host>.seneternal-stack-count{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;object-fit:contain;pointer-events:none}
+.pixi-host>.seneternal-zone-merge:disabled{pointer-events:none;cursor:default}
