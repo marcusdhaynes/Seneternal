@@ -37,8 +37,18 @@ npx tauri icon src-tauri/icons/icon.png || true
 npx tauri build --no-bundle
 cd ../..
 mkdir -p sur/desktop/dist
-EXE=sur/desktop-tauri/src-tauri/target/release/seneternal-sur
-[ -f "$EXE.exe" ] && EXE="$EXE.exe"
+# SUR-REPUBLISH-FIX: resolve the built binary by Cargo bin name OR Tauri
+# productName (cp failed when the hardcoded path did not exist).
+REL=sur/desktop-tauri/src-tauri/target/release
+EXE=""
+for cand in "$REL/seneternal-sur" "$REL/seneternal-sur.exe" "$REL/Seneternal" "$REL/Seneternal.exe"; do
+  [ -f "$cand" ] && { EXE="$cand"; break; }
+done
+if [ -z "$EXE" ]; then
+  echo "::error::built binary not found in $REL (looked for seneternal-sur/Seneternal); contents:"
+  ls -la "$REL" || true
+  exit 1
+fi
 ls -l "$EXE"
 case "$OS" in
   Linux) OUT="sur/desktop/dist/Seneternal-linux-x64-unsigned-portable";;
