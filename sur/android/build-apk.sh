@@ -24,7 +24,7 @@ ls "$ANDROID_HOME/platforms" || true
 printf "sdk.dir=%s\n" "$ANDROID_HOME" > sur/android/local.properties
 RID=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['releaseId'])")
 BLD=$(python3 -c "import json;print(json.load(open('sur/dist/bundle/bundled-release.json'))['buildNumber'])")
-gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$(git rev-list --count HEAD)" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1 || { cat /tmp/gradle.log; python3 -c "import pathlib; t=pathlib.Path('/tmp/gradle.log').read_text(errors='ignore'); i=t.find('* What went wrong:'); seg=t[i:i+1800] if i>=0 else t[-1800:]; print('::error::'+seg.replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"; exit 1; }
+gradle -p sur/android assembleRelease --no-daemon -PsurVersionCode="$((200000 + $(git rev-list --count HEAD)))" -PbundledReleaseId="$RID" -PbundledBuild="$BLD" > /tmp/gradle.log 2>&1 || { cat /tmp/gradle.log; python3 -c "import pathlib; t=pathlib.Path('/tmp/gradle.log').read_text(errors='ignore'); i=t.find('* What went wrong:'); seg=t[i:i+1800] if i>=0 else t[-1800:]; print('::error::'+seg.replace('%','%25').replace(chr(13),'').replace(chr(10),'%0A'))"; exit 1; }
 cat /tmp/gradle.log
 ls -l sur/android/app/build/outputs/apk/release/
 # --- Artifact verification: green CI must mean the app is IN the APK. ---
@@ -45,6 +45,53 @@ else
   grep -q "applicationId 'app.seneternal.tabletop'" sur/android/app/build.gradle \
     || { echo "VERIFY FAILED: applicationId is not app.seneternal.tabletop"; exit 1; }
 fi
+
+# --- Mandatory permanent-keystore signing: an unsigned APK does not install
+# at all on Android (fresh install included), so CI FAILS if signing secrets
+# are absent instead of publishing an uninstallable artifact. The workflow
+# decodes the app's existing permanent keystore (same secrets/encrypted
+# keystore as the app's existing Android release workflow) into
+# $SUR_KEYSTORE and passes SUR_STORE_PASSWORD/SUR_KEY_PASSWORD/SUR_KEY_ALIAS
+# (+ SUR_CERT_SHA256 from the repo variable). Never rotate this key.
+: "${SUR_KEYSTORE:?FAIL: SUR_KEYSTORE unset - workflow must decode the permanent keystore}"
+: "${SUR_STORE_PASSWORD:?FAIL: SUR_STORE_PASSWORD unset}"
+: "${SUR_KEY_ALIAS:?FAIL: SUR_KEY_ALIAS unset}"
+test -s "$SUR_KEYSTORE" || { echo "FAIL: keystore file missing/empty: $SUR_KEYSTORE"; exit 1; }
+TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+test -x "$TOOLS/apksigner" && test -x "$TOOLS/zipalign" && test -x "$TOOLS/aapt" \
+  || { echo "FAIL: apksigner/zipalign/aapt not in $TOOLS"; exit 1; }
+"$TOOLS/zipalign" -f -p 4 "$APK" /tmp/sur-aligned.apk
+# v1+v2+v3 explicitly: v2/v3 are what modern Android verifies; v1 keeps
+# minSdk 26-era tooling honest. No v4 (no .idsig sidecar for direct install).
+"$TOOLS/apksigner" sign --ks "$SUR_KEYSTORE" --ks-key-alias "$SUR_KEY_ALIAS" \
+  --ks-pass "pass:$SUR_STORE_PASSWORD" --key-pass "pass:${SUR_KEY_PASSWORD:-$SUR_STORE_PASSWORD}" \
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+  --v4-signing-enabled false \
+  --out /tmp/sur-signed.apk /tmp/sur-aligned.apk
+VERIFY_OUT=$("$TOOLS/apksigner" verify --verbose --print-certs /tmp/sur-signed.apk)
+echo "$VERIFY_OUT"
+grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" <<<"$VERIFY_OUT" \
+  || { echo "FAIL: APK Signature Scheme v2 not verified"; exit 1; }
+grep -q "Verified using v3 scheme (APK Signature Scheme v3): true" <<<"$VERIFY_OUT" \
+  || { echo "FAIL: APK Signature Scheme v3 not verified"; exit 1; }
+if [ -n "${SUR_CERT_SHA256:-}" ]; then
+  grep -qi "certificate SHA-256 digest: $SUR_CERT_SHA256" <<<"$VERIFY_OUT" \
+    || { echo "FAIL: signer cert SHA-256 != expected permanent cert"; exit 1; }
+  echo "Signer cert matches permanent keystore cert"
+fi
+SIGNED_APK="$(dirname "$APK")/app-release.apk"
+cp /tmp/sur-signed.apk "$SIGNED_APK"
+[ "$APK" != "$SIGNED_APK" ] && rm -f "$APK"
+APK="$SIGNED_APK"
+BADGING=$("$TOOLS/aapt" dump badging "$APK")
+echo "$BADGING" | sed -n '1,8p'
+grep -q "^package: name='app.seneternal.tabletop'" <<<"$BADGING" || { echo "FAIL: wrong package"; exit 1; }
+grep -q "^sdkVersion:'26'" <<<"$BADGING" || { echo "FAIL: minSdk is not 26"; exit 1; }
+grep -q "^targetSdkVersion:'35'" <<<"$BADGING" || { echo "FAIL: targetSdk is not 35"; exit 1; }
+# No ABI splits: this APK must be universal. Native libs, if any ever appear,
+# must cover arm64-v8a; today there are none (pure Java/Kotlin + web assets).
+if grep -q "^native-code:" <<<"$BADGING"; then
+  grep -q "arm64-v8a" <<<"$BADGING" || { echo "FAIL: native-code without arm64-v8a"; exit 1; }
+fi
 ls -l "$APK"
-echo "VERIFY OK: $APK identity app.seneternal.tabletop"
-echo "UNSIGNED CI container; existing-keystore signing is a separate approved browser-workflow step"
+echo "SIGNED installable APK (v1+v2+v3 verified): $APK identity app.seneternal.tabletop"
