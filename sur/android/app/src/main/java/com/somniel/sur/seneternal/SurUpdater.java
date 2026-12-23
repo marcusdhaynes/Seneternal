@@ -24,30 +24,66 @@ public final class SurUpdater {
   static final String PUBLIC_KEY_B64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEA0fCB3qZud+CflzAu+VH17+TOp1UrrFOyNGmkoZ/ItM9VtG+VlQ0r2mcIgtsjUJslwfSAM+UXjkCVZmDCjR/wA==";
   static final long THROTTLE = 6L*3600_000, METERED_MAX = 2L<<20, HARD_MAX = 25L<<20;
   private final Context ctx; private final SharedPreferences p; private final File root;
+  private static final java.util.concurrent.atomic.AtomicBoolean CHECKING=new java.util.concurrent.atomic.AtomicBoolean();
+  private volatile File bootSlot;
+  private volatile String bootProvisional;
+  private volatile long bootHealthTimeout=8000;
+  private volatile boolean bootInitialized;
   public SurUpdater(Context c){ ctx=c; p=c.getSharedPreferences("sur",0);
     root=new File(c.getFilesDir(),"sur"); new File(root,"objects").mkdirs(); new File(root,"slots").mkdirs();
     if(!p.contains("installId")) p.edit().putString("installId",UUID.randomUUID().toString())
       .putString("current",BuildConfig.BUNDLED_RELEASE_ID).putInt("buildNumber",BuildConfig.BUNDLED_BUILD).apply(); }
 
-  public File activeSlot(){ String id=p.getString(p.contains("provisional")?"provisional":"current","");
-    File s=new File(new File(root,"slots"),id); return new File(s,".complete").exists()?s:null; }
-  public long healthTimeoutMs(){ return p.getLong("healthTimeoutMs",8000); }
-  public boolean provisional(){ return p.contains("provisional"); }
-  /** Call once per boot. Second provisional boot without health = crash -> rollback. */
-  public void onBoot(){ if(provisional()){ if(p.getBoolean("provisionalBooted",false)) rollback();
-      else p.edit().putBoolean("provisionalBooted",true).apply(); } }
-  public void healthOk(){ if(provisional()) p.edit().putString("current",p.getString("provisional",""))
-      .putInt("buildNumber",p.getInt("pendingBuild",0)).remove("provisional").remove("provisionalBooted").apply(); }
-  public void rollback(){ String bad=p.getString("provisional","");
-    Set<String> q=new HashSet<>(p.getStringSet("quarantine",Collections.emptySet())); if(!bad.isEmpty())q.add(bad);
-    p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("etag").apply(); }
+  private File completeSlot(String id){
+    if(!safeId(id)) return null;
+    File f=new File(new File(root,"slots"),id);
+    return new File(f,".complete").isFile()?f:null;
+  }
+  static boolean safeId(String x){return x!=null&&x.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")&&!x.contains("..");}
+  public File activeSlot(){if(!bootInitialized)throw new IllegalStateException("SUR boot not initialized");return bootSlot;}
+  public long healthTimeoutMs(){return bootHealthTimeout;}
+  public boolean provisional(){return bootProvisional!=null;}
+  /** Select one immutable content slot per WebView lifetime. Stage is next boot only. */
+  public synchronized void onBoot(){
+    if(bootInitialized)return;
+    String next=p.getString("provisional",null);
+    if(next!=null){
+      File candidate=completeSlot(next);
+      if(p.getBoolean("provisionalBooted",false)||candidate==null){
+        clearProvisional(next);
+      }else{
+        bootSlot=candidate;bootProvisional=next;
+        bootHealthTimeout=p.getLong("healthTimeoutMs",8000);
+        if(!p.edit().putBoolean("provisionalBooted",true).commit())throw new IllegalStateException("Cannot persist provisional boot");
+      }
+    }
+    if(bootProvisional==null)bootSlot=completeSlot(p.getString("current",""));
+    bootInitialized=true;
+  }
+  private synchronized void clearProvisional(String bad){
+    if(!Objects.equals(bad,p.getString("provisional",null)))return;
+    Set<String> q=new HashSet<>(p.getStringSet("quarantine",Collections.emptySet()));if(bad!=null&&!bad.isEmpty())q.add(bad);
+    if(!p.edit().putStringSet("quarantine",q).remove("provisional").remove("provisionalBooted").remove("pendingBuild").remove("etag").commit())throw new IllegalStateException("Cannot persist rollback");
+  }
+  public synchronized void healthOk(){
+    String tested=bootProvisional;
+    if(tested==null||!tested.equals(p.getString("provisional",null)))return;
+    if(!p.edit().putString("current",tested).putInt("buildNumber",p.getInt("pendingBuild",0)).remove("pendingBuild")
+      .remove("provisional").remove("provisionalBooted").commit())throw new IllegalStateException("Cannot persist healthy boot");
+    bootProvisional=null; // bootSlot remains the same, no cross-slot resource fallback
+  }
+  public synchronized void rollback(){String tested=bootProvisional;if(tested!=null)clearProvisional(tested); /* next Activity boot selects previous whole slot */ }
 
-  public void checkAsync(){ new Thread(()->{ try{check();}catch(Exception e){fail();} },"sur").start(); }
+  public void checkAsync(){
+    if(!CHECKING.compareAndSet(false,true))return;
+    new Thread(()->{try{check();}catch(Exception e){fail();}finally{CHECKING.set(false);}},"sur").start();
+  }
   void fail(){ int n=p.getInt("failures",0)+1;
     p.edit().putInt("failures",n).putLong("backoffUntil",
       System.currentTimeMillis()+Math.min(THROTTLE,60_000L<<(Math.min(n-1,10)))).apply(); }
 
   public String check() throws Exception {
+    if(p.contains("provisional"))return "pending"; // never overwrite a staged or currently tested release
     long now=System.currentTimeMillis();
     if(now-p.getLong("lastCheck",0)<THROTTLE) return "throttled";
     if(now<p.getLong("backoffUntil",0)) return "backoff";
@@ -64,9 +100,11 @@ public final class SurUpdater {
     String id=m.getString("releaseId");
     if(id.equals(p.getString("current",""))){ store(c,now); return "current"; }
     if(p.getStringSet("quarantine",Collections.emptySet()).contains(id)) return "quarantined";
+    File slot=new File(new File(root,"slots"),id);
+    if(slot.exists())return "existing-slot"; // complete or incomplete: immutable, never copy over it
     JSONArray files=m.getJSONArray("files"); long delta=0; List<JSONObject> missing=new ArrayList<>();
     for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
-      if(!new File(new File(root,"objects"),f.getString("sha256")).exists()){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
+      if(!matchingObject(f)){ missing.add(f); delta+=f.getLong("sizeBytes"); } }
     if(delta>HARD_MAX) return "too-large";
     ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
     if(cm!=null && cm.isActiveNetworkMetered() && delta>METERED_MAX) return "deferred-metered";
@@ -76,19 +114,28 @@ public final class SurUpdater {
       if(b.getResponseCode()!=200){ fail(); return "blob-http"; }
       byte[] d=readAll(b.getInputStream(),(int)HARD_MAX);
       if(d.length!=f.getLong("sizeBytes") || !sha256(d).equals(f.getString("sha256"))){ fail(); return "corrupt"; }
-      Files.write(new File(new File(root,"objects"),f.getString("sha256")).toPath(),d); }
-    File slot=new File(new File(root,"slots"),id); slot.mkdirs();
+      File object=new File(new File(root,"objects"),f.getString("sha256"));
+      File tmp=new File(object.getParentFile(),".tmp-"+UUID.randomUUID());
+      Files.write(tmp.toPath(),d); Files.move(tmp.toPath(),object.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING); }
+    File pending=new File(slot.getParentFile(),".stage-"+UUID.randomUUID());
+    if(!pending.mkdir())throw new IOException("Could not create stage");
     for(int i=0;i<files.length();i++){ JSONObject f=files.getJSONObject(i);
-      File dst=new File(slot,f.getString("path"));
-      if(!dst.getCanonicalPath().startsWith(slot.getCanonicalPath()+File.separator)){ fail(); return "escape"; }
+      if(!matchingObject(f)){fail();return "corrupt-cached";}
+      File dst=new File(pending,f.getString("path"));
+      if(!dst.getCanonicalPath().startsWith(pending.getCanonicalPath()+File.separator)){ fail(); return "escape"; }
       dst.getParentFile().mkdirs();
       Files.copy(new File(new File(root,"objects"),f.getString("sha256")).toPath(),dst.toPath(),
         StandardCopyOption.REPLACE_EXISTING); }
-    Files.write(new File(slot,".complete").toPath(),new byte[0]); // complete LAST
-    p.edit().putString("provisional",id).putInt("pendingBuild",m.getInt("buildNumber"))
+    Files.write(new File(pending,".complete").toPath(),new byte[0]); // complete LAST
+    Files.move(pending.toPath(),slot.toPath(),StandardCopyOption.ATOMIC_MOVE); // immutable slot
+    if(!p.edit().putString("provisional",id).putBoolean("provisionalBooted",false).putInt("pendingBuild",m.getInt("buildNumber"))
       .putLong("healthTimeoutMs",m.getJSONObject("health").getLong("timeoutMs"))
-      .putString("etag",c.getHeaderField("ETag")).putLong("lastCheck",now).putInt("failures",0).apply();
+      .putString("etag",c.getHeaderField("ETag")).putLong("lastCheck",now).putInt("failures",0).commit())throw new IOException("Could not persist staged state");
     return "staged"; }
+  boolean matchingObject(JSONObject f)throws Exception{
+    File object=new File(new File(root,"objects"),f.getString("sha256"));
+    return object.isFile()&&object.length()==f.getLong("sizeBytes")&&sha256(Files.readAllBytes(object.toPath())).equals(f.getString("sha256"));
+  }
   void store(HttpURLConnection c,long now){ p.edit().putString("etag",c.getHeaderField("ETag"))
       .putLong("lastCheck",now).putInt("failures",0).apply(); }
 
@@ -108,7 +155,7 @@ public final class SurUpdater {
   static final Set<String> TOP=new HashSet<>(Arrays.asList("schemaVersion appId channel releaseId version buildNumber createdAt expiresAt minNativeVersion minSurVersion bridge entrypoint blobBaseUrl files totalSizeBytes rollout health signature".split(" ")));
   static boolean valid(JSONObject m){
     try{ for(Iterator<String> i=m.keys();i.hasNext();) if(!TOP.contains(i.next())) return false;
-      if(m.getInt("schemaVersion")!=2||!"seneternal".equals(m.getString("appId"))) return false;
+      if(m.getInt("schemaVersion")!=2||!"seneternal".equals(m.getString("appId"))||!safeId(m.getString("releaseId"))||!"index.html".equals(m.getString("entrypoint"))) return false;
       if(!m.getString("blobBaseUrl").startsWith("https://")||!m.getString("blobBaseUrl").endsWith("/")) return false;
       JSONArray f=m.getJSONArray("files"); if(f.length()<1||f.length()>4096) return false;
       Set<String> seen=new HashSet<>(); long total=0; boolean entry=false;
@@ -116,7 +163,7 @@ public final class SurUpdater {
         if(path.startsWith("/")||path.contains("\\")||path.contains("//")) return false;
         for(String s:path.split("/")) if(s.isEmpty()||s.equals(".")||s.equals("..")) return false;
         if(!seen.add(path.toLowerCase())) return false;
-        if(!x.getString("sha256").matches("[0-9a-f]{64}")) return false;
+        if(!x.getString("sha256").matches("[0-9a-f]{64}")||x.getLong("sizeBytes")<0||x.getLong("sizeBytes")>HARD_MAX||path.equals(".complete")) return false;
         total+=x.getLong("sizeBytes"); if(path.equals(m.getString("entrypoint"))) entry=true; }
       return entry && total==m.getLong("totalSizeBytes");
     }catch(Exception e){ return false; } }

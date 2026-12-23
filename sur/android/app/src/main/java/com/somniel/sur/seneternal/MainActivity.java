@@ -43,9 +43,10 @@ public class MainActivity extends Activity {
         File slot=sur.activeSlot();
         try{ if(slot!=null){ File f=new File(slot,path.substring(1));
             if(f.getCanonicalPath().startsWith(slot.getCanonicalPath()+File.separator)&&f.isFile())
-              return resp(mime(path),new FileInputStream(f)); }
+              return resp(mime(path),new FileInputStream(f));
+            return notFound(); } // never fill a downloaded slot with factory resources
           return resp(mime(path),getAssets().open("www"+path));
-        }catch(Exception e){ return new WebResourceResponse("text/plain",null,404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0])); } }
+        }catch(Exception e){ return notFound(); } }
       @Override public void onPageFinished(WebView v,String u){ if(trusted(Uri.parse(u))&&sur.provisional()) scheduleHealth(); }
     });
     boolean tv=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_TYPE_MASK)==Configuration.UI_MODE_TYPE_TELEVISION;
@@ -54,11 +55,13 @@ public class MainActivity extends Activity {
   @Override protected void onActivityResult(int q,int c,Intent d){ super.onActivityResult(q,c,d);
     if(q==42&&picker!=null){ picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d)); picker=null; } }
   @Override public void onRequestPermissionsResult(int q,String[] permissions,int[] results){super.onRequestPermissionsResult(q,permissions,results);if(q==MIC_PERMISSION&&pendingMic!=null)finishMic(pendingMic,results.length==1&&results[0]==PackageManager.PERMISSION_GRANTED);}
-  @Override protected void onDestroy(){if(pendingMic!=null)finishMic(pendingMic,false);if(picker!=null){picker.onReceiveValue(null);picker=null;}super.onDestroy();}
-  void scheduleHealth(){ h.postDelayed(()->web.evaluateJavascript(
-      "(document.readyState!=='loading'&&!!document.body&&document.body.children.length>0)",ok->{
-        if("true".equals(ok)) sur.healthOk(); else { sur.rollback(); web.reload(); } }),Math.min(sur.healthTimeoutMs(),8000)); }
+  @Override protected void onDestroy(){h.removeCallbacksAndMessages(null);if(pendingMic!=null)finishMic(pendingMic,false);if(picker!=null){picker.onReceiveValue(null);picker=null;}if(web!=null){web.stopLoading();web.destroy();web=null;}super.onDestroy();}
+  void scheduleHealth(){ h.postDelayed(()->{if(web==null||!sur.provisional()||isDestroyed())return;web.evaluateJavascript(
+      "(document.readyState!=='loading'&&!!document.getElementById('root')&&document.getElementById('root').children.length>0)",ok->{
+        if(web==null||isDestroyed()||!sur.provisional())return;
+        if("true".equals(ok)) sur.healthOk(); else { sur.rollback(); web.stopLoading(); recreate(); } });},Math.min(sur.healthTimeoutMs(),8000)); }
   @Override protected void onResume(){ super.onResume(); if(sur!=null) sur.checkAsync(); }
+  static WebResourceResponse notFound(){return new WebResourceResponse("text/plain","utf-8",404,"Not Found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
   static WebResourceResponse resp(String m,InputStream in){ return new WebResourceResponse(m,"utf-8",in); }
   static String mime(String p){ String x=p.toLowerCase();
     if(x.endsWith(".html"))return"text/html"; if(x.endsWith(".js")||x.endsWith(".mjs"))return"text/javascript";
