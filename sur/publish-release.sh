@@ -174,12 +174,13 @@ label_of() {
   esac
 }
 
-ext_of() { # preserve double extensions like .tar.gz
-  case "$1" in
+ext_of() { # derive extension from the basename, not dotted temp directories
+  local file="${1##*/}"
+  case "$file" in
     *.tar.gz) printf '.tar.gz' ;;
     *.tar.xz) printf '.tar.xz' ;;
     *.tar.bz2) printf '.tar.bz2' ;;
-    *.*) printf '.%s' "${1##*.}" ;;
+    *.*) printf '.%s' "${file##*.}" ;;
     *) printf '' ;;
   esac
 }
@@ -245,6 +246,21 @@ echo "required assets present (signed android + windows exe + bundle); macOS/iOS
 # --- installability gates: never publish an uninstallable asset again ---
 for dest in "${ASSETS[@]}"; do
   case "$(basename "$dest")" in
+    *-android.apk)
+      # Filename alone is not proof of signing. Always validate real release bytes.
+      if [ "$DRY_RUN" -eq 0 ]; then
+        sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        [ -n "$sdk" ] || { echo "Android SDK is required for APK validation" >&2; exit 1; }
+        tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+        [ -x "$tools/apksigner" ] && [ -x "$tools/zipalign" ] && [ -x "$tools/aapt" ] || { echo "Android signing tools missing" >&2; exit 1; }
+        certs="$("$tools/apksigner" verify --verbose --print-certs "$dest")"
+        printf '%s\n' "$certs" | grep -Eq 'Verified using v2 .*: true'
+        printf '%s\n' "$certs" | grep -Eq 'Verified using v3 .*: true'
+        printf '%s\n' "$certs" | grep -qi 'certificate SHA-256 digest: f16fa178ad3de3316548bc589475ea52fffbf172a84c18c7a6d7f7a4261001db'
+        "$tools/zipalign" -c -p 4 "$dest"
+        badging="$("$tools/aapt" dump badging "$dest")"
+        printf '%s\n' "$badging" | grep -q "package: name='app.seneternal.tabletop'"
+      fi;;
     *-android-unsigned.apk|*-android.apk.zip)
       echo "error: refusing to publish unsigned/zipped Android asset: $dest" >&2; exit 1;;
     *-windows*.zip)
