@@ -31,8 +31,8 @@ jobs:
       - name: Download exact prior signed APK and exact candidate artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: '51307269776'
-          EXPECTED_SHA: '2e7eea97b24fb286247313d919e623f1826de7de'
+          SOURCE_RUN: '51317374876'
+          EXPECTED_SHA: 'c65de72f666c179023f182bc3ad59bdcacac3edf'
         run: |
           set -euo pipefail
           mkdir -p qualification
