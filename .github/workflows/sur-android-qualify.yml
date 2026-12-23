@@ -1,0 +1,83 @@
+name: Qualify exact Seneternal SUR Android APK (offline)
+on:
+  push:
+    branches: [sur-containers]
+    paths: ['.github/workflows/sur-android-qualify.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  offline-qualification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: sur-containers
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Enable emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+      - name: Download exact prior signed APK and exact candidate artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: '51307269776'
+          EXPECTED_SHA: '2e7eea97b24fb286247313d919e623f1826de7de'
+        run: |
+          set -euo pipefail
+          mkdir -p qualification
+          curl --fail --location --retry 3 --output qualification/prior.apk https://github.com/marcusdhaynes/Seneternal/releases/download/v0.1.1682/Seneternal-Android.apk
+          echo 'b68c62f91a0fd08c2716f53a5b333d1ede5478bccd401a4986c8efa6bb229d33  qualification/prior.apk' | sha256sum -c -
+          test "$(gh run view "$SOURCE_RUN" --json headSha --jq .headSha)" = "$EXPECTED_SHA"
+          for i in $(seq 1 80); do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" --jq '.artifacts[]|select(.name=="sur-android-apk" and (.expired|not))|.id' | grep -q .; then break; fi
+            sleep 15
+          done
+          gh run download "$SOURCE_RUN" --name sur-android-apk --dir qualification
+          mv qualification/app-release.apk qualification/candidate.apk
+          test -s qualification/candidate.apk
+          sha256sum qualification/*.apk > qualification/checksums.txt
+      - name: Verify exact publisher identity and version
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          for f in qualification/prior.apk qualification/candidate.apk; do
+            "$tools/apksigner" verify --verbose --print-certs "$f" | tee "$f.certs.txt"
+            grep -qi 'certificate SHA-256 digest: f16fa178ad3de3316548bc589475ea52fffbf172a84c18c7a6d7f7a4261001db' "$f.certs.txt"
+            "$tools/zipalign" -c -p 4 "$f"
+            "$tools/aapt" dump badging "$f" > "$f.badging.txt"
+            grep -q "package: name='app.seneternal.tabletop'" "$f.badging.txt"
+          done
+          grep -Eq 'Verified using v2 .*: true' qualification/candidate.apk.certs.txt
+          grep -Eq 'Verified using v3 .*: true' qualification/candidate.apk.certs.txt
+          old=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" qualification/prior.apk.badging.txt)
+          new=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" qualification/candidate.apk.badging.txt)
+          test -n "$old" && test -n "$new" && test "$new" -gt "$old"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: python3 sur/tests/android-offline-qualification.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seneternal-offline-qualification-api-${{ matrix.api }}
+          path: |
+            qualification/*.txt
+            qualification/*.xml
+            qualification/*.png
+            qualification/*.json
