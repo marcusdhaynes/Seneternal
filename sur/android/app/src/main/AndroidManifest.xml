@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
  <uses-permission android:name="android.permission.INTERNET"/>
+ <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <uses-feature android:name="android.software.leanback" android:required="false"/>
  <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
- <application android:label="Seneternal" android:usesCleartextTraffic="false">
+ <application android:label="Seneternal" android:usesCleartextTraffic="false" android:networkSecurityConfig="@xml/sur_network_security">
   <activity android:name=".MainActivity" android:exported="true"
     android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|density">
    <intent-filter><action android:name="android.intent.action.MAIN"/>
