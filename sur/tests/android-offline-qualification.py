@@ -11,10 +11,26 @@ def adb(*args, check=True):
 def command(s):
     return adb("shell",s)
 def dump(name):
-    adb("shell","uiautomator","dump","/sdcard/sur-qa.xml")
-    xml=adb("shell","cat","/sdcard/sur-qa.xml")
-    (out/(name+".xml")).write_text(xml)
-    return ET.fromstring(xml)
+    # UIAutomator sometimes returns exit 0 without XML while the WebView is starting
+    # or a continuously rendered game has not reached its idle window. Never use stale XML.
+    remote="/data/local/tmp/sur-qa.xml"
+    for attempt in range(4):
+        adb("shell","rm","-f",remote)
+        result=subprocess.run(["adb","shell","uiautomator","dump","--compressed",remote],capture_output=True,timeout=30)
+        with (out/(name+"-uia-dump.txt")).open("a") as f:
+            f.write(result.stdout.decode(errors="replace")+result.stderr.decode(errors="replace")+"\n")
+        xml=adb("shell","cat",remote,check=False)
+        if xml.startswith("<?xml") or xml.startswith("<hierarchy"):
+            try:
+                tree=ET.fromstring(xml)
+            except ET.ParseError:
+                pass
+            else:
+                (out/(name+".xml")).write_text(xml)
+                return tree
+        time.sleep(3)
+    screenshot(name)
+    raise AssertionError("UIAutomator did not produce fresh valid XML; cannot establish app/game state")
 def screenshot(name):
     with (out/(name+".png")).open("wb") as f: subprocess.run(["adb","exec-out","screencap","-p"],stdout=f,check=True)
 def labels(root):
@@ -49,8 +65,26 @@ def block():
         command(f"{table} -w -I OUTPUT 1 -m owner --uid-owner {uid[1]} -j REJECT")
         command(f"{table} -w -C OUTPUT -m owner --uid-owner {uid[1]} -j REJECT")
 def launch(name):
+    apk="prior" if name.startswith("prior") else "candidate"
+    badging=(out/(apk+".apk.badging.txt")).read_text()
+    match=re.search(r"launchable-activity: name='([^']+)'",badging)
+    assert match, f"{apk} APK has no launcher activity in AAPT"
+    activity=match[1]
+    assert re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$.]*",activity),f"Invalid launcher activity: {activity}"
+    # Package manager can be briefly unavailable after restarting adbd as root.
+    for i in range(16):
+        if adb("shell",f"pm path {pkg}",check=False).startswith("package:"):
+            break
+        time.sleep(2)
+    else:
+        raise AssertionError("Installed package not visible to package manager")
+    adb("shell","input","keyevent","KEYCODE_WAKEUP")
+    adb("shell","wm","dismiss-keyguard",check=False)
     adb("shell","am","force-stop",pkg)
-    adb("shell","am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",pkg)
+    response=adb("shell","am","start","-W","-n",pkg+"/"+activity)
+    assert "Error" not in response and "Exception" not in response,response
+    (out/(name+"-start.txt")).write_text(response)
+    time.sleep(10)
     find("Settings",name,tap=False)
     screenshot(name)
 def state(name):
@@ -104,4 +138,7 @@ try:
 except BaseException:
     try:screenshot("qualification-failure")
     except Exception:pass
+    for name,args in (("qualification-logcat",("shell","logcat","-d","-t","800")),("qualification-package",("shell","dumpsys","package",pkg)),("qualification-activities",("shell","dumpsys","activity","activities"))):
+        try:(out/(name+".txt")).write_text(adb(*args,check=False))
+        except Exception:pass
     raise
