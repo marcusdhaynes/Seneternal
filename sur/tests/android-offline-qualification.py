@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """No real account, no production traffic, no APK updates outside a disposable CI emulator."""
 from pathlib import Path
-import base64, gzip, json, os, re, subprocess, time, xml.etree.ElementTree as ET
+import base64, csv, io, json, os, re, subprocess, time
+import numpy as np
+from PIL import Image
+from numpy.lib.stride_tricks import sliding_window_view
 pkg="app.seneternal.tabletop"
 out=Path("qualification")
 def adb(*args, check=True):
@@ -10,40 +13,64 @@ def adb(*args, check=True):
     return p.stdout.decode(errors="replace").strip()
 def command(s):
     return adb("shell",s)
-def dump(name):
-    # UiAutomation reads the live accessibility root directly, without shell
-    # uiautomator's global idle wait, which fails with active game rendering.
-    for attempt in range(4):
-        result=adb("shell","am","instrument","-w","-r","com.somniel.qa/.DumpInstrumentation",check=False)
-        m=re.search(r"INSTRUMENTATION_RESULT: qa_xml_gzip=([A-Za-z0-9+/=]+)",result)
-        if m:
-            try:
-                xml=gzip.decompress(base64.b64decode(m[1])).decode("utf-8")
-                tree=ET.fromstring(xml)
-            except (ValueError,ET.ParseError,OSError):
-                pass
-            else:
-                (out/(name+".xml")).write_text(xml)
-                return tree
-        else:
-            with (out/(name+"-uia-dump.txt")).open("a") as f:f.write(result+"\n")
-        time.sleep(3)
-    screenshot(name)
-    raise AssertionError("No fresh accessible UI root; actual app/game state not verified")
+# Settings slider glyph cropped from exact synthetic API34 fresh-candidate artifact
+# 17659050104; validated against independent prior signed APK artifact 17658720817.
+SETTINGS_TEMPLATE="iVBORw0KGgoAAAANSUhEUgAAAB8AAAAcCAIAAAAWWPPAAAACKUlEQVR4nL2Vz2sTURDHZ7KziXhQ6l0PghdbD00pmLUxkFQhFapIDQpiqaggoiL+CeIfYKk/robgpXpQJLEtqLvpQdv+FXrwZpooQs17bzy83XSTbdYGd53D8GH2++b9mjeLl/IjUikEYAAEZOBIGBNwYP9eElIBMyMCMANExoK/b/4iZgBwI65FxEIqYladAPo+RsLUNTFEzKT86aO2RGeqODwpxfFNQDGeCwAxMzMgQhzerZl+fnp60rLGhJC2/Xl5uR6i3NGTYtaP1zUfnzt7qlQ6Y9trZNLs7Hmp1MrKao8mnPXadYfwwh5bVtq2154+ewEASZMuzBStTLrnZBuN5qP558GxmonZf8/gZyklkaEFRNRui8Zmsyd7q/XTy9A1VjPp7gPozenj9x8+XZ2bMZMmEY2OHl14XHHq69BfH2Rd7wzcObZtrtZspXhiYkwKOb9QdpyNoCaccTJ9mIER3M4cLeuaYdZtGWE3nMuOFwoZMoz66kbtnROiT+jdsLenv3IuO373zpWtrd/N1o/r10pTxVyInhQrZkDkoE+lUrdvXe7ck7aR4SNfvn578PAJM9y/N5fPZ95WP/bLEPZW96SSQ0P7sDu9mTQRUGvaQpBhhGTA7LFDMIhNFU/evHHRrq+Ltizkj5crrxdfLfUT03aZeoXU8TvGqzUHMXG6kCEyypU3iy+XQvR4YvjgQGsfyP5Xf9/lyQwU76qZ4O/rH+O+/h6D/wMVd1sIJVl8rAAAAABJRU5ErkJggg=="
 def screenshot(name):
-    with (out/(name+".png")).open("wb") as f: subprocess.run(["adb","exec-out","screencap","-p"],stdout=f,check=True)
-def labels(root):
-    return [(n,n.get("text",""),n.get("content-desc","")) for n in root.iter("node")]
-def find(label, name, tap=True):
-    for _ in range(12):
-        tree=dump(name); matches=[n for n,t,d in labels(tree) if label.casefold() in (t.casefold(),d.casefold()) and n.get("enabled","true")=="true" and n.get("visible")=="true" and n.get("package")==pkg]
-        if matches:
-            if tap:
-                b=list(map(int,re.findall(r"\d+",matches[-1].get("bounds",""))))
-                if len(b)==4 and b[2]>b[0] and b[3]>b[1]: adb("shell","input","tap",(b[0]+b[2])//2,(b[1]+b[3])//2); time.sleep(2); return
-            else: return
+    dst=out/(name+".png")
+    with dst.open("wb") as f: subprocess.run(["adb","exec-out","screencap","-p"],stdout=f,check=True)
+    return dst
+def foreground():
+    activity=command("dumpsys activity activities")
+    assert any(pkg in line and ("mResumedActivity" in line or "topResumedActivity" in line) for line in activity.splitlines()),"Test app is not the foreground Activity"
+def ocr(path):
+    result=subprocess.run(["tesseract",str(path),"stdout","--psm","11","tsv"],capture_output=True,text=True,check=True,timeout=35)
+    (path.with_suffix(".tsv.txt")).write_text(result.stdout)
+    groups={}
+    for row in csv.DictReader(io.StringIO(result.stdout),delimiter="\t"):
+        word=(row.get("text") or "").strip()
+        if word and float(row["conf"])>=55:
+            key=tuple(row[k] for k in ("block_num","par_num","line_num"))
+            box=tuple(int(row[k]) for k in ("left","top","width","height"))
+            groups.setdefault(key,[]).append((word,box))
+    return list(groups.values())
+def slider(path):
+    i=Image.open(path).convert("L");w,h=i.size
+    assert (w,h)==(1280,800),f"Unexpected viewport for visual fixture: {(w,h)}"
+    top=int(h*.72);a=np.array(i.crop((0,top,int(w*.25),int(h*.94))),dtype=np.float32)
+    t=np.array(Image.open(io.BytesIO(base64.b64decode(SETTINGS_TEMPLATE))).convert("L"),dtype=np.float32)
+    th,tw=t.shape;t=t-t.mean()
+    v=sliding_window_view(a,t.shape);num=np.einsum("ijkl,kl->ij",v,t)
+    sumv=v.sum(axis=(-2,-1));sq=np.einsum("ijkl,ijkl->ij",v,v)
+    corr=num/np.sqrt(np.maximum(1,sq-sumv*sumv/(tw*th))*np.sum(t*t))
+    y,x=np.unravel_index(np.argmax(corr),corr.shape);score=float(corr[y,x])
+    print("settings-template match",score,x+tw//2,y+th//2+top,flush=True)
+    corr[max(0,y-th):y+th+1,max(0,x-tw):x+tw+1]=-1
+    if score>=.92 and float(corr.max())<score-.08:return (int(x+tw//2),int(y+th//2+top))
+def norm(t):return re.sub(r"[^a-z0-9]","",t.casefold())
+def locate(lines,label):
+    desired=[norm(w) for w in label.split()]
+    matches=[]; exact=[]
+    for line in lines:
+        words=[norm(w) for w,_ in line]
+        for offset in range(len(words)-len(desired)+1):
+            if words[offset:offset+len(desired)]!=desired:continue
+            boxes=[b for _,b in line[offset:offset+len(desired)]]
+            x0=min(b[0] for b in boxes);y0=min(b[1] for b in boxes)
+            x1=max(b[0]+b[2] for b in boxes);y1=max(b[1]+b[3] for b in boxes)
+            point=((x0+x1)//2,(y0+y1)//2);matches.append(point)
+            if words==desired:exact.append(point)
+    if len(set(exact))==1:return exact[0]
+    if len(set(matches))==1:return matches[0]
+def find(label,name,tap=True):
+    for _ in range(8):
+        foreground();path=screenshot(name)
+        pos=slider(path) if label=="Settings" else locate(ocr(path),label)
+        if pos:
+            if tap:adb("shell","input","tap",*pos);time.sleep(2)
+            return
         time.sleep(2)
-    screenshot(name); raise AssertionError(f"Could not locate visible UI label {label!r}; offline/game qualification incomplete")
+    raise AssertionError(f"Could not establish unique visible UI control {label!r}; qualification incomplete")
 def install(path, upgrade=False):
     a=adb("install",*(["-r"] if upgrade else []),path)
     assert "Success" in a,a
@@ -90,18 +117,15 @@ def state(name):
     find("Settings",name+"-settings")
     find("Current Table",name+"-session")
     for _ in range(8):
-        tree=dump(name)
-        for n,t,d in labels(tree):
-            if n.get("package")!=pkg or n.get("visible")!="true":continue
-            for item in (t,d):
-                m=re.search(r"(Board Games|Sandbox|Trading Card Games)\s*[·•]\s*(\d+)\s+objects?",item)
-                if m:
-                    screenshot(name)
-                    find("Close book",name+"-close")
-                    return [m.group(1),int(m.group(2))]
+        foreground(); lines=ocr(screenshot(name))
+        for line in lines:
+            t=" ".join(word for word,_ in line)
+            m=re.search(r"(Board Games|Sandbox|Trading Card Games)\s*[·•.]?\s*(\d+)\s+objects?",t)
+            if m:
+                print("Observed actual current table:",t,flush=True)
+                return [m.group(1),int(m.group(2))]
         time.sleep(2)
-    screenshot(name)
-    raise AssertionError("Current table summary was not exposed; game-state retention not verified")
+    raise AssertionError("Current table kind/object count not readable; retention not established")
 def first_install():
     m=re.search(r"firstInstallTime=([^\r\n]+)",command(f"dumpsys package {pkg}"))
     assert m
@@ -114,7 +138,6 @@ try:
     # Turn off device connectivity as a second layer; do not use user data or sign in.
     adb("shell","svc","wifi","disable"); adb("shell","svc","data","disable")
     adb("shell","wm","size","1280x800"); adb("shell","wm","density","160")
-    install(out/"qa-helper.apk")
     phase=os.environ.get("SUR_QA_PHASE","upgrade")
     if phase=="fresh":
         install(out/"candidate.apk"); block()

@@ -64,8 +64,10 @@ jobs:
           old=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" qualification/prior.apk.badging.txt)
           new=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" qualification/candidate.apk.badging.txt)
           test -n "$old" && test -n "$new" && test "$new" -gt "$old"
-      - name: Build isolated QA accessibility helper (disposable test key only)
-        run: bash sur/tests/qa/build.sh
+      - name: Install read-only screenshot OCR dependencies
+        run: |
+          command -v tesseract || { sudo apt-get update && sudo apt-get install -y tesseract-ocr; }
+          python3 -m pip install pillow==11.3.0 numpy==2.3.5
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -73,7 +75,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096 -cores 2 -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 -cores 2 -camera-back none
           script: SUR_QA_PHASE=${{ matrix.phase }} python3 sur/tests/android-offline-qualification.py
       - uses: actions/upload-artifact@v4
         if: always()
