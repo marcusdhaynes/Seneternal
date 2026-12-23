@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No real account, no production traffic, no APK updates outside a disposable CI emulator."""
 from pathlib import Path
-import json, re, subprocess, time, xml.etree.ElementTree as ET
+import base64, gzip, json, os, re, subprocess, time, xml.etree.ElementTree as ET
 pkg="app.seneternal.tabletop"
 out=Path("qualification")
 def adb(*args, check=True):
@@ -11,33 +11,32 @@ def adb(*args, check=True):
 def command(s):
     return adb("shell",s)
 def dump(name):
-    # UIAutomator sometimes returns exit 0 without XML while the WebView is starting
-    # or a continuously rendered game has not reached its idle window. Never use stale XML.
-    remote="/data/local/tmp/sur-qa.xml"
+    # UiAutomation reads the live accessibility root directly, without shell
+    # uiautomator's global idle wait, which fails with active game rendering.
     for attempt in range(4):
-        adb("shell","rm","-f",remote)
-        result=subprocess.run(["adb","shell","uiautomator","dump","--compressed",remote],capture_output=True,timeout=30)
-        with (out/(name+"-uia-dump.txt")).open("a") as f:
-            f.write(result.stdout.decode(errors="replace")+result.stderr.decode(errors="replace")+"\n")
-        xml=adb("shell","cat",remote,check=False)
-        if xml.startswith("<?xml") or xml.startswith("<hierarchy"):
+        result=adb("shell","am","instrument","-w","-r","com.somniel.qa/.DumpInstrumentation",check=False)
+        m=re.search(r"INSTRUMENTATION_RESULT: qa_xml_gzip=([A-Za-z0-9+/=]+)",result)
+        if m:
             try:
+                xml=gzip.decompress(base64.b64decode(m[1])).decode("utf-8")
                 tree=ET.fromstring(xml)
-            except ET.ParseError:
+            except (ValueError,ET.ParseError,OSError):
                 pass
             else:
                 (out/(name+".xml")).write_text(xml)
                 return tree
+        else:
+            with (out/(name+"-uia-dump.txt")).open("a") as f:f.write(result+"\n")
         time.sleep(3)
     screenshot(name)
-    raise AssertionError("UIAutomator did not produce fresh valid XML; cannot establish app/game state")
+    raise AssertionError("No fresh accessible UI root; actual app/game state not verified")
 def screenshot(name):
     with (out/(name+".png")).open("wb") as f: subprocess.run(["adb","exec-out","screencap","-p"],stdout=f,check=True)
 def labels(root):
     return [(n,n.get("text",""),n.get("content-desc","")) for n in root.iter("node")]
 def find(label, name, tap=True):
     for _ in range(12):
-        tree=dump(name); matches=[n for n,t,d in labels(tree) if label.casefold() in (t.casefold(),d.casefold()) and n.get("enabled","true")=="true"]
+        tree=dump(name); matches=[n for n,t,d in labels(tree) if label.casefold() in (t.casefold(),d.casefold()) and n.get("enabled","true")=="true" and n.get("visible")=="true" and n.get("package")==pkg]
         if matches:
             if tap:
                 b=list(map(int,re.findall(r"\d+",matches[-1].get("bounds",""))))
@@ -92,7 +91,8 @@ def state(name):
     find("Current Table",name+"-session")
     for _ in range(8):
         tree=dump(name)
-        for _,t,d in labels(tree):
+        for n,t,d in labels(tree):
+            if n.get("package")!=pkg or n.get("visible")!="true":continue
             for item in (t,d):
                 m=re.search(r"(Board Games|Sandbox|Trading Card Games)\s*[·•]\s*(\d+)\s+objects?",item)
                 if m:
@@ -113,6 +113,19 @@ def verify_no_runtime_permission():
 try:
     # Turn off device connectivity as a second layer; do not use user data or sign in.
     adb("shell","svc","wifi","disable"); adb("shell","svc","data","disable")
+    adb("shell","wm","size","1280x800"); adb("shell","wm","density","160")
+    install(out/"qa-helper.apk")
+    phase=os.environ.get("SUR_QA_PHASE","upgrade")
+    if phase=="fresh":
+        install(out/"candidate.apk"); block()
+        launch("fresh-candidate");verify_no_runtime_permission()
+        find("Settings","fresh-settings");find("Games","fresh-games");find("All Games","fresh-all");find("Board Games","fresh-create")
+        fresh=state("fresh-board")
+        assert fresh[0]=="Board Games" and fresh[1]>0,fresh
+        result={"api":command("getprop ro.build.version.sdk"),"abi":command("getprop ro.product.cpu.abilist"),"fresh":fresh,"network":"device non-loopback and app UID IPv4+IPv6 blocked; wifi/data disabled","install_method":"ADB laboratory fresh install"}
+        (out/"result.json").write_text(json.dumps(result,indent=2));print(result)
+        raise SystemExit(0)
+    assert phase=="upgrade",phase
     install(out/"prior.apk"); block()
     start=first_install()
     launch("prior-launch")
@@ -128,14 +141,9 @@ try:
     after=state("upgrade-board")
     assert after==before,(before,after)
     verify_no_runtime_permission()
-    adb("uninstall",pkg); install(out/"candidate.apk"); block()
-    launch("fresh-candidate"); verify_no_runtime_permission()
-    find("Settings","fresh-settings");find("Games","fresh-games");find("All Games","fresh-all");find("Board Games","fresh-create")
-    fresh=state("fresh-board")
-    assert fresh[0]=="Board Games" and fresh[1]>0,fresh
-    result={"api":command("getprop ro.build.version.sdk"),"abi":command("getprop ro.product.cpu.abilist"),"prior":before,"after_upgrade":after,"fresh":fresh,"first_install_time_preserved":True,"network":"device non-loopback and app UID IPv4+IPv6 blocked; wifi/data disabled","install_method":"ADB laboratory replacement; not silent updater proof"}
+    result={"api":command("getprop ro.build.version.sdk"),"abi":command("getprop ro.product.cpu.abilist"),"prior":before,"after_upgrade":after,"first_install_time_preserved":True,"network":"device non-loopback and app UID IPv4+IPv6 blocked; wifi/data disabled","install_method":"ADB laboratory replacement; not silent updater proof"}
     (out/"result.json").write_text(json.dumps(result,indent=2));print(result)
-except BaseException:
+except Exception:
     try:screenshot("qualification-failure")
     except Exception:pass
     for name,args in (("qualification-logcat",("shell","logcat","-d","-t","800")),("qualification-package",("shell","dumpsys","package",pkg)),("qualification-activities",("shell","dumpsys","activity","activities"))):

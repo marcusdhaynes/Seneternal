@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
+        phase: [fresh, upgrade]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +64,8 @@ jobs:
           old=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" qualification/prior.apk.badging.txt)
           new=$(sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p" qualification/candidate.apk.badging.txt)
           test -n "$old" && test -n "$new" && test "$new" -gt "$old"
+      - name: Build isolated QA accessibility helper (disposable test key only)
+        run: bash sur/tests/qa/build.sh
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -70,12 +73,12 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 sur/tests/android-offline-qualification.py
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096 -cores 2 -camera-back none
+          script: SUR_QA_PHASE=${{ matrix.phase }} python3 sur/tests/android-offline-qualification.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: seneternal-offline-qualification-api-${{ matrix.api }}
+          name: seneternal-offline-qualification-api-${{ matrix.api }}-${{ matrix.phase }}
           path: |
             qualification/*.txt
             qualification/*.xml

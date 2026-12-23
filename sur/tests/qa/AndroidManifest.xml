@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.somniel.qa">
+ <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+ <application android:label="Somniel QA fixture" android:debuggable="true" android:hasCode="true"/>
+ <instrumentation android:name=".DumpInstrumentation" android:targetPackage="com.somniel.qa" android:functionalTest="true"/>
+</manifest>
