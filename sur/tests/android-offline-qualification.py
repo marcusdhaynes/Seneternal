@@ -36,6 +36,12 @@ def block():
     # Require root on disposable google_apis emulator. Fail before launching if unavailable.
     adb("root"); adb("wait-for-device")
     assert command("id -u")=="0","Cannot establish isolated root emulator firewall"
+    # Deny non-loopback egress for the whole disposable emulator as well, including isolated WebView renderer UIDs.
+    for table in ('iptables','ip6tables'):
+        rule=f'{table} -w -C OUTPUT ! -o lo -j REJECT'
+        if not adb('shell',rule+' && echo isolated',check=False).endswith('isolated'):
+            command(f'{table} -w -I OUTPUT 1 ! -o lo -j REJECT')
+        command(rule)
     uid=re.search(r"uid:(\d+)",command(f"cmd package list packages -U {pkg}"))
     assert uid,"Cannot determine app uid"
     for table in ("iptables","ip6tables"):
@@ -93,7 +99,7 @@ try:
     find("Settings","fresh-settings");find("Games","fresh-games");find("All Games","fresh-all");find("Board Games","fresh-create")
     fresh=state("fresh-board")
     assert fresh[0]=="Board Games" and fresh[1]>0,fresh
-    result={"api":command("getprop ro.build.version.sdk"),"abi":command("getprop ro.product.cpu.abilist"),"prior":before,"after_upgrade":after,"fresh":fresh,"first_install_time_preserved":True,"network":"app UID IPv4+IPv6 blocked; wifi/data disabled","install_method":"ADB laboratory replacement; not silent updater proof"}
+    result={"api":command("getprop ro.build.version.sdk"),"abi":command("getprop ro.product.cpu.abilist"),"prior":before,"after_upgrade":after,"fresh":fresh,"first_install_time_preserved":True,"network":"device non-loopback and app UID IPv4+IPv6 blocked; wifi/data disabled","install_method":"ADB laboratory replacement; not silent updater proof"}
     (out/"result.json").write_text(json.dumps(result,indent=2));print(result)
 except BaseException:
     try:screenshot("qualification-failure")
