@@ -36,7 +36,7 @@ jobs:
             echo "$digest  $work/$stem.zip" | sha256sum -c -
           done
           python3 - "$work" "$previous" <<'PY'
-          import io,json,pathlib,hashlib,tarfile,zipfile,sys,urllib.request,urllib.parse
+          import io,json,pathlib,hashlib,tarfile,zipfile,sys,urllib.request,urllib.parse,difflib
           from html.parser import HTMLParser
           work=pathlib.Path(sys.argv[1]);revision=sys.argv[2]
           def sha(b):return hashlib.sha256(b).hexdigest()
@@ -49,6 +49,7 @@ jobs:
                   d=dict(attrs)
                   if tag=='script' and d.get('src'):self.assets.append(d['src'])
                   if tag=='link' and d.get('href') and d.get('rel') in ('stylesheet','modulepreload'):self.assets.append(d['href'])
+          outcomes=[]
           for stem,sites in [('dreamhost',['https://seneternal.com/','https://www.seneternal.com/']),('pages',['https://marcusdhaynes.github.io/Seneternal/'])]:
               with zipfile.ZipFile(work/(stem+'.zip')) as z:
                   assert set(z.namelist())=={'manifest.json','dist.tar'},z.namelist()
@@ -62,14 +63,23 @@ jobs:
                   assert assets and any(x.endswith('.js') for x in assets)
                   for site in sites:
                       end,html=read(site)
-                      assert html==expected,(site,sha(html),sha(expected))
-                      for a in assets:
+                      live=Parser();live.feed(html.decode(errors='replace'))
+                      live_assets=[x for x in live.assets if '/assets/' in x]
+                      print('HTML',site,end,'expected SHA',sha(expected),'actual SHA',sha(html),'exact',html==expected,'expected assets',assets,'actual assets',live_assets)
+                      if html!=expected:
+                          print('Public shell differences',site,list(difflib.unified_diff(expected.decode(errors='replace').splitlines(),html.decode(errors='replace').splitlines()))[:30])
+                      matched=live_assets==assets
+                      for a in live_assets:
                           name='assets/'+pathlib.PurePosixPath(a).name
+                          if name not in files:
+                              matched=False;print('Live asset not in last-qualified artifact',site,name);continue
                           value=t.extractfile(files[name]).read()
                           url=urllib.parse.urljoin(end,a)
                           assert urllib.parse.urlsplit(url).netloc==urllib.parse.urlsplit(end).netloc
                           _,actual=read(url)
-                          assert actual==value,(site,name,sha(actual),sha(value))
-                          print('PASS actual',site,name,len(actual),sha(actual))
-                      print('PASS canonical actual HTML+referenced JS/CSS/modulepreload bytes exactly last green source',site,revision,sha(html))
+                          same=actual==value;matched=matched and same
+                          print('Actual asset match',site,name,same,sha(actual),sha(value))
+                      outcomes.append((site,html==expected,matched))
+          print('Canonical results',outcomes)
+          assert all(h and a for _,h,a in outcomes),'Actual canonical deployment drift; no candidate publication'
           PY
