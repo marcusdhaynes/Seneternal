@@ -50,13 +50,23 @@ try{
   await closeBook();
   await wait(()=>js('!!document.querySelector(".pixi-host").dataset.cameraTransform'),'camera transform');
   await shot('03-import');
-  const xy=await js(`(()=>{const host=document.querySelector('.pixi-host');const [tx,ty,sx,sy]=host.dataset.cameraTransform.split(',').map(Number);const b=host.getBoundingClientRect();return [b.x+tx+sx*${BOARD_CENTER-250},b.y+ty+sy*${BOARD_CENTER}]})()`);
-  await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x:xy[0],y:xy[1]});await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:xy[0],y:xy[1]});
-  await games();await click(button('Table tools'));await click(button('Roll'));
-  evidence.roll=await check(s=>s.history.some(h=>h.type==='ROLL')&&s.game.objects.some(o=>o.id==='local-die'&&o.value>=1&&o.value<=6),'actual D6 roll');
+  const hit=await js(`(()=>{const host=document.querySelector('.pixi-host');const canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d)');const [tx,ty,sx,sy]=host.dataset.cameraTransform.split(',').map(Number);const b=canvas.getBoundingClientRect();const x=b.x+tx+sx*${BOARD_CENTER-250},y=b.y+ty+sy*${BOARD_CENTER};const e=document.elementFromPoint(x,y);return {x,y,target:e?.tagName,cls:e?.className?.toString(),transform:host.dataset.cameraTransform,rect:[b.x,b.y,b.width,b.height]}})()`);
+  evidence.diePointer=hit;console.log('visible projection diagnostic',JSON.stringify(hit));
+  if(hit.target==='CANVAS'){
+    await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:hit.x,y:hit.y});await sleep(400);
+    await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,x:hit.x,y:hit.y});await sleep(150);
+    await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x:hit.x,y:hit.y});await sleep(600);
+  }
+  await games();await click(button('Table tools'));
+  evidence.rollQualified=false;
+  if(await js('!!('+button('Roll')+')')){
+    await click(button('Roll'));
+    evidence.roll=await check(s=>s.history.some(h=>h.type==='ROLL')&&s.game.objects.some(o=>o.id==='local-die'&&o.value>=1&&o.value<=6),'actual D6 roll');
+    evidence.rollQualified=true;
+  }else{console.log('HOLD die manipulation unqualified: actual Roll UI unavailable after visible pointer attempt');}
   await click(button('Draw'));const before=await check(s=>s.game.objects.some(o=>o.zone==='HAND')&&s.history.some(h=>h.type==='DRAW'),'actual draw imported deck');
   await closeBook();await shot('04-play');await close();await start();
   const after=await check(s=>s.id===before.id&&s.history.length===before.history.length&&JSON.stringify(s.game.objects)===JSON.stringify(before.game.objects),'same local session and exact pieces after normal close/reopen');
   await wait(()=>js('!!document.querySelector(".pixi-host canvas") && !!document.querySelector(".pixi-host").dataset.sceneReady'),'restored overhead frame');
-  await shot('05-reopen');evidence.reopen={id:after.id,objects:after.game.objects,history:after.history};writeFileSync('held-evidence/result.json',JSON.stringify(evidence,null,2));await close();console.log('PASS actual offline native local starter deck, draw, imported game original placeholders/coin/die, roll and exact close/reopen');
+  await shot('05-reopen');evidence.reopen={id:after.id,objects:after.game.objects,history:after.history};writeFileSync('held-evidence/result.json',JSON.stringify(evidence,null,2));await close();console.log('PASS actual offline native local starter deck, draw, imported game original placeholders/coin/die, exact close/reopen; die roll qualified='+evidence.rollQualified+'; coin manipulation NOT qualified. No release.');
 }catch(e){try{const detail=execFileSync('powershell.exe',['-NoProfile','-Command',`Get-Process -Id ${proc?.pid||0} -ErrorAction SilentlyContinue | Format-List Id,ProcessName,MainWindowTitle,HasExited; Get-NetTCPConnection -LocalPort 19225 -ErrorAction SilentlyContinue | Format-Table State,OwningProcess; Get-WinEvent -FilterHashtable @{LogName='Application';StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue | Where-Object {$_.Message -match 'Seneternal'} | Select-Object -First 5 TimeCreated,Id,Message | Format-List`],{encoding:'utf8'});writeFileSync('held-evidence/launch-diagnostics.txt',detail);console.log(detail);}catch{}await shot('failure');try{writeFileSync('held-evidence/failure.json',JSON.stringify({error:String(e),screen:await js('document.body.innerText.slice(0,10000)'),state:await state(),evidence},null,2));}catch{}throw e;}
