@@ -6,7 +6,25 @@ on:
 permissions:
   contents: read
 jobs:
+  canonical-web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Verify exact core and build canonical web assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          (cd apps/web && npm run prebuild && npx tsc -b && npx vite build --base=./)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-web-input
+          path: apps/web/dist/
+          if-no-files-found: error
   exact-windows:
+    needs: canonical-web
     runs-on: windows-2022
     timeout-minutes: 35
     steps:
@@ -14,12 +32,11 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
+      - uses: actions/download-artifact@v4
+        with: {name: exact-web-input, path: apps/web/dist}
       - name: Build embedded candidate (no install or release)
         shell: bash
         run: |
-          npm ci --no-audit --no-fund
-          npm test
-          (cd apps/web && npm run prebuild && npx tsc -b && npx vite build --base=./)
           cd windows-factory-candidate
           mkdir -p src-tauri/icons
           cp ../apps/web/src-tauri/icons/icon.ico src-tauri/icons/icon.ico
