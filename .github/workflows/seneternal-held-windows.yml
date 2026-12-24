@@ -1,0 +1,56 @@
+name: Seneternal held Windows factory
+on:
+  push:
+    branches: [verify/seneternal-windows-factory-d59]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build existing Tauri desktop app
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run tauri -- build --no-bundle --target x86_64-pc-windows-msvc --ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Get-ChildItem -Recurse -File -Filter seneternal.exe | Where-Object { $_.FullName -match 'x86_64-pc-windows-msvc.*release' } | Select-Object -First 1
+          if (!$exe) { throw 'Missing native executable' }
+          New-Item -ItemType Directory -Force factory | Out-Null
+          Copy-Item $exe.FullName factory/Seneternal-windows-x64-unsigned-portable.exe
+          $file = Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe
+          Get-FileHash $file -Algorithm SHA256
+          if ((Get-AuthenticodeSignature $file).Status -ne 'NotSigned') { throw 'Unexpected signature' }
+      - name: Actual native local tabletop, no outbound network
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe).Path
+          $webview = Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application" -Recurse -File -Filter msedgewebview2.exe
+          if (!$webview) { throw 'WebView2 absent' }
+          New-NetFirewallRule -DisplayName Seneternal-held-offline -Direction Outbound -Program $app -Action Block | Out-Null
+          foreach ($file in $webview) { New-NetFirewallRule -DisplayName Seneternal-held-offline -Direction Outbound -Program $file.FullName -Action Block | Out-Null }
+          $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP/sen-held-webview"
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19225 --remote-debugging-address=127.0.0.1 --disable-background-networking --use-angle=swiftshader --enable-unsafe-swiftshader'
+          try {
+            node --experimental-strip-types tools/held-windows-seneternal-proof.mjs $app
+            if ($LASTEXITCODE) { throw 'Native tabletop proof failed' }
+          } finally {
+            Get-Process Seneternal-windows-x64-unsigned-portable -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Remove-NetFirewallRule -DisplayName Seneternal-held-offline
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seneternal-held-native-evidence
+          path: held-evidence/
+        if: always()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seneternal-held-windows-unsigned
+          path: factory/Seneternal-windows-x64-unsigned-portable.exe
+          if-no-files-found: error

@@ -30,7 +30,10 @@ export function isNewer(candidate: string, current: string): boolean {
   return false;
 }
 
+const isWindowsFactory = () => location.hostname === 'tauri.localhost' && /Windows/i.test(navigator.userAgent);
+
 export async function checkForUpdate(): Promise<ReleaseInfo | null> {
+  if (isWindowsFactory()) return null;
   const res = await fetch(LATEST_RELEASE_URL, {
     headers: { Accept: 'application/vnd.github+json' },
   });
@@ -62,6 +65,7 @@ export function dismissVersion(version: string): void {
 }
 
 export function applyUpdate(info: ReleaseInfo): void {
+  if (isWindowsFactory()) return;
   // Web: open the release asset/page, then refresh to pick up the new
   // deployed version. Native (Tauri/APK) builds hand the download URL to
   // the platform installer; Android still requires the user's install tap.
