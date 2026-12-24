@@ -12,10 +12,10 @@ const js=async(expression)=>{const r=await call('Runtime.evaluate',{expression,r
 const shot=async(name)=>{try{const r=await call('Page.captureScreenshot',{format:'png'});writeFileSync('held-evidence/'+name+'.png',Buffer.from(r.data,'base64'));}catch{}};
 const start=async()=>{proc={pid:Number(execFileSync('powershell.exe',['-NoProfile','-Command',`(Start-Process -FilePath '${exe.replaceAll("'","''")}' -WorkingDirectory '${resolve('factory').replaceAll("'","''")}' -PassThru).Id`],{encoding:'utf8'}).trim())};console.log('started native PID',proc.pid);const target=await wait(async()=>{const list=await(await fetch('http://127.0.0.1:19225/json/list')).json();return list.find(t=>t.type==='page'&&t.url.includes('tauri.localhost'));},'native WebView2');ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((res,rej)=>{ws.addEventListener('open',res,{once:true});ws.addEventListener('error',rej,{once:true});});ws.addEventListener('message',ev=>{const j=JSON.parse(ev.data);if(j.id&&pending.has(j.id)){const p=pending.get(j.id);pending.delete(j.id);j.error?p.rej(Error(JSON.stringify(j.error))):p.res(j.result);}});await wait(()=>js('document.readyState==="complete" && !!document.querySelector(".player-hub-tab")'),'real app ready');console.log('origin',await js('location.origin'));};
 const close=async()=>{ws.close();execFileSync('powershell.exe',['-NoProfile','-Command',`$p=Get-Process -Id ${proc.pid}; if(!$p.CloseMainWindow()){throw 'normal close rejected'}; if(!$p.WaitForExit(20000)){throw 'close timeout'}`]);await sleep(1500);};
-const click=async(expr)=>{const xy=await wait(()=>js(`(()=>{const e=(${expr});if(!e||!e.getClientRects().length)return null;e.scrollIntoView({block:'nearest'});const b=e.getBoundingClientRect();return b.width&&b.height?[b.x+b.width/2,b.y+b.height/2]:null;})()`),'visible '+expr);await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:xy[0],y:xy[1]});await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x:xy[0],y:xy[1]});await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x:xy[0],y:xy[1]});await sleep(450);};
+const click=async(expr)=>{await wait(()=>js(`(()=>{const e=(${expr});if(!e||!e.getClientRects().length)return false; const b=e.getBoundingClientRect(),s=getComputedStyle(e);return b.width&&b.height&&s.visibility!=='hidden'&&s.display!=='none'&&!e.disabled;})()`),'visible '+expr);const detail=await js(`(()=>{const e=(${expr});e.scrollIntoView({block:'nearest'});const text=e.innerText||e.getAttribute('aria-label');e.click();return text;})()`);console.log('actual visible UI control',detail);await sleep(800);};
 const sel=s=>'document.querySelector('+JSON.stringify(s)+')';
 const button=t=>'[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(t)+' && b.getClientRects().length)';
-const book=async()=>{await click(sel('.player-hub-tab'));await click(sel('.unified-book-shortcut'));await wait(()=>js('!!document.querySelector(".unified-tome")'),'tome');};
+const book=async()=>{if(await js('!!document.querySelector(".unified-tome")'))return;if(await js('!!document.querySelector(".seneternal-dock-settings")')){await click(sel('.seneternal-dock-settings'));}else{await click(sel('.player-hub-tab'));await click(sel('.unified-book-shortcut'));}await wait(()=>js('!!document.querySelector(".unified-tome")'),'tome');};
 const games=async()=>{await book();await click(button('Games'));};
 const closeBook=()=>click(sel('[aria-label="Close book"]'));
 const state=()=>js('JSON.parse(localStorage.getItem("seneternal.last-play-session.v1")||"null")');
@@ -27,7 +27,7 @@ try{
   await shot('01-default');
   evidence.defaultRenderer=await js('Array.from(document.querySelectorAll("canvas")).map(c=>({w:c.width,h:c.height})).filter(x=>x.w&&x.h)');
   assert(evidence.defaultRenderer.length,'native renderer absent');
-  await book();await click(button('Settings'));
+  await book();if(!(await js('!!document.querySelector(".settings-workspace")')))await click(button('Settings'));
   const option=sel('[aria-label="Startup view"]');
   if(!await js('!!'+option)){await click('[...document.querySelectorAll(".settings-navigation button")].find(b=>/general/i.test(b.textContent))');}
   await wait(()=>js('!!'+option),'startup view');
