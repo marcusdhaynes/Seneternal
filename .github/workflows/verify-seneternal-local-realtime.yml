@@ -1,0 +1,107 @@
+name: Seneternal local realtime and static authority (read-only)
+on:
+  push:
+    branches: [verify/seneternal-local-realtime]
+    paths: ['tools/synthetic-managed-realtime-qualification.mjs','tools/local-ws-cadence-qualification.mjs','.github/workflows/verify-seneternal-local-realtime.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-baseline-main:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 3e81c11359596f5ea40bd3fbce37e960ee6eb436, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22.23.5'}
+      - name: Full unchanged current-main baseline (failure must remain visible)
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+  source-authority:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 3e81c11359596f5ea40bd3fbce37e960ee6eb436, persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22.23.5'}
+      - name: Download exact last qualified DreamHost artifact (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/marcusdhaynes/Seneternal/actions/runs/49430393580 > "$RUNNER_TEMP/deployrun.json"
+          gh api repos/marcusdhaynes/Seneternal/actions/jobs/152162684421 > "$RUNNER_TEMP/deployjob.json"
+          gh api repos/marcusdhaynes/Seneternal/actions/artifacts/16828606667 > "$RUNNER_TEMP/metadata.json"
+          gh api repos/marcusdhaynes/Seneternal/actions/artifacts/16828606667/zip > "$RUNNER_TEMP/dreamhost.zip"
+          python - <<'PY'
+          import json,hashlib,os,pathlib,tarfile,zipfile
+          root=pathlib.Path(os.environ['RUNNER_TEMP']);src='d59d90fb7c8440527e6ec53548fc9ce35602deee'
+          load=lambda f:json.loads((root/f).read_text());r,j,a=load('deployrun.json'),load('deployjob.json'),load('metadata.json')
+          assert r['head_sha']==src and r['conclusion']=='success' and j['run_id']==r['id'] and j['conclusion']=='success'
+          assert any(s['name']=='Verify actual public website and bundle' and s['conclusion']=='success' for s in j['steps'])
+          z=(root/'dreamhost.zip').read_bytes();h=lambda x:hashlib.sha256(x).hexdigest()
+          assert len(z)==33382814 and h(z)=='017625c6e5f8ff977ad6e542090c22d7cd4eab9c74b549fe1e2c439e98f6d291'
+          assert not a['expired'] and a['workflow_run']['head_sha']==src and a['workflow_run']['id']==r['id'] and a['size_in_bytes']==len(z)
+          with zipfile.ZipFile(root/'dreamhost.zip') as f:
+            assert set(f.namelist())=={'dist.tar','manifest.json'},f.namelist()
+            manifest=json.loads(f.read('manifest.json'));tar=f.read('dist.tar')
+            assert manifest['revision']==src and manifest['target']=='dreamhost' and manifest['sha256']==h(tar)
+            (root/'last-dist.tar').write_bytes(tar)
+          dest=root/'last-dist';dest.mkdir()
+          with tarfile.open(root/'last-dist.tar') as f:
+            assert all(m.isfile() or m.isdir() for m in f.getmembers())
+            f.extractall(dest,filter='data')
+          print('Exact archived DreamHost source revision and tar digest verified:',src,h(tar))
+          PY
+      - name: Rebuild current source and compare static public authority, report drift without deploying
+        env:
+          GITHUB_PAGES: 'false'
+          VITE_SENETERNAL_WS_URL: ''
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          const current='apps/web/dist',last=path.join(process.env.RUNNER_TEMP,'last-dist');
+          const origin='https://seneternal.com/',h=x=>createHash('sha256').update(x).digest('hex');
+          const asset=html=>html.match(/<script[^>]+src="([^"]+\.js)"/)?.[1];
+          const local=fs.readFileSync(path.join(current,'index.html')),old=fs.readFileSync(path.join(last,'index.html'));
+          async function get(p){const u=new URL(p,origin);u.searchParams.set('verify',Date.now().toString());const r=await fetch(u,{redirect:'error',cache:'no-store',headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(25000)});assert.ok(r.ok,p+' HTTP '+r.status);assert.equal(new URL(r.url).origin,new URL(origin).origin);return Buffer.from(await r.arrayBuffer())}
+          const live=await get('');console.log('Authority entry: live',asset(live.toString()),'last-success',asset(old.toString()),'current',asset(local.toString()));
+          console.log('Index SHA256 live',h(live),'last-success',h(old),'current',h(local));
+          const matchesLast=h(live)===h(old),matchesCurrent=h(live)===h(local);
+          console.log('Exact index matches',JSON.stringify({matchesLast,matchesCurrent}));
+          const verifiedDir=matchesCurrent?current:matchesLast?last:null;
+          assert.ok(verifiedDir,'Live HTML not identical to current or last-success; hold source authority');
+          const html=fs.readFileSync(path.join(verifiedDir,'index.html'),'utf8');
+          const paths=[asset(html).replace(/^\//,''),html.match(/<link[^>]+href="([^"]+\.css)"/)?.[1]?.replace(/^\//,''),'sw.js'];
+          assert.ok(paths.every(Boolean));
+          const assets=fs.readdirSync(path.join(verifiedDir,'assets')).filter(p=>/\.(js|css|wasm)$/.test(p)).map(p=>'assets/'+p);
+          for(const p of [...new Set([...paths,...assets])]){
+            const a=fs.readFileSync(path.join(verifiedDir,p)),actual=await get(p);assert.equal(h(actual),h(a),'Live asset mismatch '+p);console.log('Verified public static asset',p,a.length,h(a));
+          }
+          console.log('CANONICAL_PUBLIC_SOURCE '+(matchesCurrent?'3e81c11359596f5ea40bd3fbce37e960ee6eb436':'d59d90fb7c8440527e6ec53548fc9ce35602deee')+'; current main drift: '+(!matchesCurrent));
+          NODE
+          for f in apps/web/src/lib/network.ts packages/core/src/index.ts supabase/functions/seneternal-multiplayer/index.ts supabase/functions/seneternal-multiplayer/core.ts apps/server/src/index.ts; do
+            a="$(git rev-parse 3e81c11359596f5ea40bd3fbce37e960ee6eb436:"$f")"
+            b="$(git rev-parse d59d90fb7c8440527e6ec53548fc9ce35602deee:"$f")"
+            test "$a" = "$b"
+            printf 'Exact unchanged realtime source: %s %s\n' "$f" "$a"
+          done
+  isolated-realtime:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22.23.5'}
+      - run: npm ci --no-audit --no-fund
+      - name: Existing direct local relay regression only
+        run: node --experimental-strip-types --test packages/core/tests/managed-relay-regression.test.mjs packages/core/tests/multiplayer-relay.test.mjs
+      - name: Actual checked-in loopback WebSocket relay, exact clients
+        run: node --experimental-strip-types tools/local-ws-cadence-qualification.mjs
+      - name: Two exact managed clients, synthetic transport, real timers and core reducer
+        run: node --experimental-strip-types tools/synthetic-managed-realtime-qualification.mjs
