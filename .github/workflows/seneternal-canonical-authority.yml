@@ -1,0 +1,75 @@
+name: Seneternal read-only canonical live drift authority
+on:
+  push:
+    branches: [verify/seneternal-windows-offline-factory]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  authority:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact main/last-qualified revision and read-only immutable deployed artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=marcusdhaynes/Seneternal
+          previous=d59d90fb7c8440527e6ec53548fc9ce35602deee
+          current=3e81c11359596f5ea40bd3fbce37e960ee6eb436
+          git merge-base --is-ancestor "$previous" "$current"
+          git diff --name-status "$previous" "$current" -- apps/web/src apps/web/src-tauri apps/web/package.json package-lock.json
+          gh api "repos/$repo/actions/runs/51052946639" | jq -e --arg sha "$current" '.head_sha==$sha and .conclusion=="failure"'
+          gh api "repos/$repo/actions/runs/49430393580" | jq -e --arg sha "$previous" '.head_sha==$sha and .conclusion=="success"'
+          work="$RUNNER_TEMP/sen-authority"
+          mkdir -p "$work"
+          for spec in '16828606667 web-dreamhost-d59d90fb7c8440527e6ec53548fc9ce35602deee 33382814 017625c6e5f8ff977ad6e542090c22d7cd4eab9c74b549fe1e2c439e98f6d291 dreamhost' '16829241561 web-pages-d59d90fb7c8440527e6ec53548fc9ce35602deee 33382810 a9afe934d279ca31f5d06732902b6a0ab909851e7afbd31c04758753b1c616e5 pages'; do
+            read -r id name size digest stem <<< "$spec"
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson id "$id" --arg name "$name" --argjson size "$size" --arg digest "sha256:$digest" --arg prev "$previous" '.id==$id and .name==$name and .size_in_bytes==$size and .digest==$digest and .expired==false and .workflow_run.id==49430393580 and .workflow_run.head_sha==$prev'
+            gh api "repos/$repo/actions/artifacts/$id/zip" > "$work/$stem.zip"
+            test "$(stat -c %s "$work/$stem.zip")" = "$size"
+            echo "$digest  $work/$stem.zip" | sha256sum -c -
+          done
+          python3 - "$work" "$previous" <<'PY'
+          import io,json,pathlib,hashlib,tarfile,zipfile,sys,urllib.request,urllib.parse
+          from html.parser import HTMLParser
+          work=pathlib.Path(sys.argv[1]);revision=sys.argv[2]
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          def read(url):
+              req=urllib.request.Request(url,headers={'User-Agent':'Seneternal-readonly-canonical-audit/1.0'})
+              with urllib.request.urlopen(req,timeout=30) as r:return r.geturl(),r.read()
+          class Parser(HTMLParser):
+              def __init__(self):super().__init__();self.assets=[]
+              def handle_starttag(self,tag,attrs):
+                  d=dict(attrs)
+                  if tag=='script' and d.get('src'):self.assets.append(d['src'])
+                  if tag=='link' and d.get('href') and d.get('rel') in ('stylesheet','modulepreload'):self.assets.append(d['href'])
+          for stem,sites in [('dreamhost',['https://seneternal.com/','https://www.seneternal.com/']),('pages',['https://marcusdhaynes.github.io/Seneternal/'])]:
+              with zipfile.ZipFile(work/(stem+'.zip')) as z:
+                  assert set(z.namelist())=={'manifest.json','dist.tar'},z.namelist()
+                  m=json.loads(z.read('manifest.json'));archive=z.read('dist.tar')
+                  assert m['revision']==revision and m['target']==stem and m['sha256']==sha(archive)
+              with tarfile.open(fileobj=io.BytesIO(archive)) as t:
+                  files={x.name.removeprefix('./'):x for x in t.getmembers() if x.isfile()}
+                  expected=t.extractfile(files['index.html']).read()
+                  p=Parser();p.feed(expected.decode())
+                  assets=[x for x in p.assets if '/assets/' in x]
+                  assert assets and any(x.endswith('.js') for x in assets)
+                  for site in sites:
+                      end,html=read(site)
+                      assert html==expected,(site,sha(html),sha(expected))
+                      for a in assets:
+                          name='assets/'+pathlib.PurePosixPath(a).name
+                          value=t.extractfile(files[name]).read()
+                          url=urllib.parse.urljoin(end,a)
+                          assert urllib.parse.urlsplit(url).netloc==urllib.parse.urlsplit(end).netloc
+                          _,actual=read(url)
+                          assert actual==value,(site,name,sha(actual),sha(value))
+                          print('PASS actual',site,name,len(actual),sha(actual))
+                      print('PASS canonical actual HTML+referenced JS/CSS/modulepreload bytes exactly last green source',site,revision,sha(html))
+          PY
