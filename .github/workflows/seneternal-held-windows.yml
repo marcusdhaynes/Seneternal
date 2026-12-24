@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   native:
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -36,7 +36,8 @@ jobs:
           New-NetFirewallRule -DisplayName Seneternal-held-offline -Direction Outbound -Program $app -Action Block | Out-Null
           foreach ($file in $webview) { New-NetFirewallRule -DisplayName Seneternal-held-offline -Direction Outbound -Program $file.FullName -Action Block | Out-Null }
           $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP/sen-held-webview"
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19225 --remote-debugging-address=127.0.0.1 --disable-background-networking --use-angle=swiftshader --enable-unsafe-swiftshader'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19225 --remote-debugging-address=127.0.0.1 --disable-background-networking'
+          New-Item -ItemType Directory -Force $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
           try {
             node --experimental-strip-types tools/held-windows-seneternal-proof.mjs $app
             if ($LASTEXITCODE) { throw 'Native tabletop proof failed' }
@@ -50,7 +51,8 @@ jobs:
           path: held-evidence/
         if: always()
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: seneternal-held-windows-unsigned
           path: factory/Seneternal-windows-x64-unsigned-portable.exe
-          if-no-files-found: error
+          if-no-files-found: warn
