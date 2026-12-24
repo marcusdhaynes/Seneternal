@@ -19,10 +19,11 @@ fn path(raw:&str)->Option<String>{
 fn mime(p:&str)->&'static str{match p.rsplit('.').next().unwrap_or(""){
  "html"=>"text/html; charset=utf-8","css"=>"text/css; charset=utf-8","mjs"|"js"=>"text/javascript; charset=utf-8","json"|"webmanifest"=>"application/json","svg"=>"image/svg+xml","png"=>"image/png","jpg"|"jpeg"=>"image/jpeg","webp"=>"image/webp","gif"=>"image/gif","woff2"=>"font/woff2","woff"=>"font/woff","wasm"=>"application/wasm","mp3"=>"audio/mpeg","ogg"=>"audio/ogg","wav"=>"audio/wav",_=>"application/octet-stream"
 }}
+// Exact local bundled Pixi renderer generates shader functions dynamically, and reads local data/blob textures. No remote JS, remote network, native commands or mutable assets.
 fn response(status:u16,kind:&str,body:Vec<u8>)->tauri::http::Response<Vec<u8>>{
  tauri::http::Response::builder().status(status).header("Content-Type",kind)
  .header("X-Content-Type-Options","nosniff")
- .header("Content-Security-Policy","default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'")
+ .header("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'")
  .header("Permissions-Policy","microphone=(), camera=(), geolocation=()").body(body).unwrap()
 }
 fn main(){
