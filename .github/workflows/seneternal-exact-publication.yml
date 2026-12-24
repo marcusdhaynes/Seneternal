@@ -1,0 +1,135 @@
+name: Seneternal approved exact Windows factory publication
+on:
+  push:
+    branches: [verify/seneternal-windows-exact-publication]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: seneternal-approved-windows-factory-759329a
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 759329a3927f703deaa87076583883d9f389111d
+          persist-credentials: false
+      - name: Verify exact source, prior final independent audit, original qualification and immutable artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 759329a3927f703deaa87076583883d9f389111d
+          mkdir -p gate
+          for id in 51567992362 51570310369 51571897140 51572883367; do gh api repos/marcusdhaynes/Seneternal/actions/runs/$id > gate/run-$id.json; done
+          for id in 159379349218 159387132897 159392368977 159395633080; do gh api repos/marcusdhaynes/Seneternal/actions/jobs/$id > gate/job-$id.json; done
+          for id in 17761059420 17762015863 17761864831 17762911939; do
+            gh api repos/marcusdhaynes/Seneternal/actions/artifacts/$id > gate/artifact-$id.json
+            curl --silent --show-error --fail --location -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/marcusdhaynes/Seneternal/actions/artifacts/$id/zip" -o gate/artifact-$id.zip
+          done
+          python3 - <<'PY'
+          import hashlib,pathlib,json,struct,zipfile
+          p=pathlib.Path('gate');sha=lambda x:hashlib.sha256(x).hexdigest()
+          source='759329a3927f703deaa87076583883d9f389111d'
+          expected={51567992362:source,51570310369:'0438f282e2afefabcb39a500b156aa201b89ecca',51571897140:'7ce5373ed2517d7ed7b31cf8a55dca3b36d36d74',51572883367:'6a7fe74ece769833993d846bbb70a97cb2e8fc3a'}
+          for rid,jid in [(51567992362,159379349218),(51570310369,159387132897),(51571897140,159392368977),(51572883367,159395633080)]:
+              r=json.loads((p/f'run-{rid}.json').read_text());j=json.loads((p/f'job-{jid}.json').read_text())
+              assert r['head_sha']==expected[rid] and r['conclusion']=='success' and j['run_id']==rid and j['conclusion']=='success'
+          for id,rid,size,digest in [(17761059420,51567992362,23918151,'e5bf0472fcf61b93d2204e42cb60373f4bdae7a1a45d1fbb1908f9638a79c402'),(17762015863,51567992362,6110076,'d27c000399479f03c681f5b1f75a7678f29833ea456cfe1e2e9d6b9cbb2773fd'),(17761864831,51571897140,3452835,'1822d3926d419a5d204c80d46ad5b498d282ba91a5d1505814cc3d95a9c90c15'),(17762911939,51572883367,1128,'f843cace8225a4fd468030d2515384d29028c770150c215c77d56d6a73abf025')]:
+              m=json.loads((p/f'artifact-{id}.json').read_text());b=(p/f'artifact-{id}.zip').read_bytes()
+              assert m['workflow_run']['id']==rid and m['workflow_run']['head_sha']==expected[rid] and not m['expired'] and m['id']==id and m['size_in_bytes']==size==len(b) and m['digest']=='sha256:'+digest and sha(b)==digest
+          with zipfile.ZipFile(p/'artifact-17761059420.zip') as z:
+              name='Seneternal-windows-x64-unsigned-portable.exe';assert z.namelist()==[name]
+              b=z.read(name);assert len(b)==25740800 and sha(b)=='016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12'
+              pe=struct.unpack_from('<I',b,60)[0];assert b[:2]==b'MZ' and b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664 and struct.unpack_from('<H',b,pe+24)[0]==0x20b and struct.unpack_from('<II',b,pe+24+112+32)==(0,0)
+              (p/name).write_bytes(b)
+          with zipfile.ZipFile(p/'artifact-17762015863.zip') as z:
+              evidence=json.loads(z.read('result.json'));base=evidence['beforeClose']
+              assert evidence['fresh']['type']=='navigate' and len(evidence['nativeReopens'])==2
+              for c in evidence['nativeReopens']:assert c['same'] and c['markers']==1 and c['navigations']==2 and c['objects']==base['game']['objects'] and c['history']==base['history']
+          with zipfile.ZipFile(p/'artifact-17761864831.zip') as z:
+              e=json.loads(z.read('physical-result.json'));assert e['coin']['qualified'] and e['coin']['command']['type']=='COIN_MODIFY' and e['coin']['object']['coinText']=='7' and e['die']['qualified'] and e['die']['command']['type']=='ROLL' and e['die']['object']['value']==6
+          with zipfile.ZipFile(p/'artifact-17762911939.zip') as z:
+              assert z.namelist()==['prior-summary.json'];(p/'prior-summary.json').write_bytes(z.read('prior-summary.json'))
+          print('PASS all immutable artifact metadata/digests, exact candidate PE, prior native/physical/audit checks')
+          PY
+      - name: Verify previous release metadata and tag remain unmodified before release creation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp repos/marcusdhaynes/Seneternal/releases > gate/now.json
+          gh api repos/marcusdhaynes/Seneternal/releases/latest > gate/latest.json
+          gh api --paginate --slurp repos/marcusdhaynes/Seneternal/git/matching-refs/tags/windows-factory-v0.1.0-759329a > gate/refs.json
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('gate');prev=json.loads((p/'prior-summary.json').read_text());tag=prev['proposed']
+          assert tag=='windows-factory-v0.1.0-759329a'
+          latest=json.loads((p/'latest.json').read_text())
+          assert latest['tag_name']==prev['latest']=='v0.1.1682' and latest['id']==prev['latestId']==482512834
+          current=[x for page in json.loads((p/'now.json').read_text()) for x in page]
+          def summary(x):return {'id':x['id'],'tag':x['tag_name'],'draft':x['draft'],'prerelease':x['prerelease'],'assets':[{'id':a['id'],'name':a['name'],'size':a['size'],'digest':a.get('digest')} for a in x['assets']]}
+          assert sorted(map(summary,current),key=lambda x:x['id'])==sorted(prev['releases'],key=lambda x:x['id'])
+          assert not any(r['ref']=='refs/tags/'+tag for page in json.loads((p/'refs.json').read_text()) for r in page)
+          print('PASS original four release/asset identities, hashes/sizes and latest exactly unchanged; new unique tag absent')
+          PY
+      - name: Create only the approved draft, upload and re-download exact bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > gate/notes.txt <<'EOF'
+          **Unsigned Windows x64 portable factory executable.** System Microsoft Edge WebView2 Runtime required. Windows may show an unsigned-publisher warning. Source: exact last-successful live app authority d59d90f plus Windows-only blank-startup recovery and incorrect Android updater guard, reviewed candidate 759329a.
+          
+          Qualified on actual Windows WebView2 with outbound networking blocked: basic offline tabletop, starter TCG deck creation and draw, local synthetic game-pack import, coin inscription editing (3 to 7), ordinary D6 placement and roll, and exact saved pieces/history restoration through two normal close/reopen cycles. Healthy first launch did not reload; the guarded empty local shell recovered with only one automatic reload per process in the reproduced case.
+          
+          Advanced 3D physics throws, remote multiplayer, account sign-in/cloud synchronization, and automatic desktop updates are not qualified. This is not an Authenticode-signed binary, an installer, or a general platform release. Existing Android release remains the latest.
+          
+          SHA-256: 016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12
+          Bytes: 25,740,800
+          EOF
+          jq -n --arg tag 'windows-factory-v0.1.0-759329a' --arg target '759329a3927f703deaa87076583883d9f389111d' --rawfile notes gate/notes.txt '{tag_name:$tag,target_commitish:$target,name:"Seneternal Windows x64 factory (unsigned)",body:$notes,draft:true,prerelease:false,make_latest:"false"}' > gate/draft-request.json
+          gh api -X POST repos/marcusdhaynes/Seneternal/releases --input gate/draft-request.json > gate/draft.json
+          jq -e '.draft==true and .tag_name=="windows-factory-v0.1.0-759329a" and .target_commitish=="759329a3927f703deaa87076583883d9f389111d" and (.assets|length)==0' gate/draft.json >/dev/null
+          gh release upload windows-factory-v0.1.0-759329a gate/Seneternal-windows-x64-unsigned-portable.exe --repo marcusdhaynes/Seneternal
+          id=$(jq -r '.id' gate/draft.json)
+          gh api repos/marcusdhaynes/Seneternal/releases/$id > gate/with-asset.json
+          jq -e '.draft and (.assets|length)==1 and .assets[0].name=="Seneternal-windows-x64-unsigned-portable.exe" and .assets[0].size==25740800 and .assets[0].digest=="sha256:016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12"' gate/with-asset.json >/dev/null
+          asset=$(jq -r '.assets[0].id' gate/with-asset.json)
+          curl --silent --show-error --fail --location -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' "https://api.github.com/repos/marcusdhaynes/Seneternal/releases/assets/$asset" -o gate/draft-redownload.exe
+          cmp gate/Seneternal-windows-x64-unsigned-portable.exe gate/draft-redownload.exe
+          echo "PASS exact draft re-download release=$id asset=$asset"
+      - name: Publish only approved draft nonlatest and verify public exact bytes and original releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          id=$(jq -r '.id' gate/draft.json)
+          printf '%s\n' '{"draft":false,"prerelease":false,"make_latest":"false"}' > gate/publish-request.json
+          gh api -X PATCH repos/marcusdhaynes/Seneternal/releases/$id --input gate/publish-request.json > gate/published.json
+          jq -e '.draft==false and .prerelease==false and .tag_name=="windows-factory-v0.1.0-759329a" and (.assets|length)==1 and .assets[0].name=="Seneternal-windows-x64-unsigned-portable.exe"' gate/published.json >/dev/null
+          url='https://github.com/marcusdhaynes/Seneternal/releases/download/windows-factory-v0.1.0-759329a/Seneternal-windows-x64-unsigned-portable.exe'
+          test "$(jq -r '.assets[0].browser_download_url' gate/published.json)" = "$url"
+          curl --silent --show-error --fail --location "$url" -o gate/public.exe
+          cmp gate/Seneternal-windows-x64-unsigned-portable.exe gate/public.exe
+          gh api --paginate --slurp repos/marcusdhaynes/Seneternal/releases > gate/after.json
+          gh api repos/marcusdhaynes/Seneternal/releases/latest > gate/latest-after.json
+          gh api repos/marcusdhaynes/Seneternal/git/ref/tags/windows-factory-v0.1.0-759329a > gate/tag-after.json
+          python3 - <<'PY'
+          import json,pathlib,hashlib
+          p=pathlib.Path('gate');prev=json.loads((p/'prior-summary.json').read_text());new=json.loads((p/'published.json').read_text())
+          latest=json.loads((p/'latest-after.json').read_text());assert latest['tag_name']==prev['latest']=='v0.1.1682' and latest['id']==482512834
+          current=[x for page in json.loads((p/'after.json').read_text()) for x in page]
+          def summary(x):return {'id':x['id'],'tag':x['tag_name'],'draft':x['draft'],'prerelease':x['prerelease'],'assets':[{'id':a['id'],'name':a['name'],'size':a['size'],'digest':a.get('digest')} for a in x['assets']]}
+          assert len(current)==len(prev['releases'])+1 and sorted([summary(v) for v in current if v['id']!=new['id']],key=lambda x:x['id'])==sorted(prev['releases'],key=lambda x:x['id'])
+          tag=json.loads((p/'tag-after.json').read_text());assert tag['object']['type']=='commit' and tag['object']['sha']=='759329a3927f703deaa87076583883d9f389111d'
+          b=(p/'public.exe').read_bytes();assert len(b)==25740800 and hashlib.sha256(b).hexdigest()=='016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12'
+          print('PASS exact public raw asset',new['id'],new['assets'][0]['id'],new['assets'][0]['browser_download_url'],len(b),hashlib.sha256(b).hexdigest(),'old four releases and latest unchanged')
+          PY
