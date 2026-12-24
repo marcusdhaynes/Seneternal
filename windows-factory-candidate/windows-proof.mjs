@@ -29,7 +29,7 @@ async function drop(id,half,deckId){
  await release(x,y);const obj=await waitZone(id,'DECK');assert.equal(obj.faceUp,false);
 }
 try{
- await poll(()=>evaluate("document.readyState==='complete' && document.body.innerText.length>20"));
+ await poll(()=>evaluate("document.readyState==='complete' && !!document.querySelector('#root')?.firstElementChild"));
  assert.equal(await evaluate("location.origin"),'http://sur.localhost'); assert.equal(await evaluate("window.isSecureContext"),true);
  assert.equal(await evaluate("fetch('/sw.js').then(x=>x.status)"),404);assert.equal(await evaluate("fetch('/state.json').then(x=>x.status)"),404);
  await call('Page.enable');await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
