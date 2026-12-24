@@ -18,7 +18,7 @@ jobs:
         run: |
           npm ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm run tauri -- build --no-bundle --target x86_64-pc-windows-msvc --ci
+          npm run tauri -w @seneternal/web -- build --no-bundle --target x86_64-pc-windows-msvc --ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $exe = Get-ChildItem -Recurse -File -Filter seneternal.exe | Where-Object { $_.FullName -match 'x86_64-pc-windows-msvc.*release' } | Select-Object -First 1
           if (!$exe) { throw 'Missing native executable' }

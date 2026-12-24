@@ -23,6 +23,7 @@ const check=async(fn,label)=>wait(async()=>{const s=await state();return s&&fn(s
 const evidence={};
 try{
   await start();
+  await wait(()=>js('Array.from(document.querySelectorAll("canvas")).some(c=>c.width&&c.height)'),'default native renderer');
   await shot('01-default');
   evidence.defaultRenderer=await js('Array.from(document.querySelectorAll("canvas")).map(c=>({w:c.width,h:c.height})).filter(x=>x.w&&x.h)');
   assert(evidence.defaultRenderer.length,'native renderer absent');
