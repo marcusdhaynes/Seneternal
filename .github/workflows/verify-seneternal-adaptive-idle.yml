@@ -1,0 +1,68 @@
+name: Seneternal adaptive wake idle qualification (held only)
+on:
+  push:
+    branches: [verify/seneternal-adaptive-idle]
+    paths: ['apps/web/src/lib/network.ts','tools/adaptive-managed-realtime-qualification.mjs','.github/workflows/verify-seneternal-adaptive-idle.yml']
+permissions:
+  contents: read
+jobs:
+  unchanged-baseline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 3e81c11359596f5ea40bd3fbce37e960ee6eb436, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22.23.5'}
+      - run: npm ci --no-audit --no-fund
+      - name: Exact unchanged current-main baseline (known failure must remain visible)
+        run: npm test
+  full-candidate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22.23.5'}
+      - run: npm ci --no-audit --no-fund
+      - name: Complete candidate test suite (no failures suppressed)
+        run: npm test
+  comparison:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22.23.5'}
+      - run: npm ci --no-audit --no-fund
+      - name: Existing local relay regression and actual two-client loopback
+        run: |
+          node --experimental-strip-types --test packages/core/tests/managed-relay-regression.test.mjs packages/core/tests/multiplayer-relay.test.mjs
+          node --experimental-strip-types tools/local-ws-cadence-qualification.mjs
+      - name: Same managed fixture on byte-exact baseline then adaptive candidate
+        run: |
+          set -euo pipefail
+          f=apps/web/src/lib/network.ts
+          cp "$f" "$RUNNER_TEMP/candidate.ts"
+          trap 'cp "$RUNNER_TEMP/candidate.ts" "$f"' EXIT
+          git show 3e81c11359596f5ea40bd3fbce37e960ee6eb436:"$f" > "$f"
+          test "$(git hash-object "$f")" = 31036e981743f21bcd62040aa6a9a7fe3ff2e447
+          CADENCE_VARIANT=baseline node --experimental-strip-types tools/adaptive-managed-realtime-qualification.mjs | tee "$RUNNER_TEMP/baseline.log"
+          cp "$RUNNER_TEMP/candidate.ts" "$f"
+          test "$(git hash-object "$f")" = "$(git rev-parse HEAD:"$f")"
+          CADENCE_VARIANT=adaptive node --experimental-strip-types tools/adaptive-managed-realtime-qualification.mjs | tee "$RUNNER_TEMP/candidate.log"
+      - name: Require idle traffic reduction with bounded latency and existing fallback cadence
+        run: |
+          python - <<'PY'
+          import os,json,pathlib
+          d=pathlib.Path(os.environ['RUNNER_TEMP'])
+          def read(name):return json.loads(next(x.removeprefix('COMPARISON ') for x in (d/(name+'.log')).read_text().splitlines() if x.startswith('COMPARISON ')))
+          a,b=read('baseline'),read('candidate')
+          x,y=a['two_online_idle_6s'],b['two_online_idle_6s']
+          result={'baselineIdle':x,'candidateIdle':y,'baselineIdleActionMs':a['idleActionMs'],'candidateIdleActionMs':b['idleActionMs'],'baselineBusyActionMs':a['busyActionMs'],'candidateBusyActionMs':b['busyActionMs'],'baselineMissedWakeMs':a['missedWakeMs'],'candidateMissedWakeMs':b['missedWakeMs'],'baselineWakeClosedMs':a['wakeClosedActionMs'],'candidateWakeClosedMs':b['wakeClosedActionMs']}
+          print('QUALIFIED_COMPARISON '+json.dumps(result))
+          assert y['sync']<=x['sync']*.5 and y['payloadBytes']<=x['payloadBytes']*.5
+          assert b['idleActionMs']<=max(100,a['idleActionMs']+80) and b['busyActionMs']<=max(100,a['busyActionMs']+80)
+          assert b['missedWakeMs']<1800 and b['wakeClosedActionMs']<=300
+          assert abs(b['two_no_wake_idle_5s']['sync']-a['two_no_wake_idle_5s']['sync'])<=8
+          print('PASS: measured synthetic idle reduction, normal wake/action latency, bounded missed wake, fast disconnect fallback, reconnect and state retention; no live server traffic or deployment.')
+          PY

@@ -26,6 +26,10 @@ type RoomMessage={
 };
 const LOOP=125;
 const IDLE_LOOP=750;
+const WAKE_ACTIVE_LOOP=250;
+// Wake broadcasts are hints, not authority: retain bounded periodic reconciliation.
+const WAKE_IDLE_LOOP=1500;
+const ACTIVE_WINDOW=2000;
 /** Image data is uploaded as tiny preview textures, never unbounded originals.
  * The owner's full-resolution local playmat remains untouched. */
 async function compactAppearance(appearance:SharedAppearance):Promise<SharedAppearance>{
@@ -72,6 +76,7 @@ export class RoomConnection {
   private wakeSocket:WebSocket|null=null;
   private wakeHeartbeat:number|undefined;
   private wakeReady=false;
+  private lastActivity=Date.now();
   private polling=false;
   private wakePending=false;
   private lastRevision=-1;
@@ -102,6 +107,13 @@ export class RoomConnection {
     this.handlers.onStatus(joined.seat==null?'Watching table · all seats occupied':
       'Online · seat '+(joined.seat+1)+(viaHttp?' · VPN-compatible mode':''));
   }
+  private markActive(){this.lastActivity=Date.now();}
+  private pollSoon(){
+    if(this.stopped||!this.joined||this.mode!=='http')return;
+    if(this.polling){this.wakePending=true;return;}
+    if(this.tick!==undefined)window.clearTimeout(this.tick);
+    this.tick=window.setTimeout(()=>this.poll(false),0);
+  }
   private startWake(topic:string,key:string){
     if(this.stopped||this.wakeSocket)return;
     try{
@@ -120,14 +132,11 @@ export class RoomConnection {
           if(message.topic!==channel)return;
           if(message.event==='phx_reply'&&message.ref==='1'&&message.payload?.status==='ok'){this.wakeReady=true;return;}
           if(message.event==='broadcast'&&message.payload?.event==='wake'){
-            if(!this.joined)return;
-            if(this.polling){this.wakePending=true;return;}
-            if(this.tick!==undefined)window.clearTimeout(this.tick);
-            this.tick=window.setTimeout(()=>this.poll(false),0);
+            this.markActive();this.pollSoon();
           }
         }catch{/* HTTPS remains authoritative. */}
       };
-      const reset=()=>{if(this.wakeSocket!==socket)return;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;};
+      const reset=()=>{if(this.wakeSocket!==socket)return;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;this.markActive();this.pollSoon();};
       socket.onclose=reset;socket.onerror=()=>{socket.close();reset();};
     }catch{/* VPNs and restricted browsers always retain HTTPS. */}
   }
@@ -142,12 +151,14 @@ export class RoomConnection {
     for(const id of accepted)this.pending.delete(id);
     if(state.seq<this.lastSeq||typeof revision==='number'&&revision<this.lastRevision){this.renderPrediction();return;}
     if(typeof revision==='number')this.lastRevision=revision;
+    if(state.seq!==this.lastSeq)this.markActive();
     this.lastSeq=state.seq;
     this.authoritative=state;
     this.renderPrediction();
   }
   private receiveResponse(msg:RoomMessage){
     if(msg.chat&&msg.participants&&(msg.revision??0)>=this.lastRevision)this.handlers.onSocial?.(msg.chat,msg.participants,msg.owner===true,msg.extras);
+    if(msg.motions?.length)this.markActive();
     if(msg.motions&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room:this.payload.room,motions:msg.motions}}));
     if(msg.state)this.receiveSnapshot(msg.state,msg.revision,msg.accepted);
     else if(msg.accepted?.length){for(const id of msg.accepted)this.pending.delete(id);this.renderPrediction();}
@@ -158,6 +169,7 @@ export class RoomConnection {
   async managePlayer(target:string,restore=false){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table first.');const msg=await this.post('participant',{target,restore});if(!this.stopped)this.receiveResponse(msg);}
   publishMotion(motion:LiveMotion){
     if(!this.managed||!this.joined||this.stopped)return;
+    this.markActive();
     this.latestMotion=motion;
     this.flushMotion();
   }
@@ -250,7 +262,7 @@ export class RoomConnection {
     }
     this.polling=false;
     const immediate=this.wakePending;this.wakePending=false;
-    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):immediate?0:(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:this.wakeReady?250:LOOP);
+    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):immediate?0:(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:this.wakeReady?(Date.now()-this.lastActivity<ACTIVE_WINDOW?WAKE_ACTIVE_LOOP:WAKE_IDLE_LOOP):LOOP);
     this.tick=window.setTimeout(()=>this.poll(!this.joined),delay);
   }
   publishAppearance(appearance:SharedAppearance){
@@ -280,6 +292,7 @@ export class RoomConnection {
       this.ws.send(JSON.stringify({type:'command',command}));return;
     }
     if(this.mode==='http'){
+      this.markActive();
       // Predict every accepted action immediately, not only movement.
       if(this.managed){this.pending.set(command.id,command);this.renderPrediction();}
       // Serialize moves; a lost response may be retried with the SAME command ID.
