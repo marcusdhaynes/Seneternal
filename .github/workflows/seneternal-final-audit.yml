@@ -1,0 +1,102 @@
+name: Seneternal final held Windows evidence and release collision audit
+on:
+  push:
+    branches: [verify/seneternal-windows-final-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 7ce5373ed2517d7ed7b31cf8a55dca3b36d36d74
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact physical-test-only source authorization and no hidden state/network mutation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7ce5373ed2517d7ed7b31cf8a55dca3b36d36d74
+          diff <(git diff --name-only 759329a3927f703deaa87076583883d9f389111d HEAD | sort) <(printf '%s\n' .github/workflows/seneternal-windows-physical.yml tools/windows-physical-controls-proof.mjs | sort)
+          python3 - <<'PY'
+          from pathlib import Path
+          driver=Path('tools/windows-physical-controls-proof.mjs').read_text()
+          workflow=Path('.github/workflows/seneternal-windows-physical.yml').read_text()
+          for bad in ['localStorage.setItem','localStorage.clear','localStorage.removeItem','sessionStorage.setItem','Page.reload','setBypassServiceWorker','indexedDB.deleteDatabase','window.location=','fetch("https://','fetch(\'https://']:
+              assert bad not in driver,bad
+          for item in ['DOM.setFileInputFiles','Input.dispatchMouseEvent','Input.insertText',"text:'7'",'Edit coin inscription','COIN_MODIFY','Custom Games',"button('Die')","button('Roll')",'ROLL','document.elementFromPoint','actual native D6 placement']:
+              assert item in driver,item
+          for item in ['run-id: 51567992362','016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12','25740800','NotSigned','-Action Block -Profile Any -RemoteAddress Any','msedgewebview2.exe']:
+              assert item in workflow,item
+          print('PASS exact binary artifact-linked UI-only test changes; actual file input, pointer, keyboard, coin/die journal checks; verified app + system WebView2 all-outbound block')
+          PY
+      - name: Verify prior audit and physical actual evidence archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          for id in 51567992362 51570310369 51571897140; do gh api repos/marcusdhaynes/Seneternal/actions/runs/$id > audit/run-$id.json; done
+          for id in 159379349218 159387132897 159392368977; do gh api repos/marcusdhaynes/Seneternal/actions/jobs/$id > audit/job-$id.json; done
+          for id in 17761059420 17762015863 17761864831; do
+            gh api repos/marcusdhaynes/Seneternal/actions/artifacts/$id > audit/artifact-$id.json
+            curl --silent --show-error --fail --location -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/marcusdhaynes/Seneternal/actions/artifacts/$id/zip" -o audit/artifact-$id.zip
+          done
+          python3 - <<'PY'
+          import pathlib, hashlib, json, zipfile, struct
+          p=pathlib.Path('audit');sha=lambda b:hashlib.sha256(b).hexdigest()
+          sources={51567992362:'759329a3927f703deaa87076583883d9f389111d',51570310369:'0438f282e2afefabcb39a500b156aa201b89ecca',51571897140:'7ce5373ed2517d7ed7b31cf8a55dca3b36d36d74'}
+          for rid,jid in [(51567992362,159379349218),(51570310369,159387132897),(51571897140,159392368977)]:
+              r=json.loads((p/f'run-{rid}.json').read_text());j=json.loads((p/f'job-{jid}.json').read_text())
+              assert r['head_sha']==sources[rid] and r['conclusion']=='success' and j['run_id']==rid and j['conclusion']=='success'
+          for id,rid,size,digest in [(17761059420,51567992362,23918151,'e5bf0472fcf61b93d2204e42cb60373f4bdae7a1a45d1fbb1908f9638a79c402'),(17762015863,51567992362,6110076,'d27c000399479f03c681f5b1f75a7678f29833ea456cfe1e2e9d6b9cbb2773fd'),(17761864831,51571897140,3452835,'1822d3926d419a5d204c80d46ad5b498d282ba91a5d1505814cc3d95a9c90c15')]:
+            meta=json.loads((p/f'artifact-{id}.json').read_text());b=(p/f'artifact-{id}.zip').read_bytes()
+            assert meta['id']==id and meta['workflow_run']['id']==rid and meta['workflow_run']['head_sha']==sources[rid] and not meta['expired']
+            assert len(b)==size==meta['size_in_bytes'] and sha(b)==digest and meta['digest']=='sha256:'+digest
+          with zipfile.ZipFile(p/'artifact-17761059420.zip') as z:
+            assert z.namelist()==['Seneternal-windows-x64-unsigned-portable.exe']
+            b=z.read(z.namelist()[0]);assert len(b)==25740800 and sha(b)=='016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12'
+            pe=struct.unpack_from('<I',b,60)[0]
+            assert b[:2]==b'MZ' and b[pe:pe+4]==b'PE\x00\x00' and struct.unpack_from('<H',b,pe+4)[0]==0x8664 and struct.unpack_from('<H',b,pe+24)[0]==0x20b and struct.unpack_from('<II',b,pe+24+112+32)==(0,0)
+          with zipfile.ZipFile(p/'artifact-17762015863.zip') as z:
+            a=json.loads(z.read('result.json'));base=a['beforeClose']
+            assert a['fresh']['type']=='navigate' and a['fresh']['root'] and a['fresh']['canvas']
+            assert len(a['nativeReopens'])==2 and len(base['game']['objects'])==5 and base['history'][0]['type']=='DRAW'
+            for cycle in a['nativeReopens']:
+              assert cycle['same'] and cycle['sessionId']==base['id'] and cycle['objects']==base['game']['objects'] and cycle['history']==base['history'] and cycle['markers']==1 and cycle['navigations']==2 and cycle['observed']['type']=='reload' and cycle['stable']['type']=='reload' and cycle['stable']['root'] and cycle['stable']['canvas']
+          with zipfile.ZipFile(p/'artifact-17761864831.zip') as z:
+            names=z.namelist();print('Physical evidence members',names)
+            for n in ['01-coin-before.png','02-coin-edited.png','03-die-before.png','04-die-rolled.png','physical-result.json','physical-pack.json']: assert n in names,n
+            result=json.loads(z.read('physical-result.json'));f=json.loads(z.read('physical-pack.json'));coin=result['coin'];die=result['die']
+            assert len(f['objects'])==1 and f['objects'][0]['id']=='physical-coin' and f['objects'][0]['coinText']=='3' and not f['objects'][0].get('faceUrl') and not f['objects'][0].get('backUrl')
+            assert coin['qualified'] and coin['pointer']['target']=='CANVAS' and coin['command']['type']=='COIN_MODIFY' and coin['command']['payload']=={'id':'physical-coin','coinText':'7'} and coin['command']['seq']==1 and coin['object']['id']=='physical-coin' and coin['object']['coinText']=='7' and coin['object']['value']==7
+            assert die['qualified'] and die['pointer']['target']=='CANVAS' and die['command']['type']=='ROLL' and die['command']['seq']==2 and die['command']['payload']['id']==die['object']['id'] and die['object']['name']=='D6' and die['object']['sides']==6 and die['object']['value']==6
+          print('PASS all three original green jobs, exact immutable ZIP digests, unsigned PE x64 hash/size, previous two native one-shot reopens and final exact real coin 3→7 and D6 roll result 6')
+          PY
+      - name: Read-only proposed unique release tag and previous latest/releases metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp repos/marcusdhaynes/Seneternal/releases > audit/releases.json
+          gh api repos/marcusdhaynes/Seneternal/releases/latest > audit/latest.json
+          gh api --paginate --slurp repos/marcusdhaynes/Seneternal/git/matching-refs/tags/windows-factory-v0.1.0-759329a > audit/matching-tags.json
+          python3 - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('audit');tag='windows-factory-v0.1.0-759329a'
+          releases=[x for page in json.loads((p/'releases.json').read_text()) for x in page];latest=json.loads((p/'latest.json').read_text());refs=[x for page in json.loads((p/'matching-tags.json').read_text()) for x in page]
+          assert not any(x['tag_name']==tag for x in releases) and not any(x['ref']=='refs/tags/'+tag for x in refs)
+          summary=[{'id':x['id'],'tag':x['tag_name'],'draft':x['draft'],'prerelease':x['prerelease'],'assets':[{'id':a['id'],'name':a['name'],'size':a['size'],'digest':a.get('digest')} for a in x['assets']]} for x in releases]
+          (p/'prior-summary.json').write_text(json.dumps({'latest':latest['tag_name'],'latestId':latest['id'],'proposed':tag,'releases':summary},indent=2))
+          print('PASS unique absent proposed nonlatest tag',tag,'prior latest',latest['tag_name'],'release id',latest['id'],'total releases',len(releases))
+          print('Prior public release metadata',json.dumps([x for x in summary if not x['draft']][:8]))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seneternal-held-prior-release-metadata
+          path: audit/prior-summary.json
