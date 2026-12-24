@@ -45,9 +45,11 @@ try{
   const card=(id,cell,zone,order)=>({id,name:id,kind:'card',x:cell.x,y:cell.y,zone,order,matSeat:0,owner:'local',faceUp:zone!=='DECK',rotation:0,color:'#376653',faceUrl:image,backUrl:image});
   game.objects=[card('deck-first',deck,'DECK',0),card('deck-last',deck,'DECK',1),card('drop-top',hand,'HAND',2),card('drop-bottom',hand,'HAND',3)];
   const session={id:'desktop-qualification-only',title:'Synthetic tabletop',updated:Date.now(),initial:game,game,history:[],seat:0};
-  await evaluate('localStorage.setItem("seneternal.last-play-session.v1",'+JSON.stringify(JSON.stringify(session))+');localStorage.setItem("seneternal.hand.hold.view","true");localStorage.setItem("seneternal.table-control-prefs.v1",JSON.stringify({controlMode:"card",startupCamera:"overhead"}));true');
+  const source='localStorage.setItem("seneternal.last-play-session.v1",'+JSON.stringify(JSON.stringify(session))+');localStorage.setItem("seneternal.hand.hold.view","true");localStorage.setItem("seneternal.table-control-prefs.v1",JSON.stringify({controlMode:"card",startupCamera:"overhead"}));';
+  const script=await call('Page.addScriptToEvaluateOnNewDocument',{source});
   await call('Page.reload');
   await poll(()=>evaluate("!!document.querySelector('.pixi-host canvas') && !!document.querySelector('.pixi-host')?.dataset.sceneReady && !!document.querySelector('[data-draw-pile=\"deck\"]')"));
+  await call('Page.removeScriptToEvaluateOnNewDocument',{identifier:script.identifier});
   await clickDraw();await waitZone('deck-first','HAND');console.log('PASS native WebView2 pointer click on actual draw control moves authoritative deck top into hand');
   await drop('drop-top','top','deck-last');await drop('drop-bottom','bottom','drop-top');
   let g=await state();assert.deepEqual(g.objects.filter(o=>o.zone==='DECK').sort((a,b)=>a.order-b.order).map(o=>o.id),['drop-top','deck-last','drop-bottom']);
