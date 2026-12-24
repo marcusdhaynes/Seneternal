@@ -1,0 +1,50 @@
+name: Seneternal exact held Windows physical controls proof
+on:
+  push:
+    branches: [verify/seneternal-windows-physical-controls]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: seneternal-held-recovery-windows-unsigned
+          run-id: 51567992362
+          github-token: ${{ github.token }}
+          path: factory
+      - name: Exact existing unsigned factory physical control proof
+        shell: pwsh
+        run: |
+          $app=(Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe).Path
+          if ((Get-FileHash $app).Hash.ToLower() -ne '016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12' -or (Get-Item $app).Length -ne 25740800 -or (Get-AuthenticodeSignature $app).Status -ne 'NotSigned') { throw 'held exact binary changed' }
+          $webview=@(Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application" -Recurse -File -Filter msedgewebview2.exe | Select-Object -ExpandProperty FullName)
+          if (!$webview.Count) { throw 'WebView2 absent' }
+          $rules=@()
+          try {
+            foreach ($program in @($app)+$webview) {
+              $name='Seneternal exact physical test '+[Guid]::NewGuid()
+              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program $program -Action Block -Profile Any -RemoteAddress Any | Out-Null
+              $rules+=$name
+              $rule=Get-NetFirewallRule -DisplayName $name
+              if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block') { throw 'offline gate not enabled' }
+            }
+            node --experimental-strip-types tools/windows-physical-controls-proof.mjs $app
+            if ($LASTEXITCODE) { throw 'Physical controls not both qualified' }
+          } finally {
+            Get-Process Seneternal-windows-x64-unsigned-portable -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            foreach ($name in $rules) { Remove-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seneternal-exact-physical-control-evidence
+          path: held-evidence/
+          if-no-files-found: warn
