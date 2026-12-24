@@ -1,0 +1,103 @@
+name: Seneternal held Windows recovery independent immutable audit
+on:
+  push:
+    branches: [verify/seneternal-windows-recovery-audit]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 759329a3927f703deaa87076583883d9f389111d
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Source scope and reviewed native guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 759329a3927f703deaa87076583883d9f389111d
+          diff <(git diff --name-only d59d90fb7c8440527e6ec53548fc9ce35602deee HEAD | sort) <(printf '%s\n' .github/workflows/seneternal-held-windows.yml apps/web/src-tauri/src/lib.rs apps/web/src-tauri/src/windows_startup_recovery.js apps/web/src/updates/updateCheck.ts tools/held-windows-seneternal-proof.mjs tools/windows-startup-recovery.test.mjs | sort)
+          git diff d59d90fb7c8440527e6ec53548fc9ce35602deee HEAD -- apps/web/src-tauri/src/lib.rs apps/web/src-tauri/src/windows_startup_recovery.js apps/web/src/updates/updateCheck.ts
+          node tools/windows-startup-recovery.test.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          lib=Path('apps/web/src-tauri/src/lib.rs').read_text()
+          js=Path('apps/web/src-tauri/src/windows_startup_recovery.js').read_text()
+          driver=Path('tools/held-windows-seneternal-proof.mjs').read_text()
+          assert '#[cfg(target_os = "windows")]' in lib
+          for needle in ['webview.label() != "main"','payload.url().as_str() != "http://tauri.localhost/"','PageLoadEvent::Finished','STARTUP_CHECKED.swap(true, Ordering::AcqRel)','webview.eval(include_str!("windows_startup_recovery.js"))']:
+            assert needle in lib,needle
+          for needle in ['window === window.top',"location.href === 'http://tauri.localhost/'","document.readyState === 'complete'","document.body.childElementCount === 0","!document.getElementById('root')","document.scripts.length === 0",'elapsed < 450','elapsed > 3000','if (!Number.isFinite(started) || !localBlank()) return','!localBlank() return']:
+            if needle=='!localBlank() return': continue
+            assert needle in js,needle
+          assert js.count('location.reload()')==1
+          for forbidden in ['localStorage','sessionStorage','indexedDB','navigator.serviceWorker','caches.','fetch(','XMLHttpRequest','location.assign','location.replace','postMessage','eval(']:
+            assert forbidden not in js,forbidden
+          for forbidden in ['Page.reload','setBypassServiceWorker','localStorage.setItem','localStorage.clear','localStorage.removeItem']:
+            assert forbidden not in driver,forbidden
+          print('PASS exact d59 source scope, Windows native once-only gate, fixed guard no storage/cache/worker/network or driver reload/bypass')
+          PY
+      - name: Fetch original authenticated CI artifacts and verify immutable metadata/raw ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          for id in 17761059420 17762015863; do
+            gh api repos/marcusdhaynes/Seneternal/actions/artifacts/$id > audit/$id.json
+            curl --silent --show-error --fail --location -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/marcusdhaynes/Seneternal/actions/artifacts/$id/zip" -o audit/$id.zip
+          done
+          gh api repos/marcusdhaynes/Seneternal/actions/runs/51567992362 > audit/original-run.json
+          gh api repos/marcusdhaynes/Seneternal/actions/jobs/159379349218 > audit/original-job.json
+          python3 - <<'PY'
+          import hashlib,json, pathlib, struct, zipfile
+          p=pathlib.Path('audit')
+          head='759329a3927f703deaa87076583883d9f389111d'
+          sha=lambda b: hashlib.sha256(b).hexdigest()
+          run=json.loads((p/'original-run.json').read_text());job=json.loads((p/'original-job.json').read_text())
+          assert run['head_sha']==head and run['conclusion']=='success' and job['conclusion']=='success' and job['run_id']==51567992362
+          assert all(x['conclusion']=='success' for x in job['steps'] if x['name'] in ['Exact reviewed scope and deterministic native guard negatives','Build exact existing Tauri Windows guard candidate','Actual native startup, old profile migration, two no-driver-reload reopens'])
+          for id,n,expected in [(17761059420,23918151,'e5bf0472fcf61b93d2204e42cb60373f4bdae7a1a45d1fbb1908f9638a79c402'),(17762015863,6110076,'d27c000399479f03c681f5b1f75a7678f29833ea456cfe1e2e9d6b9cbb2773fd')]:
+            meta=json.loads((p/f'{id}.json').read_text());raw=(p/f'{id}.zip').read_bytes()
+            assert meta['id']==id and meta['workflow_run']['id']==51567992362 and meta['workflow_run']['head_sha']==head and not meta['expired']
+            assert meta['digest']=='sha256:'+expected and len(raw)==n==meta['size_in_bytes'] and sha(raw)==expected
+          with zipfile.ZipFile(p/'17761059420.zip') as z:
+            assert z.namelist()==['Seneternal-windows-x64-unsigned-portable.exe'],z.namelist()
+            b=z.read(z.namelist()[0])
+            assert len(b)==25740800 and sha(b)=='016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12'
+            assert b[:2]==b'MZ'
+            pe=struct.unpack_from('<I',b,60)[0];assert b[pe:pe+4]==b'PE\x00\x00'
+            assert struct.unpack_from('<H',b,pe+4)[0]==0x8664
+            optional=pe+24;assert struct.unpack_from('<H',b,optional)[0]==0x20b
+            # PE32+ certificate-table directory index 4: absence establishes no embedded Authenticode.
+            assert struct.unpack_from('<II',b,optional+112+4*8)==(0,0)
+          print('PASS exact ZIP SHA/size, raw PE32+ x64 SHA and size, no embedded certificate table')
+          with zipfile.ZipFile(p/'17762015863.zip') as z:
+            print('Evidence files',z.namelist())
+            identities=z.read('identity.txt').decode('utf-8-sig')
+            assert head in identities and '016d1b4ff5361299f1a359f3c65adb428e33061a92a1fb4ffe8e7ce6738efc12' in identities and '25740800' in identities and 'NotSigned' in identities
+            result=json.loads(z.read('result.json'));before=json.loads(z.read('before-close.json'));trace=json.loads(z.read('runtime-trace.json'))
+            assert result['fresh']['type']=='navigate' and result['fresh']['root'] and result['fresh']['canvas']
+            authored=before['beforeClose']
+            assert authored==result['beforeClose']
+            assert len(authored['game']['objects'])==5 and any(x['zone']=='HAND' for x in authored['game']['objects'])
+            assert any(x['id']=='local-coin' and x['tokenCoin'] for x in authored['game']['objects']) and any(x['id']=='local-die' and x['kind']=='die' for x in authored['game']['objects'])
+            assert all(not x.get('faceUrl') and not x.get('backUrl') for x in authored['game']['objects'])
+            assert len(authored['history'])==1 and authored['history'][0]['type']=='DRAW'
+            assert len(result['nativeReopens'])==2
+            for k,cycle in enumerate(result['nativeReopens'],1):
+              assert cycle['cycle']==k and cycle['same'] and cycle['sessionId']==authored['id']
+              assert cycle['objects']==authored['game']['objects'] and cycle['history']==authored['history']
+              assert cycle['observed']['type']==cycle['stable']['type']=='reload' and cycle['stable']['canvas'] and cycle['stable']['root']
+              assert cycle['markers']==1 and cycle['navigations']==2
+              stage='candidate-reopen-'+str(k)
+              assert len([e for e in trace if e['stage']==stage and e['event']=='native-recovery-marker'])==1
+              assert len([e for e in trace if e['stage']==stage and e['event']=='Page.frameNavigated' and e.get('url')=='http://tauri.localhost/'])==2
+            assert result['rollQualified'] is False
+            print('PASS exact synthetic authored old profile, healthy navigate, both native-only reloads once with identical pieces/history; die roll explicitly unqualified')
+          PY
