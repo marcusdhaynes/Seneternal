@@ -16,8 +16,8 @@ const click=async(expr)=>{await wait(()=>js(`(()=>{const e=(${expr});if(!e||!e.g
 const sel=s=>'document.querySelector('+JSON.stringify(s)+')';
 const button=t=>'[...document.querySelectorAll("button")].find(b=>b.textContent.trim()==='+JSON.stringify(t)+' && b.getClientRects().length)';
 const book=async()=>{if(await js('!!document.querySelector(".unified-tome")'))return;if(await js('!!document.querySelector(".seneternal-dock-settings")')){await click(sel('.seneternal-dock-settings'));}else{await click(sel('.player-hub-tab'));await click(sel('.unified-book-shortcut'));}await wait(()=>js('!!document.querySelector(".unified-tome")'),'tome');};
-const games=async()=>{await book();await click(button('Games'));};
-const closeBook=()=>click(sel('[aria-label="Close book"]'));
+const games=async()=>{await book();if(!await js('!!document.querySelector("[aria-label=\\\"Game chapters\\\"]")'))await click(button('Games'));};
+const closeBook=async()=>{if(await js('!!document.querySelector(".unified-tome")'))await click(sel('[aria-label="Close book"]'));};
 const state=()=>js('JSON.parse(localStorage.getItem("seneternal.last-play-session.v1")||"null")');
 const check=async(fn,label)=>wait(async()=>{const s=await state();return s&&fn(s)?s:null;},label);
 const evidence={};
@@ -38,7 +38,7 @@ try{
   await click(button('Load deck onto table'));
   evidence.deck=await check(s=>s.game.kind==='tcg'&&s.game.objects.filter(o=>o.kind==='card').length>=9,'starter deck persisted');
   assert(evidence.deck.game.objects.every(o=>!o.faceUrl&&!o.backUrl),'remote artwork in starter deck');
-  await click(button('Table tools'));await click(button('Draw'));
+  await games();await click(button('Table tools'));await click(button('Draw'));
   evidence.draw=await check(s=>s.game.objects.some(o=>o.zone==='HAND')&&s.history.some(h=>h.type==='DRAW'),'draw actual action');
   await closeBook();await shot('02-starter-draw');
   const cell=tcgMatCells(0).find(c=>c.row===1&&c.column===2);
