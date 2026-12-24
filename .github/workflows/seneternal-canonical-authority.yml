@@ -36,7 +36,7 @@ jobs:
             echo "$digest  $work/$stem.zip" | sha256sum -c -
           done
           python3 - "$work" "$previous" <<'PY'
-          import io,json,pathlib,hashlib,tarfile,zipfile,sys,urllib.request,urllib.parse,difflib
+          import io,json,pathlib,hashlib,tarfile,zipfile,sys,urllib.request,urllib.parse,difflib,re
           from html.parser import HTMLParser
           work=pathlib.Path(sys.argv[1]);revision=sys.argv[2]
           def sha(b):return hashlib.sha256(b).hexdigest()
@@ -66,8 +66,13 @@ jobs:
                       live=Parser();live.feed(html.decode(errors='replace'))
                       live_assets=[x for x in live.assets if '/assets/' in x]
                       print('HTML',site,end,'expected SHA',sha(expected),'actual SHA',sha(html),'exact',html==expected,'expected assets',assets,'actual assets',live_assets)
-                      if html!=expected:
-                          print('Public shell differences',site,list(difflib.unified_diff(expected.decode(errors='replace').splitlines(),html.decode(errors='replace').splitlines()))[:30])
+                      if stem=='dreamhost':
+                          # Only the observed hosting-layer Cloudflare beacon; never fetch or embed it in native app.
+                          cleaned,count=re.subn(rb'<script type="module" src="https://static\.cloudflareinsights\.com/beacon\.min\.js/[A-Za-z0-9]+"[^<>]*></script>\r?\n',b'',html)
+                          assert count==1 and cleaned==expected,'Unexpected custom host HTML difference'
+                          print('PASS custom host HTML differs only by one hosting-layer Cloudflare beacon; excluded from desktop source')
+                      else: cleaned=html
+                      assert cleaned==expected,site
                       matched=live_assets==assets
                       for a in live_assets:
                           name='assets/'+pathlib.PurePosixPath(a).name
@@ -79,7 +84,7 @@ jobs:
                           _,actual=read(url)
                           same=actual==value;matched=matched and same
                           print('Actual asset match',site,name,same,sha(actual),sha(value))
-                      outcomes.append((site,html==expected,matched))
+                      outcomes.append((site,cleaned==expected,matched))
           print('Canonical results',outcomes)
           assert all(h and a for _,h,a in outcomes),'Actual canonical deployment drift; no candidate publication'
           PY
