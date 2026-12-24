@@ -5,7 +5,7 @@ const poll=async(fn,ms=90000)=>{let end=Date.now()+ms,last;do{try{const v=await 
 const target=await poll(async()=>{let a=await(await fetch('http://127.0.0.1:'+PORT+'/json/list')).json();return a.find(x=>x.url==='http://sur.localhost/index.html'&&x.webSocketDebuggerUrl)});
 const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((ok,no)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',no,{once:true});});
 let id=0,pending=new Map();
-ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(!pending.has(m.id))return;let {ok,no}=pending.get(m.id);pending.delete(m.id);m.error?no(Error(JSON.stringify(m.error))):ok(m.result);});
+ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(m.method==='Runtime.exceptionThrown'){console.warn('WebView2 exception:',JSON.stringify(m.params?.exceptionDetails).slice(0,2500));return;}if(m.method==='Log.entryAdded'&&m.params?.entry?.level==='error'){console.warn('WebView2 log error:',String(m.params.entry.text).slice(0,1500));return;}if(m.method==='Runtime.consoleAPICalled'&&['error','warning'].includes(m.params?.type)){console.warn('WebView2 console:',JSON.stringify(m.params.args?.map(a=>({value:a.value,description:a.description}))).slice(0,2500));return;}if(!pending.has(m.id))return;let {ok,no}=pending.get(m.id);pending.delete(m.id);m.error?no(Error(JSON.stringify(m.error))):ok(m.result);});
 async function call(method,params={}){let n=++id;return await Promise.race([new Promise((ok,no)=>{pending.set(n,{ok,no});ws.send(JSON.stringify({id:n,method,params}));}),sleep(15000).then(()=>{throw Error('CDP timeout '+method)})]);}
 async function evaluate(expression){let r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value;}
 const state=()=>evaluate("JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'null')?.game");
@@ -29,7 +29,9 @@ async function drop(id,half,deckId){
  await release(x,y);const obj=await waitZone(id,'DECK');assert.equal(obj.faceUp,false);
 }
 try{
+ await call('Runtime.enable');await call('Log.enable');
  await poll(()=>evaluate("document.readyState==='complete' && !!document.querySelector('#root')?.firstElementChild"));
+ console.log('Renderer capability:',JSON.stringify(await evaluate("(()=>{let c=document.createElement('canvas'),gl=c.getContext('webgl2')||c.getContext('webgl');return {webgl:!!gl,renderer:gl?.getParameter(gl.RENDERER),version:gl?.getParameter(gl.VERSION),secure:window.isSecureContext};})()")));
  assert.equal(await evaluate("location.origin"),'http://sur.localhost'); assert.equal(await evaluate("window.isSecureContext"),true);
  assert.equal(await evaluate("fetch('/sw.js').then(x=>x.status)"),404);assert.equal(await evaluate("fetch('/state.json').then(x=>x.status)"),404);
  await call('Page.enable');await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
