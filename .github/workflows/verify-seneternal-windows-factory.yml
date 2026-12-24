@@ -27,6 +27,17 @@ jobs:
       - name: Build exact candidate canonical web assets (independent diagnostic, not release gate)
         run: |
           npm ci --no-audit --no-fund
+          # Derived packaging entry only, not a committed app source change.
+          python - <<'PY'
+          from pathlib import Path
+          entry=Path('apps/web/src/native-factory-entry.ts')
+          assert not entry.exists()
+          entry.write_text("import 'pixi.js/unsafe-eval';\nimport './main.tsx';\n")
+          html=Path('apps/web/index.html'); s=html.read_text()
+          before='src="/src/main.tsx"'
+          assert s.count(before)==1
+          html.write_text(s.replace(before,'src="/src/native-factory-entry.ts"'))
+          PY
           (cd apps/web && npm run prebuild && npx tsc -b && npx vite build --base=./)
       - uses: actions/upload-artifact@v4
         with:
