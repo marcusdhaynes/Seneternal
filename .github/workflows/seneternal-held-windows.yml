@@ -1,4 +1,4 @@
-name: Seneternal exact artifact native reopen differential
+name: Seneternal held Windows native blank-shell recovery qualification
 on:
   push:
     branches: [verify/seneternal-windows-factory-d59]
@@ -11,56 +11,83 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: seneternal-held-native-evidence
-          run-id: 51565877775
-          github-token: ${{ github.token }}
-          path: prior-evidence
-      - name: Inspect previous synthetic evidence
+      - name: Exact reviewed scope and deterministic native guard negatives
         shell: pwsh
         run: |
-          Get-ChildItem prior-evidence
-          if (Test-Path prior-evidence/failure.json) { Get-Content prior-evidence/failure.json }
+          $diff=@(git diff --name-only d59d90fb7c8440527e6ec53548fc9ce35602deee HEAD | Sort-Object)
+          $want=@('.github/workflows/seneternal-held-windows.yml','apps/web/src-tauri/src/lib.rs','apps/web/src-tauri/src/windows_startup_recovery.js','apps/web/src/updates/updateCheck.ts','tools/held-windows-seneternal-proof.mjs','tools/windows-startup-recovery.test.mjs') | Sort-Object
+          if (Compare-Object $diff $want) { throw 'unexpected source scope' }
+          node tools/windows-startup-recovery.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/download-artifact@v4
         with:
           name: seneternal-held-windows-unsigned
           run-id: 51561003422
           github-token: ${{ github.token }}
-          path: factory
-      - name: Verify exact held original executable
+          path: oldfactory
+      - name: Verify exact older held executable
         shell: pwsh
         run: |
-          $f=Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe
-          if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne '3ecabf46e33b94ce0cf160e4741ce9713077f78dc80372076f87f392c3382904') { throw 'held binary changed' }
+          $f=Resolve-Path oldfactory/Seneternal-windows-x64-unsigned-portable.exe
+          if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne '3ecabf46e33b94ce0cf160e4741ce9713077f78dc80372076f87f392c3382904') { throw 'old binary changed' }
           if ((Get-AuthenticodeSignature $f).Status -ne 'NotSigned') { throw 'unexpected signature' }
+      - name: Build exact existing Tauri Windows guard candidate
+        shell: pwsh
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run tauri -w @seneternal/web -- build --no-bundle --target x86_64-pc-windows-msvc --ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $src='apps/web/src-tauri/target/x86_64-pc-windows-msvc/release/seneternal.exe'
+          if (!(Test-Path $src)) { throw 'native EXE absent' }
+          New-Item -ItemType Directory -Force factory,held-evidence | Out-Null
+          Copy-Item $src factory/Seneternal-windows-x64-unsigned-portable.exe
+          $f=Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe
           $b=[IO.File]::ReadAllBytes($f)
           $pe=[BitConverter]::ToInt32($b,60)
           if ($b[0] -ne 77 -or $b[1] -ne 90 -or [BitConverter]::ToUInt32($b,$pe) -ne 0x4550 -or [BitConverter]::ToUInt16($b,$pe+4) -ne 0x8664) { throw 'not PE x64' }
-          "exact unsigned PE x64 bytes=$((Get-Item $f).Length) sha=$((Get-FileHash $f).Hash)"
-      - name: Actual native local tabletop, no outbound network
+          if ((Get-AuthenticodeSignature $f).Status -ne 'NotSigned') { throw 'unexpected signature' }
+          $hash=(Get-FileHash $f).Hash.ToLower()
+          $size=(Get-Item $f).Length
+          "source=$env:GITHUB_SHA; sha=$hash; bytes=$size; PE x64; NotSigned" | Tee-Object -FilePath held-evidence/identity.txt
+      - name: Actual native startup, old profile migration, two no-driver-reload reopens
         shell: pwsh
         run: |
-          $app = (Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe).Path
-          $webview = Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application" -Recurse -File -Filter msedgewebview2.exe
-          if (!$webview) { throw 'WebView2 absent' }
-          New-NetFirewallRule -DisplayName Seneternal-held-offline -Direction Outbound -Program $app -Action Block | Out-Null
-          foreach ($file in $webview) { New-NetFirewallRule -DisplayName Seneternal-held-offline -Direction Outbound -Program $file.FullName -Action Block | Out-Null }
-          $env:WEBVIEW2_USER_DATA_FOLDER = "$env:RUNNER_TEMP/sen-held-webview"
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=19225 --remote-debugging-address=127.0.0.1 --disable-background-networking'
-          New-Item -ItemType Directory -Force $env:WEBVIEW2_USER_DATA_FOLDER | Out-Null
+          $app=(Resolve-Path factory/Seneternal-windows-x64-unsigned-portable.exe).Path
+          $old=(Resolve-Path oldfactory/Seneternal-windows-x64-unsigned-portable.exe).Path
+          $webview=@(Get-ChildItem "${env:ProgramFiles(x86)}/Microsoft/EdgeWebView/Application" -Recurse -File -Filter msedgewebview2.exe | Select-Object -ExpandProperty FullName)
+          if (!$webview.Count) { throw 'WebView2 absent' }
+          $rules=@()
           try {
-            node --experimental-strip-types tools/held-windows-seneternal-proof.mjs $app
+            foreach ($program in @($old,$app)+$webview) {
+              $name='Seneternal held offline '+[Guid]::NewGuid()
+              New-NetFirewallRule -DisplayName $name -Direction Outbound -Program $program -Action Block -Profile Any -RemoteAddress Any | Out-Null
+              $rules+=$name
+              $rule=Get-NetFirewallRule -DisplayName $name
+              if ($rule.Enabled -ne 'True' -or $rule.Action -ne 'Block') { throw 'offline gate not enabled' }
+            }
+            node --experimental-strip-types tools/held-windows-seneternal-proof.mjs $app $old
             if ($LASTEXITCODE) { throw 'Native tabletop proof failed' }
+            $actual=(Get-FileHash $app).Hash.ToLower()
+            if (!(Get-Content held-evidence/identity.txt | Select-String -SimpleMatch "sha=$actual")) { throw 'tested binary changed' }
           } finally {
             Get-Process Seneternal-windows-x64-unsigned-portable -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            Remove-NetFirewallRule -DisplayName Seneternal-held-offline
+            foreach ($name in $rules) { Remove-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue }
           }
       - uses: actions/upload-artifact@v4
-        with:
-          name: seneternal-held-native-evidence
-          path: held-evidence/
         if: always()
+        with:
+          name: seneternal-held-recovery-native-evidence
+          path: held-evidence/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: seneternal-held-recovery-windows-unsigned
+          path: factory/Seneternal-windows-x64-unsigned-portable.exe
+          if-no-files-found: warn
