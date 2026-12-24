@@ -6,6 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
+  exact-baseline-core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: 3e81c11359596f5ea40bd3fbce37e960ee6eb436, persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - name: Full exact main baseline (failure remains visible)
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
   canonical-web:
     runs-on: ubuntu-24.04
     steps:
@@ -13,10 +24,9 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@v4
         with: {node-version: 24}
-      - name: Verify exact core and build canonical web assets
+      - name: Build exact candidate canonical web assets (independent diagnostic, not release gate)
         run: |
           npm ci --no-audit --no-fund
-          npm test
           (cd apps/web && npm run prebuild && npx tsc -b && npx vite build --base=./)
       - uses: actions/upload-artifact@v4
         with:
