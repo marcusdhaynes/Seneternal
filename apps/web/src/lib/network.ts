@@ -26,6 +26,7 @@ type RoomMessage={
 };
 const LOOP=125;
 const IDLE_LOOP=750;
+const WAKE_SOLO_LOOP=2000; // Realtime wake accelerates a newly joining player; HTTPS remains authoritative.
 /** Image data is uploaded as tiny preview textures, never unbounded originals.
  * The owner's full-resolution local playmat remains untouched. */
 async function compactAppearance(appearance:SharedAppearance):Promise<SharedAppearance>{
@@ -73,6 +74,7 @@ export class RoomConnection {
   private wakeHeartbeat:number|undefined;
   private wakeReady=false;
   private polling=false;
+  private pollAbort:AbortController|null=null;
   private wakePending=false;
   private lastRevision=-1;
   private commandQueue:Promise<void>=Promise.resolve();
@@ -127,7 +129,7 @@ export class RoomConnection {
           }
         }catch{/* HTTPS remains authoritative. */}
       };
-      const reset=()=>{if(this.wakeSocket!==socket)return;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;};
+      const reset=()=>{if(this.wakeSocket!==socket)return;const wasReady=this.wakeReady;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;if(wasReady&&!this.stopped&&this.joined){if(this.polling){this.wakePending=true;}else{if(this.tick!==undefined)window.clearTimeout(this.tick);this.tick=window.setTimeout(()=>this.poll(false),0);}}};
       socket.onclose=reset;socket.onerror=()=>{socket.close();reset();};
     }catch{/* VPNs and restricted browsers always retain HTTPS. */}
   }
@@ -205,8 +207,7 @@ export class RoomConnection {
   private clearTimer(){
     if(this.timeout!==undefined){window.clearTimeout(this.timeout);this.timeout=undefined;}
   }
-  private async post(path:string,body:Record<string,unknown>):Promise<RoomMessage>{
-    const controller=new AbortController();
+  private async post(path:string,body:Record<string,unknown>,controller=new AbortController()):Promise<RoomMessage>{
     const timer=window.setTimeout(()=>controller.abort(),10000);
     try{
       const response=await fetch(this.httpRoot+(this.managed?'/':'/api/room/')+path,{
@@ -230,10 +231,11 @@ export class RoomConnection {
   private async poll(join:boolean){
     if(this.stopped||this.mode!=='http'||this.polling)return;
     this.polling=true;
+    const controller=new AbortController();this.pollAbort=controller;
     try{
       const heartbeat=Date.now()-this.lastHeartbeat>4000;
       if(heartbeat)this.lastHeartbeat=Date.now();
-      const msg=await this.post(join?'join':'sync',join?{}:{since:this.lastRevision,heartbeat});
+      const msg=await this.post(join?'join':'sync',join?{}:{since:this.lastRevision,heartbeat},controller);
       if(this.stopped||this.mode!=='http'){this.polling=false;return;}
       if(join){this.announce(msg,true);this.lastSeq=-1;}
       this.receiveResponse(msg);
@@ -248,9 +250,9 @@ export class RoomConnection {
         message.includes('Failed to fetch')?'The multiplayer service is unreachable. Retrying automatically.':message);
       this.joined=false;
     }
-    this.polling=false;
+    this.polling=false;this.pollAbort=null;
     const immediate=this.wakePending;this.wakePending=false;
-    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):immediate?0:(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:this.wakeReady?250:LOOP);
+    const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):immediate?0:(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?(this.wakeReady?WAKE_SOLO_LOOP:IDLE_LOOP):this.wakeReady?250:LOOP);
     this.tick=window.setTimeout(()=>this.poll(!this.joined),delay);
   }
   publishAppearance(appearance:SharedAppearance){
@@ -301,7 +303,7 @@ export class RoomConnection {
   close(){
     if(this.stopped)return;
     const wasHttp=this.mode==='http'&&this.joined;
-    this.stopped=true;this.clearTimer();this.pending.clear();this.latestMotion=null;if(this.motionTimer!==undefined)window.clearTimeout(this.motionTimer);
+    this.stopped=true;this.clearTimer();this.pollAbort?.abort();this.pollAbort=null;this.pending.clear();this.latestMotion=null;if(this.motionTimer!==undefined)window.clearTimeout(this.motionTimer);
     if(this.tick!==undefined)window.clearTimeout(this.tick);
     this.ws?.close();this.ws=null;this.wakeSocket?.close();this.wakeSocket=null;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);
     if(wasHttp)void this.post('leave',{}).catch(()=>{});
