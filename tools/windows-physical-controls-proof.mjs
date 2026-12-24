@@ -54,19 +54,19 @@ try{
   try{
     // Public sandbox Table tools create a plain D6 at the actual board center,
     // avoiding the TCG drawer/seat-transform ambiguity of the previous fixture.
-    await games();await click(button('All Games'));await click('[...document.querySelectorAll(".game-choice")].find(b=>b.querySelector("strong")?.textContent==="Sandbox")');
-    await check(s=>s.game.kind==='sandbox'&&s.game.objects.length===0,'actual blank sandbox selected');
+    await games();await click(button('All Games'));await click('[...document.querySelectorAll(".game-choice")].find(b=>b.querySelector("strong")?.textContent==="Custom Games")');
+    await check(s=>s.game.kind==='custom'&&s.game.objects.length===0,'actual empty Custom Games preset');
     await games();await click(button('Table tools'));await click(button('Die'));
     const placed=await check(s=>s.game.objects.some(o=>o.kind==='die'&&o.name==='D6'&&o.value===1)&&s.history.some(h=>h.type==='ADD'),'actual native D6 placement');
     const die=placed.game.objects.find(o=>o.kind==='die');await closeBook();
     await wait(()=>js('document.querySelector(".pixi-host")?.dataset.sceneReady==="1"'),'actual die frame',20000);
     const pt=await js(`(()=>{const host=document.querySelector('.pixi-host');const canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d)');const [tx,ty,sx,sy]=host.dataset.cameraTransform.split(',').map(Number);const b=canvas.getBoundingClientRect();const x=b.x+tx+sx*${die.x},y=b.y+ty+sy*${die.y};const target=document.elementFromPoint(x,y);return {x,y,target:target?.tagName,transform:host.dataset.cameraTransform,rect:[b.x,b.y,b.width,b.height]};})()`);
-    evidence.die.pointer=pt;console.log('actual sandbox die projection',JSON.stringify(pt));await shot('03-die-before');await tap(pt);
+    evidence.die.pointer=pt;console.log('actual Custom Games die projection',JSON.stringify(pt));await shot('03-die-before');await tap(pt);
     await games();await click(button('Table tools'));
     await wait(()=>js('!!('+button('Roll')+')'),'actual selected D6 Roll',15000);
     await click(button('Roll'));const rolled=await check(s=>s.history.some(h=>h.type==='ROLL')&&s.game.objects.some(o=>o.id===die.id&&o.value>=1&&o.value<=6),'actual D6 roll command');
     evidence.die={...evidence.die,qualified:true,command:rolled.history.at(-1),object:rolled.game.objects.find(o=>o.id===die.id)};
-    await closeBook();await shot('04-die-rolled');console.log('PASS actual sandbox D6 placement and Roll');
+    await closeBook();await shot('04-die-rolled');console.log('PASS actual Custom Games D6 placement and Roll');
   }catch(err){evidence.die.error=String(err);console.log('HOLD die manipulation',String(err));await shot('die-hold');}
   writeFileSync('held-evidence/physical-result.json',JSON.stringify(evidence,null,2));console.log('PHYSICAL RESULT',JSON.stringify(evidence));await close();
   assert(evidence.coin.qualified&&evidence.die.qualified,'physical controls not both qualified; hold unverified claims');
