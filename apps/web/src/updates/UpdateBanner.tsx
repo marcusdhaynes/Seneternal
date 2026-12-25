@@ -21,12 +21,29 @@ export const UpdateBanner: React.FC = () => {
   useEffect(() => {
     if (!isNativeApp()) return;
     let live = true;
-    checkForUpdate()
-      .then((found) => {
-        if (live && found && !isDismissed(found.version)) setInfo(found);
-      })
-      .catch(() => { /* silent: no ribbon when the check fails */ });
-    return () => { live = false; };
+    let checking = false;
+    let lastCheck = 0;
+    const run = async () => {
+      if (checking || Date.now() - lastCheck < 1500) return;
+      checking = true; lastCheck = Date.now();
+      try {
+        const found = await checkForUpdate();
+        if (live) setInfo(found && !isDismissed(found.version) ? found : null);
+      } catch { /* preserve a previously verified offer during temporary outage */ }
+      finally { checking = false; }
+    };
+    const visible = () => { if (document.visibilityState === 'visible') void run(); };
+    const onStorage = () => setInfo(old => old && isDismissed(old.version) ? null : old);
+    void run();
+    window.addEventListener('focus', run);
+    document.addEventListener('visibilitychange', visible);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      live = false;
+      window.removeEventListener('focus', run);
+      document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('storage', onStorage);
+    };
   }, []);
 
   if (!isNativeApp() || !info) return null;

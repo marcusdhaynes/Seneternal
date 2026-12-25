@@ -24,6 +24,9 @@ export interface StaticDiePlacement {
   themeId?:DiceThemeId;
   quaternion?:[number,number,number,number];
   altitude?:number;
+  /** A deliberately placed die rests on its actual card carrier. Recorded
+   * throws keep the Cannon-computed altitude to avoid adding pile height twice. */
+  restingSurface?:number;
   flight?:DiceFlightFrame[];
   live?:boolean;
   livePose?:{from:DiceFlightFrame;to:DiceFlightFrame;at:number};
@@ -59,6 +62,9 @@ export interface StaticDice3DRenderer {
   getRenderedRevision:()=>number;
   destroy:()=>void;
 }
+const staticInspection=new WeakMap<HTMLElement,(id:string)=>{x:number;y:number;z:number;scale:number;radius:number;visible:boolean}|undefined>();
+/** Read the live mesh pose only when requested by browser qualification. */
+export function inspectStaticDie(host:HTMLElement,id:string){return staticInspection.get(host)?.(id);}
 export function createStaticDice3D(
   host:HTMLElement,canvas:HTMLCanvasElement,
   pixiSize:()=>{width:number;height:number}
@@ -516,7 +522,7 @@ export function createStaticDice3D(
       // A die's resting height is the support point of its actual convex
       // hull, not its bounding-sphere radius. Keep the height sampled from
       // the final Cannon frame to prevent the last-frame vertical jump.
-      const surfaceHeight=projection?(entry.source?2.5:3.2)*scale:0;
+      const surfaceHeight=projection?(entry.source?2.5:entry.restingSurface??3.2)*scale:0;
       visual.group.position.set(x,h-y,altitude*sf+surfaceHeight);
       visual.group.scale.setScalar(sf);
       if(visual.caption){
@@ -632,7 +638,7 @@ export function createStaticDice3D(
     if(stopped)return;
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     host.removeEventListener('seneternal-camera-update',onCameraExit);
-    stopped=true;destroyHoverPreview();clear();shadowTexture.dispose();
+    stopped=true;staticInspection.delete(host);destroyHoverPreview();clear();shadowTexture.dispose();
     unregisterFlightStage();delete host.dataset.scoreOrbsPresented;delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;battleWall.destroy();scoreOrbs.destroy();nativeScene.destroy();
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
@@ -655,6 +661,11 @@ export function createStaticDice3D(
     }
     sync(true);
   };
+  staticInspection.set(host,id=>{
+    const visual=visuals.find(v=>v.id===id);if(!visual)return undefined;
+    const p=visual.group.position,scale=visual.group.scale.x;
+    return {x:p.x,y:h-p.y,z:p.z,scale,radius:radiusFor(visual.sides)*scale,visible:visual.group.visible};
+  });
   return {setEntries,sync,setSourceQuantity,setEmphasis,
     getRenderedRevision:()=>renderedRevision,destroy};
 }

@@ -37,23 +37,26 @@ const next='v0.1.1',release='https://github.com/marcusdhaynes/Seneternal/release
 const asset=(name)=>({name,browser_download_url:release.replace('/tag/','/download/')+'/'+name});
 const fixture={tag_name:next,body:'CI fixture only',html_url:release,assets:entries.map(e=>asset(e.name))};
 const originalFetch=globalThis.fetch;
+const originalNavigator=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+const originalWindow=globalThis.window;
 const outcomes=[];
 try{
+ Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Windows NT 10.0'}});
+ const opens=[];globalThis.window={__TAURI_INTERNALS__:{invoke:async()=>CURRENT_VERSION},open:(...args)=>opens.push(args)};
  globalThis.fetch=async()=>({ok:false,status:404});
  assert.equal(await checkForUpdate(),null);outcomes.push('no release: null');
  globalThis.fetch=async()=>({ok:true,json:async()=>({...fixture,tag_name:'v'+CURRENT_VERSION})});
  assert.equal(await checkForUpdate(),null);outcomes.push('current version: null');
  globalThis.fetch=async()=>({ok:true,json:async()=>fixture});
  const found=await checkForUpdate();assert.equal(found.version,'0.1.1');assert.equal(found.downloadUrl,fixture.assets[0].browser_download_url);
- const opens=[],reloads=[];globalThis.window={open:(...args)=>opens.push(args),location:{reload:()=>reloads.push(true)}};
- applyUpdate(found);assert.deepEqual(opens,[[fixture.assets[0].browser_download_url,'_blank','noopener']]);assert.equal(reloads.length,1);
- outcomes.push('newer release: opens first asset and reloads');
+ applyUpdate(found);assert.deepEqual(opens,[[fixture.assets[0].browser_download_url,'_blank','noopener']]);
+ outcomes.push('newer release: opens compatible native installer');
  const values=new Map();globalThis.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)};
  dismissVersion('0.1.1');assert.ok(isDismissed('0.1.1'));assert.equal(isDismissed('0.1.2'),false);
  outcomes.push('version-specific dismissal');
  globalThis.fetch=async()=>({ok:true,json:async()=>({...fixture,assets:[]})});
- assert.equal((await checkForUpdate()).downloadUrl,release);outcomes.push('no assets: release page');
- await writeFile('release-evidence/update-fixture-results.json',JSON.stringify({outcomes,limitation:'Current application chooses first asset, not platform-specific. Fixtures are not public release evidence. No signing or installation/update path asserted.'},null,2));
+ assert.equal(await checkForUpdate(),null);outcomes.push('no compatible assets: no offer');
+ await writeFile('release-evidence/update-fixture-results.json',JSON.stringify({outcomes,limitation:'Platform-compatible fixture selection, not public release evidence. No signing or installation asserted.'},null,2));
  console.log('PASS: actual existing update checker exercised against isolated release fixtures');
- console.log('LIMITATION: first asset selection is platform-agnostic; no public release or verified signing');
-}finally{globalThis.fetch=originalFetch;delete globalThis.window;delete globalThis.localStorage;}
+ console.log('LIMITATION: no public release or verified signing');
+}finally{globalThis.fetch=originalFetch;if(originalNavigator)Object.defineProperty(globalThis,'navigator',originalNavigator);if(originalWindow===undefined)delete globalThis.window;else globalThis.window=originalWindow;delete globalThis.localStorage;}

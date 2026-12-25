@@ -1,3 +1,4 @@
+import {readTurnOrbColors,writeTurnOrbColors} from './lib/ScoreOrbScene';
 import {accountStorage as localStorage} from './lib/accountStorage';
 import {AccountCloud,readCloudRecords,recordKey,roomKey,setCloudResume,cloudResume,resumeKey,meaningfulGame,type CloudRecords,type CloudStatus} from './lib/accountCloud';
 import type {Account} from './lib/seneternalAccount.mjs';
@@ -440,6 +441,7 @@ export default function App(){
   const matchesSetting=(item:SettingsItem)=>
     settingsQuery.split(/\s+/).every(word=>(item.label+' '+item.description+' '+item.keywords).toLowerCase().includes(word));
   const [selected,setSelected]=useState<string|null>(null);
+  const [turnColors,setTurnColors]=useState(readTurnOrbColors);
   const [seat,setSeat]=useState(()=>restored?.seat??0);
   const [mergeOpacity,setMergeOpacity]=useState(()=>storedPreference(MERGE_OPACITY_KEY,MERGE_OPACITY_DEFAULT,.05,.5));
   const [mergeHoverMs,setMergeHoverMs]=useState(storedMergeHoverMs);
@@ -1496,6 +1498,11 @@ export default function App(){
                 <label><input type="checkbox" checked={tableControlPrefs.lockSize} onChange={e=>setTableControlPrefs(p=>({...p,lockSize:e.target.checked}))}/> Lock Size Regardless Of Zoom</label>
                 </>}
                 <button className="reader-secondary" onClick={()=>{changeControlMode(DEFAULT_TABLE_CONTROL_PREFS.controlMode);setTableControlPrefs({...DEFAULT_TABLE_CONTROL_PREFS});}}>Restore Control Defaults</button>
+              </div>
+              <div className="reader-block"><h3>Turn orbs</h3>
+                <label>Turn order<select aria-label="Turn order" disabled={isConnected&&!roomOwner} value={game.turnOrbDirection??'clockwise'} onChange={e=>takeAction('PLAYER_SCORE',{seat,action:'turn-direction',direction:e.target.value})}><option value="clockwise">Clockwise</option><option value="counterclockwise">Counterclockwise</option></select></label>
+                <label>Turn glow / first blink color<input aria-label="Turn glow color" type="color" value={turnColors.first} onChange={e=>{const next={...turnColors,first:e.target.value};writeTurnOrbColors(next);setTurnColors(next);}}/></label>
+                <label>Second blink color<input aria-label="Second blink color" type="color" value={turnColors.second} onChange={e=>{const next={...turnColors,second:e.target.value};writeTurnOrbColors(next);setTurnColors(next);}}/></label>
               </div>
               <div className="reader-block settings-field-grid"><h3>Player</h3><label>Display name<input value={playerName} maxLength={32} onChange={e=>setPlayerName(e.target.value)}/></label><label>My seat<select value={seat} onChange={e=>setSeat(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i}>Player {String(i+1).padStart(2,'0')}</option>)}</select></label></div>
               <div className="reader-block">

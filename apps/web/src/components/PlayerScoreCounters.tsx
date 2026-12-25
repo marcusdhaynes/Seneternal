@@ -2,7 +2,7 @@ import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
 import {readScoreControlFrame} from '../lib/ScoreOrbScene';
 import {isScoreHomeDrop} from '../lib/scoreOrbDimensions';
-import {TCG_MAT_HEIGHT,type GameState} from '@seneternal/core';
+import {TCG_MAT_HEIGHT,turnOrbCanClick,turnOrbStatus,type GameState} from '@seneternal/core';
 
 type Point={x:number;y:number};
 type SurfacePoint=Point&{z?:number};
@@ -88,7 +88,7 @@ export default function PlayerScoreCounters(props:Props){
  },[]);
  const start=(e:PointerEvent<HTMLElement>)=>{
   if(e.button!==0||props.readonly||cleanupDrag.current)return;e.preventDefault();e.stopPropagation();suppressReset.current=false;
-  const handle=e.currentTarget,id=e.pointerId,s=props.seat;
+  const handle=e.currentTarget,id=e.pointerId,s=props.seat,nonce=props.state.turnOrb?.nonce??null,canTurn=turnOrbCanClick(props.state,s);
   const v=latest.current.state.playerScores?.[s],prior=scoreLocalPosition(v),initial=pending.current?.seat===s?pending.current.point:prior;
   pending.current=null;
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
@@ -125,7 +125,7 @@ export default function PlayerScoreCounters(props:Props){
     latest.current.onAction({seat:s,action:'move',...point});
    }else{
     latest.current.onPreview(null);
-    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}
+    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}else if(canTurn)latest.current.onAction({seat:s,action:'turn',nonce});
    }
   };
   // A projected control may temporarily be hidden/repainted during drag.
@@ -138,8 +138,8 @@ export default function PlayerScoreCounters(props:Props){
  return <div className="seneternal-score-layer" aria-label="Player score counters">
   {[props.seat].map(s=>{
    const local=s===props.seat,editable=local&&!props.readonly;if(!editable)return null;
-   return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
-    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Drag the score counter anywhere on the tabletop; drag near its top-center home to snap" onPointerDown={start}/>
+   return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} data-turn-orb-state={turnOrbStatus(props.state,s)} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
+    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Click to claim or finish turn · drag to move" onPointerDown={start} onClick={e=>{if(e.detail===0&&turnOrbCanClick(props.state,s))props.onAction({seat:s,action:'turn',nonce:props.state.turnOrb?.nonce??null});}}/>
     {editable&&<div className="seneternal-score-buttons">
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>

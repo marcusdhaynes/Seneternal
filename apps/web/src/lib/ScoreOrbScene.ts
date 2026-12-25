@@ -2,8 +2,15 @@ import * as THREE from 'three';
 import type {Application} from 'pixi.js';
 import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
 
-export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number};
+export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number;turn?:'idle'|'active'|'pending'};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
+const TURN_COLOR_KEY='seneternal.turn-orb-colors.v1';
+const defaults={first:'#16c75a',second:'#ffd05b'};
+const validColor=(value:unknown):value is string=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
+let colors={...defaults};
+try{const stored=JSON.parse(localStorage.getItem(TURN_COLOR_KEY)||'null');if(validColor(stored?.first)&&validColor(stored?.second))colors=stored;}catch{}
+export function readTurnOrbColors(){return {...colors};}
+export function writeTurnOrbColors(value:typeof defaults){if(!validColor(value.first)||!validColor(value.second))return;colors={...value};try{localStorage.setItem(TURN_COLOR_KEY,JSON.stringify(colors));}catch{}}
 const sources=new WeakMap<HTMLElement,Source>();
 type ScoreControlQuad={x:number;y:number}[];
 type ScoreControlFrame=Record<string,ScoreControlQuad>;
@@ -47,7 +54,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  // the center depth so its pixel silhouette remains a true circle.
  const glass=new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,depthTest:false,side:THREE.FrontSide,
-  uniforms:{scoreMap:{value:null},viewportAspect:{value:1}},
+  uniforms:{scoreMap:{value:null},viewportAspect:{value:1},turnGlow:{value:0},turnTint:{value:new THREE.Color(defaults.first)}},
   vertexShader:`
    uniform float viewportAspect;
    varying vec3 glassNormal;
@@ -62,6 +69,8 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
    }`,
   fragmentShader:`
    uniform sampler2D scoreMap;
+   uniform float turnGlow;
+   uniform vec3 turnTint;
    varying vec3 glassNormal;
    void main(){
     vec3 n=normalize(glassNormal);
@@ -74,6 +83,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
     float inside=step(0.0,uv.x)*step(uv.x,1.0)*step(0.0,uv.y)*step(uv.y,1.0);
     float lettering=ink.a*inside*smoothstep(.12,.40,front);
     vec3 emerald=mix(vec3(.015,.19,.055),vec3(.055,.48,.17),front);
+    emerald=mix(emerald,turnTint*(.50+front*.52),turnGlow*.9);
     float internalGlow=pow(front,3.0);
     emerald+=vec3(.015,.10,.035)*internalGlow;
     // The number is lit within the globe, not painted over its surface.
@@ -82,7 +92,8 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
     float key=pow(max(0.0,dot(n,normalize(vec3(-.53,.63,.84)))),32.0);
     float fill=pow(max(0.0,dot(n,normalize(vec3(.74,-.32,.62)))),55.0);
     float glint=pow(max(0.0,dot(n,normalize(vec3(-.48,.57,.76)))),110.0);
-    vec3 color=mix(inner,vec3(.60,.94,.73),rim*.43);
+    vec3 color=mix(inner,mix(vec3(.60,.94,.73),turnTint,turnGlow),rim*.43);
+    color+=turnGlow*turnTint*.20*(1.0-lettering);
     color=mix(color,vec3(.89,1.0,.94),clamp(key*.38+fill*.19+glint*.30,0.0,.78));
     float alpha=clamp(.68+.22*rim+.10*key+lettering*.26,0.0,.99);
     gl_FragColor=vec4(color,alpha);
@@ -146,11 +157,18 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const source=sources.get(host),entries=source?.read()??[];
   const sx=w/Math.max(1,source?.app.screen.width??w),sy=h/Math.max(1,source?.app.screen.height??h);
   const active=new Set<number>();
+  const blink=Math.floor(performance.now()/550)%2;
+  let blinking=false;
   for(const a of entries){if(!Number.isFinite(a.x+a.y+a.scale+a.angle)||a.scale<=0)continue;active.add(a.seat);
-   const r=records.get(a.seat)??make(a.seat);paint(r,a.value);paintLabels(r,a.unit??1);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
+   const r=records.get(a.seat)??make(a.seat);paint(r,a.value);
+   const glow=a.turn==='active'||a.turn==='pending';
+   if(a.turn==='pending')blinking=true;
+   r.shell.material.uniforms.turnGlow.value=glow?1:0;
+   r.shell.material.uniforms.turnTint.value.set(a.turn==='pending'&&blink?colors.second:colors.first);
+   paintLabels(r,a.unit??1);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
   for(const seat of records.keys())if(!active.has(seat))remove(seat);
   host.dataset.scoreOrbCount=String(records.size);
-  return JSON.stringify(entries);
+  return JSON.stringify([entries,colors,blinking?blink:0]);
  };
  const viewPoint=new THREE.Vector3();
  const orient=(camera:THREE.Camera,height:number)=>{
