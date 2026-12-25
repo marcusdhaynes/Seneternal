@@ -51,7 +51,7 @@ try{
  const url=webRoot+'/?room='+room+'&relay='+encodeURIComponent('ws://127.0.0.1:'+relayPort);
  await Promise.all(pages.map(p=>p.goto(url)));
  const orb=page=>page.getByRole('button',{name:'Move score counter'});
- const phase=async(page,value)=>page.waitForFunction(v=>document.querySelector('.seneternal-player-score')?.dataset.turnOrbState===v,v,{timeout:60000});
+ const phase=async(page,value)=>page.waitForFunction(v=>document.querySelector('.seneternal-player-score')?.dataset.turnOrbState===v,value,{timeout:60000});
  for(const [i,page] of pages.entries()){
   await page.getByRole('button',{name:'Hand card Orb Test '+i,exact:true}).waitFor({state:'visible',timeout:120000});
   await page.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform,null,{timeout:120000});
