@@ -1,3 +1,4 @@
+import {stopAtThrowWall,throwWallLimit,type DuelThrowWall} from './duelThrowWall.ts';
 import {containProjectedFlight,flightProjection,flightViewport} from './flightContainment.ts';
 import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 /** Actual rigid-body coin toss: a Cannon-es cylinder drives a textured
@@ -20,6 +21,8 @@ export interface CoinTossOptions extends CoinTossObstacles {
   x:number;y:number;deltaX:number;deltaY:number;durationMs:number;throwDistance?:number;
   radius:number;value:number|string;color:string;appearance:CoinAppearance;
   tableEdge?:readonly TablePoint[];
+  throwWall?:DuelThrowWall;
+  onFrame?:(elapsedMs:number,pose:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]})=>void;
   onLand:(result:CoinTossResult)=>void;onError?:(error:unknown)=>void;
 }
 const clamp=(n:number,low:number,high:number)=>Math.max(low,Math.min(high,n));
@@ -267,7 +270,9 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
       height-(flightProjection(host)?opt.y:clamp(opt.y,0,height)),Math.max(radius*.85,22));
     body.quaternion.setFromEuler((Math.random()-.5)*.2,
       (Math.random()-.5)*.2,Math.random()*Math.PI*2);
-    const contain=(dt:number)=>{const p=flightProjection(host);containProjectedFlight(body,p,flightViewport(host,width,height),opt.tableEdge,coinContactExtent(radius,thickness,body.quaternion),Math.hypot(radius,thickness/2),height,p?3.2*radius/10.3:0,dt,.35);};
+    const limit=throwWallLimit(opt.throwWall,opt.y,Math.hypot(radius,thickness/2));
+    if(limit)world.addEventListener('postStep',()=>stopAtThrowWall(body,height,limit));
+    const contain=(dt:number)=>{const p=flightProjection(host);containProjectedFlight(body,p,flightViewport(host,width,height),opt.tableEdge,coinContactExtent(radius,thickness,body.quaternion),Math.hypot(radius,thickness/2),height,p?3.2*radius/10.3:0,dt,.35);stopAtThrowWall(body,height,limit);};
     contain(0);
     const duration=clamp(opt.durationMs/1000,.025,.22);
     const distanceScale=clamp(opt.throwDistance??100,25,200)/100;
@@ -320,6 +325,8 @@ export function tossCoin3D(opt:CoinTossOptions):()=>void{
         mesh.quaternion.set(body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w);
         shadow.position.set(body.position.x,body.position.y,.18+lift);
         const altitude=Math.max(0,body.position.z-radius*.14);
+        opt.onFrame?.(Math.round(elapsed*1000),{x:body.position.x,y:height-body.position.y,altitude,
+          quaternion:[body.quaternion.x,body.quaternion.y,body.quaternion.z,body.quaternion.w]});
         shadow.scale.setScalar(1+Math.min(1.4,altitude/190));
         shadowMaterial.opacity=Math.max(.08,.5-altitude*.0019);
         if(!native)renderer.render(scene,camera);

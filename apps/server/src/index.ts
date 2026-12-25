@@ -177,9 +177,13 @@ function applyAction(room:string,actor:string,rawAction:Command){
   entry.history.push(record);entry.seen.add(record.id);
   if(entry.history.length>4000)entry.history=entry.history.slice(-3000);
   persist(room);
-  if(['DRAW','SHUFFLE','SET_ZONE','MOVE','MOVE_STACK','FLIP','BATCH_CARD_ACTION','ADD_MANY'].includes(command.type)){
-    for(const client of entry.sockets)projectedSnapshot(room,client);
-  }else broadcast(room,{type:'event',event:record});
+  // Never broadcast a raw card mutation: its payload can contain names,
+  // front art or other private data. The projected snapshot is per player.
+  if(command.type==='NEXT_TURN'){
+    // Keep the legacy tiny public turn event; arbitrary extra request
+    // fields never travel to other players.
+    broadcast(room,{type:'event',event:{id:record.id,actor:record.actor,type:record.type,payload:{},seq:record.seq,at:record.at}});
+  }else for(const client of entry.sockets)projectedSnapshot(room,client);
   return record;
 }
 async function readRequest(req:IncomingMessage):Promise<Record<string,unknown>>{

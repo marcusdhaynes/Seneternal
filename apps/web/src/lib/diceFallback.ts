@@ -1,3 +1,4 @@
+import {limitThrowLanding,throwWallLimit,type DuelThrowWall} from './duelThrowWall.ts';
 /** A safe, replayable outcome when 3D rendering is unavailable or loses
  * its GPU context mid-roll. Results are committed as normal THROW_TRAY and
  * REROLL_DIE commands, including the exact sampled faces. */
@@ -23,7 +24,7 @@ export function fairFace(sides:number):number{
 }
 export function fallbackDiceResults(
   sources:readonly RollFallbackSource[],width:number,height:number,
-  aimX:number,aimY:number
+  aimX:number,aimY:number,throwWall?:DuelThrowWall
 ):RollFallbackResult[]{
   const w=Math.max(1,Number.isFinite(width)?width:1),
     h=Math.max(1,Number.isFinite(height)?height:1);
@@ -48,7 +49,7 @@ export function fallbackDiceResults(
     const y=between(
       Math.abs(projectedY-centerY)>h*.43?centerY+offset*.5:projectedY+offset*.5,
       my,h-my);
-    return {sides,rolls:throws,x,y,rotation:0,
+    return {sides,rolls:throws,x,y:limitThrowLanding(y,throwWallLimit(throwWall,source.y,footprint)),rotation:0,
       quaternion:[0,0,0,1],altitude:0};
   });
 }

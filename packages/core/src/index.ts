@@ -10,7 +10,7 @@ export function validDiceFlight(value:unknown):value is DiceFlightFrame[]{
 export interface TableObject {
   id: string; kind: ObjectKind; name: string; x: number; y: number;
   rotation: number; faceUp: boolean; color: string; owner?: string;
-  zone: Zone; order: number; sides?: number; value?: number;
+  zone: Zone; order: number; handAnchor?: number; sides?: number; value?: number;
   frameUrls?: string[]; faceUrl?: string; backUrl?: string;
   locked?: boolean; height?: number; description?: string; matSeat?: number; counters?: number; scale?: number; carrierId?: string; tokenCoin?: boolean; coinText?: string; tokenSign?: 1|-1; throwDice?: boolean; throwRolls?: number[]; throwQuantity?: number; throwTotal?: number; throwQuaternion?: [number,number,number,number]; throwAltitude?:number; throwExpiresAt?:number; throwFlight?:DiceFlightFrame[]; throwActor?:string; throwSeat?:number; throwMotionId?:string;
 }
@@ -19,6 +19,7 @@ export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;
 export interface PlayerScore {value:number;unit:number;x?:number;y?:number}
 export interface GameState {
   playerScores?:Record<number,PlayerScore>;
+  drawerClosed?:Record<string,{left:boolean;right:boolean}>;
   lastShuffleIds?:string[];
   version: 1; roomId: string; kind: GameKind; mode: PlayMode;
   seq: number; turnSeat: number; round: number; objects: TableObject[];
@@ -27,7 +28,7 @@ export interface GameState {
 /** Loose thrown dice (including the two-sided flipcoin) are permanent
  * deletions after 10 seconds; unlike the drawer generators themselves. */
 export const THROWN_DIE_LIFETIME_MS=10_000;
-export type CommandType = 'ADD' | 'ADD_MANY' | 'MOVE' | 'MOVE_STACK' | 'SET_CENTER_MERGE' | 'ROTATE' | 'FLIP' | 'DELETE' | 'CLONE' | 'ROLL' | 'DRAW' | 'SHUFFLE' | 'NEXT_TURN' | 'SET_MODE' | 'ADJUST_COUNTER' | 'SET_ZONE' | 'BATCH_CARD_ACTION' | 'TOKEN_PLACE' | 'TOKEN_ADJUST' | 'THROW_TRAY' | 'COIN_MODIFY' | 'REROLL_DIE' | 'PLAYER_SCORE';
+export type CommandType = 'ADD' | 'ADD_MANY' | 'MOVE' | 'MOVE_STACK' | 'SET_CENTER_MERGE' | 'ROTATE' | 'FLIP' | 'DELETE' | 'CLONE' | 'ROLL' | 'DRAW' | 'SHUFFLE' | 'NEXT_TURN' | 'SET_MODE' | 'ADJUST_COUNTER' | 'SET_ZONE' | 'BATCH_CARD_ACTION' | 'TOKEN_PLACE' | 'TOKEN_ADJUST' | 'THROW_TRAY' | 'COIN_MODIFY' | 'REROLL_DIE' | 'PLAYER_SCORE' | 'SET_DRAWER_STATE' | 'SET_HAND_LAYOUT';
 export interface Command {
   id: string; actor: string; type: CommandType; payload: Record<string, unknown>;
 }
@@ -1182,8 +1183,21 @@ const isLooseAccessory=(object:TableObject)=>
 export function validateCommand(state: GameState, command: Command): string | null {
   if (!command || typeof command !== 'object' || !command.payload || typeof command.payload !== 'object' || Array.isArray(command.payload)) return 'Invalid command';
   if (!command.actor || !command.id || command.id.length > 120 || command.actor.length > 120) return 'Invalid actor or command ID';
-  const types: CommandType[]=['ADD','ADD_MANY','MOVE','MOVE_STACK','SET_CENTER_MERGE','ROTATE','FLIP','DELETE','CLONE','ROLL','DRAW','SHUFFLE','NEXT_TURN','SET_MODE','ADJUST_COUNTER','SET_ZONE','BATCH_CARD_ACTION','TOKEN_PLACE','TOKEN_ADJUST','THROW_TRAY','COIN_MODIFY','REROLL_DIE','PLAYER_SCORE'];
+  const types: CommandType[]=['ADD','ADD_MANY','MOVE','MOVE_STACK','SET_CENTER_MERGE','ROTATE','FLIP','DELETE','CLONE','ROLL','DRAW','SHUFFLE','NEXT_TURN','SET_MODE','ADJUST_COUNTER','SET_ZONE','BATCH_CARD_ACTION','TOKEN_PLACE','TOKEN_ADJUST','THROW_TRAY','COIN_MODIFY','REROLL_DIE','PLAYER_SCORE','SET_DRAWER_STATE','SET_HAND_LAYOUT'];
   if (!types.includes(command.type)) return 'Unsupported action';
+  if(command.type==='SET_DRAWER_STATE'||command.type==='SET_HAND_LAYOUT'){
+    const p=command.payload;
+    if(state.kind!=='tcg'||!state.players.some(player=>player.id===command.actor))return 'Only seated players can share table presentation';
+    if(command.type==='SET_DRAWER_STATE')return typeof p.left==='boolean'&&typeof p.right==='boolean'?null:'Invalid drawer state';
+    if(!Array.isArray(p.items)||!p.items.length||p.items.length>100)return 'Invalid hand layout';
+    const ids=new Set<string>();
+    for(const item of p.items){
+      if(!item||typeof item.id!=='string'||ids.has(item.id)||typeof item.anchor!=='number'||!Number.isFinite(item.anchor)||item.anchor<0||item.anchor>1||
+        !state.objects.some(o=>o.id===item.id&&o.kind==='card'&&o.zone==='HAND'&&o.owner===command.actor))return 'Invalid private hand placement';
+      ids.add(item.id);
+    }
+    return null;
+  }
   if(command.type==='PLAYER_SCORE'){
     const p=command.payload,s=Number(p.seat),player=state.players.find(v=>v.id===command.actor);
     if(state.kind!=='tcg'||!Number.isInteger(s)||s<0||s>=SEATS)return 'Invalid score seat';
@@ -1478,6 +1492,15 @@ export function applyCommand(state: GameState, command: Command): GameState {
   const error=validateCommand(state,command);
   if(error) throw new Error(error);
   const p=command.payload;
+  // Presentation-only commands are absolute and idempotent; they cannot move
+  // another player's objects or reveal card fronts.
+  if(command.type==='SET_DRAWER_STATE')return {...state,seq:state.seq+1,
+    drawerClosed:{...state.drawerClosed,[command.actor]:{left:p.left as boolean,right:p.right as boolean}},
+    message:'Drawer state changed'};
+  if(command.type==='SET_HAND_LAYOUT'){
+    const anchors=new Map((p.items as {id:string;anchor:number}[]).map(item=>[item.id,item.anchor]));
+    return {...state,seq:state.seq+1,message:'Hand arranged',objects:state.objects.map(o=>anchors.has(o.id)?{...o,handAnchor:anchors.get(o.id)}:o)};
+  }
   let objects=state.objects.map(o=>({...o}));
   let lastShuffleIds:string[]|undefined;
   let message=`${command.actor.slice(0,12)} · ${command.type.toLowerCase().replaceAll('_',' ')}`;
@@ -1572,6 +1595,11 @@ export function applyCommand(state: GameState, command: Command): GameState {
     }break;
     case 'ADD':{
       const added=sanitizeObject(p.object as Record<string,unknown>);
+      if(added.zone==='HAND'){
+        added.owner=command.actor;
+        const player=state.players.find(player=>player.id===command.actor);
+        if(player)added.matSeat=player.seat;
+      }
       if(isLooseAccessory(added)&&added.zone==='TABLE'){
         const parent=cardAtPoint(objects,added.x,added.y,added.matSeat??0,added.id);
         if(parent){
@@ -1582,6 +1610,9 @@ export function applyCommand(state: GameState, command: Command): GameState {
       objects.push(added);message='New object placed';
     }break;
     case 'MOVE': if(obj){
+      if(obj.tokenCoin&&typeof p.motionId==='string'&&/^[-a-f0-9]{1,80}$/i.test(p.motionId)){
+        obj.throwActor=command.actor;obj.throwMotionId=p.motionId;
+      }
       const x=clamp(finite(p.x,obj.x),0,BOARD_W);
       const y=clamp(finite(p.y,obj.y),0,BOARD_H);
       // A physical deck box is a freely movable tabletop accessory, not
@@ -1897,6 +1928,10 @@ export function applyCommand(state: GameState, command: Command): GameState {
         name:validCoinText(p.coinText)?p.coinText:String(value),x,y,rotation:0,zone:'TABLE',order:objects.length,
         color:typeof p.color==='string'&&/^#[0-9a-fA-F]{6}$/.test(p.color)?p.color:'#d8b979',...(carrier?{carrierId:carrier.id,matSeat:carrier.matSeat??Number(p.seat)}:{matSeat:Number(p.seat)})
       }));
+      const coin=objects[objects.length-1];
+      if(typeof p.motionId==='string'&&/^[-a-f0-9]{1,80}$/i.test(p.motionId)){
+        coin.throwActor=command.actor;coin.throwMotionId=p.motionId;
+      }
       message=(sign===1?'+':'−')+value+' coin placed'+(carrier?' on '+carrier.name:'');
     }break;
     case 'TOKEN_ADJUST':{
@@ -2134,6 +2169,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
   for(const piece of objects)
     if(piece.carrierId&&!objects.some(parent=>parent.id===piece.carrierId))
       delete piece.carrierId;
+  for(const o of objects)if(o.zone!=='HAND')delete o.handAnchor;
   return {...state,objects,turnSeat,round,mode,centerMerges,...(playerScores?{playerScores}:{}),seq:state.seq+1,message,...(lastShuffleIds?{lastShuffleIds}:{lastShuffleIds:undefined})};
 }
 /** Legacy saves did not timestamp thrown dice: recover their creation
@@ -2177,11 +2213,36 @@ export function nearestFrameIndex(seat:number,rotationDegrees:number,frameCount:
   return Math.round(angle/360*frameCount)%frameCount;
 }
 export function projectForActor(state:GameState,viewerId:string):GameState {
-  return {...state,objects:state.objects.map(o=>{
-    if(o.zone==='HAND' && o.owner!==viewerId) return {...o,name:'Hidden card',description:undefined,faceUrl:undefined,frameUrls:undefined,faceUp:false,color:'#253c43',value:undefined,order:0};
-    if(o.zone==='DECK'&&!o.faceUp)return {...o,name:'Face-down card',description:undefined,faceUrl:undefined,frameUrls:undefined,faceUp:false,color:'#253c43',value:undefined,order:0};
-    return o;
-  })};
+  const privateForViewer=(o:TableObject)=>o.zone==='HAND'&&o.owner!==viewerId||
+    o.zone==='DECK'&&!o.faceUp||
+    (o.kind==='card'||o.kind==='deck')&&!o.faceUp&&o.owner!==viewerId;
+  const hidden=state.objects.filter(privateForViewer);
+  // Public arrangement is independent of the real hand coordinates (held
+  // view keeps those outside Play 00). Fan every card, not just stack tops.
+  const positions=new Map<string,{x:number;y:number}>();
+  if(state.kind==='tcg')for(const player of state.players){
+    if(player.id===viewerId)continue;
+    const cards=hidden.filter(o=>o.kind==='card'&&o.zone==='HAND'&&o.owner===player.id);
+    const ranked=cards.map((o,index)=>({o,rank:o.handAnchor??(cards.length>1?index/(cards.length-1):.5)}))
+      .sort((a,b)=>a.rank-b.rank||a.o.order-b.o.order||a.o.id.localeCompare(b.o.id));
+    const spacing=Math.min(TCG_MAT.cardWidth*.66,(TCG_MAT_WIDTH-TCG_MAT.cardWidth)/Math.max(1,cards.length-1));
+    ranked.forEach(({o},index)=>positions.set(o.id,tcgMatWorld((index-(cards.length-1)/2)*spacing,TCG_MAT_HEIGHT/2+45,player.seat)));
+  }
+  const objects=state.objects.map(o=>{
+    if(!privateForViewer(o))return o;
+    const position=positions.get(o.id)??o;
+    // Strict allowlist rather than spreading arbitrary object metadata.
+    // Back artwork, dimensions and public placement are the only visual data.
+    return {id:o.id,kind:o.kind,name:o.zone==='HAND'?'Hidden card':'Face-down card',
+      x:position.x,y:position.y,rotation:o.rotation,faceUp:false,color:'#253c43',
+      owner:o.owner,zone:o.zone,order:o.zone==='HAND'?o.order:0,matSeat:o.matSeat,scale:o.scale,
+      locked:o.locked,backUrl:o.backUrl&&o.backUrl!==o.faceUrl&&!o.frameUrls?.includes(o.backUrl)?o.backUrl:undefined} as TableObject;
+  });
+  // Historical actions can name a card now hidden in the hand/deck.
+  const message=hidden.some(o=>o.name&&state.message.includes(o.name))?'Card action':state.message;
+  // Membership is observable but the shuffled deck permutation is not.
+  const lastShuffleIds=state.lastShuffleIds?.slice().sort();
+  return {...state,objects,message,lastShuffleIds};
 }
 export function parseGamePack(value:unknown):GamePack {
   if(!value||typeof value!=='object')throw new Error('Pack must be a JSON object');
