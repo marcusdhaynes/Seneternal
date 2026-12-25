@@ -17,6 +17,17 @@ const sources=new WeakMap<HTMLElement,AssetSource>();
 const nativeHeights=new WeakMap<Container,number>();
 export function getNativeAssetHeight(node:Container){return nativeHeights.get(node)??0;}
 export function setNativeAssetSource(host:HTMLElement,source:AssetSource|null){if(source)sources.set(host,source);else sources.delete(host);}
+/** On-demand scene evidence for browser qualification; no per-frame
+ * telemetry or duplicate geometry. Read the actual rendered asset heights. */
+export function inspectNativeAsset(host:HTMLElement,key:string){
+ const source=sources.get(host),asset=source?.assets().find(a=>a.key===key);
+ if(!source||!asset)return undefined;
+ const p=asset.node.toGlobal({x:0,y:0}),u=asset.node.toGlobal({x:1,y:0}),v=asset.node.toGlobal({x:0,y:1});
+ const box=source.app.canvas.getBoundingClientRect(),sx=box.width/source.app.screen.width,sy=box.height/source.app.screen.height;
+ const scale=Math.sqrt(Math.hypot((u.x-p.x)*sx,(u.y-p.y)*sy)*Math.hypot((v.x-p.x)*sx,(v.y-p.y)*sy));
+ return {x:p.x*sx,y:p.y*sy,base:asset.base*scale,top:getNativeAssetHeight(asset.node),scale};
+}
+
 
 type Surface={texture:FloorSource;origin:CameraPoint;right:CameraPoint;down:CameraPoint;tileWidth:number;tileHeight:number};
 type MeshRecord={group:THREE.Group;face:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;side:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;art:THREE.Mesh<THREE.BufferGeometry,THREE.MeshBasicMaterial>;revision:string;shape:string;frame:Rectangle;image?:HTMLImageElement;url:string;generation:number};

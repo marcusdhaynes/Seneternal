@@ -147,7 +147,7 @@ Deno.serve(async req=>{
     const command:Command={...incoming,actor,id:String(incoming.id||'').slice(0,120)};
     if(!command.id||!command.payload||typeof command.payload!=='object')fail('Invalid command');
     if(!entry.seen.includes(command.id)){
-     if(command.type==='SET_MODE'&&entry.owner!==actor)fail('Only the room creator may change mode');
+     if((command.type==='SET_MODE'||command.type==='PLAYER_SCORE'&&command.payload?.action==='turn-direction')&&entry.owner!==actor)fail('Only the room creator may change '+(command.type==='SET_MODE'?'mode':'turn direction'));
      if(command.type==='ADD'&&command.payload.object&&typeof command.payload.object==='object')command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
      if(command.type==='ROLL'||command.type==='SHUFFLE')command.payload={...command.payload,seed:crypto.getRandomValues(new Uint32Array(1))[0]%2147483646+1};
      if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE'||command.type==='TOKEN_PLACE'||command.type==='MOVE')&&typeof command.payload.motionId==='string')

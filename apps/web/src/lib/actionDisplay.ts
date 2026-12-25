@@ -93,6 +93,8 @@ export function formatLatestAction(initial:GameState,history:readonly EventRecor
   }
   if(last.type==='PLAYER_SCORE'){
     const score=game.playerScores?.[Number(p.seat)],seat='P'+String(Number(p.seat)+1).padStart(2,'0');
+    if(p.action==='turn')return game.message;
+    if(p.action==='turn-direction')return 'Turn direction changed';
     return p.action==='move'?seat+' Counter moved':p.action==='unit'?seat+' Unit: '+(score?.unit||'—'):seat+' Score: '+(score?.value??0);
   }
   if(last.type==='DRAW')return 'Card drawn';

@@ -167,7 +167,7 @@ function applyAction(room:string,actor:string,rawAction:Command){
   const command:Command={...rawAction,actor,id:String(rawAction.id||'').slice(0,120)};
   if(!command.id)throw new Error('Missing action ID');
   if(entry.seen.has(command.id))return null;
-  if(command.type==='SET_MODE'&&entry.owner!==actor)throw new Error('Only the room creator may change mode');
+  if((command.type==='SET_MODE'||command.type==='PLAYER_SCORE'&&command.payload?.action==='turn-direction')&&entry.owner!==actor)throw new Error('Only the room creator may change '+(command.type==='SET_MODE'?'mode':'turn direction'));
   if(command.type==='ADD'&&command.payload?.object&&typeof command.payload.object==='object'){
     command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
   }

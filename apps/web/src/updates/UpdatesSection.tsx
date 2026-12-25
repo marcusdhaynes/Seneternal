@@ -2,16 +2,18 @@
 // See updates/UPDATES_SPEC.md.
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  CURRENT_VERSION, checkForUpdate, applyUpdate, isNativeApp, type ReleaseInfo,
+  CURRENT_VERSION, getInstalledVersion, checkForUpdate, applyUpdate, isNativeApp, type ReleaseInfo,
 } from './updateCheck';
 
 export const UpdatesSection: React.FC = () => {
+  const [installed, setInstalled] = useState(CURRENT_VERSION);
   const [info, setInfo] = useState<ReleaseInfo | null>(null);
   const [status, setStatus] = useState<string>('');
 
   const run = useCallback(async () => {
     setStatus('Checking…');
     try {
+      setInstalled(await getInstalledVersion());
       const found = await checkForUpdate();
       setInfo(found);
       setStatus(found ? '' : 'You are up to date.');
@@ -27,7 +29,7 @@ export const UpdatesSection: React.FC = () => {
   return (
     <section aria-label="Updates" className="updates-section">
       <h2>Updates</h2>
-      <p>Current version: v{CURRENT_VERSION}</p>
+      <p>Current version: v{installed}</p>
       <p>Available version: {info ? `v${info.version}` : '—'}</p>
       {info && (
         <div>
