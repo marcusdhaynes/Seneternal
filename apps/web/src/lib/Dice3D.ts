@@ -1,3 +1,4 @@
+import {stopAtThrowWall,throwWallLimit,type DuelThrowWall} from './duelThrowWall.ts';
 import {containProjectedFlight,flightProjection} from './flightContainment.ts';
 import {presentNativeFlight,releaseNativeFlight} from './nativeFlightScene.ts';
 /** Real 3D dice: WebGL geometry + a rigid-body solver. This module is loaded
@@ -53,6 +54,7 @@ export interface Dice3DOptions {
   /** Physical book footprint(s) in CSS pixels, supplied by the Pixi scene. */
   books?:(Dice3DRect&{height?:number})[];
   tableEdge?:readonly TablePoint[];
+  throwWall?:DuelThrowWall;
   done:(results:Dice3DResult[])=>void;
   /** A GPU/context/physics failure must never strand the roll in flight. */
   onError?:(error:unknown)=>void;
@@ -195,6 +197,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       barrier.wakeUp();
     }
   };
+  const wallLimits=new Map<CANNON.Body,ReturnType<typeof throwWallLimit>>();
   let currentScreenBounds=visibleViewport();
   const contain=(body:CANNON.Body,vertices:readonly {x:number;y:number;z:number}[],scale:number,dt:number)=>{const projection=flightProjection(host),extent=rotatedContactExtent(vertices,body.quaternion),radius=Math.max(1,...vertices.map(v=>Math.hypot(v.x,v.y,v.z)));containProjectedFlight(body,projection,currentScreenBounds,opts.tableEdge,extent,radius,h,projection?3.2*scale:0,dt,.48);};
   moveScreenWalls(currentScreenBounds);
@@ -287,6 +290,13 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
     // dice launch in precisely the OPPOSITE direction to the hand.
     body.velocity.set(0,0,0);
     contain(body,vertices,source.scale??1,0);
+    const limit=throwWallLimit(opts.throwWall,source.y,Math.max(1,...vertices.map(v=>Math.hypot(v.x,v.y,v.z))));
+    if(limit){
+      stopAtThrowWall(body,h,limit);
+      // A fixed-step constraint prevents tunneling even between paints.
+      world.addEventListener('postStep',()=>stopAtThrowWall(body,h,limit));
+      wallLimits.set(body,limit);
+    }
     // No random linear-vector rotation; tiny speed variance cannot change
     // its sign. Spin/tumbling are independent of the launch heading.
     const spread=.97+Math.random()*.06;
@@ -333,6 +343,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
       const rolls=Array.from({length:obj.quantity},(_,i)=>i===0?visible:rand(obj.sides));
       // Clamp once more before saving, with the full model's footprint.
       contain(obj.body,obj.vertices,obj.scale,0);
+      stopAtThrowWall(obj.body,h,wallLimits.get(obj.body));
       return {sides:obj.sides,rolls,
         x:obj.body.position.x,
         y:h-obj.body.position.y,
@@ -374,6 +385,7 @@ export function roll3DDice(opts:Dice3DOptions):()=>void{
         // Apply to every integration, BEFORE painting; at no point can the
         // die's full visible geometry escape any edge of the player's screen.
         contain(b,obj.vertices,obj.scale,dt);
+        stopAtThrowWall(b,h,wallLimits.get(b));
         m.position.set(b.position.x,b.position.y,b.position.z+lift);
         m.quaternion.set(b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w);
         obj.shadow.position.set(b.position.x,b.position.y,.4+lift);

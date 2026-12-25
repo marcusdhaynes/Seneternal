@@ -627,11 +627,15 @@ try{
  await handPage.mouse.move(start.x,wallY-45);
  await handPage.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.draggingCardId==='hand-smoke-card',null,{timeout:scoreActionTimeout,polling:150});
  await handPage.waitForFunction(y=>{const b=document.querySelector('img[data-game-card-id="hand-smoke-card"]')?.getBoundingClientRect();return b&&b.y+b.height/2>y-10&&b.y+b.height/2<y+100;},wallY,{timeout:scoreActionTimeout,polling:150});
- await handPage.mouse.move(start.x,wallY-150);
+ // The stronger wall detent must resist a further 40px of movement,
+ // then allow a sufficiently deliberate push through it.
+ await handPage.mouse.move(start.x,wallY-85);
+ await handPage.waitForFunction(y=>{const b=document.querySelector('img[data-game-card-id="hand-smoke-card"]')?.getBoundingClientRect();return b&&b.y+b.height/2>y-10&&b.y+b.height/2<y+100;},wallY,{timeout:scoreActionTimeout,polling:150});
+ await handPage.mouse.move(start.x,wallY-270);
  await handPage.waitForFunction(y=>{const b=document.querySelector('img[data-game-card-id="hand-smoke-card"]')?.getBoundingClientRect();return b&&b.y+b.height/2<y-35;},wallY,{timeout:scoreActionTimeout,polling:150});
  // Reverse across the soft detent, then restore the starting point.
  await handPage.mouse.move(start.x,start.y);
- await handPage.mouse.move(start.x,Math.min(hb.y+hb.height-20,start.y+35));
+ await handPage.mouse.move(start.x,Math.min(hb.y+hb.height-20,start.y+175));
  await handPage.mouse.move(start.x,start.y);
  await handPage.mouse.up();
  console.log('PASS: real card meets resistance on a skipped-wall pointer sample and crosses on continued movement');

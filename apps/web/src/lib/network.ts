@@ -26,6 +26,8 @@ type RoomMessage={
 };
 const LOOP=125;
 const IDLE_LOOP=750;
+const WAKE_STALL_MS=200; // A wake must not queue behind a multi-second HTTPS request.
+const WAKE_RETRY_MAX=15000;
 /** Image data is uploaded as tiny preview textures, never unbounded originals.
  * The owner's full-resolution local playmat remains untouched. */
 async function compactAppearance(appearance:SharedAppearance):Promise<SharedAppearance>{
@@ -72,7 +74,17 @@ export class RoomConnection {
   private wakeSocket:WebSocket|null=null;
   private wakeHeartbeat:number|undefined;
   private wakeReady=false;
+  private wakeRetry:number|undefined;
+  private wakeRetryDelay=1000;
   private polling=false;
+  private pollStarted=0;
+  private pollAbort:AbortController|null=null;
+  private urgentAbort:AbortController|null=null;
+  private urgentTimer:number|undefined;
+  private lastUrgent=0;
+  private syncOrder=0;
+  private lastSyncSuccessOrder=0;
+  private lastMotionSync=0;
   private wakePending=false;
   private lastRevision=-1;
   private commandQueue:Promise<void>=Promise.resolve();
@@ -104,12 +116,15 @@ export class RoomConnection {
   }
   private startWake(topic:string,key:string){
     if(this.stopped||this.wakeSocket)return;
+    if(this.wakeRetry!==undefined){window.clearTimeout(this.wakeRetry);this.wakeRetry=undefined;}
+    const retry=()=>{if(this.stopped||this.wakeRetry!==undefined)return;const delay=this.wakeRetryDelay;this.wakeRetryDelay=Math.min(WAKE_RETRY_MAX,delay*2);this.wakeRetry=window.setTimeout(()=>{this.wakeRetry=undefined;this.startWake(topic,key);},delay);};
     try{
       const socket=new WebSocket('wss://'+new URL(this.httpRoot).host+'/realtime/v1/websocket?apikey='+encodeURIComponent(key)+'&vsn=1.0.0');
       this.wakeSocket=socket;
       const channel='realtime:'+topic;let ref=1;
       const send=(message:unknown)=>{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify(message));};
       socket.onopen=()=>{
+        if(this.stopped||this.wakeSocket!==socket)return;
         send({topic:channel,event:'phx_join',payload:{config:{broadcast:{ack:false,self:false},presence:{enabled:false},private:false}},ref:'1',join_ref:'1'});
         this.wakeHeartbeat=window.setInterval(()=>send({topic:'phoenix',event:'heartbeat',payload:{},ref:String(++ref)}),25000);
       };
@@ -118,18 +133,43 @@ export class RoomConnection {
         try{
           const message=JSON.parse(String(event.data));
           if(message.topic!==channel)return;
-          if(message.event==='phx_reply'&&message.ref==='1'&&message.payload?.status==='ok'){this.wakeReady=true;return;}
+          if(message.event==='phx_reply'&&message.ref==='1'){if(message.payload?.status==='ok'){this.wakeReady=true;this.wakeRetryDelay=1000;}else socket.close();return;}
           if(message.event==='broadcast'&&message.payload?.event==='wake'){
             if(!this.joined)return;
-            if(this.polling){this.wakePending=true;return;}
+            if(this.polling){this.wakePending=true;this.scheduleUrgentSync();return;}
             if(this.tick!==undefined)window.clearTimeout(this.tick);
             this.tick=window.setTimeout(()=>this.poll(false),0);
           }
         }catch{/* HTTPS remains authoritative. */}
       };
-      const reset=()=>{if(this.wakeSocket!==socket)return;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;};
+      const reset=()=>{if(this.wakeSocket!==socket)return;const wasReady=this.wakeReady;this.wakeSocket=null;this.wakeReady=false;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);this.wakeHeartbeat=undefined;if(wasReady&&this.joined&&!this.stopped){if(this.polling){this.wakePending=true;this.scheduleUrgentSync();}else{if(this.tick!==undefined)window.clearTimeout(this.tick);this.tick=window.setTimeout(()=>this.poll(false),0);}}retry();};
       socket.onclose=reset;socket.onerror=()=>{socket.close();reset();};
-    }catch{/* VPNs and restricted browsers always retain HTTPS. */}
+    }catch{retry();/* VPNs and restricted browsers always retain HTTPS. */}
+  }
+  private scheduleUrgentSync(){
+    if(this.stopped||!this.joined||!this.managed||!this.polling||this.urgentAbort||this.urgentTimer!==undefined)return;
+    const run=()=>{
+      this.urgentTimer=undefined;
+      if(this.stopped||!this.joined||!this.polling||this.urgentAbort)return;
+      this.lastUrgent=Date.now();
+      const stalledPoll=this.pollAbort;
+      const controller=new AbortController();this.urgentAbort=controller;
+      const order=++this.syncOrder;
+      // This is only a read; leave heartbeat writes to the regular poll.
+      // At most one extra read is in flight, even during a fast drag.
+      void this.post('sync',{since:this.lastRevision,heartbeat:false},controller)
+        .then(msg=>{if(!this.stopped){
+          this.lastSyncSuccessOrder=Math.max(this.lastSyncSuccessOrder,order);
+          this.receiveResponse(msg,order);
+          // The newer authenticated read supersedes this stalled poll. Abort
+          // only the exact request it overtook; a later poll must stay alive.
+          if(stalledPoll&&this.pollAbort===stalledPoll)stalledPoll.abort();
+        }})
+        .catch(()=>{/* The normal poll owns connection health and retries. */})
+        .finally(()=>{if(this.urgentAbort===controller)this.urgentAbort=null;});
+    };
+    const delay=WAKE_STALL_MS-(Date.now()-Math.max(this.pollStarted,this.lastUrgent));
+    if(delay<=0)run();else this.urgentTimer=window.setTimeout(run,delay);
   }
   private renderPrediction(){
     if(!this.authoritative)return;
@@ -146,9 +186,9 @@ export class RoomConnection {
     this.authoritative=state;
     this.renderPrediction();
   }
-  private receiveResponse(msg:RoomMessage){
+  private receiveResponse(msg:RoomMessage,syncOrder?:number){
     if(msg.chat&&msg.participants&&(msg.revision??0)>=this.lastRevision)this.handlers.onSocial?.(msg.chat,msg.participants,msg.owner===true,msg.extras);
-    if(msg.motions&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room:this.payload.room,motions:msg.motions}}));
+    if(msg.motions&&(syncOrder===undefined||syncOrder>=this.lastMotionSync)&&typeof window.dispatchEvent==='function'){if(syncOrder!==undefined)this.lastMotionSync=syncOrder;window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room:this.payload.room,motions:msg.motions}}));}
     if(msg.state)this.receiveSnapshot(msg.state,msg.revision,msg.accepted);
     else if(msg.accepted?.length){for(const id of msg.accepted)this.pending.delete(id);this.renderPrediction();}
   }
@@ -205,8 +245,7 @@ export class RoomConnection {
   private clearTimer(){
     if(this.timeout!==undefined){window.clearTimeout(this.timeout);this.timeout=undefined;}
   }
-  private async post(path:string,body:Record<string,unknown>):Promise<RoomMessage>{
-    const controller=new AbortController();
+  private async post(path:string,body:Record<string,unknown>,controller=new AbortController()):Promise<RoomMessage>{
     const timer=window.setTimeout(()=>controller.abort(),10000);
     try{
       const response=await fetch(this.httpRoot+(this.managed?'/':'/api/room/')+path,{
@@ -229,26 +268,33 @@ export class RoomConnection {
   }
   private async poll(join:boolean){
     if(this.stopped||this.mode!=='http'||this.polling)return;
-    this.polling=true;
+    this.polling=true;this.pollStarted=Date.now();
+    const controller=new AbortController();this.pollAbort=controller;
+    const order=++this.syncOrder;
     try{
       const heartbeat=Date.now()-this.lastHeartbeat>4000;
       if(heartbeat)this.lastHeartbeat=Date.now();
-      const msg=await this.post(join?'join':'sync',join?{}:{since:this.lastRevision,heartbeat});
+      const msg=await this.post(join?'join':'sync',join?{}:{since:this.lastRevision,heartbeat},controller);
       if(this.stopped||this.mode!=='http'){this.polling=false;return;}
       if(join){this.announce(msg,true);this.lastSeq=-1;}
-      this.receiveResponse(msg);
+      this.lastSyncSuccessOrder=Math.max(this.lastSyncSuccessOrder,order);
+      this.receiveResponse(msg,order);
       this.failures=0;
     }catch(error){
       if(this.stopped){this.polling=false;return;}
       const message=error instanceof Error?error.message:String(error);
       if((error as {status?:number})?.status===400&&!this.joined){this.handlers.onStatus('Unable to join this table');this.handlers.onError(message);this.stopped=true;this.polling=false;return;}
+      // A later wake read already proved this same session is healthy.
+      if(this.lastSyncSuccessOrder<=order){
       this.failures++;
       this.handlers.onStatus(this.failures===1?'Reconnecting over HTTPS…':'Cannot reach multiplayer server · retrying…');
       if(this.failures===1||this.failures%5===0)this.handlers.onError(
         message.includes('Failed to fetch')?'The multiplayer service is unreachable. Retrying automatically.':message);
       this.joined=false;
+      }
     }
-    this.polling=false;
+    this.polling=false;this.pollAbort=null;
+    if(this.urgentTimer!==undefined){window.clearTimeout(this.urgentTimer);this.urgentTimer=undefined;}
     const immediate=this.wakePending;this.wakePending=false;
     const delay=this.failures?Math.min(12000,1200*Math.pow(1.6,Math.min(5,this.failures))):immediate?0:(this.authoritative&&this.authoritative.players.filter(p=>p.online).length<=1?IDLE_LOOP:this.wakeReady?250:LOOP);
     this.tick=window.setTimeout(()=>this.poll(!this.joined),delay);
@@ -271,8 +317,8 @@ export class RoomConnection {
   requestSnapshot(){
     if(this.mode==='websocket'&&this.ws?.readyState===WebSocket.OPEN)
       this.ws.send(JSON.stringify({type:'resync'}));
-    else if(this.mode==='http'&&this.joined)
-      void this.post('sync',{}).then(msg=>{if(!this.stopped)this.receiveResponse(msg);}).catch(()=>{});
+    else if(this.mode==='http'&&this.joined){const order=++this.syncOrder;
+      void this.post('sync',{}).then(msg=>{if(!this.stopped)this.receiveResponse(msg,order);}).catch(()=>{});}
   }
   send(command:Command){
     if(!this.joined)throw new Error('Still connecting. Please retry your move.');
@@ -301,7 +347,9 @@ export class RoomConnection {
   close(){
     if(this.stopped)return;
     const wasHttp=this.mode==='http'&&this.joined;
-    this.stopped=true;this.clearTimer();this.pending.clear();this.latestMotion=null;if(this.motionTimer!==undefined)window.clearTimeout(this.motionTimer);
+    this.stopped=true;this.clearTimer();this.pollAbort?.abort();this.urgentAbort?.abort();this.pollAbort=null;this.urgentAbort=null;
+    if(this.urgentTimer!==undefined)window.clearTimeout(this.urgentTimer);if(this.wakeRetry!==undefined)window.clearTimeout(this.wakeRetry);
+    this.pending.clear();this.latestMotion=null;if(this.motionTimer!==undefined)window.clearTimeout(this.motionTimer);
     if(this.tick!==undefined)window.clearTimeout(this.tick);
     this.ws?.close();this.ws=null;this.wakeSocket?.close();this.wakeSocket=null;if(this.wakeHeartbeat!==undefined)window.clearInterval(this.wakeHeartbeat);
     if(wasHttp)void this.post('leave',{}).catch(()=>{});

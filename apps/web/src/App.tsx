@@ -254,6 +254,7 @@ export default function App(){
   const [goldSize,setGoldSize]=useState(()=>{try{const n=Number(localStorage.getItem('seneternal.gold-control-size.v1'));return n>=22&&n<=46?n:34;}catch{return 34;}});
   const [goldSizeOpen,setGoldSizeOpen]=useState(false);
   useEffect(()=>{const resize=(e:Event)=>{const action=(e as CustomEvent<string>).detail;if(action==='close')setGoldSizeOpen(false);else if(action==='toggle')setGoldSizeOpen(o=>!o);};window.addEventListener('seneternal-linked-dock-resize',resize);return()=>window.removeEventListener('seneternal-linked-dock-resize',resize);},[]);
+  useEffect(()=>{if(!goldSizeOpen)return;const outside=(e:PointerEvent)=>{if(!(e.target instanceof Element)||!e.target.closest('.seneternal-gold-size-popover,.seneternal-chat-grip'))setGoldSizeOpen(false);};document.addEventListener('pointerdown',outside,true);return()=>document.removeEventListener('pointerdown',outside,true);},[goldSizeOpen]);
   const [sizeAnchor,setSizeAnchor]=useState({left:0,top:0});
   useLayoutEffect(()=>{if(!goldSizeOpen)return;const dock=chatPanel.current,root=dock?.parentElement;if(!dock||!root)return;const place=()=>{const a=dock.getBoundingClientRect(),b=root.getBoundingClientRect();setSizeAnchor({left:Math.max(0,Math.min(b.width-44,a.left-b.left)),top:Math.max(0,Math.min(b.height-150,a.top-b.top>=150?a.top-b.top-150:a.bottom-b.top+4))});};place();const resize=new ResizeObserver(place);resize.observe(root);resize.observe(dock);return()=>resize.disconnect();},[goldSizeOpen,goldSize,chatPosition]);
   useEffect(()=>{document.documentElement.style.setProperty('--seneternal-gold-control-size',goldSize+'px');try{localStorage.setItem('seneternal.gold-control-size.v1',String(goldSize));}catch{}},[goldSize]);
@@ -1034,7 +1035,8 @@ export default function App(){
     </div>}
     <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onAccountSession={value=>{setCloudSession(old=>old?.id===value?.id&&old?.account===value?.account?old:value);setAuthReady(true);}} onBeforeSignOut={async()=>{await cloud.current?.flush();cloud.current?.stop();}} games={recent} rooms={onlineRoomsList} showGames={showAccountGames} cloudStatus={cloudStatus} cloudDetail={cloudDetail} onContinueGame={id=>{const saved=recent.find(s=>s.id===id);if(saved){localActionAt.current=Date.now();loadRecent(saved);}}} onContinueRoom={(room,relay)=>joinRoom({room,endpoint:relay})} onSync={()=>void cloud.current?.flush()} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
     <div className="table-world" data-startup-3d={!battleActive&&!targetingActive&&initialSeated&&cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'?'true':undefined}>
-      <TableCanvas onPlayerScore={payload=>takeAction('PLAYER_SCORE',payload)} tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
+      <TableCanvas onDrawerState={value=>{if(isConnected)takeAction('SET_DRAWER_STATE',value);}}
+        onHandLayout={items=>{if(isConnected)takeAction('SET_HAND_LAYOUT',{items});}} onPlayerScore={payload=>takeAction('PLAYER_SCORE',payload)} tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
           writeReceipt('Move','Book · '+Math.round(bookOffset.x)+','+Math.round(bookOffset.y)+
             ' → '+Math.round(point.x)+','+Math.round(point.y),'Reposition');
           setBookOffset(point);setBookDock(dock);
@@ -1121,9 +1123,9 @@ export default function App(){
         coinAppearance={coinAppearance} customCoinValue={customCoinValue}
         customCoinText={customCoinText} onCustomCoinText={setCustomCoinText}
         onCustomCoinValue={setCustomCoinValue}
-        onTokenPlace={(value,sign,x,y,carrierId,color,coinText)=>takeAction('TOKEN_PLACE',
+        onTokenPlace={(value,sign,x,y,carrierId,color,coinText,motionId)=>takeAction('TOKEN_PLACE',
           {value,sign,x,y,seat,...(carrierId?{carrierId}:{}),
-          ...(color?{color}:{}),...(coinText!==undefined?{coinText}:{})})}
+          ...(color?{color}:{}),...(coinText!==undefined?{coinText}:{}),...(motionId?{motionId}:{})})}
         onCoinModify={(id,changes)=>takeAction('COIN_MODIFY',{id,...changes})}
         onCoinDuplicate={id=>takeAction('CLONE',{id,newId:createId()})}
         onTokenAdjust={(ids,value,sign)=>takeAction('TOKEN_ADJUST',{ids,value,sign,custom:customCoinValue,seat})}
@@ -1138,7 +1140,7 @@ export default function App(){
             takeAction('MOVE_STACK',{id,x,y,snapMerged:playmat.snapMerged,snapMergedSeat:seat,
             freePlacement:playmat.freePlacement,play00:handPlayMode});
         }}
-        onMove={(id,x,y)=>{
+        onMove={(id,x,y,motionId)=>{
           const old=current.current.objects.find(o=>o.id===id);
           if(old&&(old.zone==='HAND'||Math.hypot(old.x-x,old.y-y)>=2)){
             const local=tcgMatLocal(x,y,seat);
@@ -1155,7 +1157,7 @@ export default function App(){
                 takeAction('DELETE',{id});return;
               }
             }
-            takeAction('MOVE',{id,x,y,snapMerged:playmat.snapMerged,snapMergedSeat:seat,
+            takeAction('MOVE',{id,x,y,...(motionId?{motionId}:{}),snapMerged:playmat.snapMerged,snapMergedSeat:seat,
             freePlacement:playmat.freePlacement,play00:handPlayMode});
           }
         }} readonly={replayAt!==null}/>
@@ -1534,6 +1536,7 @@ export default function App(){
                 </label>
                 <label>Throw Distance — {tableControlPrefs.throwDistance??100}%<input aria-label="Throw distance" type="range" min={25} max={200} step={5} value={tableControlPrefs.throwDistance??100} onChange={e=>setTableControlPrefs(p=>({...p,throwDistance:Number(e.target.value)}))}/></label>
                 <button type="button" className="reader-secondary" onClick={()=>setTableControlPrefs(p=>({...p,throwDistance:100}))}>Reset Throw Distance</button>
+                <label><input type="checkbox" checked={tableControlPrefs.stopThrowsAtWall!==false} onChange={e=>setTableControlPrefs(p=>({...p,stopThrowsAtWall:e.target.checked}))}/> Stop dice and coin throws at the battle wall</label>
                 <p><strong>Loose die &amp; flipcoin lifetime:</strong> 10 seconds.
                   The result fades near the end, then is permanently removed.
                   Use Undo or return it to the drawer before the deadline to

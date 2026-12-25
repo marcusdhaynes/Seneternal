@@ -77,27 +77,40 @@ Deno.serve(async req=>{
   const signature=await hash(token);
   const pending=Array.isArray(body.pending)?body.pending.filter((id):id is string=>typeof id==='string'&&id.length<=120).slice(0,128):[];
   const motions=async()=>{const rows=await db`select actor,packet from app_seneternal.multiplayer_motion where room_id=${room} and actor<>${actor} and expires_at>now()`;return rows.map(row=>({...row.packet,actor:row.actor,receivedAt:Date.now()}));};
-  if(action==='motion'||action==='sync'&&typeof body.since==='number'&&body.heartbeat!==true){
+  if(action==='sync'&&typeof body.since==='number'&&body.heartbeat!==true){
    const rows=await db`select data from app_seneternal.multiplayer_rooms where room_id=${room}`;
    const entry=rows[0]?.data as Room|undefined;
    if(!entry||entry.identities[actor]!==signature)fail('Join first');
    if(entry.removed?.some(p=>p.id===actor))fail('You have been removed from this table');
-   if(action==='sync')return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
+   return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
+  }
+  if(action==='motion'){
+   const topic=await db.begin(async tx=>{
+   // Same-player motion and its final command must commit in one order.
+   // Different players' high-frequency motion remains independent. Never
+   // hold the lock while waking browser clients or reading their snapshots.
+   await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal-motion:'+room+':'+actor},0))`;
+   const rows=await tx`select data from app_seneternal.multiplayer_rooms where room_id=${room}`;
+   const entry=rows[0]?.data as Room|undefined;
+   if(!entry||entry.identities[actor]!==signature)fail('Join first');
+   if(entry.removed?.some(p=>p.id===actor))fail('You have been removed from this table');
    const player=entry.state.players.find(p=>p.id===actor);if(!player)fail('Not seated');
    const m=body.motion as Record<string,unknown>;
    if(!m||typeof m!=='object'||typeof m.id!=='string'||!/^[-a-f0-9]{1,80}$/i.test(m.id)||!Number.isSafeInteger(m.seq)||Number(m.seq)<0)fail('Invalid motion');
    const bound=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=BOARD_W;
    let packet:Record<string,unknown>={id:m.id,seq:m.seq,kind:m.kind,seat:player.seat};
+   if(entry.state.objects.some(o=>o.throwActor===actor&&o.throwMotionId===m.id))return undefined;
    if(m.kind==='dice'){
-    if(entry.state.objects.some(o=>o.throwActor===actor&&o.throwMotionId===m.id))return reply({ok:true});
     if(!Array.isArray(m.dice)||m.dice.length<1||m.dice.length>20||m.dice.some(d=>!d||![2,4,6,8,10,12,20,100].includes(d.sides)||!Array.isArray(d.frame)||d.frame.length!==8||!d.frame.every(Number.isFinite)||!bound(d.frame[1])||!bound(d.frame[2])||d.frame[3]<0||d.frame[3]>500||Math.abs(Math.hypot(...d.frame.slice(4))-1)>.03))fail('Invalid dice motion');
     packet.dice=m.dice.map(d=>({sides:d.sides,frame:d.frame}));
    }else if(m.kind==='drag'){
     if(!Array.isArray(m.items)||m.items.length>100)fail('Invalid drag');
-    packet.items=m.items.filter(item=>item&&typeof item.id==='string'&&bound(item.x)&&bound(item.y)&&entry.state.objects.some(o=>o.id===item.id&&!o.locked&&(!o.owner||o.owner===actor)&&o.zone==='TABLE')).map(item=>({id:item.id,x:item.x,y:item.y}));
+    packet.items=m.items.filter(item=>item&&typeof item.id==='string'&&bound(item.x)&&bound(item.y)&&entry.state.objects.some(o=>o.id===item.id&&!o.locked&&(!o.owner||o.owner===actor)&&(o.zone==='TABLE'||o.zone==='HAND'&&o.owner===actor))).map(item=>({id:item.id,x:item.x,y:item.y}));
    }else if(m.kind!=='stop')fail('Invalid motion kind');
-   await db`insert into app_seneternal.multiplayer_motion(room_id,actor,packet,expires_at) values(${room},${actor},${db.json(packet)},now()+interval '2 seconds') on conflict(room_id,actor) do update set packet=excluded.packet,expires_at=excluded.expires_at where app_seneternal.multiplayer_motion.packet->>'id'<>excluded.packet->>'id' or (app_seneternal.multiplayer_motion.packet->>'seq')::bigint<(excluded.packet->>'seq')::bigint`;
-   await wake(entry.wakeTopic);
+   await tx`insert into app_seneternal.multiplayer_motion(room_id,actor,packet,expires_at) values(${room},${actor},${tx.json(packet)},now()+interval '2 seconds') on conflict(room_id,actor) do update set packet=excluded.packet,expires_at=excluded.expires_at where app_seneternal.multiplayer_motion.packet->>'id'<>excluded.packet->>'id' or (app_seneternal.multiplayer_motion.packet->>'seq')::bigint<(excluded.packet->>'seq')::bigint`;
+   return entry.wakeTopic;
+   });
+   await wake(topic);
    return reply({ok:true});
   }
   const result=await db.begin(async tx=>{
@@ -137,9 +150,11 @@ Deno.serve(async req=>{
      if(command.type==='SET_MODE'&&entry.owner!==actor)fail('Only the room creator may change mode');
      if(command.type==='ADD'&&command.payload.object&&typeof command.payload.object==='object')command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
      if(command.type==='ROLL'||command.type==='SHUFFLE')command.payload={...command.payload,seed:crypto.getRandomValues(new Uint32Array(1))[0]%2147483646+1};
+     if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE'||command.type==='TOKEN_PLACE'||command.type==='MOVE')&&typeof command.payload.motionId==='string')
+       await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal-motion:'+room+':'+actor},0))`;
      try{entry.state=applyCommand(entry.state,command)}catch(e){fail(e instanceof Error?e.message:'Invalid move')}
      entry.seen.push(command.id);entry.seen=entry.seen.slice(-4000);dirty=true;
-     if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE')&&typeof command.payload.motionId==='string')await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${actor} and packet->>'id'=${command.payload.motionId}`;
+     if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE'||command.type==='TOKEN_PLACE'||command.type==='MOVE')&&typeof command.payload.motionId==='string')await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${actor} and packet->>'id'=${command.payload.motionId}`;
     }
    }else if(action==='appearance'){setAppearance(entry,actor,body.appearance);dirty=true}
    else if(action==='identity'||action==='join'){if(player&&typeof body.name==='string'){const name=body.name.trim().slice(0,32)||'Player';if(player.name!==name){player.name=name;dirty=true;}}}

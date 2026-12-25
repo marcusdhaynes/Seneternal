@@ -75,6 +75,12 @@ jobs:
           SENETERNAL_BROWSER_SUITE: ${{ matrix.suite }}
           SENETERNAL_TABLE_DPR: '1' # qualified full real tabletop suite
         run: node --experimental-strip-types tools/browser-controls-smoke.mjs
+      - name: Verify real wall collision and toggle
+        if: matrix.suite == 'flight'
+        run: node --experimental-strip-types tools/duel-wall-browser-smoke.mjs
+      - name: Verify isolated two-player privacy and shared hand actions
+        if: matrix.suite == 'controls'
+        run: node --experimental-strip-types tools/multiplayer-ui-smoke.mjs
       - name: Retain browser diagnostics and timings
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (Node 24)

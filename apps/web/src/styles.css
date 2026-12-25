@@ -5368,3 +5368,20 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .pixi-host>.seneternal-stack-count{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
 .pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;object-fit:contain;pointer-events:none}
 .pixi-host>.seneternal-zone-merge:disabled{pointer-events:none;cursor:default}
+
+/* Mirror the existing 16px stack controls in the angled tabletop surface. */
+.seneternal-camera-surface>.seneternal-stack-count{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;object-fit:contain;pointer-events:none}
+
+/* A read-only upright companion to a rotated inspection. Both use exactly
+   the same already-visible card side; only the primary has card actions. */
+.seneternal-inspection-pair{display:flex;align-items:center;justify-content:center;gap:clamp(12px,5vw,65px);min-width:0}
+.seneternal-inspection-pair.is-rotated{--pair-inspection-unit:calc(min((100vw - 160px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / (var(--inspection-width) + 62), (100dvh - 184px) / var(--inspection-height)) * var(--inspection-fit))}
+.seneternal-inspection-pair.is-rotated .has-live-inspection{--inspection-unit:var(--pair-inspection-unit)}
+.seneternal-upright-inspection{padding:0;border:0;background:none;cursor:pointer;opacity:.5;transition:opacity 180ms ease;flex:none;min-width:0;width:calc(var(--pair-inspection-unit) * 62);height:calc(var(--pair-inspection-unit) * 88)}
+.seneternal-group-peek .seneternal-upright-inspection img,.seneternal-group-peek .seneternal-upright-inspection .seneternal-full-card-fallback{width:100%;height:100%;max-height:none;max-width:none;object-fit:contain}
+.seneternal-upright-inspection[aria-pressed=true]{opacity:1}
+@media (hover:hover){.seneternal-upright-inspection:hover{opacity:1}}
+@media (prefers-reduced-motion:reduce){.seneternal-upright-inspection{transition:none}}
+.seneternal-reveal-picker{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px;max-width:90%;z-index:30;border-radius:8px;background:#241d15;border:1px solid #ae8954}
+.seneternal-reveal-picker button{background:#372a1d;color:#ffe0a5;border:1px solid #ae8954;border-radius:5px;padding:8px 12px}
