@@ -5,6 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
+import {tcgMatCells} from '../packages/core/src/index.ts';
 const {chromium}=await import(process.env.SENETERNAL_PLAYWRIGHT||'playwright');
 const data=await mkdtemp(join(tmpdir(),'seneternal-ui-'));
 const webPort=Number(process.env.SENETERNAL_WEB_PORT||5177),relayPort=Number(process.env.SENETERNAL_RELAY_PORT||8788);
@@ -21,6 +22,10 @@ let browser;
 try{
  await Promise.all([ready(webRoot),ready(relayRoot+'/health')]);
  await req('join',a,{seat:0,name:'Alpha'});await req('join',b,{seat:1,name:'Beta'});
+ for(const [player,seat] of [[a,0],[b,1]]){
+  const pos=tcgMatCells(seat).find(c=>c.row===3&&c.column===1);
+  await action('ADD_MANY',{objects:[{id:'starter-'+seat,kind:'card',name:'Orb Test '+seat,x:pos.x,y:pos.y,matSeat:seat,faceUrl:webRoot+'/card-back.svg',backUrl:webRoot+'/card-back.svg',faceUp:true,zone:'HAND',rotation:0,color:'#aabbcc',order:0}]},player);
+ }
  browser=await chromium.launch({headless:true,executablePath:process.env.SENETERNAL_CHROMIUM||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  const pages=[];
  for(const player of [a,b]){
@@ -47,14 +52,26 @@ try{
  await Promise.all(pages.map(p=>p.goto(url)));
  const orb=page=>page.getByRole('button',{name:'Move score counter'});
  const phase=async(page,value)=>page.waitForFunction(v=>document.querySelector('.seneternal-player-score')?.dataset.turnOrbState===v,v,{timeout:60000});
- for(const page of pages)await orb(page).waitFor({state:'visible',timeout:120000});
- await orb(opponent).click({timeout:60000});
+ for(const [i,page] of pages.entries()){
+  await page.getByRole('button',{name:'Hand card Orb Test '+i,exact:true}).waitFor({state:'visible',timeout:120000});
+  await page.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform,null,{timeout:120000});
+  const focus=page.locator('.seneternal-view-choice button[title="Me"]');
+  const clickFocus=async()=>{await focus.waitFor({state:'visible',timeout:60000});const b=await focus.boundingBox();assert.ok(b);await page.mouse.click(b.x+b.width/2,b.y+b.height/2);};
+  if(await focus.getAttribute('aria-expanded')!=='true'){await clickFocus();await page.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='true',null,{timeout:60000});}
+  await clickFocus();await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self',null,{timeout:60000});
+  await orb(page).waitFor({state:'visible',timeout:120000});
+ }
+ const pointerClick=async(page)=>{
+  const point=await orb(page).evaluate(n=>{const r=n.getBoundingClientRect();for(let y=Math.max(0,r.top)+3;y<Math.min(innerHeight,r.bottom);y+=4)for(let x=Math.max(0,r.left)+3;x<Math.min(innerWidth,r.right);x+=4)if(document.elementFromPoint(x,y)===n)return{x,y};throw Error('No exposed score orb pointer target');});
+  await page.mouse.click(point.x,point.y);
+ };
+ await pointerClick(opponent);
  await phase(opponent,'active');assert.equal((await req('sync',a)).state.turnSeat,1);
- await orb(opponent).click({timeout:60000});
+ await pointerClick(opponent);
  await phase(opponent,'idle');await phase(owner,'pending');
- await orb(owner).click({timeout:60000});await phase(owner,'active');
- await orb(owner).click({timeout:60000});await phase(opponent,'pending');
- await orb(opponent).click({timeout:60000});await phase(opponent,'active');
+ await pointerClick(owner);await phase(owner,'active');
+ await pointerClick(owner);await phase(opponent,'pending');
+ await pointerClick(opponent);await phase(opponent,'active');
  const final=(await req('sync',a)).state;
  assert.equal(final.turnOrb.actor,b.actor);assert.equal(final.round,2);
  assert.equal(final.playerScores?.[1]?.value??0,0);
