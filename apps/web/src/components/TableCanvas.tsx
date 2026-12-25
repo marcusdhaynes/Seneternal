@@ -1886,6 +1886,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   const remoteDrawerState=useRef(new Map<number,boolean>());
   const drawerCallback=useRef(onDrawerState);drawerCallback.current=onDrawerState;
   const handLayoutCallback=useRef(onHandLayout);handLayoutCallback.current=onHandLayout;
+  const lastSharedHandLayout=useRef('');
   const drawerShift=(side:number,closed:boolean)=>closed?-side*(TCG_MAT.cardWidth+5)*.90:0;
   const syncDrawerMotion=()=>{
     const now=performance.now();
@@ -2252,9 +2253,6 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     const left=Math.max(0,Math.min(1-span,center-span/2));
     ids.forEach((id,i)=>anchors.set(id,left+(ids.length===1?0:span*i/(ids.length-1))));
     persistHandAnchors(anchors);refreshHandLayout(v=>v+1);handIdleActions.current.expand();
-    const shared=ids.filter(id=>currentState.current.objects.some(o=>o.id===id&&o.zone==='HAND'&&o.owner===actorId))
-      .map(id=>({id,anchor:anchors.get(id)!}));
-    if(shared.length)handLayoutCallback.current?.(shared);
   };
   const heldGhostNode=useRef<HTMLDivElement|null>(null);
   const heldGhostPoint=useRef({x:0,y:0});
@@ -5083,8 +5081,12 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       const coinMotionId=crypto.randomUUID();let coinMotionSeq=0;
       const coinTrace:DiceFlightFrame[][]=[];
       const motionFrame=(ms:number,position:{x:number;y:number;altitude:number;quaternion:[number,number,number,number]})=>{
+        // Unlike a recorded replay, live-only coin frames must cover the
+        // entire physical throw rather than hitting the 80-frame trace cap.
+        coinTrace.length=0;
         recordSharedFlight(coinTrace,duelLayers.current?.get(seatRef.current)??current.board,current.app,sx,sy,ms,[position]);
         const trace=coinTrace[0];
+        if(trace?.length)trace[0][0]=Math.max(0,Math.min(6999,ms));
         // The two-sided native flight is the existing compatible wire
         // representation of a spinning disk; the landed token keeps its
         // exact coin text, finish and color from the authoritative command.
@@ -6560,6 +6562,16 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     let changed=false;
     for(const [id,x] of resolvedHandAnchors)if(!currentAnchors.has(id)){currentAnchors.set(id,x);changed=true;}
     if(changed)persistHandAnchors(currentAnchors);
+    // Share the complete actual fan arrangement after the renderer resolves
+    // new arrivals, transfers and manual reorder. Never send face data.
+    // Remember the signature before dispatch to avoid prediction feedback.
+    const items=authoritativeHeldCards.filter(card=>card.owner===actorId&&currentAnchors.has(card.id))
+      .map(card=>({id:card.id,anchor:currentAnchors.get(card.id)!}));
+    const signature=JSON.stringify([state.roomId,actorId,items]);
+    if(!readonly&&seated&&signature!==lastSharedHandLayout.current){
+      lastSharedHandLayout.current=signature;
+      for(let i=0;i<items.length;i+=100)handLayoutCallback.current?.(items.slice(i,i+100));
+    }
   });
   const cardTabsFor=(item:TableObject)=>{const stack=cardStackMembers(state,item.id);const shuffleSide='top-left';return ([['right','rotate-cw','M17 8a7 7 0 1 0 2 5M17 3v5h-5','Rotate clockwise'],['left','rotate-ccw','M7 8a7 7 0 1 1-2 5M7 3v5h5','Rotate counterclockwise'],['top','scale-bigger','M12 5v14M5 12h14','Increase size'],['bottom','scale-smaller','M5 12h14','Decrease size'],['bottom-left-edge','flip','M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4','Flip'],['top-right-edge','reveal','M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','Reveal'],...(stack.length>1?[[shuffleSide,'shuffle','M3 6h3c4 0 8 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.5 0 3-1.5 4.5-3.5m3-5C15 7 16.5 6 18 6h3m-4-4 4 4-4 4','Shuffle this stack']]:[])] as [string,RadialAction,string,string][]);};
   return <div ref={mount} className="pixi-host" inert={suspendRendering||undefined} style={suspendRendering?{visibility:"hidden",pointerEvents:"none"}:undefined} data-table-view={eyeView.kind} data-opponent-seat={eyeView.opponent??undefined} role="img" aria-label="Interactive twelve-seat tabletop. Drag empty space to move the camera; drag cards to move them. Hold the eye control for a quarter second to choose an opponent.">

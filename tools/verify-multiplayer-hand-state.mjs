@@ -55,16 +55,24 @@ try{
  await call('motion',a,{motion:coinPacket});
  assert.equal((await call('sync',b)).motions.find(m=>m.actor===a.actor).id,coinMotion);
  const coinID=randomUUID();
- await act('TOKEN_PLACE',{value:10,sign:1,x:1300,y:1450,seat:0,motionId:coinMotion},a,coinID);
+ await Promise.all([
+   act('TOKEN_PLACE',{value:10,sign:1,x:1300,y:1450,seat:0,coinText:'10',color:'#a12b34',motionId:coinMotion},a,coinID),
+   call('motion',a,{motion:{...coinPacket,seq:2}})
+ ]);
  let landed=await call('sync',b);
  assert.equal(object(landed.state,coinID+'-coin').throwMotionId,coinMotion);
+ assert.equal(object(landed.state,coinID+'-coin').coinText,'10');
+ assert.equal(object(landed.state,coinID+'-coin').color,'#a12b34');
  assert.ok(!landed.motions.some(m=>m.id===coinMotion));
  await call('motion',a,{motion:{...coinPacket,seq:2}});
  assert.ok(!(await call('sync',b)).motions.some(m=>m.id===coinMotion),'late coin frame must not resurrect a tossed token');
  const placedMotion=randomUUID(),placedPacket={id:placedMotion,seq:1,kind:'drag',items:[{id:coinID+'-coin',x:1500,y:1550}]};
  await call('motion',a,{motion:placedPacket});
  assert.equal((await call('sync',b)).motions.find(m=>m.actor===a.actor).id,placedMotion);
- await act('MOVE',{id:coinID+'-coin',x:1500,y:1550,motionId:placedMotion});
+ await Promise.all([
+   act('MOVE',{id:coinID+'-coin',x:1500,y:1550,motionId:placedMotion}),
+   call('motion',a,{motion:{...placedPacket,seq:2}})
+ ]);
  landed=await call('sync',b);
  assert.equal(object(landed.state,coinID+'-coin').throwMotionId,placedMotion);
  assert.ok(!landed.motions.some(m=>m.id===placedMotion));

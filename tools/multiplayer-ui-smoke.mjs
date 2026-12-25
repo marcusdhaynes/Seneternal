@@ -64,17 +64,33 @@ try{
  const other=await req('sync',b);assert.ok(!JSON.stringify(other).includes('Private Front'));assert.ok(!JSON.stringify(other).includes('/secret-front-'));
  const before=other.state.objects.find(o=>o.id==='private-0');
  const card=owner.getByRole('button',{name:'Hand card Private Front 0',exact:true});
- const cardBox=await card.boundingBox(),handBox=await owner.locator('.seneternal-held-hand').boundingBox();
- assert.ok(cardBox&&handBox);
- await owner.mouse.move(cardBox.x+cardBox.width/2,Math.min(innerHeightForTest(),cardBox.y+cardBox.height/3));
+ const point=await card.evaluate(n=>{
+   const r=n.getBoundingClientRect();
+   for(let y=Math.max(0,r.top)+4;y<Math.min(innerHeight,r.bottom);y+=5)
+     for(let x=Math.max(0,r.left)+4;x<Math.min(innerWidth,r.right);x+=5)
+       if(document.elementFromPoint(x,y)?.closest('.seneternal-held-card')===n)return {x,y};
+   throw Error('No exposed pointer target');
+ });
+ const destination=await owner.locator('.seneternal-hand-drop-rail').evaluate(n=>{
+   const r=n.getBoundingClientRect();
+   for(const fraction of [.9,.8,.7,.6]){
+     const x=r.left+r.width*fraction,y=r.bottom-8;
+     if(y>0&&y<innerHeight&&!document.elementFromPoint(x,y)?.closest('.seneternal-unified-dock,.seneternal-radial-social,.reader-backdrop'))return {x,y};
+   }
+   throw Error('No exposed hand rail');
+ });
+ const previous=await card.getAttribute('data-hand-anchor');
+ await owner.mouse.move(point.x,point.y);
  await owner.mouse.down();
- await owner.mouse.move(handBox.x+handBox.width*.9,Math.min(790,cardBox.y+cardBox.height/3),{steps:12});
+ await owner.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.handPointer==='private-0',null,{timeout:10000,polling:100});
+ await owner.mouse.move(destination.x,destination.y,{steps:12});
+ await owner.waitForFunction(()=>document.querySelector('.pixi-host')?.classList.contains('is-hand-drop-target'),null,{timeout:10000,polling:100});
  await owner.mouse.up();
- function innerHeightForTest(){return 790;}
- let reordering=false;
+ await owner.waitForFunction(old=>document.querySelector('.seneternal-held-card[data-game-card-id="private-0"]')?.dataset.handAnchor!==old,previous,{timeout:10000,polling:100});
+ const anchor=Number(await card.getAttribute('data-hand-anchor'));let reordering=false;
  for(let i=0;i<100;i++){
    const check=await req('sync',a);
-   if(check.state.objects.find(o=>o.id==='private-0')?.handAnchor!==undefined){reordering=true;break;}
+   if(Math.abs((check.state.objects.find(o=>o.id==='private-0')?.handAnchor??-1)-anchor)<.001){reordering=true;break;}
    await new Promise(r=>setTimeout(r,100));
  }
  assert.ok(reordering,'actual owner pointer gesture transmitted a public hand arrangement');
