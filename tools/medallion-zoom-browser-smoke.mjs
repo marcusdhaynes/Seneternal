@@ -31,6 +31,7 @@ try{
  };
  const fullFit=await host.evaluate(h=>[...h.querySelectorAll('[data-draw-pile],.seneternal-zone-merge[data-merge-seat="0"],[aria-label="Select all 2 cards in this stack"]')].map(n=>({label:n.getAttribute('aria-label'),width:n.getBoundingClientRect().width,scale:Number(n.dataset.medallionScale)})));
  assert.ok(fullFit.length>=5&&fullFit.every(n=>Math.abs(n.width-40)<1),'Full-table fitted controls must retain approved 40px baseline: '+JSON.stringify(fullFit));
+ assert.equal(await page.locator('[aria-label="Select all 2 cards in this stack"]').count(),1,'Only pile top owns stack count');
  console.log('OVERHEAD full-table fit',JSON.stringify(fullFit));
  if(await page.locator('.focus-current').getAttribute('aria-expanded')!=='true')await hit(page.locator('.focus-current'));
  await hit(page.locator('.seneternal-view-choice button[title="Me"]'));
@@ -55,6 +56,15 @@ try{
  const proportionalRatio=baseline.controls.stack.w/baseline.cardWidth;
  await page.keyboard.press('+');
  await page.waitForFunction(w=>Number(document.querySelector('[aria-label="Select all 2 cards in this stack"]')?.dataset.medallionScale)*40>w*1.03,baseline.controls.stack.w,{timeout:60000,polling:200});
+ // Confirm the DOM artwork (SVG as well as image) reconciles with
+ // the new wrapper size before sampling the zoomed browser frame.
+ await page.waitForFunction(()=>{
+  const h=document.querySelector('.pixi-host');
+  return ['[aria-label="Select all 2 cards in this stack"]','[data-draw-pile="deck"]','.seneternal-zone-merge[data-merge-seat="0"][data-merge-boundary="1"]'].every(sel=>{
+   const n=h?.querySelector(sel),r=n?.getBoundingClientRect(),a=n?.firstElementChild?.getBoundingClientRect();
+   return r&&a&&r.width>40&&Math.abs(a.width-r.width)<.15&&Math.abs(a.height-r.height)<.15;
+  });
+ },null,{timeout:60000,polling:100});
  const zoomed=await read();qualify(zoomed,'OVERHEAD zoomed');
  assert.ok(zoomed.controls.stack.w>baseline.controls.stack.w&&zoomed.controls.draw.w>baseline.controls.draw.w&&zoomed.controls.merge.w>baseline.controls.merge.w,'Every medallion type must grow at actual inward zoom');
  assert.ok(Math.abs(zoomed.controls.stack.w/zoomed.cardWidth-proportionalRatio)<.02);
@@ -90,7 +100,7 @@ try{
  await page.waitForFunction(prior=>JSON.stringify(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.centerMerges??[])!==prior,beforeMerge,{timeout:60000,polling:100});
  console.log('PASS actual projected merge target updated zone topology');
 } catch(error){
- if(page){console.error('Medallion browser diagnostics',await page.evaluate(()=>({host:{...document.querySelector('.pixi-host')?.dataset},buttons:[...document.querySelectorAll('.seneternal-stack-count')].map(n=>({label:n.getAttribute('aria-label'),scale:n.dataset.medallionScale,rect:n.getBoundingClientRect().toJSON(),visible:getComputedStyle(n).visibility})).slice(0,50),text:document.body.innerText.slice(0,600)})).catch(e=>String(e)));
+ if(page){console.error('Medallion browser diagnostics',await page.evaluate(()=>({host:{...document.querySelector('.pixi-host')?.dataset},buttons:[...document.querySelectorAll('.seneternal-stack-count')].map(n=>({label:n.getAttribute('aria-label'),scale:n.dataset.medallionScale,rect:n.getBoundingClientRect().toJSON(),visible:getComputedStyle(n).visibility,art:n.firstElementChild?{box:n.firstElementChild.getBoundingClientRect().toJSON(),style:n.firstElementChild.getAttribute('style'),width:n.firstElementChild.getAttribute('width'),css:getComputedStyle(n.firstElementChild).width}:null})).slice(0,50),text:document.body.innerText.slice(0,600)})).catch(e=>String(e)));
  await page.screenshot({path:'/tmp/seneternal-medallion-zoom-failure.png',timeout:15000}).catch(()=>{});}
  throw error;
 }finally{await browser?.close();vite.kill();}

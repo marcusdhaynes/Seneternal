@@ -11,6 +11,14 @@ try{
  const page=await browser.newPage();page.on('pageerror',e=>console.log(e));await page.goto(url);await page.waitForFunction(()=>!!window.proof,null,{timeout:30000});
  const r=await page.evaluate(()=>({active:document.querySelector('#host').dataset.scoreForeground,w:document.querySelector('.seneternal-score-foreground').width,h:document.querySelector('.seneternal-score-foreground').height}));
  assert.equal(r.active,'active');assert.equal(r.w,320);assert.equal(r.h,240);
+ const clip=await page.evaluate(async()=>{const {scoreOcclusionFrame}=await import('/src/lib/scoreCardOcclusion.ts');const host=document.querySelector('#host'),r=host.getBoundingClientRect(),b=scoreOcclusionFrame(host).polygons[0].bounds,x=(b.left+b.right)/2,y=(b.top+b.bottom)/2;const button=document.createElement('button');button.className='seneternal-stack-count';button.style.cssText='position:absolute;width:28px;height:28px;padding:0;border:0;background:#ff00ff;z-index:180;left:'+(x-14)+'px;top:'+(y-14)+'px';host.append(button);return {x:Math.round(r.left+x-10),y:Math.round(r.top+y-10),width:20,height:20};});
+ const shown=(await page.screenshot({clip})).toString('base64');
+ const hiddenStyle=await page.addStyleTag({content:'.seneternal-score-foreground{visibility:hidden}'});
+ const hidden=(await page.screenshot({clip})).toString('base64');await hiddenStyle.evaluate(n=>n.remove());
+ const zProof=await page.evaluate(async({shown,hidden})=>{const read=async data=>{const n=new Image();n.src='data:image/png;base64,'+data;await n.decode();const c=document.createElement('canvas');c.width=n.width;c.height=n.height;const ctx=c.getContext('2d');ctx.drawImage(n,0,0);return ctx.getImageData(0,0,n.width,n.height).data;};const [a,b]=await Promise.all([read(shown),read(hidden)]);let changed=0,magenta=0;for(let i=0;i<a.length;i+=4){if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45)changed++;if(b[i]>240&&b[i+1]<15&&b[i+2]>240)magenta++;}return {changed,magenta};},{shown,hidden});
+ assert.ok(zProof.magenta>=300&&zProof.changed>=100,JSON.stringify(zProof));
+ console.log('PASS score foreground composited above actual HTML medallion pixels',zProof);
+
  await page.evaluate(()=>{const {host,renderer}=window.proof;host.style.width='480px';host.style.height='360px';renderer.sync(true);});
  const size=await page.locator('.seneternal-score-foreground').evaluate(c=>[c.width,c.height]);assert.deepEqual(size,[480,360]);
  await page.evaluate(()=>{const c=document.querySelector('.seneternal-score-foreground'),gl=c.getContext('webgl2');window.loss=gl.getExtension('WEBGL_lose_context');window.loss.loseContext();});
