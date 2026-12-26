@@ -10,13 +10,13 @@ import {boundDuelCamera} from '../../../apps/web/src/lib/battlefieldScoreFit.ts'
 const table=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../../../apps/web/src/styles.css',import.meta.url),'utf8');
 
-test('merge, Eye, Castle, stack controls all use the same SMALL 16px diameter',()=>{
+test('Eye and Castle stay 16px; independent merge, draw and stack medallions are 40px',()=>{
   assert.equal(2*(VIEW_BUTTON_RADIUS+1),WOODEN_CONTROL_WORLD_DIAMETER);
   assert.equal(EYE_CONTROL_DIAMETER_PX,16);
   assert.match(table,/addEngravedControl\(marker,merged\?'minus':'plus',VIEW_BUTTON_RADIUS,merged\)/);
   assert.match(table,/face\.width=radius\*2\+2;face\.height=radius\*2\+2/);
   assert.match(table,/createEyeStyleCounter\(count,playmat\.sideBoxStyle/);
-  assert.match(styles,/width:var\(--seneternal-control-size,16px\)!important/);
+  assert.match(styles,/width:var\(--seneternal-medallion-size,40px\)!important/);
   assert.ok(!styles.includes('width:34px!important;height:34px!important'));
   assert.equal(viewButtonPosition('eye').x,-22);
   assert.equal(viewButtonPosition('castle').x,22);
@@ -80,7 +80,7 @@ test('all tabletop controls use CSS pixel scale, never physical framebuffer reso
   assert.match(controls,/const sy=canvas.height\/app.screen.height/);
   assert.ok(!controls.includes('/app.renderer.width'));
   assert.ok(!controls.includes('/app.renderer.height'));
-  assert.match(styles,/\.seneternal-stack-count svg\s*\{[^}]*width:var\(--seneternal-control-size,16px\)!important/s);
+  assert.match(styles,/\.seneternal-stack-count svg\s*\{[^}]*width:var\(--seneternal-medallion-size,40px\)!important/s);
 });
 
 test('mat controls only change inverse scale; world anchor and merge positions remain immutable',()=>{
@@ -166,5 +166,5 @@ test('duel zoom floor is centered and permits inward magnification',()=>{
  assert.match(table,/button.className='seneternal-stack-count seneternal-zone-merge'/);
  assert.match(table,/positionMedallion\(button,piece.toGlobal\(offset\)/);
  assert.match(table,/button.parentElement!==host\)host.appendChild\(button\)/);
- assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:28px!important;height:28px!important/);
+ assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:40px!important;height:40px!important/);
  });

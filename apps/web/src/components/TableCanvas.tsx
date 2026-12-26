@@ -1,3 +1,4 @@
+import {TABLE_MEDALLION_DIAMETER,TableMedallionLayout} from '../lib/tableMedallionLayout';
 import {physicalFlick} from '../lib/flightContainment';
 import {projectTablePoint3D,cardAttachedProjection} from '../lib/tableCameraProjection';
 import {nativeObjectSupport} from '../lib/nativeObjectSupport';
@@ -287,7 +288,7 @@ const rgb=(s:string)=>parseInt(s.replace('#',''),16)||0x95b7b2;
 /** Unified walnut/brass button casing, matching the actual wooden side drawers
  * and the action-screen frame. Preserve original radii, hitboxes and gestures. */
 /** The ORIGINAL tiny merge silhouette: the same concentric walnut rings,
- * rendered as a fixed 16px overlay. Nothing here inherits camera scale. */
+ * rendered as a fixed screen-space overlay. Nothing here inherits camera scale. */
 function createEyeStyleCounter(value:number,finish:string,selectable=true,held=false):HTMLButtonElement{
   const p=drawerPalette(finish),ns='http://www.w3.org/2000/svg';
   const button=document.createElement('button');
@@ -300,8 +301,8 @@ function createEyeStyleCounter(value:number,finish:string,selectable=true,held=f
   if(!selectable){button.tabIndex=-1;button.style.pointerEvents='none';}
   const svg=document.createElementNS(ns,'svg');
   svg.setAttribute('viewBox','0 0 34 34');
-  svg.setAttribute('width',String(EYE_CONTROL_DIAMETER_PX));
-  svg.setAttribute('height',String(EYE_CONTROL_DIAMETER_PX));
+  svg.setAttribute('width',String(TABLE_MEDALLION_DIAMETER));
+  svg.setAttribute('height',String(TABLE_MEDALLION_DIAMETER));
   svg.setAttribute('aria-hidden','true');
   // Identical manufactured finish to the native Pixi playmat hardware.
   const face=document.createElementNS(ns,'image');
@@ -1131,7 +1132,7 @@ function drawTcgMats(
       }
       mat.addChild(marker);
       layers.buttons.attach(marker);
-      // The original artwork is presented by one 16px medallion above the
+      // The original artwork is presented by one screen-space medallion above the
       // native scene. Do not also render a tiny occluded mesh or hit target.
       marker.renderable=false;marker.eventMode='none';
     }
@@ -3768,15 +3769,17 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       mount.current?.appendChild(button);mergeButtons.push({piece,button});
     }
     // One anchor-projection path, one screen-space diameter, all views.
+    const medallionLayout=new TableMedallionLayout();
     const positionMedallion=(button:HTMLButtonElement,p:Point,sx:number,sy:number,z=0)=>{
       const host=mount.current;if(!host)return;
       if(button.parentElement!==host)host.appendChild(button);
       const projection=activeTableProjection(host);
       if(projection){const m=projection.matrix3D;if(m[3]*p.x*sx+m[7]*p.y*sy+m[11]*z+m[15]<=.001){button.style.visibility='hidden';return;}}
-      const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,z):{x:p.x*sx,y:p.y*sy};
-      if(!Number.isFinite(at.x+at.y)){button.style.visibility='hidden';return;}
+      const projected=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,z):{x:p.x*sx,y:p.y*sy};
+      if(!Number.isFinite(projected.x+projected.y)){button.style.visibility='hidden';return;}
+      const at=medallionLayout.place(projected);
       if(button.style.visibility!=='visible')button.style.visibility='visible';if(button.style.left!==at.x+'px')button.style.left=at.x+'px';if(button.style.top!==at.y+'px')button.style.top=at.y+'px';
-      const diameter='28px';
+      const diameter=TABLE_MEDALLION_DIAMETER+'px';
       if(button.style.getPropertyValue('--seneternal-control-size')!==diameter)button.style.setProperty('--seneternal-control-size',diameter);
       for(const key of ['width','height','min-width','min-height','max-width','max-height'])if(button.style.getPropertyValue(key)!==diameter||button.style.getPropertyPriority(key)!=='important')button.style.setProperty(key,diameter,'important');
     };
@@ -4090,6 +4093,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     };
     const syncDrawButtons=(sx:number,sy:number)=>{
       const root=mount.current,native=root?.dataset.nativePresented==='true';
+      medallionLayout.reset(root?.clientWidth??0,root?.clientHeight??0);
       // Build a tiny screen-space lookup once, rather than projecting
       // every visual for every deck draw button. Overhead needs no height.
       const heights=new Map<string,{x:number;y:number;z:number}[]>();
@@ -4105,16 +4109,24 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           for(const q of heights.get(x+':'+y)??[])if(Math.hypot(q.x-p.x,q.y-p.y)<2)height=Math.max(height,q.z);
         positionMedallion(button,p,sx,sy,native?height+.5:0);
       }
-      for(const {piece,button} of mergeButtons){
-        if(piece.destroyed||!piece.parent||!button.isConnected)continue;
+      // Give actual input targets first choice of their original anchors.
+      // Read-only opponent decorations must never push our clickable pile
+      // counts and merge controls away from their corresponding cards.
+      const syncMerge=(piece:Container,button:HTMLButtonElement)=>{
+        if(piece.destroyed||!piece.parent||!button.isConnected)return;
         const p=piece.toGlobal(new Point(0,0)),edge=piece.parent.toGlobal(new Point(piece.x+1,piece.y));
         positionMedallion(button,p,sx,sy,native?3.2*Math.hypot((edge.x-p.x)*sx,(edge.y-p.y)*sy):0);
-      }
-      for(const {piece,button,size,offset} of stackBadges){
-        if(piece.destroyed||!button.isConnected)continue;
+      };
+      const syncStack=({piece,button,size,offset}:typeof stackBadges[number])=>{
+        if(piece.destroyed||!button.isConnected)return;
+        if(size<=0){button.style.display='none';return;}
         positionMedallion(button,piece.toGlobal(offset),sx,sy,native?getNativeAssetHeight(piece):0);
-        button.style.display=size>0?'grid':'none';
-      }
+        button.style.display='grid';
+      };
+      for(const badge of stackBadges)if(badge.button.style.pointerEvents!=='none')syncStack(badge);
+      for(const {piece,button} of mergeButtons)if(!button.disabled)syncMerge(piece,button);
+      for(const {piece,button} of mergeButtons)if(button.disabled)syncMerge(piece,button);
+      for(const badge of stackBadges)if(badge.button.style.pointerEvents==='none')syncStack(badge);
     };
     syncCameraArtwork.current=()=>{const rect=tableCanvasRect(app.canvas);const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;syncArtGeometry(sx,sy);syncDrawButtons(sx,sy);};
     let previousCamera='';
@@ -4298,8 +4310,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const button=createEyeStyleCounter(count,playmat.sideBoxStyle??'walnut',true,stackSelected);
         // The same permanent reference-pixel diameter as table buttons.
         // Only position follows the camera; badge size never does.
-        button.style.setProperty('width',(controlReferencePixels.current??16)+'px','important');
-        button.style.setProperty('height',(controlReferencePixels.current??16)+'px','important');
+        button.style.setProperty('width',TABLE_MEDALLION_DIAMETER+'px','important');
+        button.style.setProperty('height',TABLE_MEDALLION_DIAMETER+'px','important');
         const idle=tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity;
         button.style.opacity=String(idle);
         button.addEventListener('pointerenter',()=>{button.style.opacity='1';});
@@ -4326,8 +4338,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const button=createEyeStyleCounter(obj.counters!,playmat.sideBoxStyle??'walnut',false);
         // The same permanent reference-pixel diameter as table buttons.
         // Only position follows the camera; badge size never does.
-        button.style.setProperty('width',(controlReferencePixels.current??16)+'px','important');
-        button.style.setProperty('height',(controlReferencePixels.current??16)+'px','important');
+        button.style.setProperty('width',TABLE_MEDALLION_DIAMETER+'px','important');
+        button.style.setProperty('height',TABLE_MEDALLION_DIAMETER+'px','important');
         const idle=tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity;
         button.style.opacity=String(idle);
         button.addEventListener('pointerenter',()=>{button.style.opacity='1';});

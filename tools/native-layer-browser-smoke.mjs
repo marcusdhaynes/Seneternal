@@ -154,14 +154,47 @@ try{
  assert.ok(Math.abs(main.x-carry.x)>1||Math.abs(main.y-carry.y)>1);
  assert.ok(Math.abs(mini.x-main.x-10)<.01&&Math.abs(mini.y-main.y-10)<.01,'Committed carrier offset preserved');
  console.log('PASS actual pointer drag carries mini-card before release and after authoritative persistence');
- // Exercise the actual remote packet receiver with a synthetic packet.
- // This deliberately tests rendering, not the deployed network transport.
+ // Persisting storage can precede the React/Pixi scene rebuild. The actual
+ // receiver subscribes in that scene effect; wait for the exact committed
+ // scene and stable artwork before starting a new synthetic peer gesture.
+ await page.waitForFunction(seq=>{
+  const h=document.querySelector('.pixi-host');
+  if(h?.dataset.sceneReady!==String(seq)||h.dataset.draggingCardId)return false;
+  const a=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect(),b=document.querySelector('img[data-game-card-id="carry-mini"]')?.getBoundingClientRect();
+  if(!a||!b||a.width<45||b.width<20)return false;
+  const key=[seq,a.x,a.y,a.width,a.height,b.x,b.y,b.width,b.height].map(n=>n.toFixed(2)).join(',');
+  if(window.__remoteCarryGeometry===key)return true;window.__remoteCarryGeometry=key;return false;
+ },state.seq,{timeout:60000,polling:200});
  const settled=await pair();assert.ok(settled);
- await page.evaluate(async({room,x,y})=>{const {MOTION_EVENT}=await import('/src/lib/liveMotion.ts');window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room,motions:[{actor:'synthetic-peer',id:'carry-preview',seq:1,kind:'drag',items:[{id:'carry-base',x,y}]}]}}));},{room:state.roomId,x:main.x+80,y:main.y});
- await page.waitForFunction(x=>{const r=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect();return r&&Math.abs(r.x+r.width/2-x)>10;},settled.a.x,{timeout:15000,polling:100});
- const remote=await pair();assert.ok(remote);
- assert.ok(Math.abs((remote.b.x-remote.a.x)-(settled.b.x-settled.a.x))<2&&Math.abs((remote.b.y-remote.a.y)-(settled.b.y-settled.a.y))<2,'Remote preview preserves mini-card offset');
- console.log('PASS actual browser remote motion receiver renders inherited mini-card preview (synthetic peer packet)');
+ // A normal held remote drag emits repeated, increasing-sequence previews,
+ // not an isolated packet which can expire during one software-GPU frame.
+ // Observe both real artwork rectangles in the same frame while the
+ // gesture remains active, then dispatch a real stop and verify recovery.
+ const remote=await page.evaluate(async({room,x,y,settled})=>{
+  const {MOTION_EVENT}=await import('/src/lib/liveMotion.ts');
+  let seq=0,frames=0;
+  const send=(kind='drag')=>window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room,motions:[{actor:'synthetic-peer',id:'carry-preview',seq:++seq,kind,...(kind==='drag'?{items:[{id:'carry-base',x,y}]}:{})}]}}));
+  const read=()=>{const a=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect(),b=document.querySelector('img[data-game-card-id="carry-mini"]')?.getBoundingClientRect();return a&&b?{a:{x:a.x+a.width/2,y:a.y+a.height/2},b:{x:b.x+b.width/2,y:b.y+b.height/2}}:null;};
+  send();
+  const heartbeat=setInterval(()=>send(),150);
+  try{
+   const deadline=performance.now()+45000;
+   while(performance.now()<deadline){
+    await new Promise(resolve=>requestAnimationFrame(resolve));frames++;
+    const actual=read();
+    if(actual&&Math.abs(actual.a.x-settled.a.x)>10)return {...actual,frames,seq};
+   }
+   return {failure:'No actual artwork movement during held remote gesture',frames,seq,actual:read()};
+  }finally{clearInterval(heartbeat);send('stop');}
+ },{room:state.roomId,x:main.x+80,y:main.y,settled});
+ assert.ok(!remote.failure,JSON.stringify(remote));
+ assert.ok(Math.abs((remote.b.x-remote.a.x)-(settled.b.x-settled.a.x))<2&&Math.abs((remote.b.y-remote.a.y)-(settled.b.y-settled.a.y))<2,'Remote preview preserves mini-card offset: '+JSON.stringify({settled,remote}));
+ await page.waitForFunction(({a,b})=>{
+  const p=id=>{const r=document.querySelector('img[data-game-card-id="'+id+'"]')?.getBoundingClientRect();return r?{x:r.x+r.width/2,y:r.y+r.height/2}:null;};
+  const main=p('carry-base'),mini=p('carry-mini');
+  return main&&mini&&Math.hypot(main.x-a.x,main.y-a.y)<2&&Math.hypot(mini.x-b.x,mini.y-b.y)<2;
+ },settled,{timeout:30000,polling:100});
+ console.log('PASS actual browser remote motion receiver renders inherited mini-card preview and exact stop recovery',JSON.stringify({frames:remote.frames,packets:remote.seq}));
 
 }catch(error){
  if(page){

@@ -2774,18 +2774,16 @@ body>.reader-backdrop{
  overflow:visible!important;
 }
 
-/* In the initial Eye view, the opponent's small Sword/Shield controls
-   establish the exact visual diameter for this session. The mount sets
-   --seneternal-control-size ONCE; every count badge inherits it and never
-   scales with camera zoom, card scale, or opponent grid transforms. */
+/* Merge, draw and stack badges retain their own fixed screen diameter;
+   never inherit camera, card, or opponent-grid scale. */
 .seneternal-stack-count{
  position:absolute;z-index:125;
- width:var(--seneternal-control-size,16px)!important;
- height:var(--seneternal-control-size,16px)!important;
- min-width:var(--seneternal-control-size,16px)!important;
- min-height:var(--seneternal-control-size,16px)!important;
- max-width:var(--seneternal-control-size,16px)!important;
- max-height:var(--seneternal-control-size,16px)!important;
+ width:var(--seneternal-medallion-size,40px)!important;
+ height:var(--seneternal-medallion-size,40px)!important;
+ min-width:var(--seneternal-medallion-size,40px)!important;
+ min-height:var(--seneternal-medallion-size,40px)!important;
+ max-width:var(--seneternal-medallion-size,40px)!important;
+ max-height:var(--seneternal-medallion-size,40px)!important;
  display:grid;place-items:center;transform:translate(-50%,-50%)!important;
  transform-origin:center center;flex:none;border:0!important;
  border-radius:50%;padding:0!important;overflow:visible;
@@ -2795,12 +2793,12 @@ body>.reader-backdrop{
 }
 .seneternal-stack-count svg{
  display:block;
- width:var(--seneternal-control-size,16px)!important;
- height:var(--seneternal-control-size,16px)!important;
- min-width:var(--seneternal-control-size,16px)!important;
- min-height:var(--seneternal-control-size,16px)!important;
- max-width:var(--seneternal-control-size,16px)!important;
- max-height:var(--seneternal-control-size,16px)!important;
+ width:var(--seneternal-medallion-size,40px)!important;
+ height:var(--seneternal-medallion-size,40px)!important;
+ min-width:var(--seneternal-medallion-size,40px)!important;
+ min-height:var(--seneternal-medallion-size,40px)!important;
+ max-width:var(--seneternal-medallion-size,40px)!important;
+ max-height:var(--seneternal-medallion-size,40px)!important;
  pointer-events:none;overflow:visible;
  filter:drop-shadow(0 1px 1px #0008);
 }
@@ -5365,13 +5363,13 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* All three medallions share a fixed screen-pixel silhouette, not a
    projected CSS layer or the size of the underlying 3D object. */
-.pixi-host>.seneternal-stack-count{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
-.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;object-fit:contain;pointer-events:none}
+.pixi-host>.seneternal-stack-count{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain;pointer-events:none}
 .pixi-host>.seneternal-zone-merge:disabled{pointer-events:none;cursor:default}
 
-/* Mirror the existing 28px stack controls in the angled tabletop surface. */
-.seneternal-camera-surface>.seneternal-stack-count{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
-.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;object-fit:contain;pointer-events:none}
+/* Mirror the fixed 40px stack controls in the angled tabletop surface. */
+.seneternal-camera-surface>.seneternal-stack-count{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain;pointer-events:none}
 
 /* A read-only upright companion to a rotated inspection. Both use exactly
    the same already-visible card side; only the primary has card actions. */
