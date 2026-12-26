@@ -36,15 +36,24 @@ try{
  if(await page.locator('.focus-current').getAttribute('aria-expanded')!=='true')await hit(page.locator('.focus-current'));
  await hit(page.locator('.seneternal-view-choice button[title="Me"]'));
  await page.waitForFunction(()=>{const h=document.querySelector('.pixi-host'),n=document.querySelector('[aria-label="Select all 2 cards in this stack"]');return h?.dataset.tableView==='self'&&n&&Math.abs(Number(n.dataset.medallionScale)-1)<.02&&document.querySelector('img[data-game-card-id="stack-top"]').getBoundingClientRect().width>45;},null,{timeout:120000,polling:200});
- const read=()=>page.evaluate(()=>{
+ const read=async()=>{const sample=await page.waitForFunction(()=>{
   const host=document.querySelector('.pixi-host'),size=host.getBoundingClientRect(),card=document.querySelector('img[data-game-card-id="stack-top"]')?.getBoundingClientRect();
   const selectors={stack:'[aria-label="Select all 2 cards in this stack"]',draw:'[data-draw-pile="deck"]',merge:'.seneternal-zone-merge[data-merge-seat="0"][data-merge-boundary="1"]'};
   const controls=Object.fromEntries(Object.entries(selectors).map(([key,selector])=>{
    const n=host.querySelector(selector),r=n?.getBoundingClientRect(),art=n?.firstElementChild?.getBoundingClientRect();if(!r||!art)return[key,null];
    const x=r.x+r.width/2,y=r.y+r.height/2;
    return[key,{x,y,w:r.width,h:r.height,artW:art.width,artH:art.height,scale:Number(n.dataset.medallionScale),hit:[[0,0],[0,-.3],[.3,0],[-.3,0],[0,.3]].some(([a,b])=>n.contains(document.elementFromPoint(x+a*r.width,y+b*r.height)))}];
-  }));return {controls,camera:host.dataset.cameraTransform,cardWidth:card?.width,view:host.dataset.tableView,native:host.dataset.nativePresented,width:size.width,height:size.height};
- });
+  }));
+  // Sample only one real browser frame with actual artwork reconciled
+  // to every target, including the native camera after its pose changes.
+  const data={controls,camera:host.dataset.cameraTransform,cardWidth:card?.width,view:host.dataset.tableView,native:host.dataset.nativePresented,width:size.width,height:size.height};
+  const ready=Object.values(controls).every(m=>{
+   if(!m||!Number.isFinite(m.scale))return false;
+   const expected=Math.round(Math.max(24,Math.min(Math.max(40,Math.min(220,Math.min(data.width,data.height)/3)),m.scale*40))*10)/10;
+   return Math.abs(m.w-expected)<.15&&Math.abs(m.h-expected)<.15&&Math.abs(m.artW-expected)<.15&&Math.abs(m.artH-expected)<.15;
+  });
+  return ready?data:null;
+ },null,{timeout:60000,polling:150});const data=await sample.jsonValue();await sample.dispose();return data;};
  const qualify=(data,label)=>{
   for(const [name,m] of Object.entries(data.controls)){assert.ok(m,label+' missing '+name);const computed=Math.round(Math.max(24,Math.min(Math.max(40,Math.min(220,Math.min(data.width,data.height)/3)),m.scale*40))*10)/10;assert.ok(Math.abs(m.w-computed)<.15&&Math.abs(m.h-m.w)<.15&&Math.abs(m.artW-m.w)<.15&&Math.abs(m.artH-m.h)<.15,label+' inconsistent '+name+': '+JSON.stringify(m));}
   const controls=Object.values(data.controls);assert.ok(controls.every((m,i)=>controls.slice(0,i).every(n=>Math.hypot(m.x-n.x,m.y-n.y)>=(m.w+n.w)/2-.2)),label+' overlapping controls');
@@ -100,7 +109,7 @@ try{
  await page.waitForFunction(prior=>JSON.stringify(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')).game.centerMerges??[])!==prior,beforeMerge,{timeout:60000,polling:100});
  console.log('PASS actual projected merge target updated zone topology');
 } catch(error){
- if(page){console.error('Medallion browser diagnostics',await page.evaluate(()=>({host:{...document.querySelector('.pixi-host')?.dataset},buttons:[...document.querySelectorAll('.seneternal-stack-count')].map(n=>({label:n.getAttribute('aria-label'),scale:n.dataset.medallionScale,rect:n.getBoundingClientRect().toJSON(),visible:getComputedStyle(n).visibility,art:n.firstElementChild?{box:n.firstElementChild.getBoundingClientRect().toJSON(),style:n.firstElementChild.getAttribute('style'),width:n.firstElementChild.getAttribute('width'),css:getComputedStyle(n.firstElementChild).width}:null})).slice(0,50),text:document.body.innerText.slice(0,600)})).catch(e=>String(e)));
+ if(page){console.error('Medallion browser diagnostics',JSON.stringify(await page.evaluate(()=>({host:{...document.querySelector('.pixi-host')?.dataset},buttons:[...document.querySelectorAll('.seneternal-stack-count')].map(n=>({label:n.getAttribute('aria-label'),scale:n.dataset.medallionScale,rect:n.getBoundingClientRect().toJSON(),visible:getComputedStyle(n).visibility,art:n.firstElementChild?{box:n.firstElementChild.getBoundingClientRect().toJSON(),style:n.firstElementChild.getAttribute('style'),width:n.firstElementChild.getAttribute('width'),css:getComputedStyle(n.firstElementChild).width}:null})).slice(0,50),text:document.body.innerText.slice(0,600)})).catch(e=>String(e))));
  await page.screenshot({path:'/tmp/seneternal-medallion-zoom-failure.png',timeout:15000}).catch(()=>{});}
  throw error;
 }finally{await browser?.close();vite.kill();}
