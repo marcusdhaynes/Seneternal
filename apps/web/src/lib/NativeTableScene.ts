@@ -3,6 +3,7 @@ import {Container,Rectangle,Sprite,type Application} from 'pixi.js';
 import {getTableFloor,getTableSolid,type TableProjection,type FloorSource,type CameraPoint} from './tableCameraProjection';
 import {buildNativeTableGeometry} from './tableSolidGeometry';
 import {readNativeMat,rememberNativeMat} from './nativeMatCache';
+import {drawerFaceCornerRadius} from './drawerBodyGeometry';
 const proceduralMatKeys=new WeakMap<Container,string>();
 export function setProceduralMatKey(node:Container,key:string){proceduralMatKeys.set(node,key);}
 export function getProceduralMatKey(node:Container){return proceduralMatKeys.get(node);}
@@ -48,10 +49,10 @@ function localQuad(r:Rectangle,z:number){
  return geometry([x,y,z,x+w,y,z,x+w,y+h,z,x,y,z,x+w,y+h,z,x,y+h,z],[0,1,1,1,1,0,0,1,1,0,0,0]);
 }
 function replaceGeometry(mesh:THREE.Mesh,g:THREE.BufferGeometry){mesh.geometry.dispose();mesh.geometry=g;}
-function roundedOutline(r:Rectangle,kind:NativeKind){
+function roundedOutline(r:Rectangle,kind:NativeKind,cornerRadius?:number){
  if(kind==='pull'){const {x,y,width:w,height:h}=r;return [[.03,.10],[.22,.10],[.49,.18],[.78,.22],[.89,.40],[.89,.60],[.78,.78],[.49,.82],[.22,.90],[.03,.90]].map(([u,v])=>({x:x+u*w,y:y+v*h}));}
  if(kind==='coin')return Array.from({length:48},(_,i)=>({x:r.x+r.width/2+Math.cos(i*Math.PI/24)*r.width/2,y:r.y+r.height/2+Math.sin(i*Math.PI/24)*r.height/2}));
- const radius=Math.min(r.width/2,r.height/2,kind==='card'?6:kind==='mat'?8:kind==='book'?4:kind==='deckbox'?7:5);
+ const radius=Math.min(r.width/2,r.height/2,cornerRadius??(kind==='card'?6:kind==='mat'?8:kind==='book'?4:kind==='deckbox'?7:5));
  const points:CameraPoint[]=[];
  for(let k=0;k<4;k++){
   const cx=k===0||k===3?r.x+r.width-radius:r.x+radius,cy=k<2?r.y+r.height-radius:r.y+radius;
@@ -59,8 +60,8 @@ function roundedOutline(r:Rectangle,kind:NativeKind){
  }
  return points;
 }
-function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number,layers=1,mirror=false){
- const pts=roundedOutline(r,kind).map(p=>mirror?{x:r.x+r.width-(p.x-r.x),y:p.y}:p),p:number[]=[],uv:number[]=[],colors:number[]=[];
+function physicalSides(r:Rectangle,kind:NativeKind,base:number,depth:number,layers=1,mirror=false,cornerRadius?:number){
+ const pts=roundedOutline(r,kind,cornerRadius).map(p=>mirror?{x:r.x+r.width-(p.x-r.x),y:p.y}:p),p:number[]=[],uv:number[]=[],colors:number[]=[];
  let run=0;const lengths=pts.map((a,i)=>Math.hypot(pts[(i+1)%pts.length].x-a.x,pts[(i+1)%pts.length].y-a.y));
  const total=Math.max(1,lengths.reduce((a,b)=>a+b,0));
  for(let i=0;i<pts.length;i++){
@@ -131,7 +132,8 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
  let initialized=false,presented=false;
  const footprintFor=(a:NativeAsset,frame:Rectangle)=>a.footprint??new Rectangle(frame.x+2,frame.y+2,Math.max(1,frame.width-4),Math.max(1,frame.height-4));
  const mirrorPull=(a:NativeAsset)=>a.kind==='pull'&&(a.node.children[0]?.scale.x??1)<0;
- const shapeFor=(a:NativeAsset,r:Rectangle)=>[a.depth,a.layers??1,r.x,r.y,r.width,r.height,mirrorPull(a)].join('|');
+ const cornerRadius=(a:NativeAsset)=>a.kind==='drawer'?drawerFaceCornerRadius(a.node.scale.x):undefined;
+ const shapeFor=(a:NativeAsset,r:Rectangle)=>[a.depth,a.layers??1,r.x,r.y,r.width,r.height,mirrorPull(a),cornerRadius(a)].join('|');
  const makeSurface=(name:string,parent:THREE.Group,color=0xffffff)=>{
   const m=new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,toneMapped:false}));
   m.name=name;m.frustumCulled=false;parent.add(m);return m;
@@ -254,7 +256,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const map=texture(output);
   const face=new THREE.Mesh(localQuad(frame,a.depth),new THREE.MeshBasicMaterial({map,transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false,depthWrite:true}));
   const footprint=footprintFor(a,frame);
-  const side=new THREE.Mesh(physicalSides(footprint,a.kind,0,a.depth,a.layers,mirrorPull(a)),new THREE.MeshBasicMaterial({color:sideColor(output,a.kind),map:a.kind==='card'?texture(paper,true):null,vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
+  const side=new THREE.Mesh(physicalSides(footprint,a.kind,0,a.depth,a.layers,mirrorPull(a),cornerRadius(a)),new THREE.MeshBasicMaterial({color:sideColor(output,a.kind),map:a.kind==='card'?texture(paper,true):null,vertexColors:true,side:THREE.DoubleSide,toneMapped:false}));
   side.visible=a.depth>0;
   const art=new THREE.Mesh(localQuad(new Rectangle(-31,-44,62,88),a.depth+.035),new THREE.MeshBasicMaterial({transparent:true,alphaTest:.015,side:THREE.DoubleSide,toneMapped:false}));
   art.visible=false;const group=new THREE.Group();group.name=a.kind+':'+a.key;group.matrixAutoUpdate=false;group.add(side,face,art);objects.add(group);
@@ -312,7 +314,7 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    }
    if(!r){missing++;missingKeys.push(a.key);continue;}
    const footprint=footprintFor(a,r.frame),shape=shapeFor(a,footprint);
-   if(r.shape!==shape){replaceGeometry(r.face,localQuad(r.frame,a.depth));replaceGeometry(r.side,physicalSides(footprint,a.kind,0,a.depth,a.layers,mirrorPull(a)));replaceGeometry(r.art,localQuad(new Rectangle(-31,-44,62,88),a.depth+.035));r.side.visible=a.depth>0;r.shape=shape;}
+   if(r.shape!==shape){replaceGeometry(r.face,localQuad(r.frame,a.depth));replaceGeometry(r.side,physicalSides(footprint,a.kind,0,a.depth,a.layers,mirrorPull(a),cornerRadius(a)));replaceGeometry(r.art,localQuad(new Rectangle(-31,-44,62,88),a.depth+.035));r.side.visible=a.depth>0;r.shape=shape;}
    const p=a.node.toGlobal({x:0,y:0}),x=a.node.toGlobal({x:1,y:0}),y=a.node.toGlobal({x:0,y:1});
    const ax=(x.x-p.x)*sx,ay=(x.y-p.y)*sy,bx=(y.x-p.x)*sx,by=(y.y-p.y)*sy,z=Math.sqrt(Math.max(1e-12,Math.hypot(ax,ay)*Math.hypot(bx,by)));
    r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,a.base*z,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;

@@ -62,4 +62,76 @@ try{
  assert.ok(Math.hypot(hover[0].x-hover[1].x,hover[0].y-hover[1].y)>10,'Hover follows moving die');
  console.log('PASS actual locked-perspective dice hover overlay remains centered across motion',JSON.stringify(hover));
 
+ // Use the real static Three die and production CSS. Prove painted pixels
+ // on the same exact region with/without hover; then mount actual popup
+ // classes WITHOUT another render call, reproducing a stale hover frame.
+ const probe=await page.evaluate(async()=>{
+   // The lightweight controls fixture otherwise loads only its own CSS.
+   await import('/src/styles.css');
+   document.body.replaceChildren();document.body.style.margin='0';
+   const host=document.createElement('div');host.className='pixi-host';
+   Object.assign(host.style,{position:'absolute',left:'110px',top:'55px',width:'850px',height:'620px'});
+   document.body.append(host);Object.assign(host.dataset,{tableView:'versus',lockedBattle:'true'});
+   const canvas=document.createElement('canvas');host.append(canvas);
+   const {createStaticDice3D}=await import('/src/lib/Dice3DStatic.ts');
+   const {setTableProjection,makeLockedBattleProjection}=await import('/src/lib/tableCameraProjection.ts');
+   setTableProjection(host,makeLockedBattleProjection(850,620,true));
+   const p={destroyed:false,visible:true,parent:null,children:[],toGlobal(at){return {x:550+at.x,y:340+at.y};}};
+   const renderer=createStaticDice3D(host,canvas,()=>({width:850,height:620}));
+   renderer.setEntries([{id:'popup-probe-d6',piece:p,sides:6,source:true,quantity:1}]);
+   renderer.setEmphasis('popup-probe-d6',true);
+   const preview=document.querySelector('.seneternal-dice-hover-top-layer');
+   const bounds=preview.getBoundingClientRect(),x=Math.round(bounds.left+bounds.width/2),y=Math.round(bounds.top+bounds.height/2);
+   const paper=document.createElement('div');Object.assign(paper.style,{position:'fixed',left:x-50+'px',top:y-50+'px',width:'100px',height:'100px',zIndex:'87',background:'#3d8f59'});
+   host.appendChild(paper);
+   window.__popupDiceProbe={host,renderer,setTableProjection,x,y,preview};
+   return {x,y,bounds:bounds.toJSON(),parent:preview.parentElement.className,host:preview.parentElement.parentElement===host,computed:getComputedStyle(preview).transform};
+ });
+ assert.equal(probe.parent,'seneternal-dice-hover-stage');
+ assert.equal(probe.host,true,'Hover canvas must remain in the isolated table, not body');
+ assert.equal(probe.computed,'none','Hover canvas must not inherit the table perspective');
+ const clip={x:probe.x-30,y:probe.y-30,width:60,height:60};
+ const capture=async()=> (await page.screenshot({clip,animations:'disabled'})).toString('base64');
+ const difference=async(a,b)=>page.evaluate(async({a,b})=>{
+   const decode=async data=>{const n=new Image();n.src='data:image/png;base64,'+data;await n.decode();const c=document.createElement('canvas');c.width=n.width;c.height=n.height;const ctx=c.getContext('2d');ctx.drawImage(n,0,0);return ctx.getImageData(0,0,c.width,c.height).data;};
+   const [x,y]=await Promise.all([decode(a),decode(b)]);let changed=0;
+   for(let i=0;i<x.length;i+=4)if(Math.abs(x[i]-y[i])+Math.abs(x[i+1]-y[i+1])+Math.abs(x[i+2]-y[i+2])>24)changed++;
+   return changed;
+ },{a,b});
+ const withoutHover=async()=>{const style=await page.addStyleTag({content:'.seneternal-dice-hover-stage{display:none!important}'});try{return await capture();}finally{await style.evaluate(n=>n.remove());}};
+ const hoverPixels=await difference(await capture(),await withoutHover());
+ assert.ok(hoverPixels>=30,'Actual enlarged die must visibly overlay the tabletop/card artwork: '+hoverPixels);
+ const resultsUI=[];
+ for(const [name,className,role,body] of [
+   ['hold zoom','seneternal-full-card-peek','dialog',false],
+   ['book/settings','reader-backdrop','dialog',true],
+   ['generic dialog','fixture-generic-popup','dialog',false],
+   ['gold size popup','seneternal-gold-size-popover','',false],
+   ['open player menu','player-hub is-open','',false],
+   ['ordinary screen control','fixture-screen-control','',false]
+ ]){
+   const evidence=await page.evaluate(({className,role,body,name})=>{
+     const {host,x,y,preview}=window.__popupDiceProbe;
+     const popup=document.createElement('div');popup.className=className;
+     if(role)popup.setAttribute('role',role);
+     Object.assign(popup.style,{position:'fixed',inset:'auto',left:x-50+'px',top:y-50+'px',width:'100px',height:'100px',
+       zIndex:name==='ordinary screen control'?'110':'100',background:'#7d2a91',pointerEvents:'auto',padding:'0',display:'grid',placeItems:'center',transform:'none',transition:'none',border:'0'});
+     const button=document.createElement('button');button.textContent='Foreground';Object.assign(button.style,{width:'100px',height:'100px',border:'0',background:'#7d2a91',color:'white'});
+     popup.appendChild(button);(body?document.body:host).appendChild(popup);
+     window.__popupDiceProbe.popup=popup;
+     return {clickable:document.elementFromPoint(x,y)===button,hidden:getComputedStyle(preview.parentElement).display==='none',hit:document.elementFromPoint(x,y)?.className??null,rect:button.getBoundingClientRect().toJSON()};
+   },{name,className,role,body});
+   assert.equal(evidence.clickable,true,name+' must win pointer hit testing: '+JSON.stringify(evidence));
+   if(name!=='ordinary screen control')assert.equal(evidence.hidden,true,name+' must suppress an already rendered hover without another Three frame');
+   else assert.equal(evidence.hidden,false,'An ordinary higher-z control uses structural ordering, not blanket hover suppression');
+   const obscured=await difference(await capture(),await withoutHover());
+   assert.equal(obscured,0,name+' must not contain any altered pixels from the hovering die');
+   resultsUI.push({name,changed:obscured,...evidence});
+   await page.evaluate(()=>{window.__popupDiceProbe.popup.remove();});
+ }
+ const resumed=await difference(await capture(),await withoutHover());
+ assert.ok(resumed>=30,'Hover preview must resume normally after closing popups');
+ console.log('PASS real WebGL hover above card art and below all foreground popup pixels/hit targets',JSON.stringify({hoverPixels,resumed,resultsUI}));
+ await page.evaluate(()=>{const {renderer,host,setTableProjection}=window.__popupDiceProbe;renderer.destroy();setTableProjection(host,null);delete window.__popupDiceProbe;});
+
 }finally{await browser?.close();vite.kill();}

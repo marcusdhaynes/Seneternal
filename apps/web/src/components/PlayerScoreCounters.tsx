@@ -1,7 +1,7 @@
 import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
 import {readScoreControlFrame} from '../lib/ScoreOrbScene';
-import {isScoreHomeDrop} from '../lib/scoreOrbDimensions';
+import {isScoreHomeDrop,clampBattleScorePosition} from '../lib/scoreOrbDimensions';
 import {TCG_MAT_HEIGHT,clampOverheadScorePosition,turnOrbCanClick,turnOrbStatus,type GameState,type PlayerScore,type ScorePositionView} from '@seneternal/core';
 
 type Point={x:number;y:number};
@@ -12,7 +12,7 @@ type Props={view:ScorePositionView;state:GameState;seat:number;readonly:boolean;
 export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-23};
 export function scoreLocalPosition(score:PlayerScore|undefined,view:ScorePositionView):Point{
  const x=(view==='overhead'?score?.overheadX:score?.x)??SCORE_ANCHOR.x,y=(view==='overhead'?score?.overheadY:score?.y)??SCORE_ANCHOR.y;
- return view==='overhead'?clampOverheadScorePosition({x,y}):{x,y};
+ return view==='overhead'?clampOverheadScorePosition({x,y}):clampBattleScorePosition({x,y},TCG_MAT_HEIGHT);
 }
 // The home magnet engages while dragging and persists on release.
 export default function PlayerScoreCounters(props:Props){

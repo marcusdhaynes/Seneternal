@@ -86,7 +86,39 @@ export function createStaticDice3D(
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
   let lastRenderedCamera:THREE.Camera=camera;
   const nativeScene=createNativeTableScene(host,scene);
-  const scoreOrbs=createScoreOrbScene(host,scene);
+  // Composite the small score-only pass above DOM fallback art and deck
+  // medallions. No DOM art is removed, and transparent glass now shows the
+  // actual card underneath. This never redraws the expensive world scene.
+  let scoreRenderer:THREE.WebGLRenderer|null=null;
+  try{
+    scoreRenderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power',premultipliedAlpha:false});
+    scoreRenderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));scoreRenderer.setClearColor(0,0);
+    scoreRenderer.domElement.className='seneternal-score-foreground';
+    scoreRenderer.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:181;display:block';
+    host.appendChild(scoreRenderer.domElement);
+  }catch{
+    // A device at its WebGL context limit keeps a functional native table
+    // and physically rendered scores, even without the separate overlay.
+    scoreRenderer?.dispose();scoreRenderer?.domElement.remove();scoreRenderer=null;
+  }
+  const scoreScene=new THREE.Scene();installDiceLighting(scoreScene);
+  const scoreOrbs=createScoreOrbScene(host,scoreRenderer?scoreScene:scene);
+  const scoreWall=scoreRenderer?createBattleStoneWall(scoreScene,true):null;
+  let scoreContextAvailable=!!scoreRenderer,lastScoreFrame='';
+  host.dataset.scoreForeground=scoreContextAvailable?'active':'fallback';
+  const onScoreContextLost=(event:Event)=>{
+    event.preventDefault();scoreContextAvailable=false;scoreOrbs.attachToScene(scene);
+    if(scoreRenderer)scoreRenderer.domElement.style.visibility='hidden';
+    host.dataset.scoreForeground='fallback';lastScoreFrame='';sync(true);
+  };
+  const onScoreContextRestored=()=>{
+    scoreContextAvailable=true;scoreOrbs.attachToScene(scoreScene);
+    if(scoreRenderer)scoreRenderer.domElement.style.visibility='';
+    host.dataset.scoreForeground='active';lastScoreFrame='';sync(true);
+  };
+  scoreRenderer?.domElement.addEventListener('webglcontextlost',onScoreContextLost);
+  scoreRenderer?.domElement.addEventListener('webglcontextrestored',onScoreContextRestored);
+
   const battleWall=createBattleStoneWall(scene);
   const unregisterFlightStage=registerNativeFlightStage(host,scene);
   const shadowCanvas=document.createElement('canvas');
@@ -136,19 +168,18 @@ export function createStaticDice3D(
     material.map?.dispose();material.dispose();
   };
 
-  // The tabletop's Three canvas is confined beneath the HTML interface.
-  // Hovered dice therefore need an independent, pointer-transparent renderer
-  // appended to body. It reuses the actual die geometry/face textures and
-  // quaternion, but copies materials to remove the drawer clip plane.
-  // Unlike raising a z-index inside .pixi-host, this cannot be occluded by
-  // another stacking context (cards, drawers, modals or radial previews).
+  // Hovered dice reuse the actual geometry, face textures and quaternion
+  // with clipping disabled. Their independent screen-space renderer lives
+  // INSIDE the table's isolated stacking context, above physical artwork
+  // but below controls, hands and foreground dialogs. Never portal dice to
+  // body: an idle hover frame would outrank a newly opened popup.
   type HoverTarget={
     visual:DieVisual;entry:StaticDiePlacement;
     x:number;y:number;scale:number;altitude:number;
   };
   let hoverStage:{
     renderer:THREE.WebGLRenderer;scene:THREE.Scene;
-    camera:THREE.OrthographicCamera;
+    overlay:HTMLDivElement;camera:THREE.OrthographicCamera;
     mesh:THREE.Group|null;from:THREE.Group|null;
   }|null=null;
   const releaseHoverMesh=()=>{
@@ -181,22 +212,30 @@ export function createStaticDice3D(
     topRenderer.domElement.className='seneternal-dice-hover-top-layer';
     topRenderer.domElement.style.cssText=[
       'position:fixed','left:0','top:0','width:128px','height:128px',
-      'z-index:2147483647','pointer-events:none','user-select:none',
+      'pointer-events:none','user-select:none',
       'display:none','filter:drop-shadow(0 8px 12px #000d)'
     ].join(';');
-    document.body.appendChild(topRenderer.domElement);
+    // Nest the fixed-size canvas in a div; camera compositors intentionally
+    // transform direct tabletop canvases but never this screen-space layer.
+    const overlay=document.createElement('div');
+    overlay.className='seneternal-dice-hover-stage';
+    overlay.setAttribute('aria-hidden','true');
+    overlay.appendChild(topRenderer.domElement);host.appendChild(overlay);
     const topScene=new THREE.Scene();
     installDiceLighting(topScene);
     const topCamera=new THREE.OrthographicCamera(-64,64,64,-64,.1,1800);
     topCamera.position.set(0,0,1100);
     topCamera.lookAt(0,0,0);
-    hoverStage={renderer:topRenderer,scene:topScene,camera:topCamera,
+    hoverStage={renderer:topRenderer,scene:topScene,overlay,camera:topCamera,
       mesh:null,from:null};
     return hoverStage;
   };
   const drawHoverPreview=(target:HoverTarget|null,renderCamera:THREE.Camera)=>{
     if(!target){hideHoverPreview();return;}
     const stage=getHoverStage();
+    // CSS also suppresses an already painted canvas immediately when any
+    // foreground popup opens (including while the table renderer is idle).
+    if(getComputedStyle(stage.overlay).display==='none'){hideHoverPreview();return;}
     if(stage.from!==target.visual.group||!stage.mesh){
       releaseHoverMesh();
       const copied=target.visual.group.clone(true);
@@ -249,7 +288,7 @@ export function createStaticDice3D(
     if(!Number.isFinite(center.x)||!Number.isFinite(center.y)){hideHoverPreview();return;}
     const ox=center.x-diameter/2,oy=center.y-diameter/2;
     element.style.left=ox+'px';element.style.top=oy+'px';
-    // Body-level hover artwork must not paint through the private hand.
+    // Preserve the private hand's existing precise clipping as well.
     const bounds=[...host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging),.seneternal-held-drag-ghost')].map(n=>n.getBoundingClientRect()).map(b=>({x:Math.max(0,b.left-ox),y:Math.max(0,b.top-oy),r:Math.min(diameter,b.right-ox),b:Math.min(diameter,b.bottom-oy)})).filter(b=>b.r>b.x&&b.b>b.y);
     // Clip the union of card bounds (including overlapping fan cards).
     if(bounds.length){
@@ -272,7 +311,7 @@ export function createStaticDice3D(
     if(!hoverStage)return;
     hoverStage.renderer.dispose();
     hoverStage.renderer.forceContextLoss();
-    hoverStage.renderer.domElement.remove();
+    hoverStage.overlay.remove();
     hoverStage=null;
   };
 
@@ -435,7 +474,7 @@ export function createStaticDice3D(
     if(rect.width<=0||rect.height<=0)return;
     if(Math.abs(rect.width-w)>.2||Math.abs(rect.height-h)>.2){
       w=rect.width;h=rect.height;
-      renderer.setSize(w,h,false);
+      renderer.setSize(w,h,false);scoreRenderer?.setSize(w,h,false);lastScoreFrame='';
       camera.left=-w/2;camera.right=w/2;
       camera.top=h/2;camera.bottom=-h/2;
       camera.position.set(w/2,h/2,1100);camera.lookAt(w/2,h/2,0);
@@ -447,9 +486,8 @@ export function createStaticDice3D(
     const logical=pixiSize();
     const transform=diceToCssTransform(w,h,logical.width,logical.height);
     const xScale=transform.x,yScale=transform.y;
-    // A reader/dialog is a solid foreground surface. Never promote a die
-    // underneath it to the body-level hover stage, even if Pixi still has
-    // that die's pointer emphasis from a previous frame.
+    // Avoid rendering a hover preview while the reader is foregrounded;
+    // CSS also suppresses all other popups and stale hover frames.
     const foregroundDialogOpen=!!document.querySelector('.reader-backdrop');
     const projection=activeTableProjection(canvas);
     let hoverTarget:HoverTarget|null=null;
@@ -577,9 +615,16 @@ export function createStaticDice3D(
     const scoreFrame=scoreOrbs.sync(w,h);
     const wallY=Number(host.dataset.battleWallY);
     const wallVisible=!!projection&&host.dataset.lockedBattle==='true'&&Number.isFinite(wallY);
-    battleWall.sync(w,h,wallY,wallVisible,host.dataset.tableView==='versus',Number(host.dataset.battleWallZoom)||1,host.dataset.battleWallX===undefined?w/2:Number(host.dataset.battleWallX));
+    const wallArgs=[w,h,wallY,wallVisible,host.dataset.tableView==='versus',Number(host.dataset.battleWallZoom)||1,host.dataset.battleWallX===undefined?w/2:Number(host.dataset.battleWallX)] as const;
+    battleWall.sync(...wallArgs);scoreWall?.sync(...wallArgs);
     if(!wallVisible){delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;}
-    const publishScoreFrame=()=>{host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';};
+    const drawScores=(view:THREE.Camera)=>{
+      view.updateMatrixWorld(true);
+      const key=[scoreFrame,...wallArgs,...view.matrixWorldInverse.elements,...view.projectionMatrix.elements].join('|');
+      if(key!==lastScoreFrame){scoreOrbs.orient(view,h);if(scoreContextAvailable)scoreRenderer?.render(scoreScene,view);lastScoreFrame=key;scoreOrbs.publishControls(view,w,h);}
+      host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';
+    };
+    const renderWorld=(view:THREE.Camera)=>{if(!scoreContextAvailable)scoreOrbs.orient(view,h);renderer.render(scene,view);drawScores(view);};
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
     let renderedCamera:THREE.Camera=camera;
     if(projection){
@@ -603,10 +648,10 @@ export function createStaticDice3D(
       if(host.dataset.lockedBattle==='true'){
         const solidBattle=host.dataset.tableView==='versus';
         if(solidBattle)nativeScene.sync(projection,true);else nativeScene.clear();
-        scoreOrbs.orient(perspectiveCamera,h);
+
         renderer.domElement.dataset.cameraSpace='battle-perspective';
         delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
-        renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);
+        renderWorld(perspectiveCamera);
         const wallFrame=battleWall.frame(w,h,perspectiveCamera);
         if(wallFrame){host.dataset.battleWallFrame=JSON.stringify(wallFrame);host.dataset.battleWallPresented='true';}
         lastRenderedCamera=perspectiveCamera;drawHoverPreview(hoverTarget,perspectiveCamera);renderedRevision=entriesRevision;return;
@@ -614,8 +659,8 @@ export function createStaticDice3D(
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){renderedCamera=perspectiveCamera;scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
-      else if(!nativeStartupPending){scoreOrbs.orient(camera,h);renderer.render(scene,camera);publishScoreFrame();}
+      if(ready){renderedCamera=perspectiveCamera;renderer.domElement.dataset.tableLegs='6';renderWorld(perspectiveCamera);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
+      else if(!nativeStartupPending){renderWorld(camera);}
     }else{
       // A static drawer should not repaint the full high-DPI WebGL buffer
       // on every Pixi tick. Include transforms, clipping and opacity so
@@ -623,7 +668,7 @@ export function createStaticDice3D(
       const flatFrame=JSON.stringify([w,h,entriesRevision,scoreFrame,...visuals.map(v=>[v.group.visible,v.group.position.toArray(),v.group.quaternion.toArray(),v.group.scale.toArray(),v.shadow.visible,(v.shadow.material as THREE.MeshBasicMaterial).opacity,v.caption?.position.toArray(),v.caption?.rotation.z,v.caption?.visible,v.revealPlane?.normal.toArray(),v.revealPlane?.constant])]);
       if(!nativeStartupPending&&(force||lastFlatFrame!==flatFrame)){
         if(lastFlatFrame===null)nativeScene.clear();
-        scoreOrbs.orient(camera,h);renderer.render(scene,camera);publishScoreFrame();lastFlatFrame=flatFrame;
+        renderWorld(camera);lastFlatFrame=flatFrame;
       }
       // Publish overhead readiness only after the orthographic frame.
       delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
@@ -639,7 +684,10 @@ export function createStaticDice3D(
     host.removeEventListener('seneternal-camera-exit',onCameraExit);
     host.removeEventListener('seneternal-camera-update',onCameraExit);
     stopped=true;staticInspection.delete(host);destroyHoverPreview();clear();shadowTexture.dispose();
-    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;battleWall.destroy();scoreOrbs.destroy();nativeScene.destroy();
+    unregisterFlightStage();delete host.dataset.scoreOrbsPresented;delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;battleWall.destroy();scoreWall?.destroy();scoreOrbs.destroy();nativeScene.destroy();
+    scoreRenderer?.domElement.removeEventListener('webglcontextlost',onScoreContextLost);
+    scoreRenderer?.domElement.removeEventListener('webglcontextrestored',onScoreContextRestored);
+    scoreRenderer?.dispose();scoreRenderer?.forceContextLoss();scoreRenderer?.domElement.remove();delete host.dataset.scoreForeground;
     renderer.dispose();renderer.forceContextLoss();
     renderer.domElement.remove();
   };

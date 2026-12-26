@@ -84,6 +84,12 @@ jobs:
       - name: Verify physical object support in native camera
         if: matrix.suite == 'camera'
         run: node --experimental-strip-types tools/native-layer-browser-smoke.mjs
+      - name: Verify drawer face and backing footprint against real textures
+        if: matrix.suite == 'camera'
+        run: node tools/drawer-body-browser-smoke.mjs
+      - name: Verify proportional deck control scaling and pointer interactions
+        if: matrix.suite == 'camera'
+        run: node --experimental-strip-types tools/medallion-zoom-browser-smoke.mjs
       - name: Verify active-game removal and recipient invitation notifications
         if: matrix.suite == 'deck'
         run: node tools/account-lifecycle-browser-smoke.mjs

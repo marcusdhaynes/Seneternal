@@ -1,5 +1,5 @@
 import {SelectionPresentation} from '../lib/selectionPresentation';
-import {TABLE_MEDALLION_DIAMETER,TableMedallionLayout} from '../lib/tableMedallionLayout';
+import {TABLE_MEDALLION_DIAMETER,TableMedallionLayout,tableMedallionDiameter,projectedMedallionScale} from '../lib/tableMedallionLayout';
 import {physicalFlick} from '../lib/flightContainment';
 import {projectTablePoint3D,cardAttachedProjection} from '../lib/tableCameraProjection';
 import {nativeObjectSupport} from '../lib/nativeObjectSupport';
@@ -15,7 +15,6 @@ import LinkedTableDocks from './LinkedTableDocks';
 import {clampOverheadScorePosition,type ScorePositionView} from '@seneternal/core';
 import PlayerScoreCounters,{scoreLocalPosition} from './PlayerScoreCounters';
 import {setScoreOrbSource} from '../lib/ScoreOrbScene';
-import {scoreCardMask,scoreOcclusionFrame} from '../lib/scoreCardOcclusion';
 import {fitScoreBattlefield,battleBaseScale,boundDuelCamera} from '../lib/battlefieldScoreFit';
 import CoinColorPicker from './CoinColorPicker';
 import {Application,Assets,Circle,Container,Graphics,Matrix,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
@@ -35,6 +34,7 @@ import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../l
 import {planHandFlight,sampleHandFlight,handFlightTransform,advanceHandFlightClock,type HandFlightPose,type HandFlightTrack} from '../lib/heldHandFlight';
 import {makeCoin,coinHighlight,type CoinAppearance} from './CoinArt';
 import {bestCardImage} from '../lib/tcgCatalog';
+import {drawerFaceFootprint} from '../lib/drawerBodyGeometry';
 import {createDrawerBody,createDrawerPull,DRAWER_PULL_WIDTH,DRAWER_PULL_HEIGHT,DRAWER_PULL_ROOT,drawerPalette} from './RealisticSideDrawer';
 import {physicalControlTexture,physicalControlImage} from './PhysicalPlaymatControl';
 import {EngravedMedallions,type EngravedSymbol} from './EngravedMedallions';
@@ -152,7 +152,7 @@ import {DECKBOX_HOLD_MS,DECKBOX_DRAG_SLOP,DECKBOX_RETURN_HOLD_MS,deckboxReturnRe
 import {bookScaleFrame,BOOK_SCALE_DURATION_MS} from '../lib/bookScaleMotion';
 import {slideDrag,bookAgainstDie,dieAgainstBook,dieAgainstDie,overlapsDragObstacle,coinContactRadius,drawerCoinScale,leavingCoinSource,dieContactRadius,softWallDrag,type SoftWallContact,type DragObstacle} from '../lib/dragCollision';
 import {duelDragPressure,duelThrowWall} from '../lib/duelThrowWall';
-import {DUEL_WALL_DEPTH} from '../lib/scoreOrbDimensions';
+import {DUEL_WALL_DEPTH,clampBattleScorePosition} from '../lib/scoreOrbDimensions';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,completeMatFocusClick,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
 import {turnOrbStatus,tabletopDragPositions,cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,oneOnOneMatchupLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
@@ -3771,18 +3771,32 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       button.addEventListener('click',e=>{e.stopPropagation();if(spec.editable&&heldPointer.current===null&&!drag.current&&!handGesture.current&&(e.detail===0||performance.now()-hoverStarted>=mergeHoverMs))spec.activate();});
       mount.current?.appendChild(button);mergeButtons.push({piece,button});
     }
-    // One anchor-projection path, one screen-space diameter, all views.
+    // One anchor-projection path, proportional physical scale, all views.
     const medallionLayout=new TableMedallionLayout();
-    const positionMedallion=(button:HTMLButtonElement,p:Point,sx:number,sy:number,z=0)=>{
+    const medallionBasisMatrix=new Matrix();
+    const positionMedallion=(button:HTMLButtonElement,p:Point,sx:number,sy:number,z=0,basisSource?:Container)=>{
       const host=mount.current;if(!host)return;
       if(button.parentElement!==host)host.appendChild(button);
       const projection=activeTableProjection(host);
       if(projection){const m=projection.matrix3D;if(m[3]*p.x*sx+m[7]*p.y*sy+m[11]*z+m[15]<=.001){button.style.visibility='hidden';return;}}
       const projected=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,z):{x:p.x*sx,y:p.y*sy};
       if(!Number.isFinite(projected.x+projected.y)){button.style.visibility='hidden';return;}
-      const at=medallionLayout.place(projected);
+      const basis=basisSource?.getGlobalTransform(medallionBasisMatrix);
+      const physicalScale=projectedMedallionScale(projection,{x:p.x*sx,y:p.y*sy},z,basis?[basis.a*sx,basis.b*sy,basis.c*sx,basis.d*sy]:[sx,0,0,sy]);
+      // Retain the approved 40px at each ordinary fitted view (whole
+      // table, self mat, or opponent matchup), then scale in proportion
+      // to actual camera/card magnification around that view. In 3D use
+      // the lens' reference distance, not the current moved camera depth.
+      const fit=Math.min(host.clientWidth/(TABLE_VIEW_RADIUS*2),host.clientHeight/(TABLE_VIEW_RADIUS*2));
+      const view=viewRef.current.kind;
+      const base=view==='self'?fit*Math.max(MIN_TABLE_ZOOM,battleMinZoom.current):isBattleView(view)?battleBaseScale(host.clientHeight,TCG_MAT_HEIGHT):fit;
+      const scale=physicalScale/Math.max(.001,base*(projection?.pose.zoom??1)*Math.sqrt(sx*sy));
+      const size=tableMedallionDiameter(scale,host.clientWidth,host.clientHeight);
+      const measured=scale.toFixed(5);if(button.dataset.medallionScale!==measured)button.dataset.medallionScale=measured;
+      const at=medallionLayout.place(projected,size);
       if(button.style.visibility!=='visible')button.style.visibility='visible';if(button.style.left!==at.x+'px')button.style.left=at.x+'px';if(button.style.top!==at.y+'px')button.style.top=at.y+'px';
-      const diameter=TABLE_MEDALLION_DIAMETER+'px';
+      const diameter=size+'px';
+      if(button.style.getPropertyValue('--seneternal-medallion-size')!==diameter)button.style.setProperty('--seneternal-medallion-size',diameter);
       if(button.style.getPropertyValue('--seneternal-control-size')!==diameter)button.style.setProperty('--seneternal-control-size',diameter);
       for(const key of ['width','height','min-width','min-height','max-width','max-height'])if(button.style.getPropertyValue(key)!==diameter||button.style.getPropertyPriority(key)!=='important')button.style.setProperty(key,diameter,'important');
     };
@@ -4036,8 +4050,6 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     // Builder. Third-party card art often disallows WebGL/CORS texture uploads
     // even while rendering perfectly in an ordinary HTML image.
     const artLayers:{piece:Container;img:HTMLImageElement}[]=[];
-    const artAffine=new Map<HTMLImageElement,readonly [number,number,number,number,number,number]>();
-    const artMaskKeys=new WeakMap<HTMLImageElement,string>();
     const visibleArtworkIds=new Set<string>();
     const imagesRoot=mount.current;
     const loadProgressiveCardArt=(img:HTMLImageElement,original:string,preferred:string)=>{
@@ -4090,8 +4102,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         // regardless of how many pixels the full-resolution image samples.
         const affine=[aa/sharp,bb/sharp,cc/sharp,dd/sharp,tx,ty] as const;
         const transform='matrix('+affine.join(',')+')';
-        if(img.style.transform!==transform){img.style.transform=transform;artAffine.set(img,affine);}
-        else if(!artAffine.has(img))artAffine.set(img,affine);
+        if(img.style.transform!==transform)img.style.transform=transform;
       }
     };
     const syncDrawButtons=(sx:number,sy:number)=>{
@@ -4110,7 +4121,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const p=piece.toGlobal(new Point(0,0));let height=0;
         if(native)for(let x=Math.floor(p.x/2)-1;x<=Math.floor(p.x/2)+1;x++)for(let y=Math.floor(p.y/2)-1;y<=Math.floor(p.y/2)+1;y++)
           for(const q of heights.get(x+':'+y)??[])if(Math.hypot(q.x-p.x,q.y-p.y)<2)height=Math.max(height,q.z);
-        positionMedallion(button,p,sx,sy,native?height+.5:0);
+        positionMedallion(button,p,sx,sy,native?height+.5:0,piece.parent??undefined);
       }
       // Give actual input targets first choice of their original anchors.
       // Read-only opponent decorations must never push our clickable pile
@@ -4118,12 +4129,12 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       const syncMerge=(piece:Container,button:HTMLButtonElement)=>{
         if(piece.destroyed||!piece.parent||!button.isConnected)return;
         const p=piece.toGlobal(new Point(0,0)),edge=piece.parent.toGlobal(new Point(piece.x+1,piece.y));
-        positionMedallion(button,p,sx,sy,native?3.2*Math.hypot((edge.x-p.x)*sx,(edge.y-p.y)*sy):0);
+        positionMedallion(button,p,sx,sy,native?3.2*Math.hypot((edge.x-p.x)*sx,(edge.y-p.y)*sy):0,piece.parent);
       };
       const syncStack=({piece,button,size,offset}:typeof stackBadges[number])=>{
         if(piece.destroyed||!button.isConnected)return;
         if(size<=0){button.style.display='none';return;}
-        positionMedallion(button,piece.toGlobal(offset),sx,sy,native?getNativeAssetHeight(piece):0);
+        positionMedallion(button,piece.toGlobal(offset),sx,sy,native?getNativeAssetHeight(piece):0,piece);
         button.style.display='grid';
       };
       for(const badge of stackBadges)if(badge.button.style.pointerEvents!=='none')syncStack(badge);
@@ -4235,24 +4246,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       // A single coin hover remains active across its complete silhouette.
       // Do not let unrelated stack badge proximity kill its zoom preview.
       if(hoveredCoin&&!hoveredCoin.el.isConnected)clearCoinHover();
-      const projection=activeTableProjection(root);
-      const needsScoreMask=!!projection&&artLayers.some(({img})=>img.dataset.nativeArt!=='true'&&img.isConnected&&img.style.display!=='none');
-      if(root.dataset.scoreMaskNeeded!==String(needsScoreMask))root.dataset.scoreMaskNeeded=String(needsScoreMask);
       staticDice3D.current?.sync(cameraChanged);
-      // The native score meshes are foreground objects but CORS fallback
-      // artwork is HTML above the GPU canvas. Mask just the score silhouette
-      // out of those overlapping cards, at their exact raised projection.
-      const occlusion=needsScoreMask&&root.dataset.scoreOrbsPresented==='true'&&(root.dataset.nativePresented==='true'||root.dataset.lockedBattle==='true')&&scoreOcclusionFrame(root);
-      for(const {img} of artLayers){
-        const affine=artAffine.get(img),height=Number(img.dataset.nativeHeight)||0;
-        if(!projection||!occlusion||!affine||img.dataset.nativeArt==='true'){
-          if(img.style.maskImage)img.style.maskImage='';artMaskKeys.delete(img);continue;
-        }
-        const key=occlusion.version+'|'+img.style.transform+'|'+height;
-        if(artMaskKeys.get(img)===key)continue;artMaskKeys.set(img,key);
-        const mask=scoreCardMask(projection,affine,height,248,352,occlusion.polygons);
-        if(img.style.maskImage!==mask)img.style.maskImage=mask;
-      }
       syncAttachedControls();
       for(const [id,bubble] of rollBubbles.current){
         const piece=visuals.current.get(id);
@@ -4760,9 +4754,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           const scale=Math.max(.001,Math.abs(node.scale.x));
           // Original painted timber and felt must sit above the tabletop,
           // not inside its opaque wooden mesh. Preserve the original art.
-          const b=node.getLocalBounds().rectangle;
-          const insetX=b.width*.025,insetY=b.height*.02;
-          add(node,key,'drawer',1.1/scale,.2/scale,new Rectangle(b.x+insetX,b.y+insetY,b.width-2*insetX,b.height-2*insetY),clip);return;
+          const b=drawerFaceFootprint(node.getLocalBounds().rectangle,node.scale.x,node.scale.y);
+          add(node,key,'drawer',1.1/scale,.2/scale,new Rectangle(b.x,b.y,b.width,b.height),clip);return;
         }
         if(node.label==='seneternal-drawer-pull'){add(node,key,'pull',2.4,.35,undefined,clip);return;}
         add(node,key,'control',node.label==='table-scale-control'?(seatGroups?1:0):1.8,3.1,undefined,clip);
@@ -6856,6 +6849,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         }
         const clampPoint=(p:{x:number;y:number})=>{
           if(scorePositionView(viewRef.current.kind)==='overhead')return clampOverheadScorePosition(p);
+          p=clampBattleScorePosition(p,TCG_MAT_HEIGHT);
           const world=tcgMatWorld(p.x,p.y,s),x=Math.max(75,Math.min(BOARD_W-75,world.x)),y=Math.max(75,Math.min(BOARD_W-75,world.y));
           if(!duelLayers.current){const safe=containTablePoint({x,y},worldTableEdge,81);return tcgMatLocal(safe.x,safe.y,s);}
           return tcgMatLocal(x,y,s);
