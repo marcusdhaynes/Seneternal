@@ -78,9 +78,24 @@ try{
 
 
  if(process.env.SENETERNAL_LAYER_SCREENSHOT)await page.screenshot({path:process.env.SENETERNAL_LAYER_SCREENSHOT});
- // Use the real app's pointer input and persisted game, not a fabricated
- // drag result. The isolated pair has a legacy mini-card without carrierId.
- await clickCamera();
+ // A new overhead-only game isolates real pointer pickup from the free
+ // camera's teardown/settling frame. Keep the native/CORS checks above
+ // unchanged; a fresh browser context is the ordinary app entry point.
+ await page.close();
+ page=await browser.newPage({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+ await page.route('**/layer-test.svg',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="248" height="352"><rect width="248" height="352" rx="12" fill="#ef9e42"/></svg>'}));
+ const carryGame=createGame('tcg','local',false);
+ const hand=cells.find(c=>c.row===3&&c.column===1);
+ carryGame.objects=[card('carry-base',carry,1,0),card('carry-mini',{x:carry.x+10,y:carry.y+10},.5,1),{...card('carry-hand',hand,1,2),zone:'HAND'}];
+ await page.addInitScript(g=>{
+   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'pointer-carry-check',title:'Pointer carry check',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
+   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));
+   localStorage.setItem('seneternal.hand.hold.view','true');
+   localStorage.setItem('seneternal.hand.play00','false');
+   localStorage.setItem('seneternal.selection.auto','false');
+ },carryGame);
+ await page.goto(base);
+ await page.waitForFunction(()=>{const h=document.querySelector('.pixi-host');return h?.dataset.sceneReady==='0'&&h.dataset.cameraTransform&&!h.dataset.nativePresented&&document.querySelector('button[aria-label^="Camera:"]')?.getAttribute('aria-pressed')==='false'&&document.querySelector('img[data-game-card-id="carry-base"]')?.naturalWidth>0},null,{timeout:120000,polling:250});
  const focus=page.locator('.seneternal-view-choice button[title="Me"]');
  const clickFocus=async()=>{await focus.waitFor({state:'visible',timeout:60000});const r=await focus.boundingBox();assert.ok(r);await page.mouse.click(r.x+r.width/2,r.y+r.height/2);};
  if(await focus.getAttribute('aria-expanded')!=='true'){await clickFocus();await page.waitForFunction(()=>document.querySelector('.focus-current')?.getAttribute('aria-expanded')==='true',null,{timeout:60000});}
@@ -90,7 +105,16 @@ try{
   const a=r('carry-base'),b=r('carry-mini');if(!a||!b||a.width<=0||b.width<=0)return null;
   return {a:{x:a.x+a.width/2,y:a.y+a.height/2,w:a.width,h:a.height},b:{x:b.x+b.width/2,y:b.y+b.height/2,w:b.width,h:b.height}};
  });
- await page.waitForFunction(()=>['carry-base','carry-mini'].every(id=>{const n=document.querySelector('img[data-game-card-id="'+id+'"]');return n?.complete&&n.naturalWidth>0&&n.getBoundingClientRect().width>0;}),null,{timeout:60000});
+ await page.waitForFunction(()=>{const h=document.querySelector('.pixi-host');return h?.dataset.tableView==='self'&&!h.dataset.nativePresented&&['carry-base','carry-mini'].every(id=>{const n=document.querySelector('img[data-game-card-id="'+id+'"]'),r=n?.getBoundingClientRect();return n?.complete&&n.naturalWidth>0&&r.width>=(id==='carry-base'?45:20)&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});},null,{timeout:120000,polling:250});
+ // Sample the actual image rectangles across two animation frames. The
+ // view metadata may update before the visual camera transition finishes.
+ await page.waitForFunction(()=>{
+   const a=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect();
+   if(!a)return false;
+   const value=[a.x,a.y,a.width,a.height].map(n=>n.toFixed(1)).join(',');
+   if(window.__carryGeometry===value)return true;
+   window.__carryGeometry=value;return false;
+ },null,{timeout:60000,polling:200});
  const initial=await pair();assert.ok(initial);
  const point=await page.evaluate(()=>{const a=document.querySelector('img[data-game-card-id="carry-base"]').getBoundingClientRect(),b=document.querySelector('img[data-game-card-id="carry-mini"]').getBoundingClientRect();for(const x of [a.left+a.width*.24,a.right-a.width*.24])for(const y of [a.top+a.height*.24,a.bottom-a.height*.24])if(!(x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom)&&document.elementFromPoint(x,y)?.tagName==='CANVAS')return{x,y};return null;});
  assert.ok(point,'Expected exposed big card canvas hit target');
