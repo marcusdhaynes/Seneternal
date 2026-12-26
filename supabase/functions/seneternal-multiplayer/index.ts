@@ -81,11 +81,7 @@ Deno.serve(async req=>{
   if(action==='sync'&&typeof body.since==='number'&&body.heartbeat!==true){
    // Polling never loads the private inverse journal across the DB link.
    // Only the public audit header/rows travel if the client cursor changed.
-   const rows=await db`select
-    case when (data->>'revision')::bigint=${body.since}
-      then jsonb_build_object('revision',data->'revision','owner',data->'owner','removed',data->'removed','state',jsonb_build_object('players',data->'state'->'players'),'identities',jsonb_build_object(${actor}::text,data->'identities'->(${actor}::text)))
-      else (data - 'journal' - 'seen' - 'rejected' - 'presence' - 'identities')||jsonb_build_object('identities',jsonb_build_object(${actor}::text,data->'identities'->(${actor}::text))) end as data,
-    coalesce((select jsonb_agg(value) from jsonb_array_elements_text(${JSON.stringify(pending)}::jsonb) as p(value) where (data->'seen') ? value),'[]'::jsonb) as accepted,
+   const rows=await db`select data - 'journal' as data,
     case when ${requestedHistoryCursor}::text is distinct from coalesce(data->'journal'->>'cursor','')
     then jsonb_build_object('cursor',coalesce(data->'journal'->>'cursor',''),'epoch',coalesce(data->'journal'->>'epoch',''),'rows',coalesce(data->'journal'->'rows','[]'::jsonb),'undoActor',data->'journal'->'undo'->(-1)->>'actor','redoActor',data->'journal'->'redo'->(-1)->>'actor') end as history_headers
     from app_seneternal.multiplayer_rooms where room_id=${room}`;
@@ -96,7 +92,7 @@ Deno.serve(async req=>{
    const seated=entry.state.players.some(p=>p.id===actor&&p.online&&!p.bot);
    const allowed=(owner:string|undefined)=>!!owner&&seated&&(owner===actor||entry.owner===actor);
    const history=h?{history:{cursor:h.cursor,epoch:h.epoch,rows:h.rows,canUndo:allowed(h.undoActor),canRedo:allowed(h.redoActor)}}:{};
-   return reply({type:'snapshot',room,revision:entry.revision,accepted:rows[0]?.accepted??[],motions:await motions(),...history,...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
+   return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...history,...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
   }
   if(action==='motion'){
    const topic=await db.begin(async tx=>{
