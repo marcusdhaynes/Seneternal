@@ -9,6 +9,17 @@ const tablePhase=process.env.SENETERNAL_TABLE_PHASE||'all';
 // Measure rendered hit regions, not merely CSS declarations. Zoomed and
 // dense anchors must remain distinct on-screen at their projected sizes.
 async function assertMedallionPixels(page,view,requiredTypes=[]){
+ // Camera scale metadata can update just before Chromium presents an
+ // enlarged SVG/image layout. Require the actual visible dimensions to
+ // reconcile, not merely the wrapper's style or a camera-ready flag.
+ await page.waitForFunction(()=>{
+  const host=document.querySelector('.pixi-host');if(!host)return false;
+  const visible=[...host.querySelectorAll('.seneternal-stack-count')].filter(n=>getComputedStyle(n).visibility==='visible'&&getComputedStyle(n).display!=='none');
+  return visible.length>0&&visible.every(n=>{
+   const r=n.getBoundingClientRect(),a=n.firstElementChild?.getBoundingClientRect(),scale=Number(n.dataset.medallionScale),expected=Math.round(Math.max(24,Math.min(Math.max(40,Math.min(220,Math.min(host.clientWidth,host.clientHeight)/3)),40*scale))*10)/10;
+   return a&&Number.isFinite(expected)&&Math.abs(r.width-expected)<.15&&Math.abs(r.height-expected)<.15&&Math.abs(a.width-expected)<.15&&Math.abs(a.height-expected)<.15;
+  });
+ },null,{timeout:60000,polling:150});
  const details=await page.locator('.pixi-host').evaluate(host=>{
    const frame=host.getBoundingClientRect();
    return [...host.querySelectorAll('.seneternal-stack-count')].map(n=>{
