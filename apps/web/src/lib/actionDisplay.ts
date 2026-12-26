@@ -72,7 +72,7 @@ export function formatLatestAction(initial:GameState,history:readonly EventRecor
   const last=history.at(-1);
   const relevant=rows.filter(row=>row.commandId||!['View','Open'].includes(row.type)).at(-1);
   if(relevant&&!relevant.commandId&&(!last||relevant.at>=last.at)){
-    if(relevant.type==='Undo'||relevant.type==='Redo')return relevant.type+' · '+relevant.description.toLowerCase().replace(/^./,c=>c.toUpperCase());
+    if(relevant.type==='Undo'||relevant.type==='Redo')return relevant.type+' · '+relevant.description;
     if(relevant.type==='Move')return 'Moved · '+relevant.location.split(' · ')[0];
     return relevant.type+' · '+relevant.description;
   }

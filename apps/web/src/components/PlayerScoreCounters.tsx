@@ -2,17 +2,17 @@ import {useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import {SCORE_CONTROL_SURFACES} from '../lib/ScoreOrbControls';
 import {readScoreControlFrame} from '../lib/ScoreOrbScene';
 import {isScoreHomeDrop} from '../lib/scoreOrbDimensions';
-import {TCG_MAT_HEIGHT,turnOrbCanClick,turnOrbStatus,type GameState} from '@seneternal/core';
+import {TCG_MAT_HEIGHT,clampOverheadScorePosition,turnOrbCanClick,turnOrbStatus,type GameState,type PlayerScore,type ScorePositionView} from '@seneternal/core';
 
 type Point={x:number;y:number};
 type SurfacePoint=Point&{z?:number};
-type Props={state:GameState;seat:number;readonly:boolean;project:(seat:number,p:SurfacePoint)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void;isPresented:()=>boolean;resolveMove:(seat:number,from:Point,to:Point,gesture?:object)=>Point};
+type Props={view:ScorePositionView;state:GameState;seat:number;readonly:boolean;project:(seat:number,p:SurfacePoint)=>Point|null;unproject:(seat:number,p:Point)=>Point|null;onAction:(payload:Record<string,unknown>)=>void;onPreview:(p:{seat:number;x:number;y:number}|null)=>void;isPresented:()=>boolean;resolveMove:(seat:number,from:Point,to:Point,gesture?:object)=>Point};
 // The wooden plinth is 46 world units deep. Its inner edge must meet the
 // top edge of the mat exactly, without a gap or an overlapping footprint.
 export const SCORE_ANCHOR={x:0,y:-TCG_MAT_HEIGHT/2-23};
-export function scoreLocalPosition(score:{x?:number;y?:number}|undefined):Point{
- const x=score?.x??SCORE_ANCHOR.x,y=score?.y??SCORE_ANCHOR.y;
- return {x,y};
+export function scoreLocalPosition(score:PlayerScore|undefined,view:ScorePositionView):Point{
+ const x=(view==='overhead'?score?.overheadX:score?.x)??SCORE_ANCHOR.x,y=(view==='overhead'?score?.overheadY:score?.y)??SCORE_ANCHOR.y;
+ return view==='overhead'?clampOverheadScorePosition({x,y}):{x,y};
 }
 // The home magnet engages while dragging and persists on release.
 export default function PlayerScoreCounters(props:Props){
@@ -31,7 +31,7 @@ export default function PlayerScoreCounters(props:Props){
    // until the local reducer or authoritative online snapshot acknowledges it.
    const drop=pending.current;
    if(drop){
-    const saved=scoreLocalPosition(p.state.playerScores?.[drop.seat]);
+    const saved=scoreLocalPosition(p.state.playerScores?.[drop.seat],p.view);
     if(p.seat!==drop.seat||p.readonly||performance.now()>=drop.expires||
       Math.hypot(saved.x-drop.point.x,saved.y-drop.point.y)<.01||
       Math.hypot(saved.x-drop.prior.x,saved.y-drop.prior.y)>.01){
@@ -46,7 +46,7 @@ export default function PlayerScoreCounters(props:Props){
    const hidden=(node:HTMLElement,value:boolean)=>writes.push(()=>{if(node.hidden!==value)node.hidden=value;});
    for(const [s,el] of refs.current){
     if(!p.isPresented()){hidden(el,true);continue;}
-    const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:pending.current?.seat===s?pending.current.point:scoreLocalPosition(v);
+    const v=p.state.playerScores?.[s],local=drag.current?.seat===s?drag.current.point:pending.current?.seat===s?pending.current.point:scoreLocalPosition(v,p.view);
     // Each tab is projected from its own point on the wooden counter,
     // not from a floating panel below the orb. The flat-camera fallback
     // places the tabs on the corresponding top surfaces.
@@ -89,7 +89,7 @@ export default function PlayerScoreCounters(props:Props){
  const start=(e:PointerEvent<HTMLElement>)=>{
   if(e.button!==0||props.readonly||cleanupDrag.current)return;e.preventDefault();e.stopPropagation();suppressReset.current=false;
   const handle=e.currentTarget,id=e.pointerId,s=props.seat,nonce=props.state.turnOrb?.nonce??null,canTurn=turnOrbCanClick(props.state,s);
-  const v=latest.current.state.playerScores?.[s],prior=scoreLocalPosition(v),initial=pending.current?.seat===s?pending.current.point:prior;
+  const v=latest.current.state.playerScores?.[s],prior=scoreLocalPosition(v,props.view),initial=pending.current?.seat===s?pending.current.point:prior;
   pending.current=null;
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
   const dx=initial.x-point.x,dy=initial.y-point.y,startX=e.clientX,startY=e.clientY;let moved=false,held=false;
@@ -124,7 +124,7 @@ export default function PlayerScoreCounters(props:Props){
    if(moved&&point){
     pending.current={seat:s,point,prior,expires:performance.now()+5000};
     latest.current.onPreview({seat:s,...point});
-    latest.current.onAction({seat:s,action:'move',...point});
+    latest.current.onAction({seat:s,action:'move',view:props.view,...point});
    }else{
     latest.current.onPreview(null);
     if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}else if(!held&&canTurn)latest.current.onAction({seat:s,action:'turn',nonce});

@@ -183,5 +183,12 @@ try{
  assert.deepEqual((await call('sync',b)).state.playerScores[0],moved.state.playerScores[0]);
  await score(b,0,'move',{x:150,y:0},400);
  assert.deepEqual((await call('sync',a)).state.playerScores[0],moved.state.playerScores[0]);
- console.log('PASS: production relay accepts persistent score counter movement and rejects unauthorized movement');
+ if(process.env.SENETERNAL_VERIFY_SCORE_VIEWS==='1'){
+ const overhead=await score(a,0,'move',{view:'overhead',x:-80,y:0});
+ assert.deepEqual(overhead.state.playerScores[0],{value:7,unit:7,x:100,y:0,overheadX:-80,overheadY:0});
+ assert.deepEqual((await call('sync',b)).state.playerScores[0],overhead.state.playerScores[0]);
+ await score(b,0,'move',{view:'overhead',x:0,y:0},400);
+ await score(a,0,'move',{view:'overhead',x:500,y:0},400);
+ console.log('PASS: production relay accepts independent persistent score positions and rejects unauthorized or off-mat overhead movement');
+ }else console.log('PASS: production relay accepts persistent score counter movement and rejects unauthorized movement');
 }finally{await Promise.allSettled([call('leave',a),call('leave',b)]);}

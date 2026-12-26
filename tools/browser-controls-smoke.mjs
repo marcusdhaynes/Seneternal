@@ -480,6 +480,25 @@ try{
  await scoreReset.click({timeout:scoreActionTimeout});await expectScore(0,0);
  assert.equal(await scoreUnit.inputValue(),'','Reset must leave the increment visibly blank');
  console.log('PASS: projected brass controls accept increment, add, subtract and reset through real pointer targets');
+ if(tableDpr===1){
+  const undoButton=handPage.getByRole('button',{name:'Undo last action'});
+  const redoButton=handPage.getByRole('button',{name:'Redo last undone action'});
+  await undoButton.click({timeout:scoreActionTimeout});await expectScore(2000,2000);
+  await undoButton.click({timeout:scoreActionTimeout});await expectScore(0,2000);
+  await redoButton.click({timeout:scoreActionTimeout});await expectScore(2000,2000);
+  await redoButton.click({timeout:scoreActionTimeout});await expectScore(0,0);
+  assert.ok(await redoButton.isDisabled(),'Forward must stop precisely at the most recent action');
+  await handPage.getByRole('button',{name:'Open complete action receipt'}).click({timeout:scoreActionTimeout});
+  const log=handPage.getByRole('dialog',{name:'Seneternal action log'});await log.waitFor({state:'visible'});
+  const latestRows=await log.locator('tbody tr').evaluateAll(rows=>rows.slice(0,4).map(row=>row.innerText));
+  assert.match(latestRows[0],/Redo[\s\S]*Score and increment reset/);
+  assert.match(latestRows[1],/Redo[\s\S]*0 → 2000/);
+  assert.match(latestRows[2],/Undo[\s\S]*0 → 2000/);
+  assert.match(latestRows[3],/Undo[\s\S]*Score and increment reset/);
+  await log.getByRole('button',{name:'Close receipt'}).click({timeout:scoreActionTimeout});
+  console.log('PASS: actual undo and forward controls restore the score cursor and preserve four detailed audit entries');
+ }
+
  // Drag the reset plaque itself, which is also a physical drag handle.
  // Use the actual projected screen coordinates and persisted reducer state.
  const homeGrip=await scoreReset.boundingBox();assert.ok(homeGrip);
@@ -490,21 +509,21 @@ try{
  await handPage.mouse.move(homePointer.x+180,homePointer.y,{steps:8});
  await handPage.mouse.up();
  const scorePosition=()=>handPage.evaluate(()=>JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]);
- await handPage.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]?.x??0)>60,null,{timeout:scoreActionTimeout,polling:150});
- const relocated=await scorePosition();assert.equal(relocated.value,0);assert.equal(relocated.unit,0);
+ await handPage.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]?.overheadX??0)>60,null,{timeout:scoreActionTimeout,polling:150});
+ const relocated=await scorePosition();assert.equal(relocated.value,0);assert.equal(relocated.unit,0);assert.equal(relocated.x,undefined,'Overhead movement must not set opposition placement');
  await handPage.waitForFunction(x=>{const b=document.querySelector('[data-score-tab="reset"]')?.getBoundingClientRect();return b&&Math.abs(b.left+b.width/2-x)>70;},homePointer.x,{timeout:scoreActionTimeout,polling:150});
  assert.deepEqual(await scorePosition(),relocated,'Counter must persist at its free drop position after pointer release');
  console.log('PASS: score counter moves freely and remains at its saved off-anchor position');
  // Wait for the exact relocated plaque transform, not merely any partial
  // displacement. A stale bounding box can hit the adjacent orb instead.
- const expectedGrip={x:homePointer.x+relocated.x*selfTransform[2],y:homePointer.y+(relocated.y+TCG_MAT_HEIGHT/2+23)*selfTransform[3]};
+ const expectedGrip={x:homePointer.x+relocated.overheadX*selfTransform[2],y:homePointer.y+(relocated.overheadY+TCG_MAT_HEIGHT/2+23)*selfTransform[3]};
  await handPage.waitForFunction(({x,y})=>{const el=document.querySelector('[data-score-tab="reset"]'),b=el?.getBoundingClientRect();return b&&Math.hypot(b.left+b.width/2-x,b.top+b.height/2-y)<2&&document.elementFromPoint(b.left+b.width/2,b.top+b.height/2)===el;},expectedGrip,{timeout:scoreActionTimeout,polling:150});
  const movedGrip=await scoreReset.boundingBox();assert.ok(movedGrip);
  const movedPointer={x:movedGrip.x+movedGrip.width/2,y:movedGrip.y+movedGrip.height/2};
  await handPage.mouse.move(movedPointer.x,movedPointer.y);
  assert.ok(await handPage.evaluate(({x,y})=>document.elementFromPoint(x,y)===document.querySelector('[data-score-tab="reset"]'),movedPointer),'Return drag must grab the same settled reset plaque');
  await handPage.mouse.down();await handPage.mouse.move(homePointer.x+28,homePointer.y+8,{steps:8});await handPage.mouse.up();
- await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.x===0&&p?.y===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});
+ await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.overheadX===0&&p?.overheadY===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});
  console.log('PASS: score counter snaps exactly to home from a deliberately off-center drop');
  // The score controls are HTML overlays within the tabletop host; verify wheel gestures
  // on its real control surface also reach the tabletop camera.
@@ -612,6 +631,7 @@ try{
  await handPage.waitForFunction(()=>Math.abs(JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0]?.x??0)>104,null,{timeout:scoreActionTimeout,polling:150});
  await handPage.waitForFunction(({x})=>{const n=document.querySelector('[data-score-tab="reset"]'),b=n?.getBoundingClientRect();return b&&Math.abs(b.x+b.width/2-x)>80&&document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===n;},duelHome,{timeout:scoreActionTimeout,polling:150});
  const duelMoved=await scoreReset.boundingBox();assert.ok(duelMoved);
+ const bothPositions=await scorePosition();assert.equal(bothPositions.overheadX,0);assert.equal(bothPositions.overheadY,-TCG_MAT_HEIGHT/2-23);assert.ok(Math.abs(bothPositions.x)>104,'Battle movement is independent');
  await handPage.mouse.move(duelMoved.x+duelMoved.width/2,duelMoved.y+duelMoved.height/2);
  await handPage.mouse.down();await handPage.mouse.move(duelHome.x+18,duelHome.y+5,{steps:8});await handPage.mouse.up();
  await handPage.waitForFunction(y=>{const p=JSON.parse(localStorage.getItem('seneternal.last-play-session.v1')||'{}').game?.playerScores?.[0];return p?.x===0&&p?.y===y;},-TCG_MAT_HEIGHT/2-23,{timeout:scoreActionTimeout,polling:150});

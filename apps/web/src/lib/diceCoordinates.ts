@@ -39,3 +39,8 @@ export function looseDieOpacity(elapsedMs:number,fadeAfterMs:number):number {
   const t=Math.max(0,Math.min(1,(elapsedMs-fadeAfterMs)/850));
    return 1-t*t*(3-2*t);
 }
+
+/** Convert actual rendered WebGL normalized coordinates into fixed CSS pixels. */
+export function diceViewportCenter(ndc:{x:number;y:number},rect:{left:number;top:number;width:number;height:number}){
+  return {x:rect.left+(ndc.x+1)*rect.width/2,y:rect.top+(1-ndc.y)*rect.height/2};
+}

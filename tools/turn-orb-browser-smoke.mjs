@@ -21,8 +21,9 @@ async function ready(url){for(let i=0;i<80;i++){try{if((await fetch(url)).ok)ret
 let browser;
 try{
  await Promise.all([ready(webRoot),ready(relayRoot+'/health')]);
- await req('join',a,{seat:0,name:'Alpha'});await req('join',b,{seat:1,name:'Beta'});
- for(const [player,seat] of [[a,0],[b,1]]){
+ await req('join',a,{seat:0,name:'Alpha'});await req('join',b,{seat:5,name:'Beta'});
+ const ghost={actor:'departed_ghost',token:'c'.repeat(64)};await req('join',ghost,{seat:1,name:'Departed'});await req('leave',ghost);
+ for(const [player,seat] of [[a,0],[b,5]]){
   const pos=tcgMatCells(seat).find(c=>c.row===3&&c.column===1);
   await action('ADD_MANY',{objects:[{id:'starter-'+seat,kind:'card',name:'Orb Test '+seat,x:pos.x,y:pos.y,matSeat:seat,faceUrl:webRoot+'/card-back.svg',backUrl:webRoot+'/card-back.svg',faceUp:true,zone:'HAND',rotation:0,color:'#aabbcc',order:0}]},player);
  }
@@ -53,7 +54,7 @@ try{
  const orb=page=>page.getByRole('button',{name:'Move score counter'});
  const phase=async(page,value)=>page.waitForFunction(v=>document.querySelector('.seneternal-player-score')?.dataset.turnOrbState===v,value,{timeout:60000});
  for(const [i,page] of pages.entries()){
-  await page.getByRole('button',{name:'Hand card Orb Test '+i,exact:true}).waitFor({state:'visible',timeout:120000});
+  await page.getByRole('button',{name:'Hand card Orb Test '+[0,5][i],exact:true}).waitFor({state:'visible',timeout:120000});
   await page.waitForFunction(()=>!!document.querySelector('.pixi-host canvas')&&!!document.querySelector('.pixi-host')?.dataset.cameraTransform,null,{timeout:120000});
   const focus=page.locator('.seneternal-view-choice button[title="Me"]');
   const clickFocus=async()=>{await focus.waitFor({state:'visible',timeout:60000});const b=await focus.boundingBox();assert.ok(b);await page.mouse.click(b.x+b.width/2,b.y+b.height/2);};
@@ -67,7 +68,7 @@ try{
  };
  await phase(owner,'pending');await phase(opponent,'pending');
  await pointerClick(opponent);
- await phase(opponent,'active');assert.equal((await req('sync',a)).state.turnSeat,1);
+ await phase(opponent,'active');assert.equal((await req('sync',a)).state.turnSeat,5);
  await pointerClick(opponent);
  await phase(opponent,'idle');await phase(owner,'pending');
  await pointerClick(owner);await phase(owner,'active');
@@ -75,12 +76,27 @@ try{
  await pointerClick(opponent);await phase(opponent,'active');
  const final=(await req('sync',a)).state;
  assert.equal(final.turnOrb.actor,b.actor);assert.equal(final.round,2);
- assert.equal(final.playerScores?.[1]?.value??0,0);
+ assert.equal(final.playerScores?.[5]?.value??0,0);
  console.log('PASS: two real browser score orb clicks claim, end, blink, accept, wrap; scores unchanged');
  await pointerClick(owner,true);await phase(owner,'pending');await phase(opponent,'pending');
  assert.equal((await req('sync',a)).state.turnOrb.phase,'open');
  await pointerClick(owner);await phase(owner,'active');
  console.log('PASS: hold reset opens all orbs without a follow-through click');
+ const plus=owner.getByRole('button',{name:'Increase player score'});
+ await plus.click({timeout:60000});
+ const waitScore=async(value)=>{for(let n=0;n<100;n++){const snap=await req('sync',b);if((snap.state.playerScores?.[0]?.value??0)===value)return;await new Promise(r=>setTimeout(r,100));}throw Error('Online score did not reach '+value);};
+ await waitScore(1);
+ const undo=owner.getByRole('button',{name:'Undo last action'}),redo=owner.getByRole('button',{name:'Redo last undone action'});
+ await undo.click({timeout:60000});await waitScore(0);
+ await redo.click({timeout:60000});await waitScore(1);
+ await owner.getByRole('button',{name:'Open complete action receipt'}).click({timeout:60000});
+ const log=owner.getByRole('dialog',{name:'Seneternal action log'});
+ await log.waitFor({state:'visible'});
+ const rows=await log.locator('tbody tr').evaluateAll(rows=>rows.slice(0,3).map(r=>r.innerText));
+ assert.match(rows[0],/Redo[\s\S]*Player score · adjust/);assert.match(rows[1],/Undo[\s\S]*Player score · adjust/);
+ await log.getByRole('button',{name:'Close receipt'}).click({timeout:60000});
+ console.log('PASS: online undo/forward buttons enact server-approved score history and display shared audit rows');
+
  // Concurrent first clicks must serialize at the actual authoritative relay.
  const raceRoom='race-'+randomUUID().slice(0,10);
  await req('join',a,{room:raceRoom,seat:0});await req('join',b,{room:raceRoom,seat:1});

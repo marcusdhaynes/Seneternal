@@ -10,6 +10,7 @@ import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type React
 import {createPortal} from 'react-dom';
 import FloatingReceiptDock from './FloatingReceiptDock';
 import LinkedTableDocks from './LinkedTableDocks';
+import {clampOverheadScorePosition,type ScorePositionView} from '@seneternal/core';
 import PlayerScoreCounters,{scoreLocalPosition} from './PlayerScoreCounters';
 import {setScoreOrbSource} from '../lib/ScoreOrbScene';
 import {fitScoreBattlefield,battleBaseScale,boundDuelCamera} from '../lib/battlefieldScoreFit';
@@ -149,7 +150,7 @@ import {duelDragPressure,duelThrowWall} from '../lib/duelThrowWall';
 import {DUEL_WALL_DEPTH} from '../lib/scoreOrbDimensions';
 import {wheelPosition,radialMembership,radialTapMembership,type RadialAction} from '../lib/radialWheel.ts';
 import {cardGestureOptions,isDoubleCardTap,completeMatFocusClick,GESTURE_HOLD_MS,GESTURE_MOVE_THRESHOLD,type CardGestureAction} from '../lib/cardGestures';
-import {turnOrbStatus,cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,oneOnOneMatchupLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
+import {turnOrbStatus,tabletopDragPositions,cardStackMembers,nearestFrameIndex,playerSeatRotation,viewerTableRotation,tcgMatCells,tcgMatRegions,tcgMatOrigin,opponentAtTablePoint,oneOnOneMatchupLayout,castleIndependentFocusLayout,castleArrowsVisible,nextCastleAllySeat,nextCastleFocusedSeat,type CastleSideFocus,opponentAcrossDivider,SCORE_BATTLEFIELD_PADDING,battlefieldFitBounds,toggleOpponentRelation,type OpponentRelation,type CastleMode,neighboringOpponentSeat,centerMergeKey,tcgSnapPoint,tcgPlacementPoint,resolveCardStackLanding,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_ROW_COLORS,isTcgRemoveDrop,tcgRegionLabel,tcgMatLocal,tcgMatWorld,THROWN_DIE_LIFETIME_MS,BOARD_CENTER,BOARD_W,TABLE_APOTHEM,TABLE_SEAT_RADIUS,TABLE_VIEW_RADIUS,MIN_TABLE_ZOOM,clampTableZoom,clampTablePan,type GameState,type Player,type TableObject,type PlaymatAppearance,type PlaymatSectionStyle,playmatSectionIndex,playmatAppearanceForSeat,opponentRelationButtonPosition,OPPONENT_RELATION_BUTTON_RADIUS,OPPONENT_RELATION_BUTTON_HIT_RADIUS,viewButtonPosition,VIEW_BUTTON_RADIUS,VIEW_BUTTON_HIT_RADIUS,tcgSettingsButtonPosition,coinNumericValue,validCoinText} from '@seneternal/core';
 interface Props{onDrawerState?:(value:{left:boolean;right:boolean})=>void;onHandLayout?:(items:{id:string;anchor:number}[])=>void;onPlayerScore:(payload:Record<string,unknown>)=>void;suspendRendering?:boolean;tableMaterials:TableMaterials;textureQuality:TextureQuality;customFloorPattern:string|null;autoDeselect:boolean;deselectMs:number;cardViewHoldMs:number;handHoldView:boolean;heldHandPrefs?:HeldHandPrefs;holdSelectStacks:boolean;handPlayMode:boolean;diceHoldMs:number;diceFadeMs:number;latestAction:string;canUndo:boolean;canRedo:boolean;onUndo:()=>void;onRedo:()=>void;onOpenReceipt:()=>void;onInterfaceAction:(type:string,location:string,description:string)=>void;bookDesign:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookCoverRevision?:number;bookDock:'left'|'right'|'free'|'hidden';bookOffset:{x:number;y:number};bookFreeScale:BookFreeScale;onBookMove:(point:{x:number;y:number},dock:'left'|'right'|'free')=>void;onOpenDeckbuilder:(intent:DeckboxIntent)=>void;onBookOpen:()=>void;drawer?:ReactNode;wheelMode:'mobile'|'docked'|'hold';state:GameState;seat:number;playerName:string;actorId:string;selected:string|null;onSelect:(id:string|null)=>void;onMove:(id:string,x:number,y:number,motionId?:string)=>void;onMoveStack:(id:string,x:number,y:number)=>void;onMoveSelection:(ids:string[],anchorId:string,x:number,y:number)=>void;onMoveToHand:(ids:string[])=>void;onMoveToDeck:(ids:string[],bottom:boolean)=>void;onReturnToDeckbox:(ids:string[])=>void;onDrawMat:(anchorId?:string)=>void;onDrawReserve:(anchorId?:string)=>void;onOpenTcgSettings:()=>void;onCardAction:(id:string,action:"tap"|"flip")=>void;onGestureAction:(id:string,action:CardGestureAction)=>void;onRadialAction:(ids:string[],action:RadialAction,destination?:string)=>void;playmat:PlaymatAppearance;labelScale:number;diceAppearance:DiceAppearance;mergeOpacity:number;mergeHoverMs:number;onMergeCenter:(seat:number,boundary:number,merged:boolean)=>void;onViewChange?:(view:{x:number;y:number;scale:number})=>void;coinAppearance:CoinAppearance;customCoinValue:number;customCoinText:string;onCustomCoinText:(text:string)=>void;onCustomCoinValue:(value:number)=>void;onTokenPlace:(value:number,sign:1|-1,x:number,y:number,carrierId?:string,color?:string,coinText?:string,motionId?:string)=>void;onCoinModify:(id:string,changes:{delta?:number;color?:string;coinText?:string})=>void;onCoinDuplicate:(id:string)=>void;onTokenAdjust:(ids:string[],value:number,sign:1|-1)=>void;onDicePlace:(sides:number,x:number,y:number)=>void;onDiceThrow:(throws:{sides:number;rolls:number[];x:number;y:number;rotation:number;quaternion?:[number,number,number,number];altitude?:number;flight?:DiceFlightFrame[]}[],motionId?:string)=>void;
 onDiceReroll:(id:string,rolls:number[],x:number,y:number,rotation:number,quaternion?:[number,number,number,number],altitude?:number,flight?:DiceFlightFrame[],motionId?:string)=>void;onLiveMotion?:(motion:LiveMotion)=>void;showOpponentDrawers?:boolean;showOpponentDrawerContents?:boolean;onTableRadialAction?:(action:TableRadialAction)=>void;radialMuted?:boolean;radialPaused?:boolean;radialChatOpen?:boolean;tableControlPrefs?:TableControlPrefs;viewRequest?:{kind:'me'|'single'|'multiple';serial:number};onFocusChange?:(kind:'me'|'single'|'multiple',view:EyeView['kind'])=>void;remoteReveal?:RoomReveal|null;onDismissReveal?:()=>void;onRevealCards?:(ids:string[],target:string)=>void;readonly?:boolean}
 /** Draw ordering is global across all seats, even when Castle mats overlap.
@@ -1859,6 +1860,7 @@ type EyeView={
   castleSelectedEnemy?:number|null;
 };
 const isBattleView=(kind:EyeView['kind'])=>kind==='versus'||kind==='castle';
+const scorePositionView=(kind:EyeView['kind']):ScorePositionView=>isBattleView(kind)?'battle':'overhead';
 export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,suspendRendering=false,tableMaterials,textureQuality,customFloorPattern,autoDeselect,deselectMs,cardViewHoldMs,handHoldView,heldHandPrefs=DEFAULT_HELD_HAND_PREFS,holdSelectStacks,handPlayMode,diceHoldMs,diceFadeMs,latestAction,canUndo,canRedo,onUndo,onRedo,onOpenReceipt,onInterfaceAction,bookDesign,bookCoverRevision=0,bookDock,bookOffset,bookFreeScale,onBookMove,onBookOpen,onOpenDeckbuilder,drawer,wheelMode,state,seat,playerName,actorId,selected,onSelect,onMove,onMoveStack,onMoveSelection,onMoveToHand,onMoveToDeck,onReturnToDeckbox,onDrawMat,onDrawReserve,onOpenTcgSettings,onCardAction,onGestureAction,onRadialAction,mergeOpacity,mergeHoverMs,playmat,labelScale,diceAppearance,onMergeCenter,onViewChange,coinAppearance,customCoinValue,customCoinText,onCustomCoinText,onCustomCoinValue,onTokenPlace,onTokenAdjust,onDicePlace,onDiceThrow,onDiceReroll,onLiveMotion,onCoinModify,onCoinDuplicate,showOpponentDrawers=false,showOpponentDrawerContents=false,onTableRadialAction,radialMuted=false,radialPaused=false,radialChatOpen=false,tableControlPrefs=DEFAULT_TABLE_CONTROL_PREFS,viewRequest,onFocusChange,remoteReveal,onDismissReveal,onRevealCards,readonly=false}:Props){
   const [ready,setReady]=useState(false);
   const suspendedRef=useRef(suspendRendering);suspendedRef.current=suspendRendering;
@@ -2017,6 +2019,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         (next.castleMode?' · '+next.castleMode:'')+
         (next.opponent!==null?' · P'+(next.opponent+1):''));
     }
+    if(scorePositionView(prior.kind)!==scorePositionView(next.kind))scoreDragPreview.current=null;
     viewRef.current=next;setEyeView(next);
     focusChangeRef.current?.(next.kind==='castle'?'multiple':next.kind==='versus'||next.kind==='targeting'?'single':'me',next.kind);
   };
@@ -2128,7 +2131,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       // Undo the table's rotation for the numbers themselves.
       ctx.restore();
       for(let s=0;s<12;s++){
-        const local=scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(game.playerScores?.[s]);
+        const local=scorePositionView(viewRef.current.kind)==='overhead'&&scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(game.playerScores?.[s],'overhead');
         const p=tcgMatWorld(local.x,local.y,s),value=String(game.playerScores?.[s]?.value??0);
         ctx.save();ctx.translate(p.x,p.y);ctx.rotate(-viewerTableRotation(seat));
         const r=9.5*pixelRatio/scale;ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);
@@ -3403,7 +3406,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     if(state.kind==='tcg')for(let s=0;s<12;s++){
       if(seatGroups&&!seatGroups.has(s))continue;
       const parent=seatGroups?.get(s)??board,node=new Container();
-      const local=scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(state.playerScores?.[s]),at=tcgMatWorld(local.x,local.y,s);
+      const local=scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(state.playerScores?.[s],scorePositionView(eyeView.kind)),at=tcgMatWorld(local.x,local.y,s);
       node.label='seneternal-score-collider';node.position.set(at.x,at.y);node.rotation=playerSeatRotation(s);
       node.hitArea=new Rectangle(-71,-40,142,80);node.eventMode='none';parent.addChild(node);scoreColliders.set(s,node);
     }
@@ -3418,7 +3421,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const parent=seatGroups?.get(s)??board;if(parent.destroyed||!parent.visible)return null;
         const score=currentState.current.playerScores?.[s];
         const preview=scoreDragPreview.current?.seat===s?scoreDragPreview.current:null;
-        const {x,y}=preview??scoreLocalPosition(score);
+        const {x,y}=preview??scoreLocalPosition(score,scorePositionView(viewRef.current.kind));
         const p=tcgMatWorld(x,y,s),q=tcgMatWorld(x+1,y,s);
         const a=parent.toGlobal(new Point(p.x,p.y)),b=parent.toGlobal(new Point(q.x,q.y));
         return {seat:s,turn:!currentState.current.players.length&&s!==seat?'idle':turnOrbStatus(currentState.current,s),value:score?.value??0,unit:score?.unit??1,x:a.x,y:a.y,scale:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
@@ -4142,6 +4145,22 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const tx=p.x*sx-18*ax-18*cx;
         const ty=p.y*sy-18*bx-18*dy;
         el.style.transform=`matrix(${ax},${bx},${cx},${dy},${tx},${ty})`;
+        // CORS-restricted cards retain HTML artwork above the native mesh.
+        // Reuse the matching coin face at its physical surface height when
+        // that artwork would otherwise occlude the native coin.
+        const fallbackOverlap=root.dataset.nativePresented==='true'&&!source&&artLayers.some(({piece:card,img})=>{
+          if(card.destroyed||!card.visible||!img.isConnected||img.dataset.nativeArt==='true'||img.style.display==='none')return false;
+          const local=card.toLocal(new Point(p.x,p.y));
+          const radius=18*Math.max(Math.hypot(aa,bb),Math.hypot(cc,dd))*displayScale;
+          const center=card.toGlobal(new Point(0,0)),edge=card.toGlobal(new Point(1,0));
+          const cardScale=Math.max(.001,Math.hypot((edge.x-center.x)*sx,(edge.y-center.y)*sy));
+          return Math.hypot(Math.max(0,Math.abs(local.x)-31),Math.max(0,Math.abs(local.y)-44))<=radius/cardScale;
+        });
+        if(fallbackOverlap){
+          el.dataset.nativeFallbackAbove='true';
+          el.style.setProperty('--coin-native-height',getNativeAssetHeight(piece)+'px');
+        }else{delete el.dataset.nativeFallbackAbove;el.style.removeProperty('--coin-native-height');}
+
         // HTML coin art is above Pixi's stencil, so impose that SAME
         // clipping edge in its own 36px local image coordinates.
         // As the drawer slides, the coin is uncovered one pixel at a time.
@@ -4192,6 +4211,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       }
     };
     session.current?.app.ticker.add(syncCardArtwork,undefined,10);
+    const liveDrag=drag.current;
+    const inheritedDrag=new Map((liveDrag?.moved?tabletopDragPositions(state.objects,liveDrag.members.map(m=>({id:m.id,x:m.x+liveDrag.x-liveDrag.startX,y:m.y+liveDrag.y-liveDrag.startY}))):[]).map(m=>[m.id,m]));
     for(const obj of renderable){
       const assumedOwner=obj.matSeat??
         (obj.owner===actorId||obj.owner==='local'?seat:
@@ -4304,10 +4325,9 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       // No interpolation on state commits. The authoritative position is
       // the displayed position on the same frame, including deck-zone snaps.
       const moving=drag.current;
-      const member=moving?.moved?moving.members.find(m=>m.id===obj.id):undefined;
+      const member=inheritedDrag.get(obj.id);
       if(moving?.moved&&moving.id===obj.id)piece.position.set(moving.x,moving.y);
-      else if(moving?.moved&&member&&(moving.selection||moving.whole))
-        piece.position.set(member.x+moving.x-moving.startX,member.y+moving.y-moving.startY);
+      else if(moving?.moved&&member)piece.position.set(member.x,member.y);
       else piece.position.set(obj.x,obj.y);
       // Honor the individual card's exact artwork: a flipped card uses
       // its own back, not the artwork of the card beneath it or the
@@ -4482,6 +4502,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           active.timer=window.setTimeout(()=>{
             if(drag.current!==active||active.moved)return;
             active.timer=null;active.held=true;
+            if(obj.kind==='card'||obj.kind==='deck')callbacks.current.onSelect(obj.id);
             if((tablePrefsRef.current.controlMode==='card'||!selectionOptions.current.holdSelectStacks)&&
                 (obj.kind==='card'||obj.kind==='deck')){
               active.wheel=true;
@@ -4501,7 +4522,9 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
             }
           },selectionOptions.current.holdSelectStacks?GESTURE_HOLD_MS:selectionOptions.current.cardViewHoldMs);
           restartSelectionIdle.current();
-          callbacks.current.onSelect(obj.id);
+          // Selecting a new card replaces the render graph. Delay that work
+          // until the hold/release instead of rebuilding during pickup.
+          if(obj.kind!=='card'&&obj.kind!=='deck')callbacks.current.onSelect(obj.id);
         };
         piece.on('pointerdown',beginPiecePress);
         if(obj.throwDice||obj.tokenCoin)physicalPressHandlers.current.set(piece,beginPiecePress);
@@ -4708,14 +4731,18 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     const liveAnchors=new Map<string,Container>();
     const restoreDrag=(packet:RemoteMotion)=>{
       if(packet.kind!=='drag')return;
-      for(const item of packet.items){const visual=visuals.current.get(item.id),obj=currentState.current.objects.find(o=>o.id===item.id);if(visual&&!visual.destroyed&&obj)visual.position.set(obj.x,obj.y);}
+      for(const item of tabletopDragPositions(currentState.current.objects,packet.items)){const visual=visuals.current.get(item.id),obj=currentState.current.objects.find(o=>o.id===item.id);if(visual&&!visual.destroyed&&obj)visual.position.set(obj.x,obj.y);}
     };
+    const appliedDrag=new Map<string,{packet:RemoteMotion;objects:readonly TableObject[]}>();
     const applyMotion=()=>{
       let changed=false;const active=new Set<string>();const now=Date.now();
       for(const [actor,packet] of remoteMotion.current){
-        if(now-packet.receivedAt>2000||packet.kind==='stop'||currentState.current.objects.some(o=>o.throwActor===actor&&o.throwMotionId===packet.id)){restoreDrag(packet);remoteMotion.current.delete(actor);continue;}
+        if(now-packet.receivedAt>2000||packet.kind==='stop'||currentState.current.objects.some(o=>o.throwActor===actor&&o.throwMotionId===packet.id)){restoreDrag(packet);remoteMotion.current.delete(actor);appliedDrag.delete(actor);continue;}
         if(packet.kind==='drag'){
-          for(const item of packet.items){const visual=visuals.current.get(item.id);if(visual&&!visual.destroyed)visual.position.set(item.x,item.y);}
+          const objects=currentState.current.objects,previous=appliedDrag.get(actor);
+          if(previous?.packet===packet&&previous.objects===objects)continue;
+          appliedDrag.set(actor,{packet,objects});
+          for(const item of tabletopDragPositions(objects,packet.items)){const visual=visuals.current.get(item.id);if(visual&&!visual.destroyed)visual.position.set(item.x,item.y);}
           continue;
         }
         const parent=seatGroups?.get(packet.seat)??(!seatGroups?board:null);
@@ -4789,6 +4816,13 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       const piece=visuals.current.get(o.id);if(!piece||piece.destroyed||active?.id===o.id||active?.members.some(m=>m.id===o.id))continue;
       if(o.zone!=='TABLE'||o.throwDice||!Number.isInteger(o.matSeat)||o.carrierId)continue;
       piece.position.set(o.x,o.y);piece.rotation=playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180;
+    }
+    // Remote score-position commands do not rebuild the scene. Update the
+    // physical collider to the same view-specific position as its orb.
+    const nodes=scoreColliderNodes.get(session.current.board);
+    if(nodes)for(const [s,node] of nodes){
+      const local=scoreDragPreview.current?.seat===s?scoreDragPreview.current:scoreLocalPosition(state.playerScores?.[s],scorePositionView(viewRef.current.kind));
+      const world=tcgMatWorld(local.x,local.y,s);node.position.set(world.x,world.y);
     }
     oldLocations.current=new Map(state.objects.map(o=>[o.id,{x:o.x,y:o.y}]));
     previousHandState.current=state;
@@ -5271,7 +5305,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       if(d.timer!==null)window.clearTimeout(d.timer);
       if(cardPeekRef.current&&tablePrefsRef.current.controlMode!=='card'){setCardPeek(null);cardPeekRef.current=null;}
       if(restore){
-        for(const member of d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}]){
+        for(const member of tabletopDragPositions(currentState.current.objects,d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}])){
           const visual=visuals.current.get(member.id);
           if(visual&&!visual.destroyed)visual.position.set(member.x,member.y);
         }
@@ -5354,13 +5388,10 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         d.x=candidateX;d.y=candidateY;
       }
       const dx=d.x-d.startX,dy=d.y-d.startY;
-      if(d.selection||d.whole){
-        for(const m of d.members){
-          const visual=visuals.current.get(m.id);
-          if(visual&&!visual.destroyed)visual.position.set(m.x+dx,m.y+dy);
-        }
-      }else if(!d.visual.destroyed){
-        d.visual.position.set(d.x,d.y);
+      const roots=d.selection||d.whole?d.members:[{id:d.id,x:d.startX,y:d.startY}];
+      for(const m of tabletopDragPositions(currentState.current.objects,roots.map(m=>({id:m.id,x:Math.max(0,Math.min(BOARD_W,m.x+dx)),y:Math.max(0,Math.min(BOARD_W,m.y+dy))})))){
+        const visual=visuals.current.get(m.id);
+        if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);
       }
       if(dragMotion.current.id){const members=d.selection||d.whole?d.members:[{id:d.id,x:d.startX,y:d.startY}];motionCallback.current?.({id:dragMotion.current.id,seq:++dragMotion.current.seq,kind:'drag',items:members.slice(0,100).map(m=>({id:m.id,x:Math.max(0,Math.min(BOARD_W,m.x+dx)),y:Math.max(0,Math.min(BOARD_W,m.y+dy))}))});}
       const returnPosition=coord(event.clientX,event.clientY);
@@ -5400,6 +5431,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       // A simple tap joins selection mode. No further holds required.
       if(!d.moved){
         if(d.wheel||d.held)return;
+        if(object?.kind==='card'||object?.kind==='deck')callbacks.current.onSelect(d.id);
         if(tablePrefsRef.current.controlMode==='card'&&d.card&&!d.coinCenter){
           const timestamp=Date.now();const o=currentState.current.objects.find(o=>o.id===d.id);
           if(o&&(o.kind==='card'||o.kind==='deck')){
@@ -5451,7 +5483,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       lastTap.current=null;
       const current=session.current;
       if(deckTarget){
-        for(const m of deckMembers){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
+        for(const m of tabletopDragPositions(currentState.current.objects,deckMembers)){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
         callbacks.current.onMoveToDeck(deckMembers.map(m=>m.id),deckTarget.bottom);
         updateSelection([]);callbacks.current.onSelect(null);return;
       }
@@ -5459,7 +5491,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const hand=tcgMatCells(seatRef.current).find(c=>c.row===3&&c.column===1);
         const members=(d.selection||d.whole)&&d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
         const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&o.kind==='card'&&!o.locked));
-        if(hand&&ids.length){placeHeldCards(ids,event.clientX);for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}callbacks.current.onMoveToHand(ids);updateSelection([]);callbacks.current.onSelect(null);return;}
+        if(hand&&ids.length){placeHeldCards(ids,event.clientX);for(const m of tabletopDragPositions(currentState.current.objects,members)){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}callbacks.current.onMoveToHand(ids);updateSelection([]);callbacks.current.onSelect(null);return;}
       }
       // Return to the physical storage box, NOT the live draw pile.
       if(current&&currentKind.current==='tcg'&&d.card){
@@ -5471,7 +5503,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           const ids=members.map(m=>m.id).filter(id=>currentState.current.objects.some(o=>o.id===id&&(o.kind==='card'||o.kind==='deck')));
           // Restore optimistic drag coordinates before the authoritative
           // removal, including non-card pieces in a mixed selection.
-          for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
+          for(const m of tabletopDragPositions(currentState.current.objects,members)){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
           if(ids.length&&target===armedTarget){updateSelection([]);callbacks.current.onReturnToDeckbox(ids);}
           return;
         }
@@ -5480,7 +5512,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const dx=d.x-d.startX,dy=d.y-d.startY;
         const members=d.members.length?d.members:[{id:d.id,x:d.startX,y:d.startY}];
         if(pointerOutsideTable(current.board,current.app,event)||members.some(m=>!insideTable({x:m.x+dx,y:m.y+dy},worldTableEdge))){
-          for(const m of members){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
+          for(const m of tabletopDragPositions(currentState.current.objects,members)){const visual=visuals.current.get(m.id);if(visual&&!visual.destroyed)visual.position.set(m.x,m.y);}
           staticDice3D.current?.sync();return;
         }
       }
@@ -5507,6 +5539,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         callbacks.current.onMove(d.id,
           exact?d.x:Math.round(d.x),exact?d.y:Math.round(d.y));
       }
+      if(object?.kind==='card'||object?.kind==='deck')callbacks.current.onSelect(d.id);
     };
     const cancel=(event:PointerEvent)=>{
       if(handGesture.current?.pointerId===event.pointerId)handGesture.current.cancel();
@@ -6704,7 +6737,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       }}/>}
 
     {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<div className="seneternal-table-minimap" data-scoreboard={scoreboardOpen} role="group" aria-label="Live overhead tabletop minimap" style={{position:'absolute',zIndex:136,left:9,top:9,width:220,boxSizing:'border-box',padding:3,border:'1px solid #b49762',borderRadius:8,background:'repeating-linear-gradient(7deg,#cba06b09 0 1px,transparent 1px 5px),linear-gradient(135deg,#6b4a30 0%,#38271c 13%,#221913 72%,#523721 100%)',boxShadow:'inset 0 0 0 2px #291d14,inset 0 3px 5px #e5b7782b,0 5px 14px #000a',pointerEvents:'none'}}><button type="button" className="seneternal-minimap-grip" aria-label="Move minimap; Enter to dock above gold controls" title="Drag to move · double-click or hold to switch scores" aria-pressed={scoreboardOpen} style={{position:'absolute',top:3,left:3,zIndex:2,display:'grid',placeItems:'center',width:18,height:18,padding:0,border:0,borderRadius:3,background:'transparent',color:'#b59b70',cursor:'grab',touchAction:'none',pointerEvents:'auto'}}><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">{[8,16].flatMap(y=>[5,12,19].map(x=><circle key={x+':'+y} cx={x} cy={y} r="1.75"/>))}</svg></button><div className="seneternal-minimap-content" data-scoreboard={scoreboardOpen}><canvas ref={minimapCanvas} style={{display:'block',width:'100%',aspectRatio:'1',height:'auto'}}/><div className="seneternal-scoreboard" role="table" aria-label="All player scores" aria-hidden={!scoreboardOpen}><div className="seneternal-scoreboard-grid" role="row" aria-label="All player scores">{Array.from({length:12},(_,s)=><div key={s} className={'seneternal-scoreboard-cell'+(s===seat?' is-local':!state.players.some(p=>p.seat===s)?' is-inactive':'')} title={(state.players.find(p=>p.seat===s)?.name??'P'+String(s+1).padStart(2,'0'))+': '+(state.playerScores?.[s]?.value??0)} role="cell"><span>P{String(s+1).padStart(2,'0')}</span><strong style={{'--score-font-width':Math.min(67,150/Math.max(1,String(state.playerScores?.[s]?.value??0).length))+'cqi'} as React.CSSProperties}>{state.playerScores?.[s]?.value??0}</strong></div>)}</div></div></div></div>,mount.current.parentElement)}
-    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore}
+    {state.kind==='tcg'&&ready&&mount.current?.parentElement&&createPortal(<PlayerScoreCounters key={scorePositionView(eyeView.kind)} view={scorePositionView(eyeView.kind)} state={state} seat={seat} readonly={readonly||radialPaused} onAction={onPlayerScore}
       isPresented={()=>{const host=mount.current;return !!host&&!suspendedRef.current&&host.dataset.scoreOrbsPresented==='true'&&!!host.dataset.sceneReady;}}
       resolveMove={(s,from,to,gesture)=>{
         const current=session.current;if(!current)return from;
@@ -6728,6 +6761,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           if(radius>0)obstacles.push(bookAgainstDie({x:at.x+anchor.x,y:at.y+anchor.y},radius,71,docking?23:40));
         }
         const clampPoint=(p:{x:number;y:number})=>{
+          if(scorePositionView(viewRef.current.kind)==='overhead')return clampOverheadScorePosition(p);
           const world=tcgMatWorld(p.x,p.y,s),x=Math.max(75,Math.min(BOARD_W-75,world.x)),y=Math.max(75,Math.min(BOARD_W-75,world.y));
           if(!duelLayers.current){const safe=containTablePoint({x,y},worldTableEdge,81);return tcgMatLocal(safe.x,safe.y,s);}
           return tcgMatLocal(x,y,s);
@@ -6753,7 +6787,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         }
         return clampPoint(slideDrag(from,target,obstacles));
       }}
-      onPreview={p=>{scoreDragPreview.current=p;const current=session.current;if(current){const nodes=scoreColliderNodes.get(current.board);if(nodes)for(const [s,node] of nodes){const at=p?.seat===s?p:scoreLocalPosition(currentState.current.playerScores?.[s]),world=tcgMatWorld(at.x,at.y,s);node.position.set(world.x,world.y);}}staticDice3D.current?.sync(true);}}
+      onPreview={p=>{scoreDragPreview.current=p;const current=session.current;if(current){const nodes=scoreColliderNodes.get(current.board);if(nodes)for(const [s,node] of nodes){const at=p?.seat===s?p:scoreLocalPosition(currentState.current.playerScores?.[s],scorePositionView(viewRef.current.kind)),world=tcgMatWorld(at.x,at.y,s);node.position.set(world.x,world.y);}}staticDice3D.current?.sync(true);}}
       project={(s,p)=>{
         const current=session.current,root=mount.current;if(!current||!root)return null;
         const group=duelLayers.current;if(group&&!group.has(s))return null;

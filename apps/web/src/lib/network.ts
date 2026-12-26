@@ -1,4 +1,4 @@
-import {applyCommand,type Command,type EventRecord,type GameKind,type GameState,type Player,type SharedAppearance} from '@seneternal/core';
+import {applyCommand,type Command,type EventRecord,type GameKind,type GameState,type Player,type SharedAppearance,type RoomHistorySummary} from '@seneternal/core';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from './liveMotion.ts';
 import type {RoomChatMessage,RoomParticipant,RoomExtras} from './roomSocial.ts';
 
@@ -6,6 +6,7 @@ export interface RoomCallbacks {
   onState:(state:GameState)=>void;
   onEvent:(event:EventRecord)=>void;
   onPlayers:(players:Player[])=>void;
+  onHistory?:(history:RoomHistorySummary)=>void;
   onStatus:(status:string)=>void;
   onError:(message:string)=>void;
   onJoined?:(seat:number|null,room:string)=>void;
@@ -22,7 +23,7 @@ type JoinMessage={
 };
 type RoomMessage={
   type:string;message?:string;error?:string;seat?:number|null;room?:string;
-  state?:GameState;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];wakeTopic?:string;wakeKey?:string;chat?:RoomChatMessage[];participants?:RoomParticipant[];owner?:boolean;extras?:RoomExtras;
+  state?:GameState;history?:RoomHistorySummary;event?:EventRecord;players?:Player[];revision?:number;accepted?:string[];motions?:RemoteMotion[];wakeTopic?:string;wakeKey?:string;chat?:RoomChatMessage[];participants?:RoomParticipant[];owner?:boolean;extras?:RoomExtras;
 };
 const LOOP=125;
 const IDLE_LOOP=750;
@@ -68,6 +69,7 @@ export class RoomConnection {
   private lastView='';
   private lastHeartbeat=0;
   private latestMotion:LiveMotion|null=null;
+  private latestMotionEpoch='';
   private motionSending=false;
   private lastMotion=0;
   private motionTimer:number|undefined;
@@ -87,6 +89,8 @@ export class RoomConnection {
   private lastMotionSync=0;
   private wakePending=false;
   private lastRevision=-1;
+  private historyCursor:string|undefined;
+  private historyEpoch='';
   private commandQueue:Promise<void>=Promise.resolve();
   private readonly managed:boolean;
   private lastPresence='';
@@ -174,7 +178,13 @@ export class RoomConnection {
   private renderPrediction(){
     if(!this.authoritative)return;
     let state=this.authoritative;
-    for(const command of this.pending.values())try{state=applyCommand(state,command);}catch{/* Wait for authoritative rejection. */}
+    for(const command of this.pending.values()){
+      // Turn ownership depends on live presence, which may have changed
+      // since this client's last snapshot. Never light a predicted seat.
+      // Keep immediate movement/score prediction; wait only for turn state.
+      if(command.type==='PLAYER_SCORE'&&['turn','turn-reset','turn-direction'].includes(String(command.payload.action)))continue;
+      try{state=applyCommand(state,command);}catch{/* Wait for authoritative rejection. */}
+    }
     const signature=JSON.stringify(state);
     if(signature!==this.lastView){this.lastView=signature;this.handlers.onState(state);}
   }
@@ -187,6 +197,7 @@ export class RoomConnection {
     this.renderPrediction();
   }
   private receiveResponse(msg:RoomMessage,syncOrder?:number){
+    if(msg.history&&(msg.revision===undefined||msg.revision>=this.lastRevision)){this.historyCursor=msg.history.cursor;if(msg.history.epoch!==this.historyEpoch){this.historyEpoch=msg.history.epoch;this.latestMotion=null;}this.handlers.onHistory?.(msg.history);}
     if(msg.chat&&msg.participants&&(msg.revision??0)>=this.lastRevision)this.handlers.onSocial?.(msg.chat,msg.participants,msg.owner===true,msg.extras);
     if(msg.motions&&(syncOrder===undefined||syncOrder>=this.lastMotionSync)&&typeof window.dispatchEvent==='function'){if(syncOrder!==undefined)this.lastMotionSync=syncOrder;window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room:this.payload.room,motions:msg.motions}}));}
     if(msg.state)this.receiveSnapshot(msg.state,msg.revision,msg.accepted);
@@ -195,18 +206,27 @@ export class RoomConnection {
   setPlayerName(name:string){const clean=name.trim().slice(0,32)||'Player';if(this.payload.name===clean)return;this.payload.name=clean;if(this.joined&&this.managed)void this.post('identity',{name:clean}).then(msg=>{if(!this.stopped)this.receiveResponse(msg);}).catch(()=>{});}
   async roomAction(path:'pause'|'reveal'|'voice'|'signal',body:Record<string,unknown>){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table first.');const msg=await this.post(path,body);if(!this.stopped)this.receiveResponse(msg);}
   async sendChat(message:string){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table to chat.');const text=message.trim().slice(0,500);if(!text)return;const msg=await this.post('chat',{text,id:crypto.randomUUID()});if(!this.stopped)this.receiveResponse(msg);}
+  async historyStep(direction:'Undo'|'Redo',expected:string,id:string){
+    if(!this.joined||this.stopped)throw Error('Connect to the table first.');
+    if(this.mode==='websocket'&&this.ws?.readyState===WebSocket.OPEN){this.ws.send(JSON.stringify({type:'history',direction,expected,id}));return;}
+    if(this.mode!=='http')throw Error('Wait for the table connection.');
+    await this.commandQueue;
+    if(!this.joined||this.stopped)throw Error('Connect to the table first.');
+    const msg=await this.post('history',{direction,expected,id});
+    if(!this.stopped)this.receiveResponse(msg);
+  }
   async managePlayer(target:string,restore=false){if(!this.joined||!this.managed)throw Error('Join a Seneternal hosted table first.');const msg=await this.post('participant',{target,restore});if(!this.stopped)this.receiveResponse(msg);}
   publishMotion(motion:LiveMotion){
     if(!this.managed||!this.joined||this.stopped)return;
-    this.latestMotion=motion;
+    this.latestMotion=motion;this.latestMotionEpoch=this.historyEpoch;
     this.flushMotion();
   }
   private flushMotion(){
     if(this.stopped||this.motionSending||!this.latestMotion)return;
     const delay=70-(Date.now()-this.lastMotion);
     if(delay>0){if(this.motionTimer===undefined)this.motionTimer=window.setTimeout(()=>{this.motionTimer=undefined;this.flushMotion();},delay);return;}
-    const motion=this.latestMotion;this.latestMotion=null;this.motionSending=true;this.lastMotion=Date.now();
-    void this.post('motion',{motion}).catch(()=>{}).finally(()=>{this.motionSending=false;this.flushMotion();});
+    const motion=this.latestMotion,historyEpoch=this.latestMotionEpoch;this.latestMotion=null;this.motionSending=true;this.lastMotion=Date.now();
+    void this.post('motion',{motion,historyEpoch}).catch(()=>{}).finally(()=>{this.motionSending=false;this.flushMotion();});
   }
   private startWebSocket(address:string){
     this.mode='opening';
@@ -227,7 +247,7 @@ export class RoomConnection {
           if(msg.type==='joined'){
             this.mode='websocket';this.clearTimer();this.announce(msg);return;
           }
-          if(msg.type==='snapshot'&&msg.state){this.receiveSnapshot(msg.state,msg.revision);return;}
+          if(msg.type==='snapshot'&&msg.state){this.receiveResponse(msg);return;}
           if(msg.type==='event'&&msg.event){this.lastSeq=msg.event.seq;this.handlers.onEvent(msg.event);return;}
           if(msg.type==='presence'&&msg.players){
             this.lastPresence=JSON.stringify(msg.players);this.handlers.onPlayers(msg.players);return;
@@ -251,7 +271,7 @@ export class RoomConnection {
       const response=await fetch(this.httpRoot+(this.managed?'/':'/api/room/')+path,{
         method:'POST',mode:'cors',credentials:'omit',cache:'no-store',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({...this.payload,...body,pending:[...this.pending.keys()].slice(0,128)}),
+        body:JSON.stringify({...this.payload,...(this.managed?{historyCursor:this.historyCursor,historyEpoch:this.historyEpoch}:{}),...body,pending:[...this.pending.keys()].slice(0,128)}),
         signal:controller.signal
       });
       const result=await response.json() as RoomMessage;

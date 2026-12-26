@@ -2,7 +2,7 @@ import {registerNativeFlightStage,noteNativeFlightFrame} from './nativeFlightSce
 import {createNativeTableScene} from './NativeTableScene';
 import {createScoreOrbScene} from './ScoreOrbScene';
 import {createBattleStoneWall} from './BattleStoneWall';
-import {tableCanvasRect,activeTableProjection,projectTablePoint3D,perspectiveCameraPose} from './tableCameraProjection';
+import {tableCanvasRect,activeTableProjection,perspectiveCameraPose} from './tableCameraProjection';
 /** Persistent tabletop renderer for the EXACT same Three.js solids used
  * during Cannon throws. Pixi owns hit testing; this canvas owns only visuals.
  * Keeping a single renderer prevents context churn and restores the die's
@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import {installDiceLighting} from './Dice3DLighting.ts';
 import type {Container} from 'pixi.js';
 import {createDie3DModel,radiusFor} from './Dice3DGeometry';
-import {diceToCssTransform,DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,DICE_RACK_LABEL_HEIGHT} from './diceCoordinates';
+import {diceToCssTransform,diceViewportCenter,DICE_SOURCE_RACK_SCALE,DICE_RACK_LABEL_OFFSET,DICE_RACK_LABEL_HEIGHT} from './diceCoordinates';
 import type {DiceThemeId} from './diceThemes';
 import {looseDieOpacity} from './diceCoordinates';
 import {TCG_MAT_WIDTH,type DiceFlightFrame} from '@seneternal/core';
@@ -62,7 +62,7 @@ export interface StaticDice3DRenderer {
   getRenderedRevision:()=>number;
   destroy:()=>void;
 }
-const staticInspection=new WeakMap<HTMLElement,(id:string)=>{x:number;y:number;z:number;scale:number;radius:number;visible:boolean}|undefined>();
+const staticInspection=new WeakMap<HTMLElement,(id:string)=>{x:number;y:number;z:number;scale:number;radius:number;visible:boolean;screenX:number;screenY:number}|undefined>();
 /** Read the live mesh pose only when requested by browser qualification. */
 export function inspectStaticDie(host:HTMLElement,id:string){return staticInspection.get(host)?.(id);}
 export function createStaticDice3D(
@@ -84,6 +84,7 @@ export function createStaticDice3D(
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,1800);
   camera.position.set(0,0,1100);
   const perspectiveCamera=new THREE.PerspectiveCamera(45,1,.1,100000);
+  let lastRenderedCamera:THREE.Camera=camera;
   const nativeScene=createNativeTableScene(host,scene);
   const scoreOrbs=createScoreOrbScene(host,scene);
   const battleWall=createBattleStoneWall(scene);
@@ -193,7 +194,7 @@ export function createStaticDice3D(
       mesh:null,from:null};
     return hoverStage;
   };
-  const drawHoverPreview=(target:HoverTarget|null,rect:DOMRect)=>{
+  const drawHoverPreview=(target:HoverTarget|null,renderCamera:THREE.Camera)=>{
     if(!target){hideHoverPreview();return;}
     const stage=getHoverStage();
     if(stage.from!==target.visual.group||!stage.mesh){
@@ -237,20 +238,18 @@ export function createStaticDice3D(
     mesh.quaternion.copy(target.visual.group.quaternion);
     mesh.position.set(0,0,(target.entry.altitude??radiusFor(target.entry.sides))*fittedScale);
     mesh.scale.setScalar(fittedScale);
-    // Source geometry is rendered on THIS Three.js canvas. Use its own
-    // viewport rect rather than assuming the Pixi canvas shares identical
-    // CSS containment/letterboxing at deep play-area camera zoom.
-    const projection=host.dataset.lockedBattle==='true'?undefined:activeTableProjection(canvas);
-    const rendered=tableCanvasRect(canvas);
-    const left=Number.isFinite(rendered.left)?rendered.left:rect.left;
-    const top=Number.isFinite(rendered.top)?rendered.top:rect.top;
-    const center=projection?projectTablePoint3D(projection,target.x,target.y,target.altitude):{x:target.x,y:target.y};
-    element.style.left=(left+center.x-diameter/2)+'px';
-    element.style.top=(top+center.y-diameter/2)+'px';
-    // Body-level dice hover artwork must not paint through the private
-    // hand. Clip out overlapping card silhouettes in the canvas's own
-    // pixel coordinates; keep the remainder of the die visible.
-    const ox=left+center.x-diameter/2,oy=top+center.y-diameter/2;
+    // Project the actual canonical die through the camera that just painted
+    // it (including locked opponent perspective, principal offset and DPI).
+    // The fixed-size hover canvas uses viewport coordinates, never the
+    // unprojected tabletop or a sibling Pixi canvas's origin.
+    renderCamera.updateMatrixWorld(true);
+    const actual=target.visual.group.position.clone().project(renderCamera);
+    const rendered=renderer.domElement.getBoundingClientRect();
+    const center=diceViewportCenter(actual,rendered);
+    if(!Number.isFinite(center.x)||!Number.isFinite(center.y)){hideHoverPreview();return;}
+    const ox=center.x-diameter/2,oy=center.y-diameter/2;
+    element.style.left=ox+'px';element.style.top=oy+'px';
+    // Body-level hover artwork must not paint through the private hand.
     const bounds=[...host.querySelectorAll<HTMLElement>('.seneternal-held-card:not(.is-dragging),.seneternal-held-drag-ghost')].map(n=>n.getBoundingClientRect()).map(b=>({x:Math.max(0,b.left-ox),y:Math.max(0,b.top-oy),r:Math.min(diameter,b.right-ox),b:Math.min(diameter,b.bottom-oy)})).filter(b=>b.r>b.x&&b.b>b.y);
     // Clip the union of card bounds (including overlapping fan cards).
     if(bounds.length){
@@ -582,6 +581,7 @@ export function createStaticDice3D(
     if(!wallVisible){delete host.dataset.battleWallPresented;delete host.dataset.battleWallFrame;}
     const publishScoreFrame=()=>{host.dataset.scoreOrbsPresented=host.dataset.scoreOrbCount&&host.dataset.scoreOrbCount!=='0'?'true':'false';};
     const nativeStartupPending=!!host.closest('[data-startup-3d="true"]')&&!host.dataset.nativeStartupComplete&&!host.dataset.nativeStartupError;
+    let renderedCamera:THREE.Camera=camera;
     if(projection){
       lastFlatFrame=null;
       const pose=perspectiveCameraPose(projection.pose);
@@ -609,12 +609,12 @@ export function createStaticDice3D(
         renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);
         const wallFrame=battleWall.frame(w,h,perspectiveCamera);
         if(wallFrame){host.dataset.battleWallFrame=JSON.stringify(wallFrame);host.dataset.battleWallPresented='true';}
-        drawHoverPreview(hoverTarget,rect);renderedRevision=entriesRevision;return;
+        lastRenderedCamera=perspectiveCamera;drawHoverPreview(hoverTarget,perspectiveCamera);renderedRevision=entriesRevision;return;
       }
       const ready=nativeScene.sync(projection);
       renderer.domElement.dataset.cameraSpace=ready?'native-perspective':'building';
       renderer.domElement.dataset.tableSolid=ready?'true':'false';
-      if(ready){scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
+      if(ready){renderedCamera=perspectiveCamera;scoreOrbs.orient(perspectiveCamera,h);renderer.domElement.dataset.tableLegs='6';renderer.render(scene,perspectiveCamera);publishScoreFrame();scoreOrbs.publishControls(perspectiveCamera,w,h);host.dataset.nativeStartupComplete='true';noteNativeFlightFrame(host);}
       else if(!nativeStartupPending){scoreOrbs.orient(camera,h);renderer.render(scene,camera);publishScoreFrame();}
     }else{
       // A static drawer should not repaint the full high-DPI WebGL buffer
@@ -628,7 +628,7 @@ export function createStaticDice3D(
       // Publish overhead readiness only after the orthographic frame.
       delete renderer.domElement.dataset.cameraSpace;delete renderer.domElement.dataset.tableSolid;delete renderer.domElement.dataset.tableLegs;
     }
-    drawHoverPreview(hoverTarget,rect);
+    lastRenderedCamera=renderedCamera;drawHoverPreview(hoverTarget,renderedCamera);
     renderedRevision=entriesRevision;
   };
   const onCameraExit=()=>sync(true);
@@ -664,7 +664,8 @@ export function createStaticDice3D(
   staticInspection.set(host,id=>{
     const visual=visuals.find(v=>v.id===id);if(!visual)return undefined;
     const p=visual.group.position,scale=visual.group.scale.x;
-    return {x:p.x,y:h-p.y,z:p.z,scale,radius:radiusFor(visual.sides)*scale,visible:visual.group.visible};
+    const center=diceViewportCenter(p.clone().project(lastRenderedCamera),renderer.domElement.getBoundingClientRect());
+    return {x:p.x,y:h-p.y,z:p.z,scale,radius:radiusFor(visual.sides)*scale,visible:visual.group.visible,screenX:center.x,screenY:center.y};
   });
   return {setEntries,sync,setSourceQuantity,setEmphasis,
     getRenderedRevision:()=>renderedRevision,destroy};
