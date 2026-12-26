@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
-import {createGame,tcgMatCells,tcgMatWorld} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgMatWorld,BOARD_CENTER,viewerTableRotation} from '../packages/core/src/index.ts';
 const port=5291,base='http://127.0.0.1:'+port;
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser,page;
@@ -157,15 +157,31 @@ try{
  // Persisting storage can precede the React/Pixi scene rebuild. The actual
  // receiver subscribes in that scene effect; wait for the exact committed
  // scene and stable artwork before starting a new synthetic peer gesture.
- await page.waitForFunction(seq=>{
-  const h=document.querySelector('.pixi-host');
-  if(h?.dataset.sceneReady!==String(seq)||h.dataset.draggingCardId)return false;
-  const a=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect(),b=document.querySelector('img[data-game-card-id="carry-mini"]')?.getBoundingClientRect();
-  if(!a||!b||a.width<45||b.width<20)return false;
-  const key=[seq,a.x,a.y,a.width,a.height,b.x,b.y,b.width,b.height].map(n=>n.toFixed(2)).join(',');
-  if(window.__remoteCarryGeometry===key)return true;window.__remoteCarryGeometry=key;return false;
- },state.seq,{timeout:60000,polling:200});
+ const authoritative={seq:state.seq,center:BOARD_CENTER,rotation:viewerTableRotation(0),positions:[main,mini].map(({id,x,y})=>({id,x,y}))};
+ // Compare actual artwork to the exact committed world coordinates under
+ // the camera's real board rotation and translated/scale projection.
+ // Stable but still optimistic DOM geometry is not proof of commitment.
+ const expectedPair=async()=>page.evaluate(({center,rotation,positions})=>{
+  const h=document.querySelector('.pixi-host'),canvas=h?.querySelector('canvas:not(.seneternal-static-dice-3d)'),r=canvas?.getBoundingClientRect();
+  if(!h?.dataset.cameraTransform||!r)return null;
+  const [tx,ty,sx,sy]=h.dataset.cameraTransform.split(',').map(Number),cos=Math.cos(rotation),sin=Math.sin(rotation),px=r.width/h.clientWidth,py=r.height/h.clientHeight;
+  const projected=positions.map(({x,y})=>({x:r.left+(tx+sx*(center+(x-center)*cos-(y-center)*sin))*px,y:r.top+(ty+sy*(center+(x-center)*sin+(y-center)*cos))*py}));
+  return {a:projected[0],b:projected[1]};
+ },authoritative);
+ await page.waitForFunction(({seq,center,rotation,positions})=>{
+  const h=document.querySelector('.pixi-host'),canvas=h?.querySelector('canvas:not(.seneternal-static-dice-3d)'),r=canvas?.getBoundingClientRect();
+  if(h?.dataset.sceneReady!==String(seq)||h.dataset.draggingCardId||!r||!h.dataset.cameraTransform)return false;
+  const [tx,ty,sx,sy]=h.dataset.cameraTransform.split(',').map(Number),cos=Math.cos(rotation),sin=Math.sin(rotation),px=r.width/h.clientWidth,py=r.height/h.clientHeight;
+  return positions.every(({id,x,y})=>{
+   const a=document.querySelector('img[data-game-card-id="'+id+'"]')?.getBoundingClientRect();
+   const expectedX=r.left+(tx+sx*(center+(x-center)*cos-(y-center)*sin))*px,expectedY=r.top+(ty+sy*(center+(x-center)*sin+(y-center)*cos))*py;
+   return a&&a.width>=(id==='carry-base'?45:20)&&Math.hypot(a.x+a.width/2-expectedX,a.y+a.height/2-expectedY)<2;
+  });
+ },authoritative,{timeout:60000,polling:200});
+ const expected=await expectedPair();assert.ok(expected);
+ console.log('Authoritative carry model and projected centers',JSON.stringify({authoritative,expected}));
  const settled=await pair();assert.ok(settled);
+ assert.ok(Math.hypot(settled.a.x-expected.a.x,settled.a.y-expected.a.y)<2&&Math.hypot(settled.b.x-expected.b.x,settled.b.y-expected.b.y)<2,'Local artwork must match the committed world coordinates before peer gesture');
  // A normal held remote drag emits repeated, increasing-sequence previews,
  // not an isolated packet which can expire during one software-GPU frame.
  // Observe both real artwork rectangles in the same frame while the
@@ -201,7 +217,7 @@ try{
   const p=id=>{const r=document.querySelector('img[data-game-card-id="'+id+'"]')?.getBoundingClientRect();return r?{x:r.x+r.width/2,y:r.y+r.height/2}:null;};
   const main=p('carry-base'),mini=p('carry-mini');
   return main&&mini&&Math.hypot(main.x-a.x,main.y-a.y)<2&&Math.hypot(mini.x-b.x,mini.y-b.y)<2;
- },settled,{timeout:30000,polling:100});
+ },expected,{timeout:30000,polling:100});
  console.log('PASS actual browser remote motion receiver renders inherited mini-card preview and exact stop recovery',JSON.stringify({frames:remote.frames,packets:remote.seq}));
 
 }catch(error){

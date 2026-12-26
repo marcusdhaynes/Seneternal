@@ -4901,11 +4901,16 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   useLayoutEffect(()=>{
     if(builtSceneKey.current!==sceneKey||!session.current)return;
     const active=drag.current;
+    let artworkChanged=false;
     for(const o of state.objects){
       const piece=visuals.current.get(o.id);if(!piece||piece.destroyed||active?.id===o.id||active?.members.some(m=>m.id===o.id))continue;
       if(o.zone!=='TABLE'||o.throwDice||!Number.isInteger(o.matSeat)||o.carrierId)continue;
-      piece.position.set(o.x,o.y);piece.rotation=playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180;
+      const rotation=playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180;
+      if(piece.x!==o.x||piece.y!==o.y||piece.rotation!==rotation){piece.position.set(o.x,o.y);piece.rotation=rotation;artworkChanged=true;}
     }
+    // Make any authoritative snap visible immediately. Otherwise stable
+    // HTML artwork can still show an old drag pose for a slow GPU tick.
+    if(artworkChanged)syncCameraArtwork.current();
     // Remote score-position commands do not rebuild the scene. Update the
     // physical collider to the same view-specific position as its orb.
     const nodes=scoreColliderNodes.get(session.current.board);
