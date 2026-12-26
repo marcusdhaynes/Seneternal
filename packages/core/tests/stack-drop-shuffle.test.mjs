@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame,applyCommand,tcgMatCells,playerSeatRotation,cardStackMembers
+  createGame,applyCommand,tcgMatCells,playerSeatRotation,cardStackMembers,tabletopDragPositions
 } from '../src/index.ts';
 
 const seat=0;
@@ -113,4 +113,20 @@ test('explicit deck TOP and BOTTOM drops are face down and follow actual draw or
    state=applyCommand(state,action('DRAW',{matSeat:seat}));
    assert.equal(state.objects.find(c=>c.id===expected).zone,'HAND');
  }
+});
+
+
+test('legacy mini-card follows a larger card before and after authoritative move, without selecting hidden cards',()=>{
+ const table=createGame('tcg','local',false);
+ table.objects=[card('base',play.x,play.y),card('mini',play.x+10,play.y+10,.5,2),
+   {...card('hidden',play.x+10,play.y+10,.5,3),zone:'HAND'}];
+ const x=elsewhere.x,y=elsewhere.y;
+ const projected=tabletopDragPositions(table.objects,[{id:'base',x,y}]);
+ assert.equal(projected.some(o=>o.id==='hidden'),false);
+ assert.deepEqual(projected.find(o=>o.id==='mini'),{id:'mini',x:x+10,y:y+10});
+ const after=applyCommand(table,action('MOVE',{id:'base',x,y,snapMergedSeat:seat}));
+ const base=after.objects.find(o=>o.id==='base'),mini=after.objects.find(o=>o.id==='mini');
+ near(mini.x-base.x,10);near(mini.y-base.y,10);
+ assert.equal(mini.carrierId,'base');
+ assert.equal(cardStackMembers({...table,objects:[card('base',play.x,play.y),card('mini',play.x,play.y,.5)]},'base').length,1);
 });

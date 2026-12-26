@@ -1947,7 +1947,7 @@ body>.reader-backdrop{
   backdrop-filter:blur(5px);
 }
 .seneternal-receipt{
-  box-sizing:border-box;width:min(1060px,100%);max-height:min(820px,94dvh);
+  box-sizing:border-box;width:min(920px,100%);max-height:min(720px,92dvh);
   display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
   border:3px solid #a17a45;border-radius:11px;
   background:linear-gradient(150deg,#6c5031,#39291e 37%,#241d17 83%,#755837);
@@ -1955,14 +1955,14 @@ body>.reader-backdrop{
   color:#ddf6dd;font-family:'Cascadia Code','SFMono-Regular',Consolas,'Courier New',monospace;
   font-variant-numeric:tabular-nums;
 }
-.seneternal-receipt-header{display:flex;gap:14px;align-items:center;flex:none;
-  padding:16px 19px 13px;background:linear-gradient(180deg,#5e452e,#38291e);
+.seneternal-receipt-header{display:flex;gap:8px;align-items:center;flex:none;
+  padding:8px 10px;background:linear-gradient(180deg,#5e452e,#38291e);
   border-bottom:2px solid #957244}
 .seneternal-receipt-insignia{display:grid;place-items:center;flex:none;
-  width:45px;height:45px;border:2px solid #bd9d65;border-radius:8px;
-  background:#102e27;color:#b7f5d0;font:900 26px/1 Georgia,serif;
+  width:31px;height:31px;border:2px solid #bd9d65;border-radius:8px;
+  background:#102e27;color:#b7f5d0;font:900 18px/1 Georgia,serif;
   box-shadow:inset 0 2px 6px #000b,0 1px #edd1a344}
-.seneternal-receipt-header h2{margin:3px 0;color:#e8dbb5;font-size:clamp(16px,2.6vw,24px);
+.seneternal-receipt-header h2{margin:3px 0;color:#e8dbb5;font-size:clamp(15px,2vw,19px);
   letter-spacing:.02em;font-weight:800}
 .seneternal-receipt-header small{color:#cbb18a;font-size:10px}
 .seneternal-receipt-eyebrow{font-size:10px;letter-spacing:2px;color:#a3e9bd}
@@ -1976,15 +1976,15 @@ body>.reader-backdrop{
   scrollbar-width:thin;scrollbar-color:#618e72 transparent;
 }
 .seneternal-receipt-table{border-collapse:separate;border-spacing:0;width:100%;
-  table-layout:fixed;text-align:left;font-size:clamp(10px,1.2vw,13px);line-height:1.42}
-.seneternal-receipt-time-column{width:125px}
-.seneternal-receipt-type-column{width:125px}
-.seneternal-receipt-location-column{width:32%}
+  table-layout:fixed;text-align:left;font-size:clamp(10px,1.1vw,12px);line-height:1.22}
+.seneternal-receipt-time-column{width:112px}
+.seneternal-receipt-type-column{width:76px}
+.seneternal-receipt-location-column{width:30%}
 .seneternal-receipt-table th{position:sticky;top:0;z-index:1;
-  padding:13px 11px 11px;color:#f0daa6;
+  padding:5px 7px;color:#f0daa6;
   background:#102922;font-size:10px;text-transform:uppercase;letter-spacing:1.1px;
   white-space:nowrap;border:0}
-.seneternal-receipt-table td{padding:11px;vertical-align:top;border:0;
+.seneternal-receipt-table td{padding:4px 7px;vertical-align:top;border:0;
   color:#c6e8d3;overflow-wrap:anywhere}
 .seneternal-receipt-table tbody tr:nth-child(2n){background:#ffffff05}
 .seneternal-receipt-table tbody tr:hover{background:#b9ffca0b}
@@ -1993,22 +1993,22 @@ body>.reader-backdrop{
 .seneternal-receipt-timestamp span{display:block;letter-spacing:.15px}
 .seneternal-receipt-empty{padding:35px 22px;color:#b5d4c2;text-align:center}
 .seneternal-receipt-footer{display:flex;justify-content:space-between;align-items:center;
-  flex-wrap:wrap;gap:12px;flex:none;padding:12px 18px;color:#e3d0a7;
+  flex-wrap:wrap;gap:6px;flex:none;padding:6px 9px;color:#e3d0a7;
   border-top:2px solid #81603c;background:linear-gradient(#38271d,#4b3524)}
 .seneternal-receipt-footer small{font:600 10px/1.5 ui-monospace,monospace;opacity:.85}
 .seneternal-receipt-actions{display:flex;gap:9px;align-items:center}
 .seneternal-receipt-actions button{border:1px solid #b99a61;border-radius:5px;
   background:linear-gradient(#796045,#4b3726);color:#fff0c5;
-  padding:9px 12px;font:700 11px ui-monospace,monospace}
+  padding:5px 9px;font:700 11px ui-monospace,monospace}
 .seneternal-receipt-actions button:hover{background:#916e47}
 @media(max-width:620px){
- .seneternal-receipt-header{padding:12px;gap:9px}
+ .seneternal-receipt-header{padding:6px;gap:6px}
  .seneternal-receipt-time-column{width:98px}
  .seneternal-receipt-type-column{width:78px}
  .seneternal-receipt-location-column{width:29%}
- .seneternal-receipt-table th,.seneternal-receipt-table td{padding:8px 5px}
+ .seneternal-receipt-table th,.seneternal-receipt-table td{padding:4px 4px}
  .seneternal-receipt-table{font-size:10px}
- .seneternal-receipt-actions button{padding:8px}
+ .seneternal-receipt-actions button{padding:5px}
 }
 
 
@@ -5158,7 +5158,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .pixi-host[data-projected-camera] .seneternal-camera-surface{z-index:90;transform-style:preserve-3d}
 .pixi-host[data-projected-camera]:not([data-native-presented="true"]) .seneternal-camera-surface{visibility:hidden}
 .pixi-host[data-native-presented="true"] .seneternal-camera-surface>img[data-native-art="true"],
-.pixi-host[data-native-presented="true"] .seneternal-camera-surface>.seneternal-coin-above-card{visibility:hidden!important}
+.pixi-host[data-native-presented="true"] .seneternal-camera-surface>.seneternal-coin-above-card:not([data-native-fallback-above="true"]){visibility:hidden!important}
 .pixi-host[data-native-presented="true"] .seneternal-camera-surface>img[data-game-card-id]{translate:0 0 var(--native-art-height,0px)}
 
 /* Use the actual painted bottom rail as the lock's vertical reference. */
@@ -5356,7 +5356,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 /* The duel uses the same object-local native meshes as free 3D. Keep
    the original hit canvas alive but never double-paint the flat art. */
 .pixi-host[data-locked-battle="true"][data-native-presented="true"]>canvas:not(.seneternal-static-dice-3d):not(.seneternal-dice-3d-layer):not(.seneternal-coin-3d-layer){opacity:0!important}
-.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-native-art="true"],.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>.seneternal-coin-above-card{visibility:hidden!important}
+.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-native-art="true"],.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>.seneternal-coin-above-card:not([data-native-fallback-above="true"]){visibility:hidden!important}
 .pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-game-card-id]{translate:0 0 var(--native-art-height,0px)}
 /* Native brass surfaces and engraved glyphs are the visual controls;
    HTML only receives input at their actual projected corners. */
@@ -5385,3 +5385,6 @@ body>.reader-backdrop.enlarged-book-backdrop{
 @media (prefers-reduced-motion:reduce){.seneternal-upright-inspection{transition:none}}
 .seneternal-reveal-picker{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:8px;max-width:90%;z-index:30;border-radius:8px;background:#241d15;border:1px solid #ae8954}
 .seneternal-reveal-picker button{background:#372a1d;color:#ffe0a5;border:1px solid #ae8954;border-radius:5px;padding:8px 12px}
+
+/* CORS-only artwork and its overlapping native coin face retain physical ordering. */
+.pixi-host[data-native-presented="true"] .seneternal-coin-above-card[data-native-fallback-above="true"]{visibility:visible!important;translate:0 0 var(--coin-native-height,0px);z-index:86}

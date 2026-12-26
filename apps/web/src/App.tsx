@@ -2,7 +2,7 @@ import {readTurnOrbColors,writeTurnOrbColors} from './lib/ScoreOrbScene';
 import {accountStorage as localStorage} from './lib/accountStorage';
 import {AccountCloud,readCloudRecords,recordKey,roomKey,setCloudResume,cloudResume,resumeKey,meaningfulGame,type CloudRecords,type CloudStatus} from './lib/accountCloud';
 import type {Account} from './lib/seneternalAccount.mjs';
-import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties,type ReactNode} from 'react';
+import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties,type ReactNode,type SetStateAction} from 'react';
 import {createPortal} from 'react-dom';
 import {SomnielAccount} from './components/SomnielAccount';
 import type {TableRadialAction} from './lib/radialPlacement';
@@ -19,7 +19,7 @@ import {settingsBookScale,SETTINGS_FOLIO_WIDTH,SETTINGS_FOLIO_HEIGHT} from './li
 import {BOOK_FREE_SCALES,normalizeBookFreeScale,type BookFreeScale} from './lib/bookDrawerPlacement';
 import {UpdateBanner,UpdatesSection} from './updates';
 import {ArrowLeft,BookOpen,Check,ChevronRight,Code2,Copy,Dices,Download,FlipHorizontal,Globe2,Layers,Link2,Minus,Package,Play,Plus,RotateCw,Save,Search,Settings2,ShieldCheck,Shuffle,SkipForward,Trash2,Upload,Users,Wifi,WifiOff,X,Zap} from 'lucide-react';
-import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance} from '@seneternal/core';
+import {applyCommand,createGame,createId,gameFromPack,parseGamePack,replay,expireThrownDice,thrownDieDeadlines,THROWN_DIE_LIFETIME_MS,type Command,type EventRecord,type GameKind,type GamePack,type GameState,type PlayMode,type TableObject,BOARD_CENTER,tcgMatCells,tcgMatLocal,tcgDropZone,TCG_MAT,TCG_MAT_WIDTH,TCG_MAT_HEIGHT,isTcgRemoveDrop,cardStackMembers,defaultPlaymatAppearance,normalizePlaymatAppearance,type PlaymatAppearance,type SharedAppearance,type RoomHistorySummary} from '@seneternal/core';
 import {runLua,SAMPLE_LUA} from '@seneternal/lua';
 import TableCanvas from './components/TableCanvas';
 import PerspectiveTable,{type CameraMode} from './components/CameraTable3D';
@@ -34,6 +34,7 @@ import {DEFAULT_TABLE_MATERIALS,TABLE_MATERIAL_OPTIONS,normalizeTableMaterials,n
 import {EMERALD_FELT_REFERENCE_URL} from './lib/emeraldFeltReference';
 import {GRAY_FELT_REFERENCE_URL} from './lib/grayFeltReference';
 import {formatLatestAction} from './lib/actionDisplay';
+import {canStepHistory,stepHistory,type HistoryDirection} from './lib/historyTimeline';
 import {mergeReceipt,parseReplayFile,receiptForCommand,receiptTimestamp,RECEIPT_SCHEMA,
   type ReceiptRow} from './lib/actionReceipt';
 import {DEFAULT_COIN_APPEARANCE,type CoinAppearance,type CoinFinish} from './components/CoinArt';
@@ -279,8 +280,19 @@ export default function App(){
   const [restored]=useState(()=>galleryPreview?null:lastSession());
   const [game,setGame]=useState<GameState>(()=>previewGame??restored?.game??emptyTable());
   const [initial,setInitial]=useState<GameState>(()=>previewGame??restored?.initial??emptyTable());
-  const [history,setHistory]=useState<EventRecord[]>(()=>restored?.history??[]);
-  const [redoStack,setRedoStack]=useState<EventRecord[]>(()=>restored?.redoStack??[]);
+  const [history,renderHistory]=useState<EventRecord[]>(()=>restored?.history??[]);
+  const [redoStack,renderRedoStack]=useState<EventRecord[]>(()=>restored?.redoStack??[]);
+  // A rapid click sequence must advance the actual cursor, not replay
+  // the same stale render closure while React batches state updates.
+  const historyRef=useRef(history),redoRef=useRef(redoStack);
+  const setHistory=(value:SetStateAction<EventRecord[]>)=>{
+    const next=typeof value==='function'?value(historyRef.current):value;
+    historyRef.current=next;renderHistory(next);
+  };
+  const setRedoStack=(value:SetStateAction<EventRecord[]>)=>{
+    const next=typeof value==='function'?value(redoRef.current):value;
+    redoRef.current=next;renderRedoStack(next);
+  };
   const [receipt,setReceipt]=useState<ReceiptRow[]>(()=>mergeReceipt(
     restored?.receipt,previewGame??restored?.initial??emptyTable(),restored?.history??[]));
   const current=useRef(game);current.current=game;
@@ -529,6 +541,9 @@ export default function App(){
   const [hostingHealth,setHostingHealth]=useState<'untested'|'ready'|'error'>('untested');
   const [createAfterSetup,setCreateAfterSetup]=useState(false);
   const [isConnected,setConnected]=useState(false);
+  const [onlineHistory,setOnlineHistory]=useState<RoomHistorySummary|null>(null);
+  const [historyBusy,setHistoryBusy]=useState(false);
+  const historyBusyRef=useRef(false);
   const [legacyInvite,setLegacyInvite]=useState('');
   const [onlineRoomsList,setOnlineRoomsList]=useState<OnlineRoom[]>(onlineRooms);
   const [replayAt,setReplayAt]=useState<number|null>(null);
@@ -598,7 +613,7 @@ export default function App(){
   function disconnect(){
     connection.current?.close();connection.current=null;snapshotRoom.current='';setChatMessages([]);setParticipants([]);setRoomOwner(false);setChatOpen(false);setRosterOpen(false);setRadialPaused(false);setPauseInfo(null);setIncomingReveal(null);setRoomExtras({pause:null,reveals:[],voicePeers:[],signals:[]});seenReveals.current.clear();setChatRead(0);
     setActor(localActor());setCloudResume(null);
-    setConnected(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
+    setConnected(false);setOnlineHistory(null);historyBusyRef.current=false;setHistoryBusy(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
     const link=new URL(window.location.href);
     link.searchParams.delete('room');link.searchParams.delete('relay');
     window.history.replaceState({},'',link);
@@ -623,7 +638,7 @@ export default function App(){
       const address=normalizeRelay(raw);
       const roomId=(options?.room??room).trim()||('table-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join(''));
       if(!/^[a-z0-9_-]{3,48}$/i.test(roomId))throw new Error('Room code must be 3–48 letters, numbers, dashes or underscores.');
-      connection.current?.close();connection.current=null;setConnected(false);snapshotRoom.current='';
+      connection.current?.close();connection.current=null;setConnected(false);setOnlineHistory(null);historyBusyRef.current=false;setHistoryBusy(false);snapshotRoom.current='';
       setEndpoint(address);setRoom(roomId);setJoinInput(roomId);setOnlineStatus('Connecting…');
       try{localStorage.setItem('seneternal.ws',address);localStorage.setItem('seneternal.name',playerName);}catch{}
       window.history.replaceState({},'',inviteUrl(roomId,address));
@@ -663,6 +678,7 @@ export default function App(){
           setHistory(h=>[...h,event as EventRecord]);
           setReceipt(rows=>[...rows,receiptForCommand(event as EventRecord,before,next)]);
         }catch{connection.current?.requestSnapshot();}},
+        onHistory:next=>setOnlineHistory(old=>JSON.stringify(old)===JSON.stringify(next)?old:next),
         onPlayers:players=>{if(JSON.stringify(current.current.players)===JSON.stringify(players))return;const next={...current.current,players};current.current=next;setGame(next);},
         onSocial:(messages,roster,owner,extras)=>{if(extras){setPauseInfo(extras.pause);setRadialPaused(!!extras.pause);setRoomExtras(old=>JSON.stringify(old)===JSON.stringify(extras)?old:extras);for(const reveal of extras.reveals){if(seenReveals.current.has(reveal.id))continue;seenReveals.current.add(reveal.id);setIncomingReveal(reveal);}}setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
         onStatus:setOnlineStatus,onError:message=>{if(message.includes('removed from this table'))disconnect();inform(message);}
@@ -910,34 +926,28 @@ export default function App(){
     try{await directUpload(uploadFile,signedUrl);inform('File uploaded directly to your storage, not Seneternal.');}
     catch(e){inform(String(e));}
   }
-  function undo(){
-    if(isConnected){inform('Undo requires a server-approved action in an online game.');return;}
-    if(!history.length)return;
-    if(replayAt!==null){inform('Exit replay mode before undoing.');return;}
-    const previous=history.slice(0,-1);const next=expireThrownDice(
-      replay(initial,previous),Date.now(),previous);
-    setRedoStack(stack=>[...stack,history[history.length-1]]);
-    current.current=next;setGame(next);setHistory(previous);setSelected(null);setReplayAt(null);
-    writeReceipt('Undo','Game · #'+history[history.length-1].seq,
-      history[history.length-1].type.replaceAll('_',' '));
-  }
-  function redo(){
-    if(isConnected){inform('Redo requires server approval in an online game.');return;}
-    if(replayAt!==null){inform('Exit replay mode before redoing.');return;}
-    if(!redoStack.length)return;
-    const record=redoStack[redoStack.length-1];
+  function stepTimeline(direction:HistoryDirection){
+    if(connection.current||isConnected){
+      if(replayAt!==null||radialPaused||historyBusyRef.current)return;
+      const c=connection.current,h=onlineHistory;
+      if(!c||!h||!(direction==='Undo'?h.canUndo:h.canRedo))return;
+      historyBusyRef.current=true;setHistoryBusy(true);
+      void c.historyStep(direction,h.cursor,createId()).catch(e=>inform(String(e))).finally(()=>{historyBusyRef.current=false;setHistoryBusy(false);});
+      return;
+    }
+    if(replayAt!==null){inform('Exit replay mode before '+direction.toLowerCase()+'ing.');return;}
     try{
-      // Replay from the initial snapshot guarantees redo is the exact
-      // same state transition, with no newly randomized roll values.
-      const past=[...history,record],next=expireThrownDice(
-        replay(initial,past),Date.now(),past);
-      current.current=next;setGame(next);setHistory(past);
-      setRedoStack(items=>items.slice(0,-1));setSelected(null);
-      writeReceipt('Redo','Game · #'+record.seq,record.type.replaceAll('_',' '));
+      const stepped=stepHistory(initial,historyRef.current,redoRef.current,direction,Date.now(),createId());
+      if(!stepped)return;
+      current.current=stepped.game;setGame(stepped.game);setHistory(stepped.history);setRedoStack(stepped.redo);
+      setSelected(null);setReplayAt(null);localActionAt.current=Date.now();
+      setReceipt(rows=>[...rows,stepped.receipt]);
     }catch(error){inform(String(error));}
   }
-  const orderedReceipt=useMemo(()=>receipt.slice().sort((a,b)=>a.at-b.at),
-    [receipt]);
+  function undo(){stepTimeline('Undo');}
+  function redo(){stepTimeline('Redo');}
+  const orderedReceipt=useMemo(()=>[...receipt,...(isConnected?onlineHistory?.rows??[]:[])].sort((a,b)=>a.at-b.at),
+    [receipt,isConnected,onlineHistory]);
   const latestAction=useMemo(()=>formatLatestAction(initial,history,orderedReceipt,game),[initial,history,orderedReceipt,game]);
   function botMove(){
     if(isConnected){inform('The demo bot is available offline.');return;}
@@ -1049,8 +1059,8 @@ export default function App(){
         handHoldView={handHoldView} heldHandPrefs={heldHandPrefs} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
         onInterfaceAction={(type,location,description)=>writeReceipt(type,location,description)}
-        latestAction={latestAction} canUndo={!isConnected&&replayAt===null&&history.length>0}
-        canRedo={!isConnected&&replayAt===null&&redoStack.length>0}
+        latestAction={latestAction} canUndo={replayAt===null&&!radialPaused&&!historyBusy&&(isConnected?!!onlineHistory?.canUndo:!connection.current&&canStepHistory(history,redoStack,'Undo'))}
+        canRedo={replayAt===null&&!radialPaused&&!historyBusy&&(isConnected?!!onlineHistory?.canRedo:!connection.current&&canStepHistory(history,redoStack,'Redo'))}
         onUndo={undo} onRedo={redo} drawer={<PersonalDrawer activeBook={book} openBook={setBook} seat={seat} name={playerName} onLog={()=>setActionLogOpen(v=>!v)} onRecall={()=>{
         let saved:SavedSession|null=null;
         try{saved=JSON.parse(localStorage.getItem(REWIND_SESSION_KEY)||'null') as SavedSession|null;}
@@ -1206,7 +1216,7 @@ export default function App(){
         <header className="seneternal-receipt-header">
           <div className="seneternal-receipt-insignia">S</div>
           <div><span className="seneternal-receipt-eyebrow">SENETERNAL · TABLE ACTIVITY</span>
-            <h2>Action Log</h2><small>{orderedReceipt.length} actions · Full session</small></div>
+            <h2>Action Log</h2><small>{orderedReceipt.length} entries · Newest first</small></div>
           <button type="button" className="seneternal-receipt-close"
             aria-label="Close receipt" onClick={()=>setActionLogOpen(false)}>×</button>
         </header>
@@ -1216,7 +1226,7 @@ export default function App(){
               <col className="seneternal-receipt-location-column"/><col/></colgroup>
             <thead><tr><th scope="col">Time</th><th scope="col">Type</th>
               <th scope="col">Location</th><th scope="col">Description</th></tr></thead>
-            <tbody>{orderedReceipt.map(row=>{
+            <tbody>{orderedReceipt.slice().reverse().map(row=>{
               const date=receiptTimestamp(row.at);
               return <tr key={row.id}>
                 <td className="seneternal-receipt-timestamp">
@@ -1230,7 +1240,7 @@ export default function App(){
             No actions recorded yet. Table actions appear here automatically.</p>}
         </div>
         <footer className="seneternal-receipt-footer">
-          <small>YYYYMMDD · HHMMSSTT<br/>Full commands and undo/redo saved in session JSON</small>
+          <small>YYYYMMDD · HHMMSSTT · Session history saved in JSON</small>
           <div className="seneternal-receipt-actions">
             <input ref={receiptUpload} hidden type="file" accept=".json,application/json"
               onChange={importReceipt}/>

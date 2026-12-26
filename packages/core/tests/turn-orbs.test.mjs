@@ -63,3 +63,19 @@ test('open, reset, choice, random and disconnected active admit eligible claiman
  s={...s,players:s.players.map(p=>p.id===s.turnOrb.actor?{...p,online:false}:p)};
  assert.ok(s.players.filter(p=>p.online).every(p=>turnOrbStatus(s,p.seat)==='pending'));
 });
+
+test('vacant seats, disconnected seats and bots never claim or receive an online turn',()=>{
+ const empty=createGame('tcg','network-room');
+ assert.ok(Array.from({length:12},(_,seat)=>turnOrbStatus(empty,seat)).every(status=>status==='idle'));
+ assert.throws(()=>click(empty,'unknown',5),/connected player/);
+ let s={...game(),players:[player('a',0),player('ghost',1,false),{...player('bot',2),bot:true},player('b',7)]};
+ assert.deepEqual(Array.from({length:12},(_,seat)=>turnOrbStatus(s,seat)),['pending','idle','idle','idle','idle','idle','idle','pending','idle','idle','idle','idle']);
+ s=click(s,'a',0);s=click(s,'a',0);
+ assert.equal(s.turnOrb.actor,'b');assert.equal(s.turnSeat,7);
+ assert.deepEqual(Array.from({length:12},(_,seat)=>turnOrbStatus(s,seat)),['idle','idle','idle','idle','idle','idle','idle','pending','idle','idle','idle','idle']);
+ s={...s,players:s.players.map(p=>p.id==='b'?{...p,online:false}:p)};
+ assert.equal(turnOrbStatus(s,0),'pending');assert.equal(turnOrbStatus(s,7),'idle');
+ s=click(s,'a',0);s=click(s,'a',0);
+ assert.equal(s.turnOrb.phase,'open');assert.equal(turnOrbStatus(s,0),'pending');
+ assert.throws(()=>click(s,'ghost',1),/connected player/);assert.throws(()=>click(s,'bot',2),/connected player/);
+});

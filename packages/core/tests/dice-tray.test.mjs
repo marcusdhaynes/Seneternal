@@ -424,3 +424,10 @@ test('more than twenty dice remain aggregated by die type',()=>{
   assert.deepEqual(objects.map(o=>o.throwQuantity),[20,1]);
   assert.deepEqual(next,replay(initial,[action]));
 });
+
+
+test('hover viewport center follows exact projected Three coordinates and inset viewport',async()=>{
+ const {diceViewportCenter}=await import('../../../apps/web/src/lib/diceCoordinates.ts');
+ assert.deepEqual(diceViewportCenter({x:.5,y:-.25},{left:100,top:50,width:800,height:600}),{x:700,y:425});
+ assert.deepEqual(diceViewportCenter({x:0,y:0},{left:210,top:20,width:640,height:480}),{x:530,y:260});
+});

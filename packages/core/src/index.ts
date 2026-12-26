@@ -16,7 +16,8 @@ export interface TableObject {
 }
 export interface Player { id: string; seat: number; name: string; online: boolean; bot?: boolean }
 export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;overrides:Record<string,string>};coin?:{finish:string;shine:number;bevel:number;size:number};coinText?:string;coinValue?:number;labelScale?:number;bookDesign?:'tiny'|'dragon'|'journal'|'arcane'|'strapped';bookDock?:'left'|'right'|'free'|'hidden';bookOffset?:{x:number;y:number};bookFreeScale?:1|1.5|2|2.5|3}
-export interface PlayerScore {value:number;unit:number;x?:number;y?:number}
+export type ScorePositionView='overhead'|'battle';
+export interface PlayerScore {value:number;unit:number;x?:number;y?:number;overheadX?:number;overheadY?:number}
 export interface GameState {
   playerScores?:Record<number,PlayerScore>;
   turnOrb?:{phase:"active"|"pending"|"open";seat:number;actor:string;firstSeat:number;nonce:string};
@@ -205,6 +206,13 @@ export function normalizePlaymatAppearance(value:unknown):PlaymatAppearance {
 export function playmatSectionIndex(row:number,column:number):number {return row*3+column;}
 export const TCG_MAT_WIDTH=TCG_MAT.outerWidth*2+TCG_MAT.centerWidth+TCG_MAT.gap*2;
 export const TCG_MAT_HEIGHT=TCG_MAT.rowHeight*TCG_MAT.rows+TCG_MAT.gap*(TCG_MAT.rows-1);
+// Keep the complete counter plinth in its owning mat's lateral footprint
+// in the radial table. Its home position is flush with the top edge.
+export function clampOverheadScorePosition(point:{x:number;y:number}):{x:number;y:number}{
+  return {x:Math.max(-TCG_MAT_WIDTH/2+71,Math.min(TCG_MAT_WIDTH/2-71,point.x)),
+    y:Math.max(-TCG_MAT_HEIGHT/2-23,Math.min(TCG_MAT_HEIGHT/2-40,point.y))};
+}
+
 export interface TcgMatCell {
   seat:number;row:number;column:number;
   x:number;y:number;width:number;height:number;
@@ -1130,6 +1138,7 @@ export function cardStackMembers(state:GameState,id:string):TableObject[] {
   return state.objects.filter(o=>
     (o.kind==='card'||o.kind==='deck') &&
     o.zone===anchor.zone &&
+    Math.abs((o.scale??1)-(anchor.scale??1))<1e-6 &&
     (o.matSeat??null)===(anchor.matSeat??null) &&
     Math.hypot(o.x-anchor.x,o.y-anchor.y)<=STACK_POSITION_TOLERANCE
   );
@@ -1182,13 +1191,83 @@ const isLooseAccessory=(object:TableObject)=>
   object.kind==='token'||object.kind==='marker'||
   object.kind==='die'||object.kind==='miniature';
 
+/** Only real, currently connected human room members may receive a turn.
+ * A vacant/malformed roster never makes the twelve physical seats players. */
+function connectedTurnPlayers(state:GameState):Player[]{
+  return state.players.filter(p=>typeof p.id==='string'&&p.id.length>0&&Number.isInteger(p.seat)&&p.seat>=0&&p.seat<SEATS&&p.online===true&&!p.bot);
+}
+function isLocalTurn(state:GameState){return state.roomId==='local'&&state.players.length===0;}
+
+/** Resolve a public tabletop mini-card's support, including legacy unlinked
+ * placements. A smaller card can only be carried by a strictly larger card.
+ * Explicit physical links take precedence; never infer from private zones. */
+export function tabletopCarrier(objects:readonly TableObject[],child:TableObject):TableObject|undefined {
+  if(child.zone!=='TABLE')return undefined;
+  const explicit=objects.find(o=>o.id===child.carrierId&&o.zone==='TABLE');
+  if(explicit)return explicit;
+  if(child.kind!=='card'&&child.kind!=='deck')return undefined;
+  return objects.filter(o=>o.id!==child.id&&(o.scale??1)>(child.scale??1)+1e-6&&
+    cardContainsPoint(o,child.x,child.y,child.matSeat??0))
+    .sort((a,b)=>(a.scale??1)-(b.scale??1)||b.order-a.order||a.id.localeCompare(b.id))[0];
+}
+/** Project carried tabletop descendants using authoritative pre-drag state.
+ * Root positions are explicit; descendants follow, never become selected. */
+type TabletopCarryGraph={parents:Map<string,TableObject>;children:Map<string,TableObject[]>;byId:Map<string,TableObject>};
+const tabletopCarrierCache=new WeakMap<readonly TableObject[],TabletopCarryGraph>();
+function tabletopCarryGraph(objects:readonly TableObject[]):TabletopCarryGraph{
+  let cached=tabletopCarrierCache.get(objects);if(cached)return cached;
+  const byId=new Map(objects.map(o=>[o.id,o])),parents=new Map<string,TableObject>(),children=new Map<string,TableObject[]>();
+  const cellSize=128,key=(x:number,y:number)=>Math.floor(x/cellSize)+':'+Math.floor(y/cellSize);
+  const grid=new Map<string,TableObject[]>();
+  const cards=objects.filter(o=>o.zone==='TABLE'&&(o.kind==='card'||o.kind==='deck'));
+  // Spatially index support cards once per immutable state; ordinary drag
+  // frames walk just the moved carrier's descendants, not the entire table.
+  for(const o of cards){
+    const r=Math.hypot(31,44)*(o.scale??1);
+    for(let x=Math.floor((o.x-r)/cellSize);x<=Math.floor((o.x+r)/cellSize);x++)
+      for(let y=Math.floor((o.y-r)/cellSize);y<=Math.floor((o.y+r)/cellSize);y++){
+        const k=x+':'+y,bucket=grid.get(k)??[];bucket.push(o);grid.set(k,bucket);
+      }
+  }
+  const maxScale=cards.reduce((m,o)=>Math.max(m,o.scale??1),0);
+  for(const child of objects){
+    if(child.zone!=='TABLE')continue;
+    let parent=child.carrierId?byId.get(child.carrierId):undefined;
+    if(parent?.zone!=='TABLE')parent=undefined;
+    if(!parent&&(child.kind==='card'||child.kind==='deck')&&(child.scale??1)+1e-6<maxScale){
+      for(const o of grid.get(key(child.x,child.y))??[]){
+        if(o.id===child.id||(o.scale??1)<=(child.scale??1)+1e-6||!cardContainsPoint(o,child.x,child.y,child.matSeat??0))continue;
+        if(!parent||(o.scale??1)<(parent.scale??1)||(o.scale??1)===(parent.scale??1)&&(o.order>parent.order||o.order===parent.order&&o.id.localeCompare(parent.id)<0))parent=o;
+      }
+    }
+    if(parent){parents.set(child.id,parent);const list=children.get(parent.id)??[];list.push(child);children.set(parent.id,list);}
+  }
+  cached={parents,children,byId};tabletopCarrierCache.set(objects,cached);return cached;
+}
+export function tabletopDragPositions(objects:readonly TableObject[],roots:readonly {id:string;x:number;y:number}[]){
+  if(!roots.length)return [];
+  const positions=new Map(roots.map(o=>[o.id,o])),{children,byId}=tabletopCarryGraph(objects);
+  const visited=new Set<string>();
+  const propagate=(id:string)=>{
+    const at=positions.get(id),parent=byId.get(id);
+    if(visited.has(id)||!parent||!at)return;
+    visited.add(id);
+    for(const child of children.get(id)??[]){
+      if(!positions.has(child.id))positions.set(child.id,{id:child.id,x:clamp(child.x+at.x-parent.x,0,BOARD_W),y:clamp(child.y+at.y-parent.y,0,BOARD_H)});
+      propagate(child.id);
+    }
+  };
+  for(const root of roots)propagate(root.id);
+  return [...positions.values()];
+}
+
 /** Seat numbers advance clockwise in the physical tabletop coordinates. */
 export function turnOrbStatus(state:GameState,seat:number):'idle'|'active'|'pending'{
-  const orb=state.turnOrb;
-  const eligible=!state.players.length||state.players.some(p=>p.seat===seat&&p.online&&!p.bot);
+  const orb=state.turnOrb,players=connectedTurnPlayers(state);
+  const eligible=Number.isInteger(seat)&&seat>=0&&seat<SEATS&&(isLocalTurn(state)||players.some(p=>p.seat===seat));
   if(!eligible)return 'idle';
   if(!orb||orb.phase==='open')return 'pending';
-  if(state.players.length&&!state.players.some(p=>p.id===orb.actor&&p.seat===orb.seat&&p.online&&!p.bot)){
+  if(!isLocalTurn(state)&&!players.some(p=>p.id===orb.actor&&p.seat===orb.seat)){
     if(orb.phase==='active'||state.turnOrbDirection==='choice')return 'pending';
     const next=nextOrbPlayer(state,orb.seat,orb.actor,orb.nonce);
     return !next||next.seat===seat?'pending':'idle';
@@ -1196,17 +1275,19 @@ export function turnOrbStatus(state:GameState,seat:number):'idle'|'active'|'pend
   return orb.seat===seat?orb.phase:'idle';
 }
 function nextOrbPlayer(state:GameState,seat:number,actor:string,seed:string){
-  const eligible=state.players.filter(p=>p.online&&!p.bot);
+  if(isLocalTurn(state))return {seat,id:actor};
+  // Never advance into an empty seat, bot, offline player, or the player
+  // ending their own turn. With nobody else connected reopen claims.
+  const eligible=connectedTurnPlayers(state).filter(p=>p.id!==actor&&p.seat!==seat);
   if(state.turnOrbDirection==='random'){
-    const others=eligible.filter(p=>p.id!==actor).sort((a,b)=>a.seat-b.seat);
-    const pool=others.length?others:eligible;
+    const pool=eligible.sort((a,b)=>a.seat-b.seat);
     let hash=2166136261;
     for(const char of seed)hash=Math.imul(hash^char.charCodeAt(0),16777619);
     if(pool.length)return pool[(hash>>>0)%pool.length];
   }
   const direction=state.turnOrbDirection==='counterclockwise'?-1:1;
-  for(let i=1;i<=SEATS;i++){const next=(seat+direction*i+SEATS)%SEATS;const player=eligible.find(p=>p.seat===next);if(player)return player;}
-  return state.players.length?undefined:{seat,id:actor};
+  for(let i=1;i<SEATS;i++){const next=(seat+direction*i+SEATS)%SEATS;const player=eligible.find(p=>p.seat===next);if(player)return player;}
+  return undefined;
 }
 export function turnOrbCanClick(state:GameState,seat:number):boolean{
   return turnOrbStatus(state,seat)!=='idle';
@@ -1234,14 +1315,14 @@ export function validateCommand(state: GameState, command: Command): string | nu
     if(state.kind!=='tcg'||!Number.isInteger(s)||s<0||s>=SEATS)return 'Invalid score seat';
     if(state.players.length&&player?.seat!==s)return 'Only the seated player can edit their score';
     if(p.action==='turn'||p.action==='turn-reset'){
-      if(state.players.length&&(!player?.online||player.bot))return 'Only a connected player can control a turn';
+      if(!isLocalTurn(state)&&!connectedTurnPlayers(state).some(p=>p.id===command.actor&&p.seat===s))return 'Only a connected player can control a turn';
       if(p.nonce!==(state.turnOrb?.nonce??null))return 'Turn has already changed';
       if(p.action==='turn'&&!turnOrbCanClick(state,s))return 'Waiting for the indicated player';
     }else if(p.action==='turn-direction'){
       if(!['clockwise','counterclockwise','random','choice'].includes(String(p.direction)))return 'Invalid turn direction';
     }else if(p.action==='adjust'){if(p.direction!==1&&p.direction!==-1)return 'Invalid score direction';}
     else if(p.action==='unit'){if(typeof p.unit!=='number'||!Number.isSafeInteger(p.unit)||p.unit<0||p.unit>999999)return 'Invalid score unit';}
-    else if(p.action==='move'){if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>BOARD_W||Math.abs(p.y)>BOARD_W||!(()=>{const at=tcgMatWorld(p.x as number,p.y as number,s);return at.x>=0&&at.x<=BOARD_W&&at.y>=0&&at.y<=BOARD_W;})())return 'Invalid score position';}
+    else if(p.action==='move'){if(p.view!==undefined&&p.view!=='overhead'&&p.view!=='battle')return 'Invalid score position view';if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>BOARD_W||Math.abs(p.y)>BOARD_W||!(()=>{const at=tcgMatWorld(p.x as number,p.y as number,s);return at.x>=0&&at.x<=BOARD_W&&at.y>=0&&at.y<=BOARD_W;})())return 'Invalid score position';if(p.view==='overhead'){const safe=clampOverheadScorePosition({x:p.x,y:p.y});if(Math.abs(safe.x-p.x)>.001||Math.abs(safe.y-p.y)>.001)return 'Invalid overhead score position';}}
     else if(p.action!=='reset')return 'Invalid score action';
     return null;
   }
@@ -1547,7 +1628,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
       if(state.turnOrbDirection==='choice')return {...state,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for any player'};
       const next=nextOrbPlayer(state,seat,command.actor,command.id);
       if(!next)return {...state,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for a player'};
-      return {...state,turnOrb:{phase:'pending',seat:next.seat,actor:next.id,firstSeat:orb.firstSeat,nonce:command.id},
+      return {...state,turnSeat:next.seat,turnOrb:{phase:'pending',seat:next.seat,actor:next.id,firstSeat:orb.firstSeat,nonce:command.id},
         seq:state.seq+1,message:'Waiting for seat '+(next.seat+1)};
     }
     const firstSeat=orb&&orb.firstSeat>=0?orb.firstSeat:seat;
@@ -2111,6 +2192,7 @@ export function applyCommand(state: GameState, command: Command): GameState {
       if(p.action==='adjust')next.value=Math.max(-999999999,Math.min(999999999,old.value+(old.unit||1)*Number(p.direction)));
       else if(p.action==='unit')next.unit=Number(p.unit);
       else if(p.action==='reset'){next.value=0;next.unit=0;}
+      else if(p.view==='overhead'){next.overheadX=Number(p.x);next.overheadY=Number(p.y);}
       else {next.x=Number(p.x);next.y=Number(p.y);}
       playerScores={...playerScores,[seat]:next};
       message='P'+String(seat+1).padStart(2,'0')+(p.action==='adjust'?' Score: '+next.value:p.action==='unit'?' Score Unit: '+(next.unit||'Blank'):p.action==='reset'?' Score Reset':' Score Counter Moved');
@@ -2183,6 +2265,16 @@ export function applyCommand(state: GameState, command: Command): GameState {
         if(parent.matSeat!==undefined)child.matSeat=parent.matSeat;
       }else delete child.carrierId;
     }
+  }
+  // A legacy mini-card resting on a larger card may have no carrier ID.
+  // Resolve it from the pre-command surface, before the parent has moved.
+  // The explicitly moved piece is never inferred to belong to itself.
+  const carriedMovement=new Set(tabletopDragPositions(state.objects,objects.filter(o=>movingIds.has(o.id)).map(o=>({id:o.id,x:o.x,y:o.y}))).map(o=>o.id));
+  if(movingIds.size)for(const old of state.objects){
+    if(movingIds.has(old.id)||old.carrierId||!carriedMovement.has(old.id))continue;
+    const parent=tabletopCarryGraph(state.objects).parents.get(old.id);
+    const child=objects.find(o=>o.id===old.id&&o.zone==='TABLE');
+    if(parent&&child&&objects.some(o=>o.id===parent.id))child.carrierId=parent.id;
   }
   // Compose transforms in topological order to support nested carriers.
   const visited=new Set<string>();
@@ -2260,6 +2352,95 @@ export function expireThrownDice(
     (deadlines.get(o.id)??0)>now)};
 }
 export function replay(initial:GameState,commands:readonly Command[]):GameState{return commands.reduce((s,c)=>applyCommand(s,c),initial);}
+
+const ROOM_HISTORY_LIMIT=100,ROOM_HISTORY_BYTE_LIMIT=8*1024*1024;
+const JOURNAL_FIELDS=['playerScores','turnOrb','turnOrbDirection','lastShuffleIds','mode','turnSeat','round','centerMerges'] as const;
+type JournalField=typeof JOURNAL_FIELDS[number];
+type FieldDelta={keys:string[];before:Record<string,unknown>;after:Record<string,unknown>};
+type ObjectDelta={id:string;before?:TableObject;after?:TableObject;fields?:FieldDelta};
+type JournalEntry={id:string;actor:string;seat:number;label:string;fields:FieldDelta;objects:ObjectDelta[];beforeIds?:string[];afterIds?:string[];bytes:number};
+export type RoomHistoryRow={id:string;at:number;type:string;location:string;description:string};
+export type RoomHistoryJournal={undo:JournalEntry[];redo:JournalEntry[];rows:RoomHistoryRow[];cursor:string;epoch?:string};
+export type RoomHistorySummary={canUndo:boolean;canRedo:boolean;cursor:string;epoch:string;rows:RoomHistoryRow[]};
+const newRoomHistory=():RoomHistoryJournal=>({undo:[],redo:[],rows:[],cursor:''});
+const sameField=(a:unknown,b:unknown)=>Object.is(a,b)||JSON.stringify(a)===JSON.stringify(b);
+function fieldDelta(a:Record<string,unknown>,b:Record<string,unknown>,keys:readonly string[]):FieldDelta{
+  const changed=keys.filter(k=>!sameField(a[k],b[k]));
+  return {keys:changed,before:Object.fromEntries(changed.filter(k=>Object.hasOwn(a,k)&&a[k]!==undefined).map(k=>[k,a[k]])),after:Object.fromEntries(changed.filter(k=>Object.hasOwn(b,k)&&b[k]!==undefined).map(k=>[k,b[k]]))};
+}
+function applyFields<T extends object>(value:T,delta:FieldDelta,forward:boolean):T{
+  const next={...value} as Record<string,unknown>,fields=forward?delta.after:delta.before;
+  for(const key of delta.keys){if(Object.hasOwn(fields,key))next[key]=fields[key];else delete next[key];}
+  return next as T;
+}
+const journalLabel=(c:Command)=>{
+  const base=c.type.toLowerCase().replaceAll('_',' ').replace(/^./,x=>x.toUpperCase());
+  const action=String(c.payload.action??'');
+  const allowed=['turn','turn-reset','turn-direction','adjust','move','unit','reset','tap','untap','flip','expand','collapse','delete','scale-up','scale-down','deck-top','deck-bottom','duplicate','open-play00','close-play00'];
+  return allowed.includes(action)?base+' · '+action.replaceAll('-',' '):base;
+};
+const boundedRows=(rows:RoomHistoryRow[],row:RoomHistoryRow)=>[...rows,row].slice(-300);
+function journalRow(id:string,at:number,type:string,entry:JournalEntry):RoomHistoryRow{
+  return {id:'room-'+id,at,type,location:'P'+String(entry.seat+1).padStart(2,'0'),description:entry.label};
+}
+/** Server-only reversible gameplay deltas. Never project the journal itself:
+ * private cards/fronts and owner data may occur in object deltas. Presence,
+ * room identity, appearance, chats, pause and other players are not replaced.
+ * Only new actions after journal adoption can be undone. */
+export function recordRoomHistory(journal:RoomHistoryJournal|undefined,before:GameState,after:GameState,command:Command,at:number):RoomHistoryJournal|undefined{
+  // Presentation events are not gameplay mutations. They stay outside the
+  // journal and do not discard redo merely because a hand fan was rearranged.
+  if(command.type==='SET_DRAWER_STATE'||command.type==='SET_HAND_LAYOUT')return journal;
+  const prior=journal??newRoomHistory(),base=new Map(before.objects.map(o=>[o.id,o])),next=new Map(after.objects.map(o=>[o.id,o]));
+  const objects:ObjectDelta[]=[];
+  for(const id of new Set([...base.keys(),...next.keys()])){
+    const a=base.get(id),b=next.get(id);
+    if(!a||!b){objects.push({id,...(a?{before:a}:{}),...(b?{after:b}:{})});continue;}
+    const fields=fieldDelta(a as unknown as Record<string,unknown>,b as unknown as Record<string,unknown>,[...new Set([...Object.keys(a),...Object.keys(b)])]);
+    if(fields.keys.length)objects.push({id,fields});
+  }
+  const beforeIds=before.objects.map(o=>o.id),afterIds=after.objects.map(o=>o.id);
+  const fields=fieldDelta(before as unknown as Record<string,unknown>,after as unknown as Record<string,unknown>,JOURNAL_FIELDS);
+  if(!objects.length&&!fields.keys.length&&sameField(beforeIds,afterIds))return prior;
+  const entry:JournalEntry={id:command.id,actor:command.actor,seat:before.players.find(p=>p.id===command.actor)?.seat??0,label:journalLabel(command),fields,objects,...(!sameField(beforeIds,afterIds)?{beforeIds,afterIds}:{}),bytes:0};
+  entry.bytes=new TextEncoder().encode(JSON.stringify(entry)).length;
+  const undo=[...prior.undo,entry].slice(-ROOM_HISTORY_LIMIT);
+  let bytes=undo.reduce((sum,e)=>sum+e.bytes,0);
+  // Large imported artwork cannot inflate a room's persistent journal
+  // without limit. Drop the oldest contiguous suffix beyond the byte budget.
+  while(bytes>ROOM_HISTORY_BYTE_LIMIT&&undo.length)bytes-=undo.shift()!.bytes;
+  return {undo,redo:[],cursor:command.id,epoch:prior.epoch,rows:boundedRows(prior.rows,journalRow(command.id,at,'Action',entry))};
+}
+export function roomHistorySummary(journal:RoomHistoryJournal|undefined,state:GameState,actor:string,owner:string):RoomHistorySummary{
+  const j=journal??newRoomHistory(),seated=state.players.some(p=>p.id===actor&&p.online&&!p.bot);
+  const allowed=(e:JournalEntry|undefined)=>!!e&&seated&&(e.actor===actor||owner===actor);
+  return {canUndo:allowed(j.undo.at(-1)),canRedo:allowed(j.redo.at(-1)),cursor:j.cursor,epoch:j.epoch??'',rows:j.rows};
+}
+/** Apply only to the current authoritative state under the room lock.
+ * Expected cursor prevents a stale/duplicate click from stepping twice. */
+export function stepRoomHistory(journal:RoomHistoryJournal|undefined,state:GameState,actor:string,owner:string,direction:'Undo'|'Redo',expected:string,id:string,at:number){
+  const j=journal??newRoomHistory(),summary=roomHistorySummary(j,state,actor,owner);
+  if(j.cursor!==expected)throw Error('History changed. Wait for the latest table update.');
+  const forward=direction==='Redo',entry=(forward?j.redo:j.undo).at(-1);
+  if(!entry||!(forward?summary.canRedo:summary.canUndo))throw Error('Only the last action’s player or the room host may '+direction.toLowerCase()+'.');
+  const byId=new Map(state.objects.map(o=>[o.id,o]));
+  for(const change of entry.objects){
+    if(change.fields){const current=byId.get(change.id);if(!current)throw Error('History object missing');byId.set(change.id,applyFields(current,change.fields,forward));}
+    else{const value=forward?change.after:change.before;if(value)byId.set(change.id,value);else byId.delete(change.id);}
+  }
+  const order=(forward?entry.afterIds:entry.beforeIds)??state.objects.map(o=>o.id);
+  const objects=order.map(objectId=>byId.get(objectId)).filter((o):o is TableObject=>!!o);
+  if(objects.length!==byId.size)throw Error('History object ordering no longer matches');
+  let result=applyFields(state,entry.fields,forward);
+  // Turn nonces are concurrency credentials, not gameplay data. An undone
+  // old command must never resurrect a nonce that a stale client can replay.
+  if(entry.fields.keys.includes('turnOrb'))result={...result,turnOrb:result.turnOrb?{...result.turnOrb,nonce:id}:{phase:'open',seat:result.turnSeat,actor,firstSeat:-1,nonce:id}};
+  result={...result,objects,seq:state.seq+1,message:direction+' · '+entry.label};
+  const objectsChanged=entry.objects.length>0||!!entry.beforeIds;
+  const next:RoomHistoryJournal={epoch:objectsChanged?id:j.epoch,undo:forward?[...j.undo,entry]:j.undo.slice(0,-1),redo:forward?j.redo.slice(0,-1):[...j.redo,entry],cursor:id,rows:boundedRows(j.rows,journalRow(id,at,direction,entry))};
+  return {state:result,journal:next,objectsChanged};
+}
+
 export function nearestFrameIndex(seat:number,rotationDegrees:number,frameCount:number):number {
   if(frameCount<=0)return 0;
   const angle=((seat*30-rotationDegrees)%360+360)%360;
