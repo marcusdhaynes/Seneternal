@@ -99,6 +99,9 @@ jobs:
       - name: Verify turn orb glow and configurable blink on real WebGL
         if: matrix.suite == 'controls'
         run: node tools/turn-orb-shader-smoke.mjs
+      - name: Verify transparent score foreground resize and context fallback
+        if: matrix.suite == 'controls'
+        run: node tools/score-context-browser-smoke.mjs
       - name: Verify upright card inspection wheel, pan and portrait layout
         if: matrix.suite == 'controls'
         run: node --experimental-strip-types tools/upright-inspection-browser-smoke.mjs
