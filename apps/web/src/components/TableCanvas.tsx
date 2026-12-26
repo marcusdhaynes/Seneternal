@@ -3798,6 +3798,14 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       const diameter=size+'px';
       if(button.style.getPropertyValue('--seneternal-medallion-size')!==diameter)button.style.setProperty('--seneternal-medallion-size',diameter);
       if(button.style.getPropertyValue('--seneternal-control-size')!==diameter)button.style.setProperty('--seneternal-control-size',diameter);
+      const art=button.firstElementChild as SVGElement|HTMLElement|null;
+      if(art&&art.style.getPropertyValue('width')!==diameter){
+        // SVG's intrinsic width/height attributes can retain the initial
+        // 40px despite the wrapper's newly projected dimensions. Size
+        // the actual artwork and hit target atomically from the same value.
+        for(const key of ['width','height','min-width','min-height','max-width','max-height'])art.style.setProperty(key,diameter,'important');
+        if(art instanceof SVGElement){art.setAttribute('width',String(size));art.setAttribute('height',String(size));}
+      }
       for(const key of ['width','height','min-width','min-height','max-width','max-height'])if(button.style.getPropertyValue(key)!==diameter||button.style.getPropertyPriority(key)!=='important')button.style.setProperty(key,diameter,'important');
     };
     const shuffleFx:{piece:Container;el:HTMLDivElement}[]=[];
@@ -4302,7 +4310,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       (seatGroups?.get(ownerSeat??-1)??board).addChild(piece);
       paintLayers.objects.attach(piece);
       if(count>1&&['card','deck'].includes(obj.kind)&&
-         (obj.zone!=='DECK'||deckTop.get(pileKey(obj))?.id===obj.id)){
+         (obj.zone==='DECK'?deckTop.get(pileKey(obj))?.id===obj.id:topRenderedId.get(stackKey(obj))===obj.id)){
         const group=stacks.get(stackKey(obj))??[];
         const button=createEyeStyleCounter(count,playmat.sideBoxStyle??'walnut',true,stackSelected);
         // The same permanent reference-pixel diameter as table buttons.
