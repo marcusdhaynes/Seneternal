@@ -16,7 +16,7 @@ import {setScoreOrbSource} from '../lib/ScoreOrbScene';
 import {scoreCardMask,scoreOcclusionFrame} from '../lib/scoreCardOcclusion';
 import {fitScoreBattlefield,battleBaseScale,boundDuelCamera} from '../lib/battlefieldScoreFit';
 import CoinColorPicker from './CoinColorPicker';
-import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
+import {Application,Assets,Circle,Container,Graphics,Matrix,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
 import {fadeControl,waterButton} from './TableControlMotion';
@@ -4051,6 +4051,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         upgrade.src=preferred;
       }
     };
+    const artWorldMatrix=new Matrix();
     const syncArtGeometry=(sx:number,sy:number)=>{
       for(const {piece,img} of artLayers){
         if(piece.destroyed||!img.isConnected)continue;
@@ -4059,15 +4060,14 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         // Reconcile from the browser's actual decoded-image state on each
         // projection, rather than allowing a missed event to hide artwork.
         if(img.style.display==='none'&&img.complete&&img.naturalWidth>0)img.style.display='block';
-        const p=piece.toGlobal(new Point(0,0));
-        const right=piece.toGlobal(new Point(1,0));
-        const down=piece.toGlobal(new Point(0,1));
-        const aa=(right.x-p.x)*sx,bb=(right.y-p.y)*sy;
-        const cc=(down.x-p.x)*sx,dd=(down.y-p.y)*sy;
+        // Exact same affine transform, with one ancestor walk rather than
+        // three independent toGlobal calls and six temporary points.
+        const m=piece.getGlobalTransform(artWorldMatrix);
+        const aa=m.a*sx,bb=m.b*sy,cc=m.c*sx,dd=m.d*sy;
         // Artwork is precisely the card body's width/height and follows
         // every Pixi camera/mat/seat/selection transform.
-        const tx=p.x*sx-31*aa-44*cc;
-        const ty=p.y*sy-31*bb-44*dd;
+        const tx=m.tx*sx-31*aa-44*cc;
+        const ty=m.ty*sy-31*bb-44*dd;
         // Render at the actual zoom's pixel density, instead of asking the
         // compositor to magnify a 62x88 layer. Limit the high-detail
         // framebuffer to on-screen cards and cap it to 8x (never the old
@@ -4164,17 +4164,15 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           clearCoinHover(piece);
           continue;
         }
-        el.style.display='block';
-        const p=piece.toGlobal(new Point(0,0));
-        const right=piece.toGlobal(new Point(1,0));
-        const down=piece.toGlobal(new Point(0,1));
-        const aa=(right.x-p.x)*sx,bb=(right.y-p.y)*sy;
-        const cc=(down.x-p.x)*sx,dd=(down.y-p.y)*sy;
+        if(el.style.display!=='block')el.style.display='block';
+        const m=piece.getGlobalTransform(artWorldMatrix),p={x:m.tx,y:m.ty};
+        const aa=m.a*sx,bb=m.b*sy,cc=m.c*sx,dd=m.d*sy;
         const ax=aa*displayScale,bx=bb*displayScale;
         const cx=cc*displayScale,dy=dd*displayScale;
         const tx=p.x*sx-18*ax-18*cx;
         const ty=p.y*sy-18*bx-18*dy;
-        el.style.transform=`matrix(${ax},${bx},${cx},${dy},${tx},${ty})`;
+        const transform=`matrix(${ax},${bx},${cx},${dy},${tx},${ty})`;
+        if(el.style.transform!==transform)el.style.transform=transform;
         // CORS-restricted cards retain HTML artwork above the native mesh.
         // Reuse the matching coin face at its physical surface height when
         // that artwork would otherwise occlude the native coin.
@@ -4187,9 +4185,10 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           return Math.hypot(Math.max(0,Math.abs(local.x)-31),Math.max(0,Math.abs(local.y)-44))<=radius/cardScale;
         });
         if(fallbackOverlap){
-          el.dataset.nativeFallbackAbove='true';
-          el.style.setProperty('--coin-native-height',getNativeAssetHeight(piece)+'px');
-        }else{delete el.dataset.nativeFallbackAbove;el.style.removeProperty('--coin-native-height');}
+          if(el.dataset.nativeFallbackAbove!=='true')el.dataset.nativeFallbackAbove='true';
+          const height=getNativeAssetHeight(piece)+'px';
+          if(el.style.getPropertyValue('--coin-native-height')!==height)el.style.setProperty('--coin-native-height',height);
+        }else if(el.dataset.nativeFallbackAbove){delete el.dataset.nativeFallbackAbove;el.style.removeProperty('--coin-native-height');}
 
         // HTML coin art is above Pixi's stencil, so impose that SAME
         // clipping edge in its own 36px local image coordinates.
