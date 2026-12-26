@@ -158,17 +158,18 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const sx=w/Math.max(1,source?.app.screen.width??w),sy=h/Math.max(1,source?.app.screen.height??h);
   const active=new Set<number>();
   const tick=Math.floor(performance.now()/50),blink=Math.floor(tick/11)%2;
-  let blinking=false;
+  let blinking=false,pulsing=false;
   for(const a of entries){if(!Number.isFinite(a.x+a.y+a.scale+a.angle)||a.scale<=0)continue;active.add(a.seat);
    const r=records.get(a.seat)??make(a.seat);paint(r,a.value);
    const glow=a.turn==='active'||a.turn==='pending';
-   if(glow)blinking=true;
+   if(a.turn==='pending')blinking=true;
+   if(a.turn==='active')pulsing=true;
    r.shell.material.uniforms.turnGlow.value=a.turn==='active'?.8+.2*Math.sin(tick*Math.PI/16):a.turn==='pending'?(blink?1:0):0;
    r.shell.material.uniforms.turnTint.value.set(a.turn==='pending'?colors.second:colors.first);
    paintLabels(r,a.unit??1);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
   for(const seat of records.keys())if(!active.has(seat))remove(seat);
   host.dataset.scoreOrbCount=String(records.size);
-  return JSON.stringify([entries,colors,blinking?tick:0]);
+  return JSON.stringify([entries,colors,blinking?blink:0,pulsing?tick:0]);
  };
  const viewPoint=new THREE.Vector3();
  const orient=(camera:THREE.Camera,height:number)=>{
