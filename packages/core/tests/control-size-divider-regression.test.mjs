@@ -166,5 +166,5 @@ test('duel zoom floor is centered and permits inward magnification',()=>{
  assert.match(table,/button.className='seneternal-stack-count seneternal-zone-merge'/);
  assert.match(table,/positionMedallion\(button,piece.toGlobal\(offset\)/);
  assert.match(table,/button.parentElement!==host\)host.appendChild\(button\)/);
- assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:16px!important;height:16px!important/);
+ assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:28px!important;height:28px!important/);
  });

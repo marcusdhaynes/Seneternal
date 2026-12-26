@@ -280,7 +280,14 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const source=sources.get(host);
   if(battleMode!==battle){clear();battleMode=battle;tableKey='';duelKey='';}
   if(!source||!(battle?syncBattle(projection,source):syncRoom(projection))){clear();host.dataset.nativeScene='unavailable';return false;}
-  const assets=source.assets().filter(a=>{if(!shown(a.node))return false;const b=a.node.getLocalBounds();return Number.isFinite(b.width+b.height)&&b.width>=.5&&b.height>=.5;});
+  const assets=source.assets().filter(a=>{
+   if(!shown(a.node))return false;
+   // Already-captured immutable surfaces have proven local geometry.
+   // Only new/revised/dynamic surfaces need an expensive Pixi bounds walk.
+   const prior=records.get(a.key);
+   if(prior&&prior.revision===a.revision&&a.kind!=='effect')return true;
+   const b=a.node.getLocalBounds();return Number.isFinite(b.width+b.height)&&b.width>=.5&&b.height>=.5;
+  });
   const keep=new Set(assets.map(a=>a.key));
   for(const [key,r] of records)if(!keep.has(key)){dispose(r);records.delete(key);}
   const {width:w,height:h}=projection.pose,sx=w/source.app.screen.width,sy=h/source.app.screen.height;
@@ -294,6 +301,8 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
   const hasMissing=assets.some(a=>!records.has(a.key));
   const counts:Record<string,number>={};
   assets.sort((a,b)=>Number(!records.has(b.key))-Number(!records.has(a.key))||(a.priority??5)-(b.priority??5)||Number(b.kind==='card')-Number(a.kind==='card'));
+  const clipCache=new Map<Container,THREE.Plane[]>();
+  const noClip:THREE.Plane[]=[];
   for(const a of assets){
    counts[a.kind]=(counts[a.kind]??0)+1;if(a.kind==='mat')mats++;if(a.kind==='card'){cards++;cardLayers+=a.layers??1;maxCardDepth=Math.max(maxCardDepth,a.base+a.depth);}
    let r=records.get(a.key);
@@ -307,11 +316,12 @@ export function createNativeTableScene(host:HTMLElement,scene:THREE.Scene){
    const p=a.node.toGlobal({x:0,y:0}),x=a.node.toGlobal({x:1,y:0}),y=a.node.toGlobal({x:0,y:1});
    const ax=(x.x-p.x)*sx,ay=(x.y-p.y)*sy,bx=(y.x-p.x)*sx,by=(y.y-p.y)*sy,z=Math.sqrt(Math.max(1e-12,Math.hypot(ax,ay)*Math.hypot(bx,by)));
    r.group.matrix.set(ax,bx,0,p.x*sx-tableOrigin.x,-ay,-by,0,h-p.y*sy-tableOrigin.y,0,0,z,a.base*z,0,0,0,1);r.group.matrixWorldNeedsUpdate=true;
-   const clip=planes(a.clip,h,sx,sy);
+   let clip=noClip;
+   if(a.clip){const cached=clipCache.get(a.clip);if(cached)clip=cached;else{clip=planes(a.clip,h,sx,sy);clipCache.set(a.clip,clip);}}
    for(const mesh of [r.face,r.side,r.art]){mesh.material.clippingPlanes=clip;mesh.material.opacity=a.node.alpha;}
    r.side.material.transparent=a.node.alpha<.999;r.side.material.depthWrite=a.node.alpha>=.999;r.face.material.depthWrite=a.node.alpha>=.999;r.face.renderOrder=a.order;r.side.renderOrder=a.order;r.art.renderOrder=a.order+1;
    nativeHeights.set(a.node,(a.base+a.depth)*z);
-   updateArtwork(r,a);if(a.art){const height=(a.base+a.depth+.035)*z;a.art.dataset.nativeHeight=String(height);a.art.style.setProperty('--native-art-height',height+'px');}
+   updateArtwork(r,a);if(a.art){const height=String((a.base+a.depth+.035)*z);if(a.art.dataset.nativeHeight!==height){a.art.dataset.nativeHeight=height;a.art.style.setProperty('--native-art-height',height+'px');}}
   }
   // Keep the physical scene visible during incremental asset updates.
   if(missing===0&&mats>=source.expectedMats)initialized=true;

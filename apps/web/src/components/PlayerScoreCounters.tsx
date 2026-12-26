@@ -127,7 +127,7 @@ export default function PlayerScoreCounters(props:Props){
     latest.current.onAction({seat:s,action:'move',view:props.view,...point});
    }else{
     latest.current.onPreview(null);
-    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}else if(!held&&canTurn)latest.current.onAction({seat:s,action:'turn',nonce});
+    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}else if(!held&&canTurn)latest.current.onAction({seat:s,action:'turn',handoff:'direct',nonce});
    }
   };
   // A projected control may temporarily be hidden/repainted during drag.
@@ -142,7 +142,7 @@ export default function PlayerScoreCounters(props:Props){
   {[props.seat].map(s=>{
    const local=s===props.seat,editable=local&&!props.readonly;if(!editable)return null;
    return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} data-turn-orb-state={turnOrbStatus(props.state,s)} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
-    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Click to claim or finish turn · hold to reset turn · drag to move" onPointerDown={start} onClick={e=>{if(e.detail===0&&turnOrbCanClick(props.state,s))props.onAction({seat:s,action:'turn',nonce:props.state.turnOrb?.nonce??null});}}/>
+    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Click to claim or finish turn · hold to reset turn · drag to move" onPointerDown={start} onClick={e=>{if(e.detail===0&&turnOrbCanClick(props.state,s))props.onAction({seat:s,action:'turn',handoff:'direct',nonce:props.state.turnOrb?.nonce??null});}}/>
     {editable&&<div className="seneternal-score-buttons">
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>

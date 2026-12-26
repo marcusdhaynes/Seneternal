@@ -4608,8 +4608,8 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-chat-notice{position:absolute;bottom:12px;right:12px;z-index:150}
 
 .seneternal-card-tabs{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;z-index:89;pointer-events:none;visibility:hidden}
-.seneternal-full-card-peek.seneternal-group-peek{display:flex;align-items:center;justify-content:center;padding:4vh 3vw;box-sizing:border-box}
-.seneternal-peek-cards{display:flex;justify-content:center;align-items:center;gap:8px;position:relative;max-width:94vw;max-height:90vh;pointer-events:auto}
+.seneternal-full-card-peek.seneternal-group-peek{display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box}
+.seneternal-peek-cards{display:flex;justify-content:center;align-items:center;gap:8px;position:relative;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);pointer-events:auto}
 .seneternal-peek-card{min-width:0;flex:0 1 auto;display:grid;place-items:center}.seneternal-group-peek .seneternal-peek-card img{display:block;width:auto;height:auto;max-height:82vh;max-width:calc((92vw - 8px * (var(--peek-count) - 1))/var(--peek-count));object-fit:contain}
 .seneternal-card-mode-hud{position:absolute;top:100%;right:0;display:grid;gap:5px;min-width:104px;opacity:var(--control-idle,.3);transition:opacity .18s ease}.seneternal-card-mode-hud:hover,.seneternal-card-mode-hud:focus-within{opacity:1}
 .seneternal-card-user-menu,.seneternal-view-choice{background:linear-gradient(145deg,#4c3929,#201b15);border:1px solid #a78b5c;border-radius:7px;display:grid;padding:4px;gap:3px;box-shadow:0 3px 9px #0008}
@@ -5208,12 +5208,12 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-peek-card-tabs .seneternal-card-tab{width:clamp(36px,5vw,54px);height:clamp(36px,5vw,54px);min-width:36px;min-height:36px;opacity:1;border-width:1.5px;border-radius:8px;--control-idle:1}
 .seneternal-peek-card-tabs .seneternal-card-tab svg{width:72%;height:72%;stroke-width:2}
 .seneternal-peek-card-tabs:has(.tab-shuffle-right) .tab-top-right-edge{bottom:calc(100% + clamp(38px,5vw,56px))}
-.seneternal-group-peek .seneternal-peek-card img{max-height:calc(100dvh - 184px);max-width:calc((100vw - 124px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
-.seneternal-group-peek .seneternal-full-card-fallback{max-height:calc(100dvh - 184px);max-width:calc((100vw - 124px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
+.seneternal-group-peek .seneternal-peek-card img{max-height:calc(100dvh - 64px);max-width:calc((100vw - 64px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
+.seneternal-group-peek .seneternal-full-card-fallback{max-height:calc(100dvh - 64px);max-width:calc((100vw - 64px - 8px * (var(--peek-count) - 1))/var(--peek-count))}
 
 /* Live inspection uses the authoritative card angle and scale, with controls
  * kept upright and accessible outside the rotated artwork. */
-.seneternal-group-peek .has-live-inspection{--inspection-unit:calc(min((100vw - 124px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / var(--inspection-width), (100dvh - 184px) / var(--inspection-height)) * var(--inspection-fit));width:calc(var(--inspection-unit) * var(--inspection-width));height:calc(var(--inspection-unit) * var(--inspection-height));flex:none;transition:width 140ms ease,height 140ms ease}
+.seneternal-group-peek .has-live-inspection{--inspection-unit:calc(min((100vw - 64px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / var(--inspection-width), (100dvh - 64px) / var(--inspection-height)) * var(--inspection-fit));width:calc(var(--inspection-unit) * var(--inspection-width));height:calc(var(--inspection-unit) * var(--inspection-height));flex:none;transition:width 140ms ease,height 140ms ease}
 .seneternal-live-inspection-art{position:absolute;left:50%;top:50%;width:calc(var(--inspection-unit) * 62);height:calc(var(--inspection-unit) * 88);transform:translate(-50%,-50%) rotate(var(--inspection-rotation));transform-origin:center;transition:transform 140ms ease,width 140ms ease,height 140ms ease;pointer-events:none}
 .seneternal-group-peek .seneternal-live-inspection-art img,.seneternal-group-peek .seneternal-live-inspection-art .seneternal-full-card-fallback{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
 .seneternal-static-inspection-art{display:grid;place-items:center;min-width:0}
@@ -5365,20 +5365,20 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* All three medallions share a fixed screen-pixel silhouette, not a
    projected CSS layer or the size of the underlying 3D object. */
-.pixi-host>.seneternal-stack-count{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
-.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;object-fit:contain;pointer-events:none}
+.pixi-host>.seneternal-stack-count{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;object-fit:contain;pointer-events:none}
 .pixi-host>.seneternal-zone-merge:disabled{pointer-events:none;cursor:default}
 
-/* Mirror the existing 16px stack controls in the angled tabletop surface. */
-.seneternal-camera-surface>.seneternal-stack-count{width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
-.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:16px!important;height:16px!important;min-width:16px!important;min-height:16px!important;max-width:16px!important;max-height:16px!important;object-fit:contain;pointer-events:none}
+/* Mirror the existing 28px stack controls in the angled tabletop surface. */
+.seneternal-camera-surface>.seneternal-stack-count{width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:28px!important;height:28px!important;min-width:28px!important;min-height:28px!important;max-width:28px!important;max-height:28px!important;object-fit:contain;pointer-events:none}
 
 /* A read-only upright companion to a rotated inspection. Both use exactly
    the same already-visible card side; only the primary has card actions. */
-.seneternal-inspection-pair{display:flex;align-items:center;justify-content:center;gap:clamp(12px,5vw,65px);min-width:0}
-.seneternal-inspection-pair.is-rotated{--pair-inspection-unit:calc(min((100vw - 160px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / (var(--inspection-width) + 62), (100dvh - 184px) / var(--inspection-height)) * var(--inspection-fit))}
+.seneternal-inspection-pair{display:flex;align-items:center;justify-content:center;gap:24px;min-width:0}
+.seneternal-inspection-pair.is-rotated{--pair-inspection-unit:calc(min((100vw - 88px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / (var(--inspection-width) + 62), (100dvh - 64px) / max(var(--inspection-height),88)) * var(--inspection-fit))}
 .seneternal-inspection-pair.is-rotated .has-live-inspection{--inspection-unit:var(--pair-inspection-unit)}
-.seneternal-upright-inspection{padding:0;border:0;background:none;cursor:pointer;opacity:var(--upright-opacity,.5);transition:opacity 180ms ease;flex:none;min-width:0;width:calc(var(--pair-inspection-unit) * 62);height:calc(var(--pair-inspection-unit) * 88)}
+.seneternal-upright-inspection{padding:0;border:0;background:none;cursor:pointer;opacity:var(--upright-opacity,.25);transition:opacity 180ms ease;flex:none;min-width:0;width:calc(var(--pair-inspection-unit) * 62);height:calc(var(--pair-inspection-unit) * 88)}
 .seneternal-group-peek .seneternal-upright-inspection img,.seneternal-group-peek .seneternal-upright-inspection .seneternal-full-card-fallback{width:100%;height:100%;max-height:none;max-width:none;object-fit:contain}
 .seneternal-upright-inspection[aria-pressed=true]{opacity:1}
 @media (hover:hover){.seneternal-upright-inspection:hover{opacity:1}}
@@ -5388,3 +5388,18 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* CORS-only artwork and its overlapping native coin face retain physical ordering. */
 .pixi-host[data-native-presented="true"] .seneternal-coin-above-card[data-native-fallback-above="true"]{visibility:visible!important;translate:0 0 var(--coin-native-height,0px);z-index:86}
+
+/* Secondary inspection is a fixed card-shaped viewport; only its contents pan/zoom. */
+.seneternal-upright-inspection{position:relative;display:block;overflow:hidden;border-radius:9px;touch-action:none;cursor:zoom-in;isolation:isolate}
+.seneternal-upright-inspection[data-zoom]:not([data-zoom="1"]){cursor:grab}
+.seneternal-upright-inspection[data-zoom]:not([data-zoom="1"]):active{cursor:grabbing}
+.seneternal-upright-inspection:focus-visible{opacity:1;outline:2px solid #f0dcb4;outline-offset:2px}
+.seneternal-upright-lens{position:absolute;inset:0;display:block;transform-origin:0 0;pointer-events:none}
+.seneternal-upright-lens img,.seneternal-upright-lens .seneternal-full-card-fallback{user-select:none;-webkit-user-drag:none;box-shadow:none}
+.seneternal-group-peek .seneternal-peek-card-tabs .tab-right{margin-left:-22px}
+.seneternal-group-peek .seneternal-peek-card-tabs .tab-left{margin-right:-22px}
+.seneternal-group-peek .seneternal-peek-card-tabs .tab-top,.seneternal-group-peek .seneternal-peek-card-tabs .tab-top-left,.seneternal-group-peek .seneternal-peek-card-tabs .tab-top-right-edge{margin-bottom:-22px}
+.seneternal-group-peek .seneternal-peek-card-tabs .tab-bottom,.seneternal-group-peek .seneternal-peek-card-tabs .tab-bottom-left-edge{margin-top:-22px}
+@media (orientation:portrait){
+ .seneternal-inspection-pair.is-rotated{flex-direction:column;gap:24px;--pair-inspection-unit:calc(min((100vw - 64px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / max(var(--inspection-width),62), (100dvh - 88px) / (var(--inspection-height) + 88)) * var(--inspection-fit))}
+}

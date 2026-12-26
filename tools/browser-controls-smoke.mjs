@@ -598,10 +598,10 @@ try{
  const battleAssets=await host.evaluate(n=>JSON.parse(n.dataset.nativeAssets));
  assert.ok(battleAssets.mat===2&&battleAssets.card>=2&&battleAssets.drawer>0&&battleAssets.pull>0&&battleAssets.control>0,'Opposition must present individual native meshes: '+JSON.stringify(battleAssets));
  const controlSizes=await handPage.locator('.pixi-host>.seneternal-stack-count:visible').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect();return [b.width,b.height,Number.parseFloat(getComputedStyle(n).getPropertyValue('--seneternal-control-size'))];}));
- assert.ok(controlSizes.length>0&&controlSizes.every(([w,h,d])=>Math.abs(w-16)<1&&Math.abs(h-16)<1&&Math.abs(d-16)<.01),'Battle HTML buttons must remain unprojected at their normal screen diameter');
+ assert.ok(controlSizes.length>0&&controlSizes.every(([w,h,d])=>Math.abs(w-28)<1&&Math.abs(h-28)<1&&Math.abs(d-28)<.01),'Battle HTML buttons must remain unprojected at their normal screen diameter');
  const merges=await host.locator(':scope > .seneternal-zone-merge[data-merge-seat="0"]').evaluateAll(nodes=>nodes.map(n=>({visible:getComputedStyle(n).visibility,opacity:Number(getComputedStyle(n).opacity),width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,disabled:n.disabled})));
  assert.equal(merges.length,3,'Restore every local zone merge button');
- assert.ok(merges.every(m=>m.visible==='visible'&&m.opacity>=.45&&m.width===16&&m.height===16&&!m.disabled),JSON.stringify(merges));
+ assert.ok(merges.every(m=>m.visible==='visible'&&m.opacity>=.45&&m.width===28&&m.height===28&&!m.disabled),JSON.stringify(merges));
  const draws=await host.locator(':scope > .seneternal-deck-draw').count();assert.ok(draws>0,'Real draw controls must be present');
  const fittedScale=Number(lockedTransform.split(',')[2]);
  const waitZoom=minimum=>handPage.waitForFunction(v=>Number(document.querySelector('.pixi-host')?.dataset.cameraTransform?.split(',')[2])>v,minimum,{timeout:30000,polling:150});
@@ -1101,11 +1101,11 @@ try{
  };
  await assertFloor();
  // The camera previously adopted count and draw buttons into its
- // magnifying surface even though their CSS dimensions were 16px.
+ // magnifying surface even though their CSS dimensions were 28px.
  const smallControls=await page.locator('.pixi-host').evaluate(n=>Array.from(n.querySelectorAll('.seneternal-stack-count')).map(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {kind:el.className,direct:el.parentElement===n,w:r.width,h:r.height,visible:s.visibility==='visible'&&s.display!=='none'};}));
  const visibleControls=smallControls.filter(c=>c.visible);
  assert.ok(visibleControls.some(c=>c.kind.includes('seneternal-zone-merge'))&&visibleControls.some(c=>c.kind.includes('seneternal-deck-draw'))&&visibleControls.some(c=>!c.kind.includes('seneternal-zone-merge')&&!c.kind.includes('seneternal-deck-draw')),'Regular 3D must contain all three control types: '+JSON.stringify(smallControls));
- assert.ok(visibleControls.every(c=>c.direct&&Math.abs(c.w-16)<.1&&Math.abs(c.h-16)<.1),'Regular 3D controls must have the same actual screen size: '+JSON.stringify(visibleControls));
+ assert.ok(visibleControls.every(c=>c.direct&&Math.abs(c.w-28)<.1&&Math.abs(c.h-28)<.1),'Regular 3D controls must have the same actual screen size: '+JSON.stringify(visibleControls));
  await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.scoreOrbCount==='12',null,{timeout:30000,polling:150});
  assert.equal(await page.locator('.seneternal-score-face').count(),0,'Physical score globes must not be duplicated by screen-space score faces');
  const globePixels=await page.evaluate(async()=>{const {qualifyScoreOrbRendering}=await import('/src/lib/ScoreOrbQualification.ts');return qualifyScoreOrbRendering();});

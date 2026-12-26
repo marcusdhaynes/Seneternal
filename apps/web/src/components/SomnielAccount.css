@@ -67,3 +67,12 @@
 .sen-account-sync button{font-size:11px;min-height:25px}
 .sen-account-sync-detail{font-size:11px;color:#e6c194;overflow-wrap:anywhere}
 .sen-account-games .sen-friend button{white-space:nowrap}
+.sen-account-games .sen-friend button[title^="Continue"]{width:auto;min-width:64px;padding:5px}
+.sen-account-games .sen-friend button[title^="Leave"],.sen-account-games .sen-friend button[title^="Delete"]{width:32px}
+.sen-invite-notifications{position:fixed;top:max(12px,env(safe-area-inset-top));right:12px;z-index:2147483647;width:min(330px,calc(100vw - 24px));display:grid;gap:5px;max-height:40vh;overflow:auto;pointer-events:none}
+.sen-invite-notification{pointer-events:auto;display:flex;align-items:center;border:1px solid #d9b578;border-radius:9px;background:#282035;color:#fff4e5;box-shadow:0 4px 16px #0009;padding:4px;gap:4px}
+.sen-invite-notification button{font:12px/1.3 system-ui,sans-serif;color:inherit;cursor:pointer;border:1px solid #b49a70;border-radius:6px;background:#3d304c;min-height:34px;padding:5px}
+.sen-invite-notification .sen-invite-join{display:flex;align-items:center;flex:1;gap:8px;text-align:left;min-width:0}
+.sen-invite-join span{display:grid;gap:2px;overflow-wrap:anywhere;min-width:0}.sen-invite-join small{color:#e4c9a0}
+
+.sen-account-content .sen-invite-notifications{position:static;width:100%;max-height:25vh;box-sizing:border-box}

@@ -25,8 +25,8 @@ export function SavedDeckbox({game,onClose,onLoad,onEdit,onManage}:{game:TcgId;o
    <div className="saved-deckbox-hinge" aria-hidden="true"><i/><i/></div>
    <div className="saved-deckbox-tools">
     <div className="saved-deckbox-search"><Search size={15}/>{tags.map(tag=><button key={tag} type="button" className="saved-deck-tag" aria-label={'Remove '+tag} onClick={()=>setTags(t=>t.filter(s=>s!==tag))}>{tag} ×</button>)}<input aria-label="Search saved decks" placeholder="Search decks…" value={query} onChange={e=>setQuery(e.target.value)}/><button type="button" aria-label="Browse deck tags" aria-expanded={tagsOpen} onClick={()=>setTagsOpen(v=>!v)}><Tags size={16}/></button></div>
-    <button type="button" className="saved-deck-manage" onClick={onManage}><Settings2 size={15}/> Manage Decks</button>
-    {tagsOpen&&<div className="saved-deck-tag-menu" aria-label="Deck tags">{labels.filter(label=>!tags.includes(label)&&(!query||label.toLowerCase().includes(query.toLowerCase()))).map(tag=><button type="button" key={tag} onClick={()=>{setTags(t=>[...t,tag]);setQuery('');setTagsOpen(false);}}>{tag}</button>)}{!labels.length&&<small>No deck tags yet. Add custom tags in Manage Decks.</small>}</div>}
+    <button type="button" className="saved-deck-manage" onClick={onManage}><Settings2 size={15}/> Deck Builder</button>
+    {tagsOpen&&<div className="saved-deck-tag-menu" aria-label="Deck tags">{labels.filter(label=>!tags.includes(label)&&(!query||label.toLowerCase().includes(query.toLowerCase()))).map(tag=><button type="button" key={tag} onClick={()=>{setTags(t=>[...t,tag]);setQuery('');setTagsOpen(false);}}>{tag}</button>)}{!labels.length&&<small>No deck tags yet. Add custom tags in Deck Builder.</small>}</div>}
    </div>
    <div className="saved-deckbox-well">
     <div className="saved-deckbox-grid">{visible.map(deck=>{

@@ -3,7 +3,7 @@ import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatA
 type Chat={id:string;actor:string;name:string;text:string;at:number};
 type Reveal={id:string;from:string;to:string;name:string;cards:{id:string;name:string;faceUrl?:string;backUrl?:string;faceUp:boolean}[];at:number};
 type Signal={id:string;from:string;to:string;description:{type:'offer'|'answer';sdp:string};at:number};
-type Room={journal?:RoomHistoryJournal;pause?:{actor:string;name:string;at:number}|null;reveals?:Reveal[];voice?:Record<string,number>;signals?:Signal[];state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number;wakeTopic?:string;chat?:Chat[];removed?:Player[]};
+type Room={rejected?:{id:string;actor:string;error:string}[];journal?:RoomHistoryJournal;pause?:{actor:string;name:string;at:number}|null;reveals?:Reveal[];voice?:Record<string,number>;signals?:Signal[];state:GameState;owner:string;identities:Record<string,string>;presence:Record<string,number>;seen:string[];revision:number;wakeTopic?:string;chat?:Chat[];removed?:Player[]};
 const social=(entry:Room,actor:string)=>({chat:entry.chat??[],participants:[...entry.state.players,...(entry.owner===actor?(entry.removed??[]).map(p=>({...p,online:false,removed:true})):[])].map(p=>({id:p.id,name:p.name,seat:p.seat,online:p.online,...('removed' in p?{removed:true}:{})})),owner:entry.owner===actor,extras:{pause:entry.pause??null,reveals:(entry.reveals??[]).filter(r=>r.to===actor&&Date.now()-r.at<120000).map(({to,...r})=>r),voicePeers:Object.keys(entry.voice??{}).filter(id=>Date.now()-(entry.voice?.[id]??0)<30000&&entry.state.players.some(p=>p.id===id&&p.online)),signals:(entry.signals??[]).filter(s=>s.to===actor&&Date.now()-s.at<60000)}});
 const db=postgres(Deno.env.get('SUPABASE_DB_URL')!,{prepare:false,max:4,idle_timeout:10,connect_timeout:10});
 const kinds:GameKind[]=['sandbox','boardgame','tcg','rpg','wargame','dice','party','custom'];
@@ -65,7 +65,7 @@ Deno.serve(async req=>{
    await db`select room_id from app_seneternal.multiplayer_rooms limit 1`;
    return reply({ok:true,version:'supabase-1',transport:'https'});
   }
-  if(req.method!=='POST'||!['join','sync','command','appearance','leave','motion','chat','participant','identity','pause','reveal','voice','signal','history'].includes(action||''))return reply({error:'Unknown room action'},404);
+  if(req.method!=='POST'||!['join','sync','command','commands','appearance','leave','motion','chat','participant','identity','pause','reveal','voice','signal','history'].includes(action||''))return reply({error:'Unknown room action'},404);
   if(Number(req.headers.get('content-length')||0)>1048576)return reply({error:'Request too large'},413);
   const reader=req.body?.getReader();if(!reader)return reply({error:'Request body required'},400);
   let size=0;const decoder=new TextDecoder();let raw='';
@@ -81,7 +81,11 @@ Deno.serve(async req=>{
   if(action==='sync'&&typeof body.since==='number'&&body.heartbeat!==true){
    // Polling never loads the private inverse journal across the DB link.
    // Only the public audit header/rows travel if the client cursor changed.
-   const rows=await db`select data - 'journal' as data,
+   const rows=await db`select
+    case when (data->>'revision')::bigint=${body.since}
+      then jsonb_build_object('revision',data->'revision','owner',data->'owner','removed',data->'removed','state',jsonb_build_object('players',data->'state'->'players'),'identities',jsonb_build_object(${actor}::text,data->'identities'->(${actor}::text)))
+      else (data - 'journal' - 'seen' - 'rejected' - 'presence' - 'identities')||jsonb_build_object('identities',jsonb_build_object(${actor}::text,data->'identities'->(${actor}::text))) end as data,
+    coalesce((select jsonb_agg(value) from jsonb_array_elements_text(${JSON.stringify(pending)}::jsonb) as p(value) where (data->'seen') ? value),'[]'::jsonb) as accepted,
     case when ${requestedHistoryCursor}::text is distinct from coalesce(data->'journal'->>'cursor','')
     then jsonb_build_object('cursor',coalesce(data->'journal'->>'cursor',''),'epoch',coalesce(data->'journal'->>'epoch',''),'rows',coalesce(data->'journal'->'rows','[]'::jsonb),'undoActor',data->'journal'->'undo'->(-1)->>'actor','redoActor',data->'journal'->'redo'->(-1)->>'actor') end as history_headers
     from app_seneternal.multiplayer_rooms where room_id=${room}`;
@@ -92,7 +96,7 @@ Deno.serve(async req=>{
    const seated=entry.state.players.some(p=>p.id===actor&&p.online&&!p.bot);
    const allowed=(owner:string|undefined)=>!!owner&&seated&&(owner===actor||entry.owner===actor);
    const history=h?{history:{cursor:h.cursor,epoch:h.epoch,rows:h.rows,canUndo:allowed(h.undoActor),canRedo:allowed(h.redoActor)}}:{};
-   return reply({type:'snapshot',room,revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),motions:await motions(),...history,...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
+   return reply({type:'snapshot',room,revision:entry.revision,accepted:rows[0]?.accepted??[],motions:await motions(),...history,...(body.since===entry.revision?{}:{state:projectForActor(entry.state,actor),...social(entry,actor)})});
   }
   if(action==='motion'){
    const topic=await db.begin(async tx=>{
@@ -100,7 +104,12 @@ Deno.serve(async req=>{
    // Different players' high-frequency motion remains independent. Never
    // hold the lock while waking browser clients or reading their snapshots.
    await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal-motion:'+room+':'+actor},0))`;
-   const rows=await tx`select data - 'journal' as data, coalesce(data->'journal'->>'epoch','') as history_epoch from app_seneternal.multiplayer_rooms where room_id=${room}`;
+   const rows=await tx`select jsonb_build_object(
+    'identities',jsonb_build_object(${actor}::text,data->'identities'->(${actor}::text)),
+    'removed',data->'removed','wakeTopic',data->'wakeTopic',
+    'state',jsonb_build_object('players',data->'state'->'players','objects',
+      coalesce((select jsonb_agg(jsonb_build_object('id',o->'id','kind',o->'kind','owner',o->'owner','zone',o->'zone','locked',o->'locked','throwActor',o->'throwActor','throwMotionId',o->'throwMotionId')) from jsonb_array_elements(data->'state'->'objects') as obj(o)),'[]'::jsonb))) as data,
+    coalesce(data->'journal'->>'epoch','') as history_epoch from app_seneternal.multiplayer_rooms where room_id=${room}`;
    const entry=rows[0]?.data as Room|undefined;
    if(!entry||entry.identities[actor]!==signature)fail('Join first');
    if(entry.removed?.some(p=>p.id===actor))fail('You have been removed from this table');
@@ -150,23 +159,51 @@ Deno.serve(async req=>{
    else if(!Object.hasOwn(entry.presence,actor)||now-entry.presence[actor]>4000){entry.presence={...entry.presence,[actor]:now};dirty=true}
    for(const p of entry.state.players){const online=Object.hasOwn(entry.presence,p.id)&&now-entry.presence[p.id]<20000;if(online!==p.online){p.online=online;dirty=true}}
    if(entry.pause&&!entry.state.players.some(p=>p.id===entry.pause?.actor&&p.online)){entry.pause=null;dirty=true;}
-   if(action==='command'){
-    if(entry.pause&&!entry.seen.includes(String((body.command as Command|undefined)?.id??'')))fail(entry.pause.name+' paused the game');
+   const rejected:{id:string;error:string}[]=[];
+   if(action==='command'||action==='commands'){
     if(!player)fail('Not seated in this room');
-    if(!body.command||typeof body.command!=='object'||Array.isArray(body.command))fail('Bad command');
-    const incoming=body.command as Command;
-    const command:Command={...incoming,actor,id:String(incoming.id||'').slice(0,120)};
-    if(!command.id||!command.payload||typeof command.payload!=='object')fail('Invalid command');
-    if(!entry.seen.includes(command.id)){
-     if((command.type==='SET_MODE'||command.type==='PLAYER_SCORE'&&command.payload?.action==='turn-direction')&&entry.owner!==actor)fail('Only the room creator may change '+(command.type==='SET_MODE'?'mode':'turn direction'));
-     if(command.type==='ADD'&&command.payload.object&&typeof command.payload.object==='object')command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
-     if(command.type==='ROLL'||command.type==='SHUFFLE')command.payload={...command.payload,seed:crypto.getRandomValues(new Uint32Array(1))[0]%2147483646+1};
-     if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE'||command.type==='TOKEN_PLACE'||command.type==='MOVE')&&typeof command.payload.motionId==='string')
-       await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal-motion:'+room+':'+actor},0))`;
-     try{const previous=entry.state;entry.state=applyCommand(previous,command);entry.journal=recordRoomHistory(entry.journal,previous,entry.state,command,now)}catch(e){fail(e instanceof Error?e.message:'Invalid move')}
-     entry.seen.push(command.id);entry.seen=entry.seen.slice(-4000);dirty=true;
-     if((command.type==='THROW_TRAY'||command.type==='REROLL_DIE'||command.type==='TOKEN_PLACE'||command.type==='MOVE')&&typeof command.payload.motionId==='string')await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${actor} and packet->>'id'=${command.payload.motionId}`;
+    const batch=action==='commands';
+    const incoming=batch?body.commands:[body.command];
+    if(!Array.isArray(incoming)||incoming.length<1||incoming.length>(batch?16:1)||
+       incoming.some(command=>!command||typeof command!=='object'||Array.isArray(command)||!String(command.id||'').slice(0,120)||!command.payload||typeof command.payload!=='object'||Array.isArray(command.payload)))fail('Bad command batch');
+    for(const raw of incoming as Command[]){
+     const command:Command={...raw,actor,id:String(raw.id||'').slice(0,120)};
+     if(!command.id||!command.payload||typeof command.payload!=='object'||Array.isArray(command.payload))fail('Invalid command');
+     if(entry.seen.includes(command.id))continue;
+     const oldReject=entry.rejected?.find(r=>r.id===command.id&&r.actor===actor);
+     if(oldReject){if(!batch)fail(oldReject.error);rejected.push({id:command.id,error:oldReject.error});continue;}
+     let candidate:GameState|undefined,journal:RoomHistoryJournal|undefined,error='';
+     try{
+      if(entry.pause)throw Error(entry.pause.name+' paused the game');
+      if((command.type==='SET_MODE'||command.type==='PLAYER_SCORE'&&command.payload?.action==='turn-direction')&&entry.owner!==actor)throw Error('Only the room creator may change '+(command.type==='SET_MODE'?'mode':'turn direction'));
+      if(command.type==='ADD'&&command.payload.object&&typeof command.payload.object==='object')command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
+      if(command.type==='ROLL'||command.type==='SHUFFLE')command.payload={...command.payload,seed:crypto.getRandomValues(new Uint32Array(1))[0]%2147483646+1};
+      if(command.type==='PLAYER_SCORE'&&command.payload.action==='turn')command.payload={...command.payload,handoff:'direct'};
+      // A hand anchor may be removed by a preceding accepted move. Ignore
+      // only stale anchors of the same verified owner; never accept foreign
+      // or unknown card IDs and never reveal the identity of their owner.
+      if(command.type==='SET_HAND_LAYOUT'&&Array.isArray(command.payload.items)){
+       const items=command.payload.items as {id?:string;anchor?:number}[];
+       if(!items.length||items.length>100||new Set(items.map(item=>item?.id)).size!==items.length||items.some(item=>!item||typeof item.id!=='string'||typeof item.anchor!=='number'||!Number.isFinite(item.anchor)||item.anchor<0||item.anchor>1||
+         !entry.state.objects.some(o=>o.id===item.id&&o.kind==='card'&&o.owner===actor)))throw Error('Invalid private hand placement');
+       const current=items.filter(item=>entry.state.objects.some(o=>o.id===item.id&&o.zone==='HAND'&&o.owner===actor));
+       if(!current.length){entry.seen.push(command.id);dirty=true;continue;}
+       command.payload={...command.payload,items:current};
+      }
+      candidate=applyCommand(entry.state,command);journal=recordRoomHistory(entry.journal,entry.state,candidate,command,now);
+     }catch(e){error=e instanceof Error?e.message:'Invalid move';}
+     if(error||!candidate){
+      if(!batch)fail(error||'Invalid move');
+      rejected.push({id:command.id,error:error||'Invalid move'});
+      entry.rejected=[...(entry.rejected??[]),{id:command.id,actor,error:error||'Invalid move'}].slice(-256);
+      dirty=true;continue;
+     }
+     const motion=typeof command.payload.motionId==='string'&&['THROW_TRAY','REROLL_DIE','TOKEN_PLACE','MOVE'].includes(command.type);
+     if(motion)await tx`select pg_advisory_xact_lock(hashtextextended(${'seneternal-motion:'+room+':'+actor},0))`;
+     entry.state=candidate;entry.journal=journal;entry.seen.push(command.id);dirty=true;
+     if(motion)await tx`delete from app_seneternal.multiplayer_motion where room_id=${room} and actor=${actor} and packet->>'id'=${command.payload.motionId}`;
     }
+    entry.seen=entry.seen.slice(-4000);
    }else if(action==='history'){
     if(!player||!player.online||player.bot)fail('Only a connected player can change history');
     const id=typeof body.id==='string'?body.id.slice(0,120):'',direction=body.direction,expected=body.expected;
@@ -246,7 +283,7 @@ Deno.serve(async req=>{
     entry.revision++;
     await tx`insert into app_seneternal.multiplayer_rooms(room_id,data) values(${room},${tx.json(entry)}) on conflict(room_id) do update set data=excluded.data,updated_at=now()`;
    }
-   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision,accepted:pending.filter(id=>entry.seen.includes(id)),...social(entry,actor),...(action==='join'||requestedHistoryCursor!==(entry.journal?.cursor??'')?{history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner)}:{}),wakeTopic:entry.wakeTopic,...(action==='join'?{wakeKey:Deno.env.get('SUPABASE_ANON_KEY')}:{}),changed:dirty};
+   return {type:action==='join'?'joined':'snapshot',room,seat:player?.seat??null,state:projectForActor(entry.state,actor),revision:entry.revision,accepted:[...new Set([...pending,...(action==='commands'&&Array.isArray(body.commands)?body.commands.map(c=>String((c as Command).id||'').slice(0,120)):[])])].filter(id=>entry.seen.includes(id)),...(rejected.length?{rejected}:{}),...(action==='join'?{capabilities:{orderedCommands:1}}:{}),...social(entry,actor),...(action==='join'||requestedHistoryCursor!==(entry.journal?.cursor??'')?{history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner)}:{}),wakeTopic:entry.wakeTopic,...(action==='join'?{wakeKey:Deno.env.get('SUPABASE_ANON_KEY')}:{}),changed:dirty};
   });
   if(action==='sync')return reply({...result,motions:await motions()});
   if(result.changed)await wake(result.wakeTopic);

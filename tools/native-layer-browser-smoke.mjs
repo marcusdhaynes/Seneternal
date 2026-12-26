@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
-import {createGame,tcgMatCells} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgMatWorld} from '../packages/core/src/index.ts';
 const port=5291,base='http://127.0.0.1:'+port;
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser,page;
@@ -24,6 +24,10 @@ try{
  for(let i=0;i<20;i++)g.objects.push(card('accessory-pile-'+i,c,1,60+i,i?'accessory-pile-'+(i-1):undefined));
  g.objects.push({id:'carried-coin',kind:'token',name:'Carried coin',tokenCoin:true,tokenSign:1,value:10,color:'#28c4bb',x:c.x-30,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:100,matSeat:0},
  {id:'carried-die',kind:'die',name:'D06',description:'Placed die',throwDice:true,throwRolls:[1],throwTotal:1,throwQuantity:1,throwExpiresAt:Date.now()+600000,sides:6,value:1,color:'#b9c6b9',x:c.x+15,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:101,matSeat:0});
+ // Unrelated, oversized independent-origin card under the local score
+ // globe, plus another unoccluded card for the masking regression.
+ g.playerScores={0:{value:17,unit:1,x:-200,y:0,overheadX:-200,overheadY:0}};
+ g.objects.push(card('score-overlap',tcgMatWorld(-200,0,0),2.8,110));
  await page.addInitScript(g=>{localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'native-layer-check',title:'Native layer check',updated:Date.now(),initial:g,game:g,history:[],seat:0}));localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));},g);
  await page.goto(base);
  // At software DPR the first canvas layout can keep changing during
@@ -77,6 +81,26 @@ try{
  console.log('PASS coin artwork overlap actual rendered pixels',pixelDifference);
 
 
+ // The globe has a physical shader silhouette, but external CORS card
+ // artwork lives on the upper HTML layer. Verify the actual exposed globe
+ // pixels against the old masked-by-card behavior in this real browser.
+ await page.waitForFunction(()=>{const n=document.querySelector('img[data-game-card-id="score-overlap"]');return n?.naturalWidth>0&&n.dataset.nativeArt!=='true'&&n.style.maskImage.includes('data:image/svg+xml')},null,{timeout:60000,polling:200});
+ const scoreProbe=await page.evaluate(async()=>{
+  const {scoreOcclusionFrame}=await import('/src/lib/scoreCardOcclusion.ts');
+  const host=document.querySelector('.pixi-host'),card=document.querySelector('img[data-game-card-id="score-overlap"]'),r=card.getBoundingClientRect(),hr=host.getBoundingClientRect();
+  for(const p of scoreOcclusionFrame(host)?.polygons??[]){if(p.points.length!==48)continue;
+   const b=p.bounds,center={x:hr.left+(b.left+b.right)/2,y:hr.top+(b.top+b.bottom)/2},radius=(b.right-b.left)/2;
+   const x=Math.ceil(Math.max(center.x-radius*.6,r.left,0)),y=Math.ceil(Math.max(center.y-radius*.6,r.top,0)),right=Math.floor(Math.min(center.x+radius*.6,r.right,innerWidth)),bottom=Math.floor(Math.min(center.y+radius*.6,r.bottom,innerHeight));
+   if(right-x>3&&bottom-y>3)return {x,y,width:right-x,height:bottom-y};
+  }return null;
+ });
+ assert.ok(scoreProbe,'Score globe must overlap the independent artwork at real on-screen pixels');
+ const exposedScore=(await page.screenshot({clip:scoreProbe,animations:'disabled'})).toString('base64');
+ const suppressScoreMask=await page.addStyleTag({content:'img[data-game-card-id="score-overlap"]{mask-image:none!important}'});
+ let coveredScore;try{coveredScore=(await page.screenshot({clip:scoreProbe,animations:'disabled'})).toString('base64');}finally{await suppressScoreMask.evaluate(el=>el.remove());}
+ const scoreDifference=await page.evaluate(async({exposedScore,coveredScore})=>{const decode=async data=>{const n=new Image();n.src='data:image/png;base64,'+data;await n.decode();const c=document.createElement('canvas');c.width=n.width;c.height=n.height;const x=c.getContext('2d');x.drawImage(n,0,0);return x.getImageData(0,0,n.width,n.height).data;};const [a,b]=await Promise.all([decode(exposedScore),decode(coveredScore)]);let changed=0;for(let i=0;i<a.length;i+=4){if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45)changed++;}return {changed,pixels:a.length/4};},{exposedScore,coveredScore});
+ assert.ok(scoreDifference.changed>=Math.max(4,scoreDifference.pixels*.05),'Foreground globe must reveal actual pixels over HTML card art: '+JSON.stringify(scoreDifference));
+ console.log('PASS native score globe over independent-origin card actual pixels',scoreDifference);
  if(process.env.SENETERNAL_LAYER_SCREENSHOT)await page.screenshot({path:process.env.SENETERNAL_LAYER_SCREENSHOT});
  // A new overhead-only game isolates real pointer pickup from the free
  // camera's teardown/settling frame. Keep the native/CORS checks above

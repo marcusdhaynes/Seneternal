@@ -71,3 +71,32 @@ test('canonical hash ignores timestamps, not game changes; stale revisions are d
  assert.equal(reconcileRecord('local-edit','1',{revision:'1',hash:'old'}),'push');
  assert.equal(roomKey({room:'lorcana-room',endpoint:'wss://example.com'}),recordKey('room','wss://example.com|lorcana-room'));
 });
+
+test('confirmed game and room removal becomes an account tombstone without deleting other saves or other account records',async()=>{
+ const {forgetOwnSave}=await import('../../../apps/web/src/lib/accountCloud.ts');
+ const a=storage(),b=storage(),service=server();install(a);
+ const one=saved('one',createGame('tcg','local',false)),two=saved('two',createGame('tcg','local',false));
+ const room={room:'table-123',endpoint:'wss://relay.example.com',seat:5,updated:1};
+ const other={room:'table-456',endpoint:'wss://relay.example.com',seat:2,updated:2};
+ accountStorage.setItem('seneternal.recent.v1',JSON.stringify([one,two]));
+ accountStorage.setItem(saveKey,JSON.stringify(one));
+ accountStorage.setItem('seneternal.rewind-play-session.v1',JSON.stringify(one));
+ accountStorage.setItem('seneternal.online-rooms.v1',JSON.stringify([room,other]));
+ setCloudResume({kind:'game',id:'one'});
+ const ea=engine(service.account);await ea.flush();
+ install(b);const eb=engine(service.account);await eb.flush();
+ install(a);
+ forgetOwnSave(recordKey('game','one'));forgetOwnSave(roomKey(room));
+ assert.equal(accountStorage.getItem(saveKey),null);
+ assert.equal(accountStorage.getItem('seneternal.rewind-play-session.v1'),null);
+ assert.equal(cloudResume(),null);
+ assert.equal(readCloudRecords().get('game/one'),null);
+ await ea.flush();
+ assert.equal(service.data.get('game/one').value,null);assert.equal(service.data.get(roomKey(room)).value,null);
+ assert.deepEqual(service.data.get('game/two').value,two);assert.deepEqual(service.data.get(roomKey(other)).value,other);
+ install(b);await eb.flush();
+ assert.equal(readCloudRecords().get('game/one'),null);assert.equal(readCloudRecords().get(roomKey(room)),null);
+ assert.equal(cloudResume(),null);
+ assert.deepEqual(readCloudRecords().get('game/two'),two);
+ ea.stop();eb.stop();
+});
