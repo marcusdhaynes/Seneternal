@@ -185,10 +185,18 @@ try{
     if(actual&&Math.abs(actual.a.x-settled.a.x)>10)return {...actual,frames,seq};
    }
    return {failure:'No actual artwork movement during held remote gesture',frames,seq,actual:read()};
-  }finally{clearInterval(heartbeat);send('stop');}
+  }finally{
+   clearInterval(heartbeat);send('stop');
+   // The stop handler must restore from authoritative state immediately,
+   // regardless of software-renderer ticker stalls. Record geometry at
+   // the actual stop dispatch as well as later visible frame recovery.
+   window.__carryStopEvidence={restored:read(),settled,camera:document.querySelector('.pixi-host')?.dataset.cameraTransform};
+  }
  },{room:state.roomId,x:main.x+80,y:main.y,settled});
  assert.ok(!remote.failure,JSON.stringify(remote));
  assert.ok(Math.abs((remote.b.x-remote.a.x)-(settled.b.x-settled.a.x))<2&&Math.abs((remote.b.y-remote.a.y)-(settled.b.y-settled.a.y))<2,'Remote preview preserves mini-card offset: '+JSON.stringify({settled,remote}));
+ const stopEvidence=await page.evaluate(()=>window.__carryStopEvidence);
+ console.log('Remote carry stop evidence',JSON.stringify(stopEvidence));
  await page.waitForFunction(({a,b})=>{
   const p=id=>{const r=document.querySelector('img[data-game-card-id="'+id+'"]')?.getBoundingClientRect();return r?{x:r.x+r.width/2,y:r.y+r.height/2}:null;};
   const main=p('carry-base'),mini=p('carry-mini');
@@ -200,7 +208,7 @@ try{
  if(page){
   const diagnostics=await page.evaluate(()=>{
    const host=document.querySelector('.pixi-host'),button=document.querySelector('button[aria-label^="Camera:"]'),r=button?.getBoundingClientRect();
-   return {ready:document.readyState,host:host?{...host.dataset}:null,camera:button?{label:button.getAttribute('aria-label'),disabled:button.disabled,rect:r.toJSON(),hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML.slice(0,450)}:null,images:[...document.querySelectorAll('img[data-game-card-id]')].map(n=>({id:n.dataset.gameCardId,complete:n.complete,width:n.naturalWidth,native:n.dataset.nativeArt,height:n.dataset.nativeHeight})),body:document.body.innerText.slice(0,1000)};
+   return {carryStopEvidence:window.__carryStopEvidence,ready:document.readyState,host:host?{...host.dataset}:null,camera:button?{label:button.getAttribute('aria-label'),disabled:button.disabled,rect:r.toJSON(),hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML.slice(0,450)}:null,images:[...document.querySelectorAll('img[data-game-card-id]')].map(n=>({id:n.dataset.gameCardId,complete:n.complete,width:n.naturalWidth,native:n.dataset.nativeArt,height:n.dataset.nativeHeight})),body:document.body.innerText.slice(0,1000)};
   }).catch(e=>({diagnostic:String(e)}));
   console.error('Native layer browser diagnostics',JSON.stringify(diagnostics));
   await page.screenshot({path:process.env.SENETERNAL_LAYER_FAILURE_SCREENSHOT||'/tmp/seneternal-layer-failure.png',timeout:15000}).catch(()=>{});

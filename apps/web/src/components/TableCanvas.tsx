@@ -1,3 +1,4 @@
+import {SelectionPresentation} from '../lib/selectionPresentation';
 import {TABLE_MEDALLION_DIAMETER,TableMedallionLayout} from '../lib/tableMedallionLayout';
 import {physicalFlick} from '../lib/flightContainment';
 import {projectTablePoint3D,cardAttachedProjection} from '../lib/tableCameraProjection';
@@ -28,7 +29,7 @@ import UprightInspection from './UprightInspection';
 import {cardInspectionGeometry} from '../lib/cardInspectionGeometry';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
-import {remoteDragTrack,sampleRemoteDrag,type DragTrack} from '../lib/remoteDragInterpolation';
+import {remoteDragTrack,sampleRemoteDrag,restoreRemoteDragPoints,type DragTrack} from '../lib/remoteDragInterpolation';
 import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth,snapHandAnchor} from '../lib/heldHandLayout';
 import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../lib/heldHandPrefs';
 import {planHandFlight,sampleHandFlight,handFlightTransform,advanceHandFlightClock,type HandFlightPose,type HandFlightTrack} from '../lib/heldHandFlight';
@@ -2454,6 +2455,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   };
   useEffect(()=>()=>handPointerCleanup.current(),[]);
   const selectIdleTimer=useRef<number|null>(null);
+  const selectionPresentation=useRef(new SelectionPresentation());
   const selectionOptions=useRef({autoDeselect,deselectMs,cardViewHoldMs,holdSelectStacks});
   selectionOptions.current={autoDeselect,deselectMs,cardViewHoldMs,holdSelectStacks};
   const restartSelectionIdle=useRef<()=>void>(()=>{});
@@ -2577,8 +2579,9 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   restartSelectionIdle.current=()=>{
     if(selectIdleTimer.current!==null)window.clearTimeout(selectIdleTimer.current);
     selectIdleTimer.current=null;
-    if(!selectionOptions.current.autoDeselect||!selectedSet.current.size)return;
+    if(!selectionOptions.current.autoDeselect||!selectedSet.current.size||selectionPresentation.current.pending(selectedSet.current))return;
     const expire=()=>{
+      if(selectionPresentation.current.pending(selectedSet.current))return;
       if(drag.current||radialOpen.current||cardPeekRef.current||heldGhostNode.current||cardControlsNode.current?.matches(':hover,:focus-within')){
         selectIdleTimer.current=window.setTimeout(expire,250);
         return;
@@ -4788,11 +4791,23 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     const baseDiceEntries=staticEntries.slice();
     const liveEntries=new Map<string,StaticDiePlacement>();
     const liveAnchors=new Map<string,Container>();
+    const appliedDrag=new Map<string,{packet:RemoteMotion;objects:readonly TableObject[];track:DragTrack;paintedFinal:boolean}>();
     const restoreDrag=(packet:RemoteMotion)=>{
       if(packet.kind!=='drag')return;
-      for(const item of tabletopDragPositions(currentState.current.objects,packet.items)){const visual=visuals.current.get(item.id),obj=currentState.current.objects.find(o=>o.id===item.id);if(visual&&!visual.destroyed&&obj)visual.position.set(obj.x,obj.y);}
+      const objects=currentState.current.objects;
+      const track=appliedDrag.get(packet.actor)?.track;
+      const restored=restoreRemoteDragPoints(objects,tabletopDragPositions(objects,packet.items),track);
+      const local=drag.current;
+      for(const item of restored){
+        const visual=visuals.current.get(item.id);
+        if(visual&&!visual.destroyed&&local?.id!==item.id&&!local?.members.some(m=>m.id===item.id))visual.position.set(item.x,item.y);
+      }
+      // Clear the interpolation lease before another packet or tick can
+      // reapply an obsolete pose. Reconcile HTML artwork immediately;
+      // slow GPU frames must not hold the previous peer motion onscreen.
+      appliedDrag.delete(packet.actor);
+      if(restored.length)syncCameraArtwork.current();
     };
-    const appliedDrag=new Map<string,{packet:RemoteMotion;objects:readonly TableObject[];track:DragTrack;paintedFinal:boolean}>();
     const applyMotion=()=>{
       let changed=false;const active=new Set<string>();const now=Date.now();
       for(const [actor,packet] of remoteMotion.current){
@@ -4860,6 +4875,10 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     // making the canvas visible. No empty table followed by a card pop-in.
     if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
+    // A slow renderer may take longer than the configured selection idle
+    // interval. Only a newly painted membership restarts this clock;
+    // unrelated scene updates must not keep a selection alive indefinitely.
+    if(selectionPresentation.current.present(selectedSet.current))restartSelectionIdle.current();
     return ()=>{
       if(solidHost){toggleFloor(false);setScoreOrbSource(solidHost,null);setNativeAssetSource(solidHost,null);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
       syncCameraArtwork.current=()=>{};

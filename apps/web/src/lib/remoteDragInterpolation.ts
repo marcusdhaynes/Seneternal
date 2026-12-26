@@ -13,3 +13,11 @@ export function sampleRemoteDrag(track:DragTrack,now:number):DragPoint[]{
  if(t>=1)return track.to;
  return track.to.map((p,i)=>({id:p.id,x:track.from[i].x+(p.x-track.from[i].x)*t,y:track.from[i].y+(p.y-track.from[i].y)*t}));
 }
+
+/** Restore every object previously moved by this preview, even when the
+ * carrier graph changed before stop arrived. Only latest authoritative
+ * object coordinates may replace a transient peer preview. */
+export function restoreRemoteDragPoints(objects:readonly DragPoint[],derived:readonly DragPoint[],track?:DragTrack):DragPoint[]{
+ const ids=new Set([...derived,...(track?.to??[])].map(p=>p.id));
+ return objects.filter(p=>ids.has(p.id)).map(({id,x,y})=>({id,x,y}));
+}

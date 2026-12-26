@@ -8,7 +8,7 @@ const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
 const tablePhase=process.env.SENETERNAL_TABLE_PHASE||'all';
 // Measure rendered hit regions, not merely CSS declarations. Zoomed and
 // dense anchors must remain distinct on-screen at their actual 40px size.
-async function assertMedallionPixels(page,view){
+async function assertMedallionPixels(page,view,requiredTypes=[]){
  const details=await page.locator('.pixi-host').evaluate(host=>{
    const frame=host.getBoundingClientRect();
    return [...host.querySelectorAll('.seneternal-stack-count')].map(n=>{
@@ -25,7 +25,7 @@ async function assertMedallionPixels(page,view){
  for(const [i,p] of onscreen.entries())assert.ok(onscreen.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=39.9),view+': overlapping controls '+JSON.stringify(onscreen));
  const usable=onscreen.filter(n=>n.enabled);
  assert.ok(usable.some(n=>n.target),view+': no targetable actual medallion '+JSON.stringify(usable));
- for(const type of new Set(usable.map(n=>n.kind)))assert.ok(usable.some(n=>n.kind===type&&n.target),view+': no targetable '+type+' medallion '+JSON.stringify(usable));
+ for(const type of new Set([...requiredTypes,...usable.map(n=>n.kind)]))assert.ok(usable.some(n=>n.kind===type&&n.target),view+': no targetable '+type+' medallion '+JSON.stringify(usable));
  console.log('PASS: '+view+' actual fixed 40px artwork and hit areas, '+onscreen.length+' non-overlapping on-screen controls');
 }
 
@@ -1001,6 +1001,9 @@ try{
    localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'deck-drop-smoke',title:'Deck drop',updated:Date.now(),initial:game,game,history:[],seat:0}));
    localStorage.setItem('seneternal.hand.hold.view','true');
    localStorage.setItem('seneternal.merge-hover-delay.v2','100');
+   // The test must prove both explicit clicks without an intentional idle
+   // timeout racing software rendering. Auto-deselect has its own gate.
+   localStorage.setItem('seneternal.selection.auto','false');
    localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));
  },game);
  await deckPage.goto('http://127.0.0.1:5173/');
@@ -1149,7 +1152,7 @@ try{
  const visibleControls=smallControls.filter(c=>c.visible);
  assert.ok(visibleControls.some(c=>c.kind.includes('seneternal-zone-merge'))&&visibleControls.some(c=>c.kind.includes('seneternal-deck-draw'))&&visibleControls.some(c=>!c.kind.includes('seneternal-zone-merge')&&!c.kind.includes('seneternal-deck-draw')),'Regular 3D must contain all three control types: '+JSON.stringify(smallControls));
  assert.ok(visibleControls.every(c=>c.direct&&Math.abs(c.w-40)<.1&&Math.abs(c.h-40)<.1),'Regular 3D controls must have the same actual screen size: '+JSON.stringify(visibleControls));
- await assertMedallionPixels(page,'Regular 3D fit');
+ await assertMedallionPixels(page,'Regular 3D fit',['draw','merge','stack']);
  await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.scoreOrbCount==='12',null,{timeout:30000,polling:150});
  assert.equal(await page.locator('.seneternal-score-face').count(),0,'Physical score globes must not be duplicated by screen-space score faces');
  const globePixels=await page.evaluate(async()=>{const {qualifyScoreOrbRendering}=await import('/src/lib/ScoreOrbQualification.ts');return qualifyScoreOrbRendering();});
@@ -1209,6 +1212,23 @@ try{
    return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas;
   });
   const canvas=page.locator('.pixi-host>canvas:not(.seneternal-static-dice-3d)').first();
+  // Qualify zoom near our actual deck BEFORE looking away. A free
+  // right/down orbit can deliberately frame no local actionable controls.
+  // Use a real wheel on exposed tabletop beside the draw medallion,
+  // then require each control type still in view and hit-testable.
+  const zoomPoint=await page.locator('.pixi-host').evaluate(host=>{
+   const draw=host.querySelector('[data-draw-pile="deck"]'),canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d)');
+   const b=draw?.getBoundingClientRect();if(!b||!canvas)throw Error('Missing local deck for zoom test');
+   const x=b.x+b.width/2,y=b.y+b.height/2;
+   for(const r of [26,40,60,80])for(const [u,v] of [[0,-1],[1,0],[-1,0],[0,1],[.7,-.7],[-.7,-.7]]){
+    const px=x+r*u,py=y+r*v;if(document.elementFromPoint(px,py)===canvas)return {x:px,y:py};
+   }
+   throw Error('No exposed local deck-adjacent canvas for zoom test');
+  });
+  const zoomBefore=await stage.getAttribute('data-camera-eye');
+  await page.mouse.move(zoomPoint.x,zoomPoint.y);await page.mouse.wheel(0,-72);
+  await page.waitForFunction(before=>document.querySelector('.seneternal-perspective-stage')?.dataset.cameraEye!==before,zoomBefore);
+  await assertMedallionPixels(page,'Regular 3D local board zoomed',['draw','merge','stack']);
   const p=await canvas.evaluate(n=>{
    const b=n.getBoundingClientRect(),h=n.closest('.pixi-host').getBoundingClientRect();
    const left=Math.max(0,b.left,h.left),right=Math.min(innerWidth,b.right,h.right),top=Math.max(0,b.top,h.top),bottom=Math.min(innerHeight,b.bottom,h.bottom);
@@ -1253,7 +1273,6 @@ try{
   console.error('Camera orbit diagnostics:',info);try{await page.screenshot({path:'ci-diagnostics/camera-orbit-failure.png',timeout:15000});}catch{}throw error;
  }
  await assertFloor();
- await assertMedallionPixels(page,'Regular 3D zoomed and orbited');
  await page.screenshot({path:'ci-diagnostics/camera-native-orbit.png'});
  await verifyNativeThrow();
  await page.keyboard.press('Escape');
