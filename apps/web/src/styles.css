@@ -2766,7 +2766,7 @@ body>.reader-backdrop{
 body:has(:is([role="dialog"]:not([hidden]):not([aria-hidden="true"]),
  [role="alertdialog"]:not([hidden]):not([aria-hidden="true"]),[role="menu"]:not([hidden]):not([aria-hidden="true"]),
  dialog[open],[popover]:popover-open,.reader-backdrop,.tcg-card-gesture-layer,
- .seneternal-coin-radial-layer,.seneternal-coin-editor,.seneternal-dice-engine-error,
+ .seneternal-coin-radial-layer,.seneternal-coin-editor,.seneternal-dice-engine-error,.seneternal-dice-selection,
  .seneternal-card-user-menu,.seneternal-view-choice.is-expanded,.seneternal-gold-size-popover,
  .seneternal-dock-content:not([hidden]),.player-hub.is-open)) :is(.seneternal-dice-hover-stage,.seneternal-score-foreground,.seneternal-score-layer){display:none!important}
 .seneternal-coin-above-card.seneternal-coin-hover-top-layer{
@@ -5420,3 +5420,11 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* The transparent score-only pass shares the native camera, not the planar CSS transform. */
 .pixi-host>canvas.seneternal-score-foreground{transform:none!important;opacity:1!important;pointer-events:none!important}
+
+
+/* Foreground menus must also outrank the normal resting and flying dice,
+   not merely the hover copy. Keep physical world depths unchanged and
+   lift only screen-space popup layers over score/stack controls. */
+.pixi-host :is(.tcg-card-gesture-layer,.seneternal-radial-overlay,
+.seneternal-coin-radial-layer,.seneternal-coin-editor,.seneternal-dice-engine-error,
+.seneternal-dice-selection){z-index:200}

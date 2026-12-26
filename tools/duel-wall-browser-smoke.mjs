@@ -99,6 +99,7 @@ try{
    return changed;
  },{a,b});
  const withoutHover=async()=>{const style=await page.addStyleTag({content:'.seneternal-dice-hover-stage{display:none!important}'});try{return await capture();}finally{await style.evaluate(n=>n.remove());}};
+ const withoutDice=async()=>{const style=await page.addStyleTag({content:'.seneternal-dice-hover-stage,.seneternal-static-dice-3d,.seneternal-dice-3d-layer{visibility:hidden!important}'});try{return await capture();}finally{await style.evaluate(n=>n.remove());}};
  const hoverPixels=await difference(await capture(),await withoutHover());
  assert.ok(hoverPixels>=30,'Actual enlarged die must visibly overlay the tabletop/card artwork: '+hoverPixels);
  const resultsUI=[];
@@ -108,6 +109,11 @@ try{
    ['generic dialog','fixture-generic-popup','dialog',false],
    ['gold size popup','seneternal-gold-size-popover','',false],
    ['open player menu','player-hub is-open','',false],
+   ['card gesture popup','tcg-card-gesture-layer','dialog',false],
+   ['radial popup','seneternal-radial-overlay','dialog',false],
+   ['coin radial popup','seneternal-coin-radial-layer','',false],
+   ['coin editor','seneternal-coin-editor','',false],
+   ['dice error popup','seneternal-dice-engine-error','alert',false],
    ['ordinary screen control','fixture-screen-control','',false]
  ]){
    const evidence=await page.evaluate(({className,role,body,name})=>{
@@ -116,6 +122,9 @@ try{
      if(role)popup.setAttribute('role',role);
      Object.assign(popup.style,{position:'fixed',inset:'auto',left:x-50+'px',top:y-50+'px',width:'100px',height:'100px',
        zIndex:name==='ordinary screen control'?'110':'100',background:'#7d2a91',pointerEvents:'auto',padding:'0',display:'grid',placeItems:'center',transform:'none',transition:'none',border:'0'});
+     // These classes have real production stacking rules; don't manufacture
+     // a higher z-index in the test for lower-z popup regressions.
+     if(['card gesture popup','radial popup','coin radial popup','coin editor','dice error popup'].includes(name))popup.style.zIndex='';
      const button=document.createElement('button');button.textContent='Foreground';Object.assign(button.style,{width:'100px',height:'100px',border:'0',background:'#7d2a91',color:'white'});
      popup.appendChild(button);(body?document.body:host).appendChild(popup);
      window.__popupDiceProbe.popup=popup;
@@ -126,7 +135,9 @@ try{
    else assert.equal(evidence.hidden,false,'An ordinary higher-z control uses structural ordering, not blanket hover suppression');
    const obscured=await difference(await capture(),await withoutHover());
    assert.equal(obscured,0,name+' must not contain any altered pixels from the hovering die');
-   resultsUI.push({name,changed:obscured,...evidence});
+   const physicalObscured=await difference(await capture(),await withoutDice());
+   assert.equal(physicalObscured,0,name+' must not contain any pixels from canonical or flying dice');
+   resultsUI.push({name,changed:obscured,physicalChanged:physicalObscured,...evidence});
    await page.evaluate(()=>{window.__popupDiceProbe.popup.remove();});
  }
  const resumed=await difference(await capture(),await withoutHover());
