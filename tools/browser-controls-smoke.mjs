@@ -450,7 +450,7 @@ try{
    },{capture:true,passive:true});
   }
  });
- const canvasSelector='.pixi-host canvas:not(.seneternal-static-dice-3d)';
+ const canvasSelector='.pixi-host canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)';
  // A projected center may be covered by an HTML overlay. The real focus
  // handler only accepts the Pixi canvas, not SPAN/TD or other DOM targets.
  // Choose an exposed point on the SAME intended seat/nameplate before
@@ -1134,7 +1134,7 @@ try{
  try{await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);}
  catch(error){const info=await stage.evaluate(n=>({projection:n.dataset.cameraProjection,error:n.dataset.cameraError,host:document.querySelector('.pixi-host')?.getBoundingClientRect().toJSON(),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style')}));await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-projection.json',JSON.stringify(info,null,2));console.error('Camera diagnostics:',info);throw error;}
  assert.equal(await stage.getAttribute('data-camera-mode'),'free');
- await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='free');
+ await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='free');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
  const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
  try{ await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
@@ -1222,15 +1222,15 @@ try{
   // and installed its new native pointer handlers. Wait for the applied mode.
   await page.waitForFunction(()=>{
    const stage=document.querySelector('.seneternal-perspective-stage'),host=document.querySelector('.pixi-host');
-   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas;
+   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)')===window.__originalTableCanvas;
   });
-  const canvas=page.locator('.pixi-host>canvas:not(.seneternal-static-dice-3d)').first();
+  const canvas=page.locator('.pixi-host>canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)').first();
   // Qualify zoom near our actual deck BEFORE looking away. A free
   // right/down orbit can deliberately frame no local actionable controls.
   // Use a real wheel on exposed tabletop beside the draw medallion,
   // then require each control type still in view and hit-testable.
   const zoomPoint=await page.locator('.pixi-host').evaluate(host=>{
-   const draw=host.querySelector('[data-draw-pile="deck"]'),canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d)');
+   const draw=host.querySelector('[data-draw-pile="deck"]'),canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)');
    const b=draw?.getBoundingClientRect();if(!b||!canvas)throw Error('Missing local deck for zoom test');
    const x=b.x+b.width/2,y=b.y+b.height/2;
    for(const r of [26,40,60,80])for(const [u,v] of [[0,-1],[1,0],[-1,0],[0,1],[.7,-.7],[-.7,-.7]]){
@@ -1311,7 +1311,7 @@ try{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-startup',title:'Camera startup',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'radial'}));
   window.__startupFrames=[];
-  const sample=()=>{const host=document.querySelector('.pixi-host'),canvas=host?.querySelector('canvas:not(.seneternal-static-dice-3d)');if(canvas&&getComputedStyle(canvas).visibility==='visible'&&Number(getComputedStyle(canvas).opacity)>0)window.__startupFrames.push('overhead');if(!host?.dataset.nativeStartupComplete)requestAnimationFrame(sample);};
+  const sample=()=>{const host=document.querySelector('.pixi-host'),canvas=host?.querySelector('canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)');if(canvas&&getComputedStyle(canvas).visibility==='visible'&&Number(getComputedStyle(canvas).opacity)>0)window.__startupFrames.push('overhead');if(!host?.dataset.nativeStartupComplete)requestAnimationFrame(sample);};
   requestAnimationFrame(sample);
  },game);
  await startupPage.goto('http://127.0.0.1:5173/');
