@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import {DUEL_WALL_DEPTH,DUEL_WALL_HEIGHT} from './scoreOrbDimensions';
 /** A real low masonry divider in the existing native scene. Instancing
  * keeps this decorative, varied stonework cheap even on software GPUs. */
-export function createBattleStoneWall(scene:THREE.Scene){
+export function createBattleStoneWall(scene:THREE.Scene,depthOnly=false){
  const group=new THREE.Group();group.name='seneternal-battle-stone-wall';group.visible=false;scene.add(group);
  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
  const ctx=canvas.getContext('2d');
@@ -19,11 +19,11 @@ export function createBattleStoneWall(scene:THREE.Scene){
  }
  const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
  const bump=new THREE.CanvasTexture(canvas);
- const stone=new THREE.MeshStandardMaterial({map:tex,bumpMap:bump,bumpScale:.48,roughness:.94,metalness:0});
+ const stone=new THREE.MeshStandardMaterial({map:tex,bumpMap:bump,bumpScale:.48,roughness:.94,metalness:0,colorWrite:!depthOnly});
  const shape=new THREE.Shape();shape.moveTo(-.44,-.44);shape.lineTo(.44,-.44);shape.lineTo(.44,.44);shape.lineTo(-.44,.44);shape.closePath();
  const brick=new THREE.ExtrudeGeometry(shape,{depth:.88,bevelEnabled:true,bevelThickness:.06,bevelSize:.06,bevelSegments:2,steps:1,curveSegments:1});brick.translate(0,0,-.44);
  const mesh=new THREE.InstancedMesh(brick,stone,512);mesh.frustumCulled=false;group.add(mesh);
- const mortarGeometry=new THREE.BoxGeometry(1,1,1),mortarMaterial=new THREE.MeshStandardMaterial({color:0x48443a,roughness:1});
+ const mortarGeometry=new THREE.BoxGeometry(1,1,1),mortarMaterial=new THREE.MeshStandardMaterial({color:0x48443a,roughness:1,colorWrite:!depthOnly});
  const mortar=new THREE.Mesh(mortarGeometry,mortarMaterial);group.add(mortar);
  const dummy=new THREE.Object3D(),color=new THREE.Color();let lastWidth=0,lastDuel=false;
  function sync(w:number,h:number,y:number,visible:boolean,duel=false,zoom=1,x=w/2){

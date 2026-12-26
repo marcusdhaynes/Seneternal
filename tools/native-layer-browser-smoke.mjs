@@ -84,7 +84,7 @@ try{
  // The globe has a physical shader silhouette, but external CORS card
  // artwork lives on the upper HTML layer. Verify the actual exposed globe
  // pixels against the old masked-by-card behavior in this real browser.
- await page.waitForFunction(()=>{const n=document.querySelector('img[data-game-card-id="score-overlap"]');return n?.naturalWidth>0&&n.dataset.nativeArt!=='true'&&n.style.maskImage.includes('data:image/svg+xml')},null,{timeout:60000,polling:200});
+ await page.waitForFunction(()=>{const n=document.querySelector('img[data-game-card-id="score-overlap"]');return n?.naturalWidth>0&&n.dataset.nativeArt!=='true'&&!n.style.maskImage&&document.querySelector('.seneternal-score-foreground')},null,{timeout:60000,polling:200});
  const scoreProbe=await page.evaluate(async()=>{
   const {scoreOcclusionFrame}=await import('/src/lib/scoreCardOcclusion.ts');
   const host=document.querySelector('.pixi-host'),card=document.querySelector('img[data-game-card-id="score-overlap"]'),r=card.getBoundingClientRect(),hr=host.getBoundingClientRect();
@@ -96,9 +96,10 @@ try{
  });
  assert.ok(scoreProbe,'Score globe must overlap the independent artwork at real on-screen pixels');
  const exposedScore=(await page.screenshot({clip:scoreProbe,animations:'disabled'})).toString('base64');
- const suppressScoreMask=await page.addStyleTag({content:'img[data-game-card-id="score-overlap"]{mask-image:none!important}'});
+ const suppressScoreMask=await page.addStyleTag({content:'.seneternal-score-foreground{visibility:hidden!important}'});
  let coveredScore;try{coveredScore=(await page.screenshot({clip:scoreProbe,animations:'disabled'})).toString('base64');}finally{await suppressScoreMask.evaluate(el=>el.remove());}
- const scoreDifference=await page.evaluate(async({exposedScore,coveredScore})=>{const decode=async data=>{const n=new Image();n.src='data:image/png;base64,'+data;await n.decode();const c=document.createElement('canvas');c.width=n.width;c.height=n.height;const x=c.getContext('2d');x.drawImage(n,0,0);return x.getImageData(0,0,n.width,n.height).data;};const [a,b]=await Promise.all([decode(exposedScore),decode(coveredScore)]);let changed=0;for(let i=0;i<a.length;i+=4){if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45)changed++;}return {changed,pixels:a.length/4};},{exposedScore,coveredScore});
+ const scoreDifference=await page.evaluate(async({exposedScore,coveredScore})=>{const decode=async data=>{const n=new Image();n.src='data:image/png;base64,'+data;await n.decode();const c=document.createElement('canvas');c.width=n.width;c.height=n.height;const x=c.getContext('2d');x.drawImage(n,0,0);return x.getImageData(0,0,n.width,n.height).data;};const [a,b]=await Promise.all([decode(exposedScore),decode(coveredScore)]);let changed=0,orangeBehind=0;for(let i=0;i<a.length;i+=4){if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45)changed++;if(Math.abs(b[i]-239)+Math.abs(b[i+1]-158)+Math.abs(b[i+2]-66)<35)orangeBehind++;}return {changed,orangeBehind,pixels:a.length/4};},{exposedScore,coveredScore});
+ assert.ok(scoreDifference.orangeBehind>4,'Disabling foreground must reveal real intact orange art below (not native placeholder): '+JSON.stringify(scoreDifference));
  assert.ok(scoreDifference.changed>=Math.max(4,scoreDifference.pixels*.05),'Foreground globe must reveal actual pixels over HTML card art: '+JSON.stringify(scoreDifference));
  console.log('PASS native score globe over independent-origin card actual pixels',scoreDifference);
  if(process.env.SENETERNAL_LAYER_SCREENSHOT)await page.screenshot({path:process.env.SENETERNAL_LAYER_SCREENSHOT});

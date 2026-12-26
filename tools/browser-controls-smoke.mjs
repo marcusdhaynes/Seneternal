@@ -7,26 +7,39 @@ const suite=process.env.SENETERNAL_BROWSER_SUITE||'all';
 const tableDpr=Number(process.env.SENETERNAL_TABLE_DPR||2);
 const tablePhase=process.env.SENETERNAL_TABLE_PHASE||'all';
 // Measure rendered hit regions, not merely CSS declarations. Zoomed and
-// dense anchors must remain distinct on-screen at their actual 40px size.
+// dense anchors must remain distinct on-screen at their projected sizes.
 async function assertMedallionPixels(page,view,requiredTypes=[]){
+ // Camera scale metadata can update just before Chromium presents an
+ // enlarged SVG/image layout. Require the actual visible dimensions to
+ // reconcile, not merely the wrapper's style or a camera-ready flag.
+ await page.waitForFunction(()=>{
+  const host=document.querySelector('.pixi-host');if(!host)return false;
+  const visible=[...host.querySelectorAll('.seneternal-stack-count')].filter(n=>getComputedStyle(n).visibility==='visible'&&getComputedStyle(n).display!=='none');
+  return visible.length>0&&visible.every(n=>{
+   const r=n.getBoundingClientRect(),a=n.firstElementChild?.getBoundingClientRect(),scale=Number(n.dataset.medallionScale),expected=Math.round(Math.max(24,Math.min(Math.max(40,Math.min(220,Math.min(host.clientWidth,host.clientHeight)/3)),40*scale))*10)/10;
+   return a&&Number.isFinite(expected)&&Math.abs(r.width-expected)<.15&&Math.abs(r.height-expected)<.15&&Math.abs(a.width-expected)<.15&&Math.abs(a.height-expected)<.15;
+  });
+ },null,{timeout:60000,polling:150});
  const details=await page.locator('.pixi-host').evaluate(host=>{
    const frame=host.getBoundingClientRect();
    return [...host.querySelectorAll('.seneternal-stack-count')].map(n=>{
      const b=n.getBoundingClientRect(),style=getComputedStyle(n),art=n.firstElementChild?.getBoundingClientRect(),x=b.x+b.width/2,y=b.y+b.height/2;
-     const onScreen=x>=Math.max(0,frame.left)+20&&y>=Math.max(0,frame.top)+20&&x<=Math.min(innerWidth,frame.right)-20&&y<=Math.min(innerHeight,frame.bottom)-20;
-     return {kind:n.dataset.drawPile?'draw':n.dataset.mergeSeat!==undefined?'merge':'stack',x,y,w:b.width,h:b.height,artW:art?.width,artH:art?.height,direct:n.parentElement===host,visible:style.visibility==='visible'&&style.display!=='none',onScreen,enabled:!n.disabled&&style.pointerEvents!=='none',
-       target:[[0,0],[0,-12],[0,12],[12,0],[-12,0]].some(([dx,dy])=>document.elementFromPoint(x+dx,y+dy)?.closest('.seneternal-stack-count')===n)};
+     const onScreen=x>=Math.max(0,frame.left)+b.width/2&&y>=Math.max(0,frame.top)+b.height/2&&x<=Math.min(innerWidth,frame.right)-b.width/2&&y<=Math.min(innerHeight,frame.bottom)-b.height/2;
+     const scale=Number(n.dataset.medallionScale),expected=Math.round(Math.max(24,Math.min(Math.max(40,Math.min(220,Math.min(host.clientWidth,host.clientHeight)/3)),40*scale))*10)/10;
+     return {kind:n.dataset.drawPile?'draw':n.dataset.mergeSeat!==undefined?'merge':'stack',x,y,scale,expected,w:b.width,h:b.height,artW:art?.width,artH:art?.height,direct:n.parentElement===host,visible:style.visibility==='visible'&&style.display!=='none',onScreen,enabled:!n.disabled&&style.pointerEvents!=='none',
+       target:[[0,0],[0,-.3],[0,.3],[.3,0],[-.3,0]].some(([dx,dy])=>document.elementFromPoint(x+dx*b.width,y+dy*b.height)?.closest('.seneternal-stack-count')===n)};
    });
  });
  const visible=details.filter(n=>n.visible);
  assert.ok(visible.length>0,view+': expected visible medallions');
- assert.ok(visible.every(n=>n.direct&&Math.abs(n.w-40)<.1&&Math.abs(n.h-40)<.1&&Math.abs(n.artW-40)<.1&&Math.abs(n.artH-40)<.1),view+': '+JSON.stringify(visible));
+ assert.ok(visible.every(n=>n.direct&&Number.isFinite(n.expected)&&Math.abs(n.w-n.expected)<.15&&Math.abs(n.h-n.expected)<.15&&Math.abs(n.artW-n.expected)<.15&&Math.abs(n.artH-n.expected)<.15),view+': '+JSON.stringify(visible));
  const onscreen=visible.filter(n=>n.onScreen);
- for(const [i,p] of onscreen.entries())assert.ok(onscreen.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=39.9),view+': overlapping controls '+JSON.stringify(onscreen));
+ for(const [i,p] of onscreen.entries())assert.ok(onscreen.slice(0,i).every(q=>Math.hypot(p.x-q.x,p.y-q.y)>=(p.w+q.w)/2-.15),view+': overlapping controls '+JSON.stringify(onscreen));
  const usable=onscreen.filter(n=>n.enabled);
  assert.ok(usable.some(n=>n.target),view+': no targetable actual medallion '+JSON.stringify(usable));
  for(const type of new Set([...requiredTypes,...usable.map(n=>n.kind)]))assert.ok(usable.some(n=>n.kind===type&&n.target),view+': no targetable '+type+' medallion '+JSON.stringify(usable));
- console.log('PASS: '+view+' actual fixed 40px artwork and hit areas, '+onscreen.length+' non-overlapping on-screen controls');
+ console.log('PASS: '+view+' actual proportional artwork and hit areas, '+onscreen.length+' non-overlapping on-screen controls');
+ return usable;
 }
 
 assert.ok(['all','transfers','interactions'].includes(tablePhase),'Unknown tabletop benchmark phase');
@@ -437,7 +450,7 @@ try{
    },{capture:true,passive:true});
   }
  });
- const canvasSelector='.pixi-host canvas:not(.seneternal-static-dice-3d)';
+ const canvasSelector='.pixi-host canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)';
  // A projected center may be covered by an HTML overlay. The real focus
  // handler only accepts the Pixi canvas, not SPAN/TD or other DOM targets.
  // Choose an exposed point on the SAME intended seat/nameplate before
@@ -621,10 +634,10 @@ try{
  const battleAssets=await host.evaluate(n=>JSON.parse(n.dataset.nativeAssets));
  assert.ok(battleAssets.mat===2&&battleAssets.card>=2&&battleAssets.drawer>0&&battleAssets.pull>0&&battleAssets.control>0,'Opposition must present individual native meshes: '+JSON.stringify(battleAssets));
  const controlSizes=await handPage.locator('.pixi-host>.seneternal-stack-count:visible').evaluateAll(nodes=>nodes.map(n=>{const b=n.getBoundingClientRect();return [b.width,b.height,Number.parseFloat(getComputedStyle(n).getPropertyValue('--seneternal-control-size'))];}));
- assert.ok(controlSizes.length>0&&controlSizes.every(([w,h,d])=>Math.abs(w-40)<1&&Math.abs(h-40)<1&&Math.abs(d-40)<.01),'Battle HTML buttons must remain unprojected at their normal screen diameter');
+ assert.ok(controlSizes.length>0&&controlSizes.every(([w,h,d])=>w>=23.9&&Math.abs(w-d)<.15&&Math.abs(h-d)<.15),'Battle controls must remain circular at their projected diameter without double-transforming');
  const merges=await host.locator(':scope > .seneternal-zone-merge[data-merge-seat="0"]').evaluateAll(nodes=>nodes.map(n=>({visible:getComputedStyle(n).visibility,opacity:Number(getComputedStyle(n).opacity),width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height,disabled:n.disabled})));
  assert.equal(merges.length,3,'Restore every local zone merge button');
- assert.ok(merges.every(m=>m.visible==='visible'&&m.opacity>=.45&&m.width===40&&m.height===40&&!m.disabled),JSON.stringify(merges));
+ assert.ok(merges.every(m=>m.visible==='visible'&&m.opacity>=.45&&m.width>=23.9&&Math.abs(m.width-m.height)<.1&&!m.disabled),JSON.stringify(merges));
  const draws=await host.locator(':scope > .seneternal-deck-draw').count();assert.ok(draws>0,'Real draw controls must be present');
  await assertMedallionPixels(handPage,'Battle 3D fit');
  const fittedScale=Number(lockedTransform.split(',')[2]);
@@ -1121,7 +1134,7 @@ try{
  try{await page.waitForFunction(()=>Number(document.querySelector('.seneternal-perspective-stage')?.dataset.cameraFrames)>0);}
  catch(error){const info=await stage.evaluate(n=>({projection:n.dataset.cameraProjection,error:n.dataset.cameraError,host:document.querySelector('.pixi-host')?.getBoundingClientRect().toJSON(),surface:document.querySelector('.seneternal-camera-surface')?.getAttribute('style')}));await mkdir('ci-diagnostics',{recursive:true});await writeFile('ci-diagnostics/camera-projection.json',JSON.stringify(info,null,2));console.error('Camera diagnostics:',info);throw error;}
  assert.equal(await stage.getAttribute('data-camera-mode'),'free');
- await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='free');
+ await page.waitForFunction(()=>document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)')===window.__originalTableCanvas&&document.querySelector('.pixi-host')?.dataset.projectedCamera==='free');
  assert.equal(await page.locator('.pixi-host').evaluate(n=>n.inert),false,'Canonical renderer must remain live');
  const native=page.locator('.pixi-host>.seneternal-static-dice-3d');
  try{ await page.waitForFunction(()=>document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.cameraSpace==='native-perspective'&&document.querySelector('.pixi-host>.seneternal-static-dice-3d')?.dataset.tableSolid==='true');
@@ -1147,11 +1160,11 @@ try{
  };
  await assertFloor();
  // The camera previously adopted count and draw buttons into its
- // magnifying surface even though their CSS dimensions were 40px.
+ // magnifying surface even though their CSS dimensions were already projected.
  const smallControls=await page.locator('.pixi-host').evaluate(n=>Array.from(n.querySelectorAll('.seneternal-stack-count')).map(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {kind:el.className,direct:el.parentElement===n,w:r.width,h:r.height,visible:s.visibility==='visible'&&s.display!=='none'};}));
  const visibleControls=smallControls.filter(c=>c.visible);
  assert.ok(visibleControls.some(c=>c.kind.includes('seneternal-zone-merge'))&&visibleControls.some(c=>c.kind.includes('seneternal-deck-draw'))&&visibleControls.some(c=>!c.kind.includes('seneternal-zone-merge')&&!c.kind.includes('seneternal-deck-draw')),'Regular 3D must contain all three control types: '+JSON.stringify(smallControls));
- assert.ok(visibleControls.every(c=>c.direct&&Math.abs(c.w-40)<.1&&Math.abs(c.h-40)<.1),'Regular 3D controls must have the same actual screen size: '+JSON.stringify(visibleControls));
+ assert.ok(visibleControls.every(c=>c.direct&&c.w>=23.9&&Math.abs(c.w-c.h)<.1),'Regular 3D controls must be circular screen-space targets at their projected diameters: '+JSON.stringify(visibleControls));
  await assertMedallionPixels(page,'Regular 3D fit',['draw','merge','stack']);
  await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.scoreOrbCount==='12',null,{timeout:30000,polling:150});
  assert.equal(await page.locator('.seneternal-score-face').count(),0,'Physical score globes must not be duplicated by screen-space score faces');
@@ -1209,15 +1222,15 @@ try{
   // and installed its new native pointer handlers. Wait for the applied mode.
   await page.waitForFunction(()=>{
    const stage=document.querySelector('.seneternal-perspective-stage'),host=document.querySelector('.pixi-host');
-   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d)')===window.__originalTableCanvas;
+   return stage?.dataset.cameraMode==='free'&&host?.dataset.projectedCamera==='free'&&Number(stage.dataset.cameraFrames)>0&&document.querySelector('.pixi-host>canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)')===window.__originalTableCanvas;
   });
-  const canvas=page.locator('.pixi-host>canvas:not(.seneternal-static-dice-3d)').first();
+  const canvas=page.locator('.pixi-host>canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)').first();
   // Qualify zoom near our actual deck BEFORE looking away. A free
   // right/down orbit can deliberately frame no local actionable controls.
   // Use a real wheel on exposed tabletop beside the draw medallion,
   // then require each control type still in view and hit-testable.
   const zoomPoint=await page.locator('.pixi-host').evaluate(host=>{
-   const draw=host.querySelector('[data-draw-pile="deck"]'),canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d)');
+   const draw=host.querySelector('[data-draw-pile="deck"]'),canvas=host.querySelector('canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)');
    const b=draw?.getBoundingClientRect();if(!b||!canvas)throw Error('Missing local deck for zoom test');
    const x=b.x+b.width/2,y=b.y+b.height/2;
    for(const r of [26,40,60,80])for(const [u,v] of [[0,-1],[1,0],[-1,0],[0,1],[.7,-.7],[-.7,-.7]]){
@@ -1298,7 +1311,7 @@ try{
   localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'camera-startup',title:'Camera startup',updated:Date.now(),initial:g,game:g,history:[],seat:0}));
   localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'radial'}));
   window.__startupFrames=[];
-  const sample=()=>{const host=document.querySelector('.pixi-host'),canvas=host?.querySelector('canvas:not(.seneternal-static-dice-3d)');if(canvas&&getComputedStyle(canvas).visibility==='visible'&&Number(getComputedStyle(canvas).opacity)>0)window.__startupFrames.push('overhead');if(!host?.dataset.nativeStartupComplete)requestAnimationFrame(sample);};
+  const sample=()=>{const host=document.querySelector('.pixi-host'),canvas=host?.querySelector('canvas:not(.seneternal-static-dice-3d):not(.seneternal-score-foreground)');if(canvas&&getComputedStyle(canvas).visibility==='visible'&&Number(getComputedStyle(canvas).opacity)>0)window.__startupFrames.push('overhead');if(!host?.dataset.nativeStartupComplete)requestAnimationFrame(sample);};
   requestAnimationFrame(sample);
  },game);
  await startupPage.goto('http://127.0.0.1:5173/');

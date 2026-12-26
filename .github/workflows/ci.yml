@@ -84,6 +84,12 @@ jobs:
       - name: Verify physical object support in native camera
         if: matrix.suite == 'camera'
         run: node --experimental-strip-types tools/native-layer-browser-smoke.mjs
+      - name: Verify drawer face and backing footprint against real textures
+        if: matrix.suite == 'camera'
+        run: node tools/drawer-body-browser-smoke.mjs
+      - name: Verify proportional deck control scaling and pointer interactions
+        if: matrix.suite == 'camera'
+        run: node --experimental-strip-types tools/medallion-zoom-browser-smoke.mjs
       - name: Verify active-game removal and recipient invitation notifications
         if: matrix.suite == 'deck'
         run: node tools/account-lifecycle-browser-smoke.mjs
@@ -93,6 +99,9 @@ jobs:
       - name: Verify turn orb glow and configurable blink on real WebGL
         if: matrix.suite == 'controls'
         run: node tools/turn-orb-shader-smoke.mjs
+      - name: Verify transparent score foreground resize and context fallback
+        if: matrix.suite == 'controls'
+        run: node tools/score-context-browser-smoke.mjs
       - name: Verify upright card inspection wheel, pan and portrait layout
         if: matrix.suite == 'controls'
         run: node --experimental-strip-types tools/upright-inspection-browser-smoke.mjs

@@ -10,7 +10,7 @@ import {boundDuelCamera} from '../../../apps/web/src/lib/battlefieldScoreFit.ts'
 const table=readFileSync(new URL('../../../apps/web/src/components/TableCanvas.tsx',import.meta.url),'utf8');
 const styles=readFileSync(new URL('../../../apps/web/src/styles.css',import.meta.url),'utf8');
 
-test('Eye and Castle stay 16px; independent merge, draw and stack medallions are 40px',()=>{
+test('Eye and Castle stay 16px; independent merge, draw and stack medallions start at 40px and scale',()=>{
   assert.equal(2*(VIEW_BUTTON_RADIUS+1),WOODEN_CONTROL_WORLD_DIAMETER);
   assert.equal(EYE_CONTROL_DIAMETER_PX,16);
   assert.match(table,/addEngravedControl\(marker,merged\?'minus':'plus',VIEW_BUTTON_RADIUS,merged\)/);
@@ -166,5 +166,5 @@ test('duel zoom floor is centered and permits inward magnification',()=>{
  assert.match(table,/button.className='seneternal-stack-count seneternal-zone-merge'/);
  assert.match(table,/positionMedallion\(button,piece.toGlobal\(offset\)/);
  assert.match(table,/button.parentElement!==host\)host.appendChild\(button\)/);
- assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:40px!important;height:40px!important/);
+ assert.match(styles,/\.pixi-host>\.seneternal-stack-count\{width:var\(--seneternal-medallion-size,40px\)!important;height:var\(--seneternal-medallion-size,40px\)!important/);
  });

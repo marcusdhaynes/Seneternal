@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type {Application} from 'pixi.js';
 import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
-import {clearScoreOcclusionFrame,setScoreOcclusionFrame,polygonBounds,polygonHull,type ScorePolygon} from './scoreCardOcclusion';
+import {clearScoreOcclusionFrame,setScoreOcclusionFrame,polygonBounds,type ScorePolygon} from './scoreCardOcclusion';
 
 export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number;turn?:'idle'|'active'|'pending'};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
@@ -54,7 +54,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  // orientation and distance, but project the sphere's cross-section at
  // the center depth so its pixel silhouette remains a true circle.
  const glass=new THREE.ShaderMaterial({
-  transparent:true,depthWrite:false,depthTest:false,side:THREE.FrontSide,
+  transparent:true,depthWrite:false,depthTest:true,side:THREE.FrontSide,
   uniforms:{scoreMap:{value:null},viewportAspect:{value:1},turnGlow:{value:0},turnDim:{value:1},turnTint:{value:new THREE.Color(defaults.first)}},
   vertexShader:`
    uniform float viewportAspect;
@@ -127,15 +127,8 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const material=glass.clone();material.uniforms.scoreMap.value=map;
   const shell=new THREE.Mesh(sphere,material);shell.position.z=SCORE_ORB_RADIUS;
   shell.name='Spherical glass with internal score';shell.renderOrder=100; shell.frustumCulled=false;orb.add(shell);
-  // A score counter is an intentional foreground tabletop control.
-  // Native card textures must not paint over the plinth or brass buttons.
-  // Preserve each material's original lighting and shape.
-  for(const child of root.children)if(child instanceof THREE.Mesh){
-   (child.material as THREE.Material).transparent=true;
-   (child.material as THREE.Material).depthTest=false;
-   (child.material as THREE.Material).depthWrite=false;
-   child.renderOrder=100000;
-  }
+  // The isolated foreground renderer supplies the layer order. Keep real
+  // furniture depth tests so the physical wall can occlude the far-side foot.
   group.add(root);
   const record:RecordEntry={root,orb,shell,canvas,map,value:null,labels,unit:null};records.set(seat,record);return record;
  };
@@ -214,39 +207,24 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  // Project actual physical plate corners from the SAME scene and
  // camera that just rendered. DOM hit targets no longer estimate a second
  // independently timed transform or switch between unrelated faces.
- let publishedGeometry='',publishedMask=false;
+ let publishedGeometry='';
  const publishControls=(camera:THREE.Camera,w:number,h:number)=>{
-  const maskNeeded=host.dataset.scoreMaskNeeded==='true';
   const geometryKey=[w,h,...camera.matrixWorldInverse.elements,...camera.projectionMatrix.elements,...[...records.values()].flatMap(r=>[r.root.visible,...r.root.position.toArray(),...r.root.rotation.toArray(),r.root.scale.x,r.orb.scale.x])].join(',');
-  if(geometryKey===publishedGeometry&&publishedMask===maskNeeded)return;
-  publishedGeometry=geometryKey;publishedMask=maskNeeded;
-  if(maskNeeded){
-   const polygons:ScorePolygon[]=[];
-   for(const r of records.values()){if(!r.root.visible)continue;
-    r.root.updateMatrixWorld(true);
-    const center=r.shell.getWorldPosition(new THREE.Vector3()),view=center.clone().applyMatrix4(camera.matrixWorldInverse),screen=center.clone().project(camera);
-    const radius=Math.abs(camera.projectionMatrix.elements[5])*h/2*SCORE_ORB_RADIUS*r.root.scale.z*r.orb.scale.z/(camera instanceof THREE.OrthographicCamera?1:Math.max(1,-view.z));
-    if(Number.isFinite(radius)&&radius>0){
-     const x=(screen.x+1)*w/2,y=(1-screen.y)*h/2,points=Array.from({length:48},(_,i)=>({x:x+radius*Math.cos(i*Math.PI/24),y:y+radius*Math.sin(i*Math.PI/24)}));
-     polygons.push({points,bounds:polygonBounds(points)});
-    }
-    // Score furniture uses its actual projected mesh boxes. The convex
-    // silhouettes cover the plinth and tabs, rather than masking a full
-    // rectangular region around the score counter.
-    for(const node of r.root.children){if(!(node instanceof THREE.Mesh)||!node.visible)continue;
-     const geometry=node.geometry;if(!geometry.boundingBox)geometry.computeBoundingBox();
-     if(!geometry.boundingBox)continue;
-     const {min,max}=geometry.boundingBox,points:{x:number;y:number}[]=[];
-     for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
-      const p=new THREE.Vector3(x,y,z).applyMatrix4(node.matrixWorld).project(camera);
-      points.push({x:(p.x+1)*w/2,y:(1-p.y)*h/2});
-     }
-     const hull=polygonHull(points);if(hull.length>=3)polygons.push({points:hull,bounds:polygonBounds(hull)});
-    }
+  if(geometryKey===publishedGeometry)return;
+  publishedGeometry=geometryKey;
+  // Publish real projected globe silhouettes for browser/input evidence,
+  // never as destructive CSS artwork masks.
+  const polygons:ScorePolygon[]=[];
+  for(const r of records.values()){if(!r.root.visible)continue;
+   r.root.updateMatrixWorld(true);
+   const center=r.shell.getWorldPosition(new THREE.Vector3()),view=center.clone().applyMatrix4(camera.matrixWorldInverse),screen=center.clone().project(camera);
+   const radius=Math.abs(camera.projectionMatrix.elements[5])*h/2*SCORE_ORB_RADIUS*r.root.scale.z*r.orb.scale.z/(camera instanceof THREE.OrthographicCamera?1:Math.max(1,-view.z));
+   if(Number.isFinite(radius)&&radius>0){
+    const x=(screen.x+1)*w/2,y=(1-screen.y)*h/2,points=Array.from({length:48},(_,i)=>({x:x+radius*Math.cos(i*Math.PI/24),y:y+radius*Math.sin(i*Math.PI/24)}));
+    polygons.push({points,bounds:polygonBounds(points)});
    }
-   setScoreOcclusionFrame(host,polygons);
-  }else clearScoreOcclusionFrame(host);
-
+  }
+  setScoreOcclusionFrame(host,polygons);
   const frames=new Map<number,ScoreControlFrame>();
   const screen=(r:RecordEntry,x:number,y:number,z:number)=>{const p=r.root.localToWorld(new THREE.Vector3(x,-y,z)).project(camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};};
   for(const [seat,r] of records){if(!r.root.visible)continue;
@@ -258,5 +236,5 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   }
   controlFrames.set(host,frames);host.dispatchEvent(new Event('seneternal-score-control-frame'));
  };
- return {sync,orient,publishControls,destroy:()=>{controlFrames.delete(host);clearScoreOcclusionFrame(host);for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
+ return {sync,orient,publishControls,attachToScene:(next:THREE.Scene)=>next.add(group),destroy:()=>{controlFrames.delete(host);clearScoreOcclusionFrame(host);for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }

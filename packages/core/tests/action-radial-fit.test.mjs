@@ -1,4 +1,4 @@
-import {TABLE_MEDALLION_DIAMETER} from '../../../apps/web/src/lib/tableMedallionLayout.ts';
+import {TABLE_MEDALLION_DIAMETER,tableMedallionDiameter} from '../../../apps/web/src/lib/tableMedallionLayout.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fitDockedRadial,fitSelfMatWithHud,fitBattleRadialZoom,fitMatAttachedRadial,radialHoverMatrix,
@@ -88,7 +88,7 @@ for(const mode of ['eye','castle']){
  }
 }
 
-test('Eye and Castle stay 16px and independent medallions stay 40px at EVERY camera zoom',()=>{
+test('Eye and Castle stay 16px, independent medallions follow physical zoom',()=>{
  assert.equal(EYE_CONTROL_DIAMETER_PX,16);
  assert.equal(WOODEN_CONTROL_WORLD_DIAMETER,34);
  for(const matPixelScale of [.025,.05,.2,.5,1,1.5,3,10,20,45]){
@@ -98,5 +98,6 @@ test('Eye and Castle stay 16px and independent medallions stay 40px at EVERY cam
   assert.ok(Math.abs(eyePixels-16)<1e-9);
   assert.ok(Math.abs(castlePixels-16)<1e-9);
   assert.equal(TABLE_MEDALLION_DIAMETER,40);
+  assert.equal(tableMedallionDiameter(matPixelScale,1280,900),Math.round(Math.max(24,Math.min(220,40*matPixelScale))*10)/10);
  }
 });

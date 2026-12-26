@@ -1,4 +1,5 @@
 import {Container,Sprite,Texture} from 'pixi.js';
+import {DRAWER_FACE_INSET_X,DRAWER_FACE_INSET_Y,DRAWER_FACE_RADIUS} from '../lib/drawerBodyGeometry';
 
 /** Material library: cached, procedural high-resolution textures provide
  * visual depth without creating another 3D scene or physics body. Source
@@ -64,9 +65,9 @@ export function createDrawerBody(
     const rand=rng(71243);
     const canvas=canvasOf(W,H,ctx=>{
       // Shared ornate mahogany face, independent of camera and drawer side.
-      const x=6,y=6.5,w=W-12,h=H-13;
+      const x=DRAWER_FACE_INSET_X,y=DRAWER_FACE_INSET_Y,w=W-2*x,h=H-2*y;
       ctx.shadowColor='#090402bb';ctx.shadowBlur=7;ctx.shadowOffsetY=4;
-      fillRound(ctx,x,y,w,h,7,'#241006');
+      fillRound(ctx,x,y,w,h,DRAWER_FACE_RADIUS,'#241006');
       ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
       const wood=ctx.createLinearGradient(x,y,x+w,y+h*.3);
       wood.addColorStop(0,'#351509');wood.addColorStop(.32,'#82401e');wood.addColorStop(.58,'#5b2914');wood.addColorStop(1,'#2a1008');

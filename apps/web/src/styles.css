@@ -2744,14 +2744,31 @@ body>.reader-backdrop{
 }
 
 
-/* Other overlays (dice, book and coins) retain their existing
-   behavior. Radial actions are magnified only in their own SVG. */
-.seneternal-dice-hover-top-layer,
+/* Book and coin previews retain their existing body-level behavior.
+   Dice hover artwork belongs to the isolated tabletop, not the page. */
 .seneternal-book-hover-top-layer,
 .seneternal-coin-hover-top-layer{
  z-index:10000!important;
  pointer-events:none!important;
 }
+/* Hovered dice are screen-space copies above canonical dice (88), flight
+   dice (89) and the projected card surface (90), never above tabletop UI.
+   The div wrapper keeps camera transforms off the nested fixed canvas. */
+.pixi-host>.seneternal-dice-hover-stage{
+ position:absolute;inset:0;z-index:91;pointer-events:none!important;
+}
+.seneternal-dice-hover-stage>.seneternal-dice-hover-top-layer{
+ position:fixed;pointer-events:none!important;z-index:0;
+}
+/* Hide stale hover frames synchronously when foreground UI mounts. Role-
+   based matching also protects future accessible dialogs/menus without
+   relying on each renderer running another animation frame. */
+body:has(:is([role="dialog"]:not([hidden]):not([aria-hidden="true"]),
+ [role="alertdialog"]:not([hidden]):not([aria-hidden="true"]),[role="menu"]:not([hidden]):not([aria-hidden="true"]),
+ dialog[open],[popover]:popover-open,.reader-backdrop,.tcg-card-gesture-layer,
+ .seneternal-coin-radial-layer,.seneternal-coin-editor,.seneternal-dice-engine-error,.seneternal-dice-selection,
+ .seneternal-card-user-menu,.seneternal-view-choice.is-expanded,.seneternal-gold-size-popover,
+ .seneternal-dock-content:not([hidden]),.player-hub.is-open)) :is(.seneternal-dice-hover-stage,.seneternal-score-foreground,.seneternal-score-layer){display:none!important}
 .seneternal-coin-above-card.seneternal-coin-hover-top-layer{
  position:fixed!important;
  left:0;top:0;width:36px;height:36px;
@@ -2774,8 +2791,8 @@ body>.reader-backdrop{
  overflow:visible!important;
 }
 
-/* Merge, draw and stack badges retain their own fixed screen diameter;
-   never inherit camera, card, or opponent-grid scale. */
+/* The renderer projects each circular medallion to the local camera/card
+   scale. The same CSS variable controls both artwork and hit target. */
 .seneternal-stack-count{
  position:absolute;z-index:125;
  width:var(--seneternal-medallion-size,40px)!important;
@@ -2923,7 +2940,6 @@ body>.reader-backdrop{
 /* A foreground book must physically cover the table beneath it.
    Body-level magnified previews cannot outrank an open book or dialog. */
 body:has(.reader-backdrop) > :is(
-  .seneternal-dice-hover-top-layer,
   .seneternal-coin-hover-top-layer,
   .seneternal-book-hover-top-layer
 ){display:none!important}
@@ -5151,7 +5167,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
  * transition-duration override. A stale ready flag cannot hide overhead. */
 .pixi-host>canvas{transition-property:none!important;transition-duration:0s!important;transition-delay:0s!important}
 .seneternal-camera-surface>canvas{transition-property:none!important;transition-duration:0s!important;transition-delay:0s!important}
-.pixi-host[data-projected-camera][data-native-presented="true"]>canvas:not(.seneternal-static-dice-3d):not(.seneternal-dice-3d-layer):not(.seneternal-coin-3d-layer){opacity:0!important;transform:none!important}
+.pixi-host[data-projected-camera][data-native-presented="true"]>canvas:not(.seneternal-static-dice-3d):not(.seneternal-dice-3d-layer):not(.seneternal-coin-3d-layer):not(.seneternal-score-foreground){opacity:0!important;transform:none!important}
 .pixi-host:not([data-projected-camera])>.seneternal-static-dice-3d[data-camera-space]{visibility:hidden!important}
 .pixi-host[data-projected-camera] .seneternal-camera-surface{z-index:90;transform-style:preserve-3d}
 .pixi-host[data-projected-camera]:not([data-native-presented="true"]) .seneternal-camera-surface{visibility:hidden}
@@ -5281,7 +5297,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-scoreboard-cell span{color:#d5b982;font:700 clamp(5px,43cqi,10px)/1 system-ui,sans-serif;letter-spacing:0;white-space:nowrap}
 .seneternal-scoreboard-cell strong{color:#d0ffe2;font:800 clamp(6px,67cqi,13px)/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .seneternal-scoreboard-cell.is-local{border-color:#e5c587;background:linear-gradient(#355641,#163125)}
-.seneternal-score-layer{position:absolute;inset:0;z-index:110;pointer-events:none;overflow:hidden}
+.seneternal-score-layer{position:absolute;inset:0;z-index:182;pointer-events:none;overflow:hidden}
 .seneternal-player-score{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:center;gap:3px;visibility:hidden;pointer-events:none;transition:none!important}
 .seneternal-score-face{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;width:42px;height:42px;border:2px solid #b49762;border-radius:50%;background:radial-gradient(ellipse at 45% 30%,#345b44,#142b21 68%,#101b15);box-shadow:0 2px 6px #000b,inset 0 0 0 2px #291d14,inset 0 0 9px #081b13;color:#b8f4d3;overflow:hidden;pointer-events:none}
 .seneternal-score-face small{font:600 8px/1 system-ui,sans-serif;color:#d4b680;letter-spacing:.04em}
@@ -5353,7 +5369,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 
 /* The duel uses the same object-local native meshes as free 3D. Keep
    the original hit canvas alive but never double-paint the flat art. */
-.pixi-host[data-locked-battle="true"][data-native-presented="true"]>canvas:not(.seneternal-static-dice-3d):not(.seneternal-dice-3d-layer):not(.seneternal-coin-3d-layer){opacity:0!important}
+.pixi-host[data-locked-battle="true"][data-native-presented="true"]>canvas:not(.seneternal-static-dice-3d):not(.seneternal-dice-3d-layer):not(.seneternal-coin-3d-layer):not(.seneternal-score-foreground){opacity:0!important}
 .pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-native-art="true"],.pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>.seneternal-coin-above-card:not([data-native-fallback-above="true"]){visibility:hidden!important}
 .pixi-host[data-locked-battle="true"][data-native-presented="true"] .seneternal-battle-surface>img[data-game-card-id]{translate:0 0 var(--native-art-height,0px)}
 /* Native brass surfaces and engraved glyphs are the visual controls;
@@ -5361,15 +5377,15 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-score-layer [data-physical-controls="true"] [data-score-tab]:not(:focus-visible):not(input:focus){background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:transparent!important;text-shadow:none!important;outline:none!important}
 .table-world .seneternal-unified-dock .seneternal-card-mode-hud button:disabled{opacity:.48;cursor:default}
 
-/* All three medallions share a fixed screen-pixel silhouette, not a
-   projected CSS layer or the size of the underlying 3D object. */
-.pixi-host>.seneternal-stack-count{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
-.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain;pointer-events:none}
+/* All three medallions share their computed circular screen-space
+   diameter; their parent must not magnify them a second time. */
+.pixi-host>.seneternal-stack-count{width:var(--seneternal-medallion-size,40px)!important;height:var(--seneternal-medallion-size,40px)!important;min-width:var(--seneternal-medallion-size,40px)!important;min-height:var(--seneternal-medallion-size,40px)!important;max-width:var(--seneternal-medallion-size,40px)!important;max-height:var(--seneternal-medallion-size,40px)!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.pixi-host>.seneternal-stack-count>img,.pixi-host>.seneternal-stack-count>svg{display:block;width:var(--seneternal-medallion-size,40px)!important;height:var(--seneternal-medallion-size,40px)!important;min-width:var(--seneternal-medallion-size,40px)!important;min-height:var(--seneternal-medallion-size,40px)!important;max-width:var(--seneternal-medallion-size,40px)!important;max-height:var(--seneternal-medallion-size,40px)!important;object-fit:contain;pointer-events:none}
 .pixi-host>.seneternal-zone-merge:disabled{pointer-events:none;cursor:default}
 
-/* Mirror the fixed 40px stack controls in the angled tabletop surface. */
-.seneternal-camera-surface>.seneternal-stack-count{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
-.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important;max-width:40px!important;max-height:40px!important;object-fit:contain;pointer-events:none}
+/* Mirror the same computed size in the angled tabletop surface. */
+.seneternal-camera-surface>.seneternal-stack-count{width:var(--seneternal-medallion-size,40px)!important;height:var(--seneternal-medallion-size,40px)!important;min-width:var(--seneternal-medallion-size,40px)!important;min-height:var(--seneternal-medallion-size,40px)!important;max-width:var(--seneternal-medallion-size,40px)!important;max-height:var(--seneternal-medallion-size,40px)!important;transform:translate(-50%,-50%)!important;translate:none!important;scale:none!important;rotate:none!important;z-index:180}
+.seneternal-camera-surface>.seneternal-stack-count>img,.seneternal-camera-surface>.seneternal-stack-count>svg{display:block;width:var(--seneternal-medallion-size,40px)!important;height:var(--seneternal-medallion-size,40px)!important;min-width:var(--seneternal-medallion-size,40px)!important;min-height:var(--seneternal-medallion-size,40px)!important;max-width:var(--seneternal-medallion-size,40px)!important;max-height:var(--seneternal-medallion-size,40px)!important;object-fit:contain;pointer-events:none}
 
 /* A read-only upright companion to a rotated inspection. Both use exactly
    the same already-visible card side; only the primary has card actions. */
@@ -5401,3 +5417,14 @@ body>.reader-backdrop.enlarged-book-backdrop{
 @media (orientation:portrait){
  .seneternal-inspection-pair.is-rotated{flex-direction:column;gap:24px;--pair-inspection-unit:calc(min((100vw - 64px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / max(var(--inspection-width),62), (100dvh - 88px) / (var(--inspection-height) + 88)) * var(--inspection-fit))}
 }
+
+/* The transparent score-only pass shares the native camera, not the planar CSS transform. */
+.pixi-host>canvas.seneternal-score-foreground{transform:none!important;opacity:1!important;pointer-events:none!important}
+
+
+/* Foreground menus must also outrank the normal resting and flying dice,
+   not merely the hover copy. Keep physical world depths unchanged and
+   lift only screen-space popup layers over score/stack controls. */
+.pixi-host :is(.tcg-card-gesture-layer,.seneternal-radial-overlay,
+.seneternal-coin-radial-layer,.seneternal-coin-editor,.seneternal-dice-engine-error,
+.seneternal-dice-selection){z-index:200}

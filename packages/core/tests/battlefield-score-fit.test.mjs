@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT} from '../src/index.ts';
 import {fitScoreBattlefield} from '../../../apps/web/src/lib/battlefieldScoreFit.ts';
 import {makeLockedBattleProjection,projectTablePoint3D} from '../../../apps/web/src/lib/tableCameraProjection.ts';
-import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH,DUEL_WALL_DEPTH} from '../../../apps/web/src/lib/scoreOrbDimensions.ts';
+import {SCORE_ORB_RADIUS,SCORE_ORB_CENTER_Z,SCORE_ORB_MIN_RADIUS_PX,SCORE_PLINTH_HALF_DEPTH,DUEL_WALL_DEPTH,clampBattleScorePosition} from '../../../apps/web/src/lib/scoreOrbDimensions.ts';
 
 function measure(w,h,m,equalSides=false){
  const p=makeLockedBattleProjection(w,h,equalSides),s=m.scale,hh=TCG_MAT_HEIGHT*s/2;
@@ -67,5 +67,22 @@ test('team layouts keep every selected mat in the visible area and counters on t
    assert.ok(a.orbX-a.r>=-.01&&a.orbX+a.r<=w+.01);
   }
   assert.ok(layout.mats.some(m=>!m.enemy&&Math.abs(measure(w,h,m).bottom-h)<.01));
+ }
+});
+
+test('stored and dragged score positions never cross either side of the physical duel divider',()=>{
+ const home=-TCG_MAT_HEIGHT/2-SCORE_PLINTH_HALF_DEPTH;
+ const old={x:120,y:home-500};
+ const clamped=clampBattleScorePosition(old,TCG_MAT_HEIGHT);
+ assert.deepEqual(old,{x:120,y:home-500},'Do not overwrite saved preferences');
+ assert.deepEqual(clamped,{x:120,y:home});
+ assert.deepEqual(clampBattleScorePosition({x:-120,y:home+90},TCG_MAT_HEIGHT),{x:-120,y:home+90});
+ for(const [w,h] of [[1280,900],[390,844],[1920,1080]]){
+  const layout=fitScoreBattlefield(w,h,[0],[6],TCG_MAT_WIDTH,TCG_MAT_HEIGHT,TCG_MAT.cardWidth+18,true);
+  for(const m of layout.mats){
+   const edge=m.y+(m.enemy?-1:1)*(clamped.y-SCORE_PLINTH_HALF_DEPTH)*m.scale;
+   const wallEdge=layout.dividerPlaneY+(m.enemy?-1:1)*DUEL_WALL_DEPTH/2;
+   assert.ok(Math.abs(edge-wallEdge)<.001,JSON.stringify({m,edge,wallEdge}));
+  }
  }
 });

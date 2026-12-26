@@ -26,6 +26,13 @@ test('tabletop styles parse and projected world rules retain the complete origin
  const root=postcss.parse(source);
  const flat=[],projected=[];
  root.walkRules(rule=>{
+  // The score-only foreground shares the native camera but is deliberately
+  // not a child of the transformed planar camera surface.
+  if(rule.selector==='.pixi-host>canvas.seneternal-score-foreground'){
+   assert.deepEqual(rule.nodes.map(decl=>[decl.prop,decl.value,decl.important]),[
+    ['transform','none',true],['opacity','1',true],['pointer-events','none',true]]);
+   return;
+  }
   if(/^\.pixi-host>(?:canvas|\.seneternal-(?:coin-above-card|rolled-die-above-card|dice-source-count|stack-count|deck-draw))(?=[\s:.>]|$)/.test(rule.selector))flat.push(rule);
   if(rule.selector.startsWith('.seneternal-camera-surface>')&&!rule.selector.endsWith('canvas:first-of-type'))projected.push(rule);
  });
