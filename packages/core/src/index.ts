@@ -1132,6 +1132,31 @@ export function sanitizeObject(input: Record<string,unknown>): TableObject {
  * excludes separate hands and adjacent cards on the seven-card mat. Stacks
  * are reconstructed from public positions, not client-submitted ID lists. */
 export const STACK_POSITION_TOLERANCE = 2;
+export type DrawPile={x:number;y:number;scale:number;matSeat?:number};
+/** Public physical pile geometry, never a chosen card ID list or hidden order. */
+export function drawPileFor(state:GameState,id:string):DrawPile|undefined{
+ const anchor=state.objects.find(o=>o.id===id&&(o.kind==='card'||o.kind==='deck')&&(o.zone==='DECK'||o.zone==='TABLE'));
+ return anchor?{x:anchor.x,y:anchor.y,scale:anchor.scale??1,...(anchor.matSeat!==undefined?{matSeat:anchor.matSeat}:{})}:undefined;
+}
+export function drawCandidates(state:GameState,command:Command):TableObject[]{
+ const p=command.payload,fromReserve=p.source==='RESERVE';
+ // A connected TCG player's generic draw is still confined to their mat.
+ const ownSeat=state.kind==='tcg'&&state.players.length?state.players.find(player=>player.id===command.actor)?.seat:undefined;
+ const seat=typeof p.matSeat==='number'?p.matSeat:ownSeat;
+ const spot=p.pile as DrawPile|undefined;
+ const available=state.objects.filter(o=>fromReserve
+  ?(o.kind==='card'||o.kind==='deck')&&o.zone==='TABLE'&&o.matSeat===seat&&
+   (!o.owner||o.owner===command.actor||(!state.players.length&&o.owner==='local'))&&
+   tcgDropZone(o.x,o.y,Number(seat))?.row===1&&tcgDropZone(o.x,o.y,Number(seat))?.column===0
+  :o.zone==='DECK'&&(!p.prefix||o.id.startsWith(String(p.prefix)))&&
+   (seat===undefined||(o.matSeat===seat&&(!o.owner||o.owner===command.actor))));
+ if(spot)return available.filter(o=>(o.kind==='card'||o.kind==='deck')&&(o.matSeat??null)===(spot.matSeat??null)&&
+  Math.abs((o.scale??1)-spot.scale)<1e-6&&Math.hypot(o.x-spot.x,o.y-spot.y)<=STACK_POSITION_TOLERANCE);
+ if(typeof p.anchorId==='string'){
+  const members=new Set(cardStackMembers(state,p.anchorId).map(o=>o.id));return available.filter(o=>members.has(o.id));
+ }
+ return available;
+}
 export function cardStackMembers(state:GameState,id:string):TableObject[] {
   const anchor=state.objects.find(o=>o.id===id);
   if(!anchor || !['card','deck'].includes(anchor.kind) || !['TABLE','DECK'].includes(anchor.zone))return [];
@@ -1267,12 +1292,11 @@ export function turnOrbStatus(state:GameState,seat:number):'idle'|'active'|'pend
   const eligible=Number.isInteger(seat)&&seat>=0&&seat<SEATS&&(isLocalTurn(state)||players.some(p=>p.seat===seat));
   if(!eligible)return 'idle';
   if(!orb||orb.phase==='open')return 'pending';
-  if(!isLocalTurn(state)&&!players.some(p=>p.id===orb.actor&&p.seat===orb.seat)){
-    if(orb.phase==='active'||state.turnOrbDirection==='choice')return 'pending';
-    const next=nextOrbPlayer(state,orb.seat,orb.actor,orb.nonce);
-    return !next||next.seat===seat?'pending':'idle';
-  }
-  return orb.seat===seat?orb.phase:'idle';
+  // Lost active/legacy pending player means a new first-claim selection.
+  if(!isLocalTurn(state)&&!players.some(p=>p.id===orb.actor&&p.seat===orb.seat))return 'pending';
+  // Pre-upgrade persisted pending snapshots already nominate a player.
+  // Show that participant active; new direct clicks end their turn.
+  return orb.seat===seat?'active':'idle';
 }
 function nextOrbPlayer(state:GameState,seat:number,actor:string,seed:string){
   if(isLocalTurn(state))return {seat,id:actor};
@@ -1568,21 +1592,20 @@ export function validateCommand(state: GameState, command: Command): string | nu
   if (command.type === 'CLONE' && state.objects.some(o=>o.id===String(command.payload.newId))) return 'Duplicate clone ID';
   if (command.type==='SET_MODE' && !['sandbox','turn-based','asynchronous'].includes(String(command.payload.mode))) return 'Invalid play mode';
   if(command.type==='DRAW'){
-    const source=command.payload.source;
-    if(source!==undefined&&source!=='DECK'&&source!=='RESERVE')
-      return 'Invalid draw source';
-    if(source==='RESERVE'){
-      const seat=command.payload.matSeat;
-      if(!Number.isInteger(seat)||Number(seat)<0||Number(seat)>=SEATS)
-        return 'Choose a reserve mat';
-      if(!state.objects.some(o=>(o.kind==='card'||o.kind==='deck')&&
-        o.zone==='TABLE'&&o.matSeat===seat&&
-        (!o.owner||o.owner===command.actor||
-          (!state.players.length&&o.owner==='local'))&&
-        tcgDropZone(o.x,o.y,Number(seat))?.row===1&&
-        tcgDropZone(o.x,o.y,Number(seat))?.column===0))
-        return 'Reserve is empty';
-    }else if(!state.objects.some(o=>o.zone==='DECK'))return 'Deck is empty';
+    const p=command.payload,source=p.source;
+    if(source!==undefined&&source!=='DECK'&&source!=='RESERVE')return 'Invalid draw source';
+    if(source==='RESERVE'&&(!Number.isInteger(p.matSeat)||Number(p.matSeat)<0||Number(p.matSeat)>=SEATS))return 'Choose a reserve mat';
+    if(state.kind==='tcg'&&state.players.length&&!state.players.some(player=>player.id===command.actor))return 'Only seated players can draw from their deck';
+    if(state.kind==='tcg'&&state.players.length&&p.prefix!==undefined)return 'Choose a physical deck pile';
+    if(p.pile!==undefined){
+      const spot=p.pile as DrawPile;
+      if(!spot||typeof spot!=='object'||Array.isArray(spot)||!Number.isFinite(spot.x)||!Number.isFinite(spot.y)||
+       spot.x<0||spot.x>BOARD_W||spot.y<0||spot.y>BOARD_W||!Number.isFinite(spot.scale)||spot.scale<=0||spot.scale>8||
+       (spot.matSeat!==undefined&&(!Number.isInteger(spot.matSeat)||spot.matSeat<0||spot.matSeat>=SEATS)))return 'Invalid physical draw pile';
+      const own=state.players.find(player=>player.id===command.actor)?.seat;
+      if(state.kind==='tcg'&&state.players.length&&spot.matSeat!==own)return 'You can only draw from your own mat';
+    }
+    if(!drawCandidates(state,command).length)return source==='RESERVE'?'Reserve is empty':p.pile!==undefined||!state.objects.some(o=>o.zone==='DECK')?'Deck is empty':'No cards in that deck';
   }
   return null;
 }
@@ -1624,12 +1647,16 @@ export function applyCommand(state: GameState, command: Command): GameState {
   if(command.type==='PLAYER_SCORE'&&p.action==='turn-reset')return {...state,turnOrb:{phase:'open',seat:Number(p.seat),actor:command.actor,firstSeat:-1,nonce:command.id},seq:state.seq+1,message:'Waiting for any player'};
   if(command.type==='PLAYER_SCORE'&&p.action==='turn'){
     const seat=Number(p.seat),orb=state.turnOrb;
-    if(orb?.phase==='active'&&orb.seat===seat&&orb.actor===command.actor){
-      if(state.turnOrbDirection==='choice')return {...state,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for any player'};
+    const direct=p.handoff==='direct';
+    const legacyPending=direct&&orb?.phase==='pending';
+    if((orb?.phase==='active'||legacyPending)&&orb?.seat===seat&&orb.actor===command.actor){
+      const round=state.round+(legacyPending&&orb.firstSeat===seat?1:0);
+      if(state.turnOrbDirection==='choice')return {...state,round,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for any player'};
       const next=nextOrbPlayer(state,seat,command.actor,command.id);
-      if(!next)return {...state,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for a player'};
-      return {...state,turnSeat:next.seat,turnOrb:{phase:'pending',seat:next.seat,actor:next.id,firstSeat:orb.firstSeat,nonce:command.id},
-        seq:state.seq+1,message:'Waiting for seat '+(next.seat+1)};
+      if(!next||direct&&isLocalTurn(state))return {...state,round,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for a player'};
+      return {...state,turnSeat:next.seat,round:round+(direct&&next.seat===orb.firstSeat?1:0),
+        turnOrb:{phase:direct?'active':'pending',seat:next.seat,actor:next.id,firstSeat:orb.firstSeat,nonce:command.id},
+        seq:state.seq+1,message:direct?"Seat "+(next.seat+1)+"'s turn":'Waiting for seat '+(next.seat+1)};
     }
     const firstSeat=orb&&orb.firstSeat>=0?orb.firstSeat:seat;
     return {...state,turnSeat:seat,round:state.round+(orb&&orb.firstSeat>=0&&orb.phase!=='active'&&seat===firstSeat?1:0),
@@ -2150,25 +2177,18 @@ export function applyCommand(state: GameState, command: Command): GameState {
     case 'ROLL':if(obj){const n=obj.sides||6;const rng=prng(finite(p.seed,1));obj.value=1+Math.floor(rng()*n);message=`Rolled ${obj.name}: ${obj.value}`;}break;
     case 'DRAW':{
       const fromReserve=p.source==='RESERVE';
-      const available=objects.filter(o=>fromReserve
-        ?(o.kind==='card'||o.kind==='deck')&&o.zone==='TABLE'&&
-          o.matSeat===p.matSeat&&(!o.owner||o.owner===command.actor||
-            (!state.players.length&&o.owner==='local'))&&
-          tcgDropZone(o.x,o.y,Number(p.matSeat))?.row===1&&
-          tcgDropZone(o.x,o.y,Number(p.matSeat))?.column===0
-        :o.zone==='DECK'&&(!p.prefix||o.id.startsWith(String(p.prefix)))&&
-          (p.matSeat===undefined||(o.matSeat===p.matSeat&&(!o.owner||o.owner===command.actor))))
-        .sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
-      const pile=typeof p.anchorId==='string'?new Set(cardStackMembers(state,p.anchorId).map(o=>o.id)):null;
-      const card=available.find(o=>!pile||pile.has(o.id));if(!card) throw new Error('No cards in that deck');
+      const card=drawCandidates({...state,objects},command).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id))[0];
+      if(!card)throw new Error(fromReserve?'Reserve is empty':'Deck is empty');
       card.zone='HAND';card.owner=command.actor;card.faceUp=true;
-      const handCount=objects.filter(o=>o.zone==='HAND'&&o.owner===command.actor&&(p.matSeat===undefined||o.matSeat===p.matSeat)).length;
-      const seat=typeof p.matSeat==='number'?p.matSeat:state.players.find(player=>player.id===command.actor)?.seat??0;
-      const handPosition=p.matSeat===undefined
+      const ownSeat=state.kind==='tcg'&&state.players.length?state.players.find(player=>player.id===command.actor)?.seat:undefined;
+      const drawSeat=typeof p.matSeat==='number'?p.matSeat:ownSeat;
+      const handCount=objects.filter(o=>o.zone==='HAND'&&o.owner===command.actor&&(drawSeat===undefined||o.matSeat===drawSeat)).length;
+      const seat=drawSeat??state.players.find(player=>player.id===command.actor)?.seat??0;
+      const handPosition=drawSeat===undefined
         ?tcgMatWorld(((handCount-1)%7-3)*69,TCG_MAT_HEIGHT/2+100,seat)
         :handPoint(seat,handCount-1,heldHandFor(seat));
       card.x=handPosition.x;card.y=handPosition.y;delete card.carrierId;
-      if(p.matSeat===undefined)delete card.matSeat;else card.matSeat=seat;
+      if(drawSeat===undefined)delete card.matSeat;else card.matSeat=seat;
       message=`${command.actor.slice(0,8)} drew from ${fromReserve?'reserve':'deck'}`;break;
     }
     case 'SHUFFLE':{

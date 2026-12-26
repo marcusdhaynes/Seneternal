@@ -1,3 +1,5 @@
+import {SelectionPresentation} from '../lib/selectionPresentation';
+import {TABLE_MEDALLION_DIAMETER,TableMedallionLayout} from '../lib/tableMedallionLayout';
 import {physicalFlick} from '../lib/flightContainment';
 import {projectTablePoint3D,cardAttachedProjection} from '../lib/tableCameraProjection';
 import {nativeObjectSupport} from '../lib/nativeObjectSupport';
@@ -13,18 +15,21 @@ import LinkedTableDocks from './LinkedTableDocks';
 import {clampOverheadScorePosition,type ScorePositionView} from '@seneternal/core';
 import PlayerScoreCounters,{scoreLocalPosition} from './PlayerScoreCounters';
 import {setScoreOrbSource} from '../lib/ScoreOrbScene';
+import {scoreCardMask,scoreOcclusionFrame} from '../lib/scoreCardOcclusion';
 import {fitScoreBattlefield,battleBaseScale,boundDuelCamera} from '../lib/battlefieldScoreFit';
 import CoinColorPicker from './CoinColorPicker';
-import {Application,Assets,Circle,Container,Graphics,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
+import {Application,Assets,Circle,Container,Graphics,Matrix,Point,Rectangle,RenderLayer,Sprite,TilingSprite,Texture,Text} from 'pixi.js';
 import CardRadialWheel from './CardRadialWheel';
 import {makePlaymatRadial} from './PlaymatActionRadial';
 import {fadeControl,waterButton} from './TableControlMotion';
 import {snapRadial,validRadialPlacement,playmatRadialDockLine,fitRadialViewport,type RadialPlacement,type TableRadialAction} from '../lib/radialPlacement';
 import {DEFAULT_TABLE_CONTROL_PREFS,cornerAnchor,playerSeatName,type TableControlPrefs} from '../lib/tableControlPrefs';
 import type {RoomReveal,SharedCardPreview} from '../lib/roomSocial';
+import UprightInspection from './UprightInspection';
 import {cardInspectionGeometry} from '../lib/cardInspectionGeometry';
 import {MOTION_EVENT,type LiveMotion,type RemoteMotion} from '../lib/liveMotion';
 import {tableSceneKey} from '../lib/tableSceneKey';
+import {remoteDragTrack,sampleRemoteDrag,restoreRemoteDragPoints,type DragTrack} from '../lib/remoteDragInterpolation';
 import {fillHandAnchors,layoutHeldHand,handAnchorAt,heldCardWidth,snapHandAnchor} from '../lib/heldHandLayout';
 import {DEFAULT_HELD_HAND_PREFS,microHandGeometry,type HeldHandPrefs} from '../lib/heldHandPrefs';
 import {planHandFlight,sampleHandFlight,handFlightTransform,advanceHandFlightClock,type HandFlightPose,type HandFlightTrack} from '../lib/heldHandFlight';
@@ -284,7 +289,7 @@ const rgb=(s:string)=>parseInt(s.replace('#',''),16)||0x95b7b2;
 /** Unified walnut/brass button casing, matching the actual wooden side drawers
  * and the action-screen frame. Preserve original radii, hitboxes and gestures. */
 /** The ORIGINAL tiny merge silhouette: the same concentric walnut rings,
- * rendered as a fixed 16px overlay. Nothing here inherits camera scale. */
+ * rendered as a fixed screen-space overlay. Nothing here inherits camera scale. */
 function createEyeStyleCounter(value:number,finish:string,selectable=true,held=false):HTMLButtonElement{
   const p=drawerPalette(finish),ns='http://www.w3.org/2000/svg';
   const button=document.createElement('button');
@@ -297,8 +302,8 @@ function createEyeStyleCounter(value:number,finish:string,selectable=true,held=f
   if(!selectable){button.tabIndex=-1;button.style.pointerEvents='none';}
   const svg=document.createElementNS(ns,'svg');
   svg.setAttribute('viewBox','0 0 34 34');
-  svg.setAttribute('width',String(EYE_CONTROL_DIAMETER_PX));
-  svg.setAttribute('height',String(EYE_CONTROL_DIAMETER_PX));
+  svg.setAttribute('width',String(TABLE_MEDALLION_DIAMETER));
+  svg.setAttribute('height',String(TABLE_MEDALLION_DIAMETER));
   svg.setAttribute('aria-hidden','true');
   // Identical manufactured finish to the native Pixi playmat hardware.
   const face=document.createElementNS(ns,'image');
@@ -1128,7 +1133,7 @@ function drawTcgMats(
       }
       mat.addChild(marker);
       layers.buttons.attach(marker);
-      // The original artwork is presented by one 16px medallion above the
+      // The original artwork is presented by one screen-space medallion above the
       // native scene. Do not also render a tiny occluded mesh or hit target.
       marker.renderable=false;marker.eventMode='none';
     }
@@ -2450,6 +2455,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   };
   useEffect(()=>()=>handPointerCleanup.current(),[]);
   const selectIdleTimer=useRef<number|null>(null);
+  const selectionPresentation=useRef(new SelectionPresentation());
   const selectionOptions=useRef({autoDeselect,deselectMs,cardViewHoldMs,holdSelectStacks});
   selectionOptions.current={autoDeselect,deselectMs,cardViewHoldMs,holdSelectStacks};
   const restartSelectionIdle=useRef<()=>void>(()=>{});
@@ -2573,8 +2579,9 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   restartSelectionIdle.current=()=>{
     if(selectIdleTimer.current!==null)window.clearTimeout(selectIdleTimer.current);
     selectIdleTimer.current=null;
-    if(!selectionOptions.current.autoDeselect||!selectedSet.current.size)return;
+    if(!selectionOptions.current.autoDeselect||!selectedSet.current.size||selectionPresentation.current.pending(selectedSet.current))return;
     const expire=()=>{
+      if(selectionPresentation.current.pending(selectedSet.current))return;
       if(drag.current||radialOpen.current||cardPeekRef.current||heldGhostNode.current||cardControlsNode.current?.matches(':hover,:focus-within')){
         selectIdleTimer.current=window.setTimeout(expire,250);
         return;
@@ -2652,7 +2659,10 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   const clearPlacementGuide=useRef<()=>void>(()=>{});
   const currentKind=useRef(state.kind);currentKind.current=state.kind;
   const currentState=useRef(state);currentState.current=state;
-  const sceneKey=useMemo(()=>tableSceneKey(state),[state]);
+  const shuffleRevision=/shuffle/i.test(state.message)?state.seq:0;
+  // Score/turn increments and unchanged object snapshots cannot invalidate
+  // the tabletop geometry. Avoid serializing the whole game on those updates.
+  const sceneKey=useMemo(()=>tableSceneKey(state),[state.roomId,state.kind,state.centerMerges,state.appearances,state.players,state.objects,shuffleRevision]);
   const builtSceneKey=useRef('');
   // Placed, free-standing coins use the SAME physical toss engine as the
   // source generator. Ordinary drags remain exact moves and counter clicks.
@@ -3156,6 +3166,16 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       // are normalized on every ticker frame even during a game-state
       // rebuild or an eased camera transition.
       app.ticker.add(normalizeFixedControls);
+      // During an active captured card drag, native perspective owns the
+      // entire visible stage. The opaque duplicate GPU pass is needless.
+      // Outside that narrow gesture retain Pixi's normal render/hit-test
+      // updates, including the very next frame after release/cancel.
+      const paintPixi=()=>{
+        const host=mount.current,active=drag.current;
+        if(!active?.moved||!host||host.dataset.nativePresented!=='true'||!activeTableProjection(host))app.render();
+      };
+      app.ticker.remove(app.render,app);
+      app.ticker.add(paintPixi,undefined,-25);
       unregisterFixedControls=()=>app.ticker.remove(normalizeFixedControls);
       const rescale=()=>{
         if(!mount.current)return;
@@ -3297,6 +3317,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       const oldUnregister=unregisterFixedControls;
       unregisterFixedControls=()=>{
         app.ticker.remove(syncRadialOnRender);
+        app.ticker.remove(paintPixi);
         oldUnregister();
       };
       updateView.current=rescale;
@@ -3751,17 +3772,19 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       mount.current?.appendChild(button);mergeButtons.push({piece,button});
     }
     // One anchor-projection path, one screen-space diameter, all views.
+    const medallionLayout=new TableMedallionLayout();
     const positionMedallion=(button:HTMLButtonElement,p:Point,sx:number,sy:number,z=0)=>{
       const host=mount.current;if(!host)return;
       if(button.parentElement!==host)host.appendChild(button);
       const projection=activeTableProjection(host);
       if(projection){const m=projection.matrix3D;if(m[3]*p.x*sx+m[7]*p.y*sy+m[11]*z+m[15]<=.001){button.style.visibility='hidden';return;}}
-      const at=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,z):{x:p.x*sx,y:p.y*sy};
-      if(!Number.isFinite(at.x+at.y)){button.style.visibility='hidden';return;}
-      button.style.visibility='visible';button.style.left=at.x+'px';button.style.top=at.y+'px';
-      const diameter=EYE_CONTROL_DIAMETER_PX+'px';
-      button.style.setProperty('--seneternal-control-size',diameter);
-      for(const key of ['width','height','min-width','min-height','max-width','max-height'])button.style.setProperty(key,diameter,'important');
+      const projected=projection?projectTablePoint3D(projection,p.x*sx,p.y*sy,z):{x:p.x*sx,y:p.y*sy};
+      if(!Number.isFinite(projected.x+projected.y)){button.style.visibility='hidden';return;}
+      const at=medallionLayout.place(projected);
+      if(button.style.visibility!=='visible')button.style.visibility='visible';if(button.style.left!==at.x+'px')button.style.left=at.x+'px';if(button.style.top!==at.y+'px')button.style.top=at.y+'px';
+      const diameter=TABLE_MEDALLION_DIAMETER+'px';
+      if(button.style.getPropertyValue('--seneternal-control-size')!==diameter)button.style.setProperty('--seneternal-control-size',diameter);
+      for(const key of ['width','height','min-width','min-height','max-width','max-height'])if(button.style.getPropertyValue(key)!==diameter||button.style.getPropertyPriority(key)!=='important')button.style.setProperty(key,diameter,'important');
     };
     const shuffleFx:{piece:Container;el:HTMLDivElement}[]=[];
     // Only the VISUAL copy is magnified. Every source or placed coin keeps
@@ -4013,6 +4036,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     // Builder. Third-party card art often disallows WebGL/CORS texture uploads
     // even while rendering perfectly in an ordinary HTML image.
     const artLayers:{piece:Container;img:HTMLImageElement}[]=[];
+    const artAffine=new Map<HTMLImageElement,readonly [number,number,number,number,number,number]>();
+    const artMaskKeys=new WeakMap<HTMLImageElement,string>();
     const visibleArtworkIds=new Set<string>();
     const imagesRoot=mount.current;
     const loadProgressiveCardArt=(img:HTMLImageElement,original:string,preferred:string)=>{
@@ -4032,6 +4057,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         upgrade.src=preferred;
       }
     };
+    const artWorldMatrix=new Matrix();
     const syncArtGeometry=(sx:number,sy:number)=>{
       for(const {piece,img} of artLayers){
         if(piece.destroyed||!img.isConnected)continue;
@@ -4040,15 +4066,14 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         // Reconcile from the browser's actual decoded-image state on each
         // projection, rather than allowing a missed event to hide artwork.
         if(img.style.display==='none'&&img.complete&&img.naturalWidth>0)img.style.display='block';
-        const p=piece.toGlobal(new Point(0,0));
-        const right=piece.toGlobal(new Point(1,0));
-        const down=piece.toGlobal(new Point(0,1));
-        const aa=(right.x-p.x)*sx,bb=(right.y-p.y)*sy;
-        const cc=(down.x-p.x)*sx,dd=(down.y-p.y)*sy;
+        // Exact same affine transform, with one ancestor walk rather than
+        // three independent toGlobal calls and six temporary points.
+        const m=piece.getGlobalTransform(artWorldMatrix);
+        const aa=m.a*sx,bb=m.b*sy,cc=m.c*sx,dd=m.d*sy;
         // Artwork is precisely the card body's width/height and follows
         // every Pixi camera/mat/seat/selection transform.
-        const tx=p.x*sx-31*aa-44*cc;
-        const ty=p.y*sy-31*bb-44*dd;
+        const tx=m.tx*sx-31*aa-44*cc;
+        const ty=m.ty*sy-31*bb-44*dd;
         // Render at the actual zoom's pixel density, instead of asking the
         // compositor to magnify a 62x88 layer. Limit the high-detail
         // framebuffer to on-screen cards and cap it to 8x (never the old
@@ -4063,28 +4088,48 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         }
         // Apply inverse scale to keep identical card geometry and placement
         // regardless of how many pixels the full-resolution image samples.
-        const transform=`matrix(${aa/sharp},${bb/sharp},${cc/sharp},${dd/sharp},${tx},${ty})`;
-        if(img.style.transform!==transform)img.style.transform=transform;
+        const affine=[aa/sharp,bb/sharp,cc/sharp,dd/sharp,tx,ty] as const;
+        const transform='matrix('+affine.join(',')+')';
+        if(img.style.transform!==transform){img.style.transform=transform;artAffine.set(img,affine);}
+        else if(!artAffine.has(img))artAffine.set(img,affine);
       }
     };
     const syncDrawButtons=(sx:number,sy:number)=>{
       const root=mount.current,native=root?.dataset.nativePresented==='true';
+      medallionLayout.reset(root?.clientWidth??0,root?.clientHeight??0);
+      // Build a tiny screen-space lookup once, rather than projecting
+      // every visual for every deck draw button. Overhead needs no height.
+      const heights=new Map<string,{x:number;y:number;z:number}[]>();
+      if(native&&drawButtons.length)for(const visual of visuals.current.values()){
+        if(visual.destroyed||!visual.visible)continue;
+        const q=visual.toGlobal(new Point(0,0)),key=Math.floor(q.x/2)+':'+Math.floor(q.y/2);
+        const bucket=heights.get(key)??[];bucket.push({x:q.x,y:q.y,z:getNativeAssetHeight(visual)});heights.set(key,bucket);
+      }
       for(const {piece,button} of drawButtons){
         if(piece.destroyed||!button.isConnected)continue;
-        const p=piece.toGlobal(new Point(0,0));
-        const height=Math.max(0,...Array.from(visuals.current.values()).filter(a=>!a.destroyed&&a.visible).map(a=>{const q=a.toGlobal(new Point(0,0));return Math.hypot(q.x-p.x,q.y-p.y)<2?getNativeAssetHeight(a):0;}));
+        const p=piece.toGlobal(new Point(0,0));let height=0;
+        if(native)for(let x=Math.floor(p.x/2)-1;x<=Math.floor(p.x/2)+1;x++)for(let y=Math.floor(p.y/2)-1;y<=Math.floor(p.y/2)+1;y++)
+          for(const q of heights.get(x+':'+y)??[])if(Math.hypot(q.x-p.x,q.y-p.y)<2)height=Math.max(height,q.z);
         positionMedallion(button,p,sx,sy,native?height+.5:0);
       }
-      for(const {piece,button} of mergeButtons){
-        if(piece.destroyed||!piece.parent||!button.isConnected)continue;
+      // Give actual input targets first choice of their original anchors.
+      // Read-only opponent decorations must never push our clickable pile
+      // counts and merge controls away from their corresponding cards.
+      const syncMerge=(piece:Container,button:HTMLButtonElement)=>{
+        if(piece.destroyed||!piece.parent||!button.isConnected)return;
         const p=piece.toGlobal(new Point(0,0)),edge=piece.parent.toGlobal(new Point(piece.x+1,piece.y));
         positionMedallion(button,p,sx,sy,native?3.2*Math.hypot((edge.x-p.x)*sx,(edge.y-p.y)*sy):0);
-      }
-      for(const {piece,button,size,offset} of stackBadges){
-        if(piece.destroyed||!button.isConnected)continue;
+      };
+      const syncStack=({piece,button,size,offset}:typeof stackBadges[number])=>{
+        if(piece.destroyed||!button.isConnected)return;
+        if(size<=0){button.style.display='none';return;}
         positionMedallion(button,piece.toGlobal(offset),sx,sy,native?getNativeAssetHeight(piece):0);
-        button.style.display=size>0?'grid':'none';
-      }
+        button.style.display='grid';
+      };
+      for(const badge of stackBadges)if(badge.button.style.pointerEvents!=='none')syncStack(badge);
+      for(const {piece,button} of mergeButtons)if(!button.disabled)syncMerge(piece,button);
+      for(const {piece,button} of mergeButtons)if(button.disabled)syncMerge(piece,button);
+      for(const badge of stackBadges)if(badge.button.style.pointerEvents==='none')syncStack(badge);
     };
     syncCameraArtwork.current=()=>{const rect=tableCanvasRect(app.canvas);const sx=rect.width/app.screen.width,sy=rect.height/app.screen.height;syncArtGeometry(sx,sy);syncDrawButtons(sx,sy);};
     let previousCamera='';
@@ -4134,17 +4179,15 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           clearCoinHover(piece);
           continue;
         }
-        el.style.display='block';
-        const p=piece.toGlobal(new Point(0,0));
-        const right=piece.toGlobal(new Point(1,0));
-        const down=piece.toGlobal(new Point(0,1));
-        const aa=(right.x-p.x)*sx,bb=(right.y-p.y)*sy;
-        const cc=(down.x-p.x)*sx,dd=(down.y-p.y)*sy;
+        if(el.style.display!=='block')el.style.display='block';
+        const m=piece.getGlobalTransform(artWorldMatrix),p={x:m.tx,y:m.ty};
+        const aa=m.a*sx,bb=m.b*sy,cc=m.c*sx,dd=m.d*sy;
         const ax=aa*displayScale,bx=bb*displayScale;
         const cx=cc*displayScale,dy=dd*displayScale;
         const tx=p.x*sx-18*ax-18*cx;
         const ty=p.y*sy-18*bx-18*dy;
-        el.style.transform=`matrix(${ax},${bx},${cx},${dy},${tx},${ty})`;
+        const transform=`matrix(${ax},${bx},${cx},${dy},${tx},${ty})`;
+        if(el.style.transform!==transform)el.style.transform=transform;
         // CORS-restricted cards retain HTML artwork above the native mesh.
         // Reuse the matching coin face at its physical surface height when
         // that artwork would otherwise occlude the native coin.
@@ -4157,9 +4200,10 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
           return Math.hypot(Math.max(0,Math.abs(local.x)-31),Math.max(0,Math.abs(local.y)-44))<=radius/cardScale;
         });
         if(fallbackOverlap){
-          el.dataset.nativeFallbackAbove='true';
-          el.style.setProperty('--coin-native-height',getNativeAssetHeight(piece)+'px');
-        }else{delete el.dataset.nativeFallbackAbove;el.style.removeProperty('--coin-native-height');}
+          if(el.dataset.nativeFallbackAbove!=='true')el.dataset.nativeFallbackAbove='true';
+          const height=getNativeAssetHeight(piece)+'px';
+          if(el.style.getPropertyValue('--coin-native-height')!==height)el.style.setProperty('--coin-native-height',height);
+        }else if(el.dataset.nativeFallbackAbove){delete el.dataset.nativeFallbackAbove;el.style.removeProperty('--coin-native-height');}
 
         // HTML coin art is above Pixi's stencil, so impose that SAME
         // clipping edge in its own 36px local image coordinates.
@@ -4191,7 +4235,24 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       // A single coin hover remains active across its complete silhouette.
       // Do not let unrelated stack badge proximity kill its zoom preview.
       if(hoveredCoin&&!hoveredCoin.el.isConnected)clearCoinHover();
+      const projection=activeTableProjection(root);
+      const needsScoreMask=!!projection&&artLayers.some(({img})=>img.dataset.nativeArt!=='true'&&img.isConnected&&img.style.display!=='none');
+      if(root.dataset.scoreMaskNeeded!==String(needsScoreMask))root.dataset.scoreMaskNeeded=String(needsScoreMask);
       staticDice3D.current?.sync(cameraChanged);
+      // The native score meshes are foreground objects but CORS fallback
+      // artwork is HTML above the GPU canvas. Mask just the score silhouette
+      // out of those overlapping cards, at their exact raised projection.
+      const occlusion=needsScoreMask&&root.dataset.scoreOrbsPresented==='true'&&(root.dataset.nativePresented==='true'||root.dataset.lockedBattle==='true')&&scoreOcclusionFrame(root);
+      for(const {img} of artLayers){
+        const affine=artAffine.get(img),height=Number(img.dataset.nativeHeight)||0;
+        if(!projection||!occlusion||!affine||img.dataset.nativeArt==='true'){
+          if(img.style.maskImage)img.style.maskImage='';artMaskKeys.delete(img);continue;
+        }
+        const key=occlusion.version+'|'+img.style.transform+'|'+height;
+        if(artMaskKeys.get(img)===key)continue;artMaskKeys.set(img,key);
+        const mask=scoreCardMask(projection,affine,height,248,352,occlusion.polygons);
+        if(img.style.maskImage!==mask)img.style.maskImage=mask;
+      }
       syncAttachedControls();
       for(const [id,bubble] of rollBubbles.current){
         const piece=visuals.current.get(id);
@@ -4252,8 +4313,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const button=createEyeStyleCounter(count,playmat.sideBoxStyle??'walnut',true,stackSelected);
         // The same permanent reference-pixel diameter as table buttons.
         // Only position follows the camera; badge size never does.
-        button.style.setProperty('width',(controlReferencePixels.current??16)+'px','important');
-        button.style.setProperty('height',(controlReferencePixels.current??16)+'px','important');
+        button.style.setProperty('width',TABLE_MEDALLION_DIAMETER+'px','important');
+        button.style.setProperty('height',TABLE_MEDALLION_DIAMETER+'px','important');
         const idle=tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity;
         button.style.opacity=String(idle);
         button.addEventListener('pointerenter',()=>{button.style.opacity='1';});
@@ -4280,8 +4341,8 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const button=createEyeStyleCounter(obj.counters!,playmat.sideBoxStyle??'walnut',false);
         // The same permanent reference-pixel diameter as table buttons.
         // Only position follows the camera; badge size never does.
-        button.style.setProperty('width',(controlReferencePixels.current??16)+'px','important');
-        button.style.setProperty('height',(controlReferencePixels.current??16)+'px','important');
+        button.style.setProperty('width',TABLE_MEDALLION_DIAMETER+'px','important');
+        button.style.setProperty('height',TABLE_MEDALLION_DIAMETER+'px','important');
         const idle=tableControlPrefs.controlMode==='card'?1-tableControlPrefs.controlTransparency/100:mergeOpacity;
         button.style.opacity=String(idle);
         button.addEventListener('pointerenter',()=>{button.style.opacity='1';});
@@ -4388,6 +4449,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         }
         img.alt=play00Concealed?'Face-down Play 00 card':obj.faceUp?obj.name:obj.name+' card back';
         img.dataset.gameCardId=obj.id;
+        if(img.style.maskImage)img.style.maskImage='';
         // A fully decoded cached image is immediately eligible to paint.
         if(img.complete&&img.naturalWidth>0)img.style.display='block';
         // Cached DOM artwork must follow the same stack paint order as
@@ -4729,20 +4791,43 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     const baseDiceEntries=staticEntries.slice();
     const liveEntries=new Map<string,StaticDiePlacement>();
     const liveAnchors=new Map<string,Container>();
+    const appliedDrag=new Map<string,{packet:RemoteMotion;objects:readonly TableObject[];track:DragTrack;paintedFinal:boolean}>();
     const restoreDrag=(packet:RemoteMotion)=>{
       if(packet.kind!=='drag')return;
-      for(const item of tabletopDragPositions(currentState.current.objects,packet.items)){const visual=visuals.current.get(item.id),obj=currentState.current.objects.find(o=>o.id===item.id);if(visual&&!visual.destroyed&&obj)visual.position.set(obj.x,obj.y);}
+      const objects=currentState.current.objects;
+      const track=appliedDrag.get(packet.actor)?.track;
+      const restored=restoreRemoteDragPoints(objects,tabletopDragPositions(objects,packet.items),track);
+      const local=drag.current;
+      for(const item of restored){
+        const visual=visuals.current.get(item.id);
+        if(visual&&!visual.destroyed&&local?.id!==item.id&&!local?.members.some(m=>m.id===item.id))visual.position.set(item.x,item.y);
+      }
+      // Clear the interpolation lease before another packet or tick can
+      // reapply an obsolete pose. Reconcile HTML artwork immediately;
+      // slow GPU frames must not hold the previous peer motion onscreen.
+      appliedDrag.delete(packet.actor);
+      if(restored.length)syncCameraArtwork.current();
     };
-    const appliedDrag=new Map<string,{packet:RemoteMotion;objects:readonly TableObject[]}>();
     const applyMotion=()=>{
       let changed=false;const active=new Set<string>();const now=Date.now();
       for(const [actor,packet] of remoteMotion.current){
         if(now-packet.receivedAt>2000||packet.kind==='stop'||currentState.current.objects.some(o=>o.throwActor===actor&&o.throwMotionId===packet.id)){restoreDrag(packet);remoteMotion.current.delete(actor);appliedDrag.delete(actor);continue;}
         if(packet.kind==='drag'){
-          const objects=currentState.current.objects,previous=appliedDrag.get(actor);
-          if(previous?.packet===packet&&previous.objects===objects)continue;
-          appliedDrag.set(actor,{packet,objects});
-          for(const item of tabletopDragPositions(objects,packet.items)){const visual=visuals.current.get(item.id);if(visual&&!visual.destroyed)visual.position.set(item.x,item.y);}
+          const objects=currentState.current.objects,previous=appliedDrag.get(actor),at=performance.now();
+          let entry=previous;
+          if(!entry||entry.packet!==packet||entry.objects!==objects){
+            const target=tabletopDragPositions(objects,packet.items);
+            const same=entry?.packet===packet&&entry.track.to.length===target.length&&target.every((p,i)=>p.id===entry!.track.to[i].id&&p.x===entry!.track.to[i].x&&p.y===entry!.track.to[i].y);
+            if(same)entry!.objects=objects;
+            else{
+              const continuing=previous?.packet.id===packet.id;
+              const track=remoteDragTrack(target,continuing?previous?.track:undefined,at,continuing?packet.receivedAt-previous!.packet.receivedAt:0);
+              entry={packet,objects,track,paintedFinal:false};appliedDrag.set(actor,entry);
+            }
+          }
+          if(!entry||entry.paintedFinal)continue;
+          for(const item of sampleRemoteDrag(entry.track,at)){const visual=visuals.current.get(item.id);if(visual&&!visual.destroyed)visual.position.set(item.x,item.y);}
+          entry.paintedFinal=at>=entry.track.start+entry.track.duration;
           continue;
         }
         const parent=seatGroups?.get(packet.seat)??(!seatGroups?board:null);
@@ -4790,6 +4875,10 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     // making the canvas visible. No empty table followed by a card pop-in.
     if(!suspendedRef.current)app.render();app.canvas.style.visibility='visible';
     if(mount.current)mount.current.dataset.sceneReady=String(state.seq);
+    // A slow renderer may take longer than the configured selection idle
+    // interval. Only a newly painted membership restarts this clock;
+    // unrelated scene updates must not keep a selection alive indefinitely.
+    if(selectionPresentation.current.present(selectedSet.current))restartSelectionIdle.current();
     return ()=>{
       if(solidHost){toggleFloor(false);setScoreOrbSource(solidHost,null);setNativeAssetSource(solidHost,null);setTableFloorProvider(solidHost,null);setTableSolidProvider(solidHost,null);}
       syncCameraArtwork.current=()=>{};
@@ -4812,11 +4901,16 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
   useLayoutEffect(()=>{
     if(builtSceneKey.current!==sceneKey||!session.current)return;
     const active=drag.current;
+    let artworkChanged=false;
     for(const o of state.objects){
       const piece=visuals.current.get(o.id);if(!piece||piece.destroyed||active?.id===o.id||active?.members.some(m=>m.id===o.id))continue;
       if(o.zone!=='TABLE'||o.throwDice||!Number.isInteger(o.matSeat)||o.carrierId)continue;
-      piece.position.set(o.x,o.y);piece.rotation=playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180;
+      const rotation=playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180;
+      if(piece.x!==o.x||piece.y!==o.y||piece.rotation!==rotation){piece.position.set(o.x,o.y);piece.rotation=rotation;artworkChanged=true;}
     }
+    // Make any authoritative snap visible immediately. Otherwise stable
+    // HTML artwork can still show an old drag pose for a slow GPU tick.
+    if(artworkChanged)syncCameraArtwork.current();
     // Remote score-position commands do not rebuild the scene. Update the
     // physical collider to the same view-specific position as its orb.
     const nodes=scoreColliderNodes.get(session.current.board);
@@ -6632,7 +6726,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       if(!items.length)return null;
       const close=()=>{setRevealIds([]);setUprightActive([]);if(remoteReveal)onDismissReveal?.();else{setCardPeek(null);cardPeekRef.current=null;}};
       return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
-        <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--upright-opacity':1-(tableControlPrefs.secondaryZoomTransparency??50)/100,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
+        <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--upright-opacity':1-(tableControlPrefs.secondaryZoomTransparency??75)/100,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
           {items.map(item=>{
             const object=!remoteReveal?state.objects.find(o=>o.id===item.id):undefined;
             const frame=item.faceUp&&object?.frameUrls?.length?object.frameUrls[nearestFrameIndex(seat,object.rotation,object.frameUrls.length)]:undefined;
@@ -6648,7 +6742,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
                   {cardTabsFor(own).filter(([,action])=>action!=='reveal'||!!onRevealCards).map(([at,action,path,title])=><button type="button" key={action} className={'seneternal-card-tab tab-'+at} aria-label={title} onClick={e=>{e.stopPropagation();if(action==='reveal'){setRevealIds(items.filter(i=>state.objects.some(o=>o.id===i.id&&(!o.owner||o.owner===actorId||o.owner==='local'&&!state.players.length))).map(i=>i.id));return;}const ids=action==='shuffle'?[own.id,...cardStackMembers(state,own.id).filter(o=>o.id!==own.id).map(o=>o.id)]:[own.id];if(action==='shuffle'&&ids.length>1)setPeekIds(previous=>[...new Set([...previous,...ids])]);callbacks.current.onRadialAction(ids,action);restartSelectionIdle.current();}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg></button>)}
                 </div>}
               </div>
-              {rotated&&<button type="button" className="seneternal-upright-inspection" aria-label="Upright card preview" aria-pressed={uprightActive.includes(item.id)} onPointerLeave={e=>{if(e.pointerType==='mouse')setUprightActive(prev=>prev.filter(id=>id!==item.id));}} onClick={e=>{e.stopPropagation();setUprightActive(prev=>prev.includes(item.id)?prev.filter(id=>id!==item.id):[...prev,item.id]);}}>{art()}</button>}
+              {rotated&&<UprightInspection key={item.id+':'+url} active={uprightActive.includes(item.id)} onLeave={()=>setUprightActive(prev=>prev.filter(id=>id!==item.id))} onToggle={()=>setUprightActive(prev=>prev.includes(item.id)?prev.filter(id=>id!==item.id):[...prev,item.id])}>{art()}</UprightInspection>}
             </div>;
           })}
         </div>

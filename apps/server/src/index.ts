@@ -7,7 +7,7 @@ import {applyCommand,createGame,projectForActor,sanitizeObject,normalizePlaymatA
 const PORT=Number(process.env.PORT||8787);
 const DATA_DIR=process.env.SENETERNAL_DATA_DIR||'.seneternal-server';
 const MAX_MESSAGE=1024*1024;
-type RoomEntry={journal?:RoomHistoryJournal;state:GameState;history:EventRecord[];seen:Set<string>;sockets:Set<WebSocket>;owner:string;identities:Record<string,string>};
+type RoomEntry={rejected?:{id:string;actor:string;error:string}[];journal?:RoomHistoryJournal;state:GameState;history:EventRecord[];seen:Set<string>;sockets:Set<WebSocket>;owner:string;identities:Record<string,string>};
 const rooms=new Map<string,RoomEntry>();
 const loadingRooms=new Map<string,Promise<RoomEntry>>();
 const sessions=new WeakMap<WebSocket,{room:string;actor:string}>();
@@ -65,16 +65,16 @@ async function loadRoom(room:string,kind:GameKind,actor:string) {
   const cached=rooms.get(room);if(cached)return cached;
   const pending=loadingRooms.get(room);if(pending)return pending;
   const task=(async():Promise<RoomEntry>=>{
-  let state=createGame(kind,room,false),history:EventRecord[]=[],owner=actor,identities:Record<string,string>={},journal:RoomHistoryJournal|undefined,historySeen:string[]=[];
+  let state=createGame(kind,room,false),history:EventRecord[]=[],owner=actor,identities:Record<string,string>={},journal:RoomHistoryJournal|undefined,historySeen:string[]=[],rejected:RoomEntry['rejected']=[];
   try {
     const stored=JSON.parse(await readFile(join(DATA_DIR,`${room}.json`),'utf8'));
     if(stored?.state?.version===1 && Array.isArray(stored.history)){
-      state=stored.state;history=stored.history;owner=stored.owner||actor;journal=stored.journal;historySeen=Array.isArray(stored.seen)?stored.seen:[];
+      state=stored.state;history=stored.history;owner=stored.owner||actor;journal=stored.journal;rejected=Array.isArray(stored.rejected)?stored.rejected:[];historySeen=Array.isArray(stored.seen)?stored.seen:[];
       identities=stored.identities&&typeof stored.identities==='object'?stored.identities:{};
       state.players=state.players.map((p:Player)=>({...p,online:false}));
     }
   }catch{/* New room. */}
-  const entry:RoomEntry={journal,state,history,seen:new Set<string>([...history.map(a=>a.id),...historySeen]),sockets:new Set<WebSocket>(),owner,identities};
+  const entry:RoomEntry={journal,rejected,state,history,seen:new Set<string>([...history.map(a=>a.id),...historySeen]),sockets:new Set<WebSocket>(),owner,identities};
   rooms.set(room,entry);return entry;
   })();
   loadingRooms.set(room,task);
@@ -83,7 +83,7 @@ async function loadRoom(room:string,kind:GameKind,actor:string) {
 const persistQueues=new Map<string,Promise<void>>();
 function persist(room:string){
   const entry=rooms.get(room);if(!entry)return;
-  const payload=JSON.stringify({journal:entry.journal,seen:[...entry.seen].slice(-4000),state:entry.state,history:entry.history.slice(-3000),owner:entry.owner,identities:entry.identities});
+  const payload=JSON.stringify({journal:entry.journal,rejected:entry.rejected,seen:[...entry.seen].slice(-4000),state:entry.state,history:entry.history.slice(-3000),owner:entry.owner,identities:entry.identities});
   const next=(persistQueues.get(room)||Promise.resolve()).catch(()=>{}).then(async()=>{await mkdir(DATA_DIR,{recursive:true});const destination=join(DATA_DIR,`${room}.json`);
     const temporary=destination+'.'+randomUUID()+'.tmp';
     await writeFile(temporary,payload,'utf8');await rename(temporary,destination);});
@@ -160,7 +160,7 @@ function setAppearance(room:string,actor:string,value:unknown){
   persist(room);
   for(const client of entry.sockets)projectedSnapshot(room,client);
 }
-function applyAction(room:string,actor:string,rawAction:Command){
+function applyAction(room:string,actor:string,rawAction:Command,defer=false){
   const entry=rooms.get(room);
   if(!entry||!entry.state.players.some(player=>player.id===actor))throw new Error('Not seated in this room');
   if(!rawAction||typeof rawAction!=='object')throw new Error('Bad command');
@@ -172,10 +172,20 @@ function applyAction(room:string,actor:string,rawAction:Command){
     command.payload={...command.payload,object:sanitizeObject({...command.payload.object as Record<string,unknown>,owner:undefined})};
   }
   if(command.type==='ROLL'||command.type==='SHUFFLE')command.payload={...command.payload,seed:randomInt(1,2147483647)};
+  if(command.type==='PLAYER_SCORE'&&command.payload?.action==='turn')command.payload={...command.payload,handoff:'direct'};
+  if(command.type==='SET_HAND_LAYOUT'&&Array.isArray(command.payload.items)){
+    const items=command.payload.items as {id?:string;anchor?:number}[];
+    if(!items.length||items.length>100||new Set(items.map(item=>item?.id)).size!==items.length||items.some(item=>!item||typeof item.id!=='string'||typeof item.anchor!=='number'||!Number.isFinite(item.anchor)||item.anchor<0||item.anchor>1||
+      !entry.state.objects.some(o=>o.id===item.id&&o.kind==='card'&&o.owner===actor)))throw Error('Invalid private hand placement');
+    const current=items.filter(item=>entry.state.objects.some(o=>o.id===item.id&&o.zone==='HAND'&&o.owner===actor));
+    if(!current.length){entry.seen.add(command.id);if(!defer)persist(room);return null;}
+    command.payload={...command.payload,items:current};
+  }
   const previous=entry.state,updated=applyCommand(previous,command);entry.journal=recordRoomHistory(entry.journal,previous,updated,command,Date.now());entry.state=updated;
   const record:EventRecord={...command,seq:updated.seq,at:Date.now()};
   entry.history.push(record);entry.seen.add(record.id);
   if(entry.history.length>4000)entry.history=entry.history.slice(-3000);
+  if(defer)return record;
   persist(room);
   // Never broadcast a raw card mutation: its payload can contain names,
   // front art or other private data. The projected snapshot is per player.
@@ -186,6 +196,20 @@ function applyAction(room:string,actor:string,rawAction:Command){
     for(const client of entry.sockets)projectedSnapshot(room,client);
   }else for(const client of entry.sockets)projectedSnapshot(room,client);
   return record;
+}
+function applyActions(room:string,actor:string,incoming:unknown){
+  const entry=rooms.get(room)!;
+  if(!Array.isArray(incoming)||!incoming.length||incoming.length>16||incoming.some(c=>!c||typeof c!=='object'||Array.isArray(c)||!String(c.id||'').slice(0,120)||!c.payload||typeof c.payload!=='object'||Array.isArray(c.payload)))throw Error('Bad command batch');
+  const rejected:{id:string;error:string}[]=[],accepted:string[]=[];
+  for(const raw of incoming as Command[]){
+    const id=String(raw.id||'').slice(0,120),old=entry.rejected?.find(r=>r.id===id&&r.actor===actor);
+    if(entry.seen.has(id)){accepted.push(id);continue;}
+    if(old){rejected.push({id,error:old.error});continue;}
+    try{applyAction(room,actor,raw,true);if(entry.seen.has(id))accepted.push(id);}
+    catch(e){const error=e instanceof Error?e.message:'Invalid command';rejected.push({id,error});entry.rejected=[...(entry.rejected??[]),{id,actor,error}].slice(-256);}
+  }
+  persist(room);for(const client of entry.sockets)projectedSnapshot(room,client);
+  return {accepted,rejected};
 }
 function applyHistoryStep(room:string,actor:string,body:Record<string,unknown>){
   const entry=rooms.get(room)!;
@@ -212,7 +236,7 @@ async function httpRoom(req:IncomingMessage,res:ServerResponse,path:string){
     const body=await readRequest(req);
     const room=String(body.room||''),actor=String(body.actor||''),token=String(body.token||'');
     if(!safeRoom(room))throw new Error('Invalid room code');
-    let entry;
+    let entry:RoomEntry|undefined;
     if(path==='/api/room/join'){
       const kinds:GameKind[]=['sandbox','boardgame','tcg','rpg','wargame','dice','party','custom'];
       entry=await loadRoom(room,kinds.includes(body.kind as GameKind)?body.kind as GameKind:'sandbox',actor);
@@ -230,8 +254,8 @@ async function httpRoom(req:IncomingMessage,res:ServerResponse,path:string){
       entry.identities[actor]=hash;
       httpPresence.set(presenceKey(room,actor),Date.now());
       updatePresence(room);persist(room);
-      res.end(JSON.stringify({type:'joined',room,seat:player?.seat??null,owner:entry.owner,
-        state:projectForActor(entry.state,actor),history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner)}));return;
+      res.end(JSON.stringify({type:'joined',room,seat:player?.seat??null,owner:entry.owner,capabilities:{orderedCommands:1},
+        state:projectForActor(entry.state,actor),revision:entry.state.seq,accepted:Array.isArray(body.pending)?body.pending.filter(id=>typeof id==='string'&&entry?.seen.has(id)):[],history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner)}));return;
     }
     entry=rooms.get(room);
     if(!entry)throw new Error('This room is not active. Join first.');
@@ -243,13 +267,17 @@ async function httpRoom(req:IncomingMessage,res:ServerResponse,path:string){
     }
     httpPresence.set(presenceKey(room,actor),Date.now());
     updatePresence(room);
+    if(path==='/api/room/commands'){
+      const outcomes=applyActions(room,actor,body.commands);
+      res.end(JSON.stringify({type:'snapshot',revision:entry.state.seq,state:projectForActor(entry.state,actor),history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner),...outcomes}));return;
+    }
     if(path==='/api/room/command'){
       applyAction(room,actor,body.command as Command);
     }else if(path==='/api/room/history'){applyHistoryStep(room,actor,body);
     }else if(path==='/api/room/appearance'){
       setAppearance(room,actor,body.appearance);
     }else if(path!=='/api/room/sync')throw new Error('Unknown room action');
-    res.end(JSON.stringify({type:'snapshot',state:projectForActor(entry.state,actor),history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner)}));
+    res.end(JSON.stringify({type:'snapshot',revision:entry.state.seq,state:projectForActor(entry.state,actor),accepted:Array.isArray(body.pending)?body.pending.filter(id=>typeof id==='string'&&entry?.seen.has(id)):[],history:roomHistorySummary(entry.journal,entry.state,actor,entry.owner)}));
   }catch(error){
     res.writeHead(400);
     res.end(JSON.stringify({error:error instanceof Error?error.message:'Room request failed'}));

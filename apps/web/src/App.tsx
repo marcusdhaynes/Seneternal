@@ -1,6 +1,6 @@
 import {readTurnOrbColors,writeTurnOrbColors} from './lib/ScoreOrbScene';
 import {accountStorage as localStorage} from './lib/accountStorage';
-import {AccountCloud,readCloudRecords,recordKey,roomKey,setCloudResume,cloudResume,resumeKey,meaningfulGame,type CloudRecords,type CloudStatus} from './lib/accountCloud';
+import {AccountCloud,readCloudRecords,recordKey,roomKey,setCloudResume,cloudResume,resumeKey,meaningfulGame,forgetOwnSave,type CloudRecords,type CloudStatus} from './lib/accountCloud';
 import type {Account} from './lib/seneternalAccount.mjs';
 import {Component,lazy,Suspense,useEffect,useLayoutEffect,useMemo,useRef,useState,type ChangeEvent,type CSSProperties,type ReactNode,type SetStateAction} from 'react';
 import {createPortal} from 'react-dom';
@@ -541,6 +541,7 @@ export default function App(){
   const [hostingHealth,setHostingHealth]=useState<'untested'|'ready'|'error'>('untested');
   const [createAfterSetup,setCreateAfterSetup]=useState(false);
   const [isConnected,setConnected]=useState(false);
+  const [pendingDraws,setPendingDraws]=useState(0);
   const [onlineHistory,setOnlineHistory]=useState<RoomHistorySummary|null>(null);
   const [historyBusy,setHistoryBusy]=useState(false);
   const historyBusyRef=useRef(false);
@@ -565,8 +566,8 @@ export default function App(){
     history.slice(0,replayIndex+1));
   function inform(message:string){setNotice(message);window.setTimeout(()=>setNotice(s=>s===message?'':s),4500);}
   function resetWith(next:GameState,id=createId(),past:EventRecord[]=[],origin:GameState=next,
-    audit:ReceiptRow[]=[],redo:EventRecord[]=[]){
-    if(!connection.current&&(current.current.objects.length>0||history.length>0)){
+    audit:ReceiptRow[]=[],redo:EventRecord[]=[],skipRewind=false){
+    if(!skipRewind&&!connection.current&&(current.current.objects.length>0||history.length>0)){
       const previous:SavedSession=pruneSession({
         id:sessionId.current,title:nameFor(current.current.kind),
         updated:Date.now(),game:current.current,initial,history,seat,redoStack,receipt
@@ -582,6 +583,21 @@ export default function App(){
     setReceipt(mergeReceipt(audit,cleanOrigin,past));
     if(cleanGame.kind!=='sandbox'||cleanGame.objects.length||past.length)setCloudResume({kind:'game',id:encodeURIComponent(id)});else setCloudResume(null);
     setSelected(null);setReplayAt(null);setBook(null);setActionLogOpen(false);
+  }
+  function resetToEmptyWithoutRewind(){const empty=emptyTable();resetWith(empty,createId(),[],empty,[],[],true);}
+  function removeSavedGame(id:string){
+    if(!recent.some(entry=>entry.id===id))return;
+    const active=!connection.current&&sessionId.current===id;
+    localActionAt.current=Date.now();
+    forgetOwnSave(recordKey('game',id));setRecent(recentGames());
+    if(active)resetToEmptyWithoutRewind();
+  }
+  function removeSavedRoom(id:string,relay:string){
+    if(!onlineRoomsList.some(entry=>entry.room===id&&entry.endpoint===relay))return;
+    const active=!!connection.current&&room===id&&endpoint===relay;
+    localActionAt.current=Date.now();
+    forgetOwnSave(roomKey({room:id,endpoint:relay}));setOnlineRoomsList(onlineRooms());
+    if(active){disconnect();resetToEmptyWithoutRewind();}
   }
   function startGame(kind:GameKind){resetWith(createGame(kind,'local',false));}
   function loadPack(pack:GamePack){resetWith(gameFromPack(pack));}
@@ -613,7 +629,7 @@ export default function App(){
   function disconnect(){
     connection.current?.close();connection.current=null;snapshotRoom.current='';setChatMessages([]);setParticipants([]);setRoomOwner(false);setChatOpen(false);setRosterOpen(false);setRadialPaused(false);setPauseInfo(null);setIncomingReveal(null);setRoomExtras({pause:null,reveals:[],voicePeers:[],signals:[]});seenReveals.current.clear();setChatRead(0);
     setActor(localActor());setCloudResume(null);
-    setConnected(false);setOnlineHistory(null);historyBusyRef.current=false;setHistoryBusy(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
+    setConnected(false);setPendingDraws(0);setOnlineHistory(null);historyBusyRef.current=false;setHistoryBusy(false);setOnlineStatus(endpoint?'Ready to join another table':'Hosting not configured · local table only');
     const link=new URL(window.location.href);
     link.searchParams.delete('room');link.searchParams.delete('relay');
     window.history.replaceState({},'',link);
@@ -638,7 +654,7 @@ export default function App(){
       const address=normalizeRelay(raw);
       const roomId=(options?.room??room).trim()||('table-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),byte=>byte.toString(16).padStart(2,'0')).join(''));
       if(!/^[a-z0-9_-]{3,48}$/i.test(roomId))throw new Error('Room code must be 3–48 letters, numbers, dashes or underscores.');
-      connection.current?.close();connection.current=null;setConnected(false);setOnlineHistory(null);historyBusyRef.current=false;setHistoryBusy(false);snapshotRoom.current='';
+      connection.current?.close();connection.current=null;setConnected(false);setPendingDraws(0);setOnlineHistory(null);historyBusyRef.current=false;setHistoryBusy(false);snapshotRoom.current='';
       setEndpoint(address);setRoom(roomId);setJoinInput(roomId);setOnlineStatus('Connecting…');
       try{localStorage.setItem('seneternal.ws',address);localStorage.setItem('seneternal.name',playerName);}catch{}
       window.history.replaceState({},'',inviteUrl(roomId,address));
@@ -678,6 +694,7 @@ export default function App(){
           setHistory(h=>[...h,event as EventRecord]);
           setReceipt(rows=>[...rows,receiptForCommand(event as EventRecord,before,next)]);
         }catch{connection.current?.requestSnapshot();}},
+        onPendingDraws:setPendingDraws,
         onHistory:next=>setOnlineHistory(old=>JSON.stringify(old)===JSON.stringify(next)?old:next),
         onPlayers:players=>{if(JSON.stringify(current.current.players)===JSON.stringify(players))return;const next={...current.current,players};current.current=next;setGame(next);},
         onSocial:(messages,roster,owner,extras)=>{if(extras){setPauseInfo(extras.pause);setRadialPaused(!!extras.pause);setRoomExtras(old=>JSON.stringify(old)===JSON.stringify(extras)?old:extras);for(const reveal of extras.reveals){if(seenReveals.current.has(reveal.id))continue;seenReveals.current.add(reveal.id);setIncomingReveal(reveal);}}setChatMessages(old=>JSON.stringify(old)===JSON.stringify(messages)?old:messages);setParticipants(old=>JSON.stringify(old)===JSON.stringify(roster)?old:roster);setRoomOwner(owner);},
@@ -751,7 +768,7 @@ export default function App(){
     if(address)joinRoom({room:invitation,endpoint:address});
     else{setBook('settings');setSettingsPage('hosting');setOnlineStatus('Invite received · configure your relay to join');}
   },[authReady,cloudReady,cloudSession]);
-  useEffect(()=>()=>connection.current?.close(),[]);
+  useEffect(()=>()=>connection.current?.close(true),[]);
   useEffect(()=>{
     const deadlines=thrownDieDeadlines(game,history);
     if(!deadlines.size)return;
@@ -826,6 +843,8 @@ export default function App(){
     const pointer=cloudResume();
     const activeKey=recordKey('game',sessionId.current);
     const activeFork=forks.get(activeKey);
+    if(updates.has(activeKey)&&updates.get(activeKey)===null&&!activeFork&&!connection.current){resetToEmptyWithoutRewind();}
+    if(connection.current&&updates.has(roomKey({room,endpoint}))&&updates.get(roomKey({room,endpoint}))===null){disconnect();resetToEmptyWithoutRewind();}
     const forkSave=activeFork?saved.find(s=>recordKey('game',s.id)===activeFork):undefined;
     if(forkSave&&!connection.current){resumeCloudGame(forkSave);inform('Concurrent edits preserved as a recovered game copy.');}
     else if(!connection.current&&!new URLSearchParams(location.search).has('room')){
@@ -1045,7 +1064,7 @@ export default function App(){
         <UserRound size={19}/>{accountSignedIn&&<span style={{color:'#85e3a1'}}>●</span>}
       </button>
     </div>}
-    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onAccountSession={value=>{setCloudSession(old=>old?.id===value?.id&&old?.account===value?.account?old:value);setAuthReady(true);}} onBeforeSignOut={async()=>{await cloud.current?.flush();cloud.current?.stop();}} games={recent} rooms={onlineRoomsList} showGames={showAccountGames} cloudStatus={cloudStatus} cloudDetail={cloudDetail} onContinueGame={id=>{const saved=recent.find(s=>s.id===id);if(saved){localActionAt.current=Date.now();loadRecent(saved);}}} onContinueRoom={(room,relay)=>joinRoom({room,endpoint:relay})} onSync={()=>void cloud.current?.flush()} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
+    <SomnielAccount open={accountOpen} onClose={()=>setAccountOpen(false)} onSignedIn={setAccountSignedIn} onAccountSession={value=>{setCloudSession(old=>old?.id===value?.id&&old?.account===value?.account?old:value);setAuthReady(true);}} onBeforeSignOut={async()=>{await cloud.current?.flush();cloud.current?.stop();}} games={recent} rooms={onlineRoomsList} showGames={showAccountGames} cloudStatus={cloudStatus} cloudDetail={cloudDetail} onContinueGame={id=>{const saved=recent.find(s=>s.id===id);if(saved){localActionAt.current=Date.now();loadRecent(saved);}}} onContinueRoom={(room,relay)=>joinRoom({room,endpoint:relay})} onRemoveGame={removeSavedGame} onRemoveRoom={removeSavedRoom} onSync={()=>void cloud.current?.flush()} onIdentity={name=>{setPlayerName(name.slice(0,32));try{localStorage.setItem('seneternal.name',name.slice(0,32));}catch{}}} onHosting={()=>{setSettingsPage('multiplayer');setBook('settings');}} onCreateTable={createOnlineTable} room={room} relay={endpoint} connected={isConnected} onJoin={(room,relay,onConfirmed)=>joinRoom({room,endpoint:relay,onConfirmed})} onShare={shareRoom}/>
     <div className="table-world" data-startup-3d={!battleActive&&!targetingActive&&initialSeated&&cameraMode!=='flat'&&game.kind==='tcg'&&tableControlPrefs.controlMode==='card'?'true':undefined}>
       <TableCanvas onDrawerState={value=>{if(isConnected)takeAction('SET_DRAWER_STATE',value);}}
         onHandLayout={items=>{if(isConnected)takeAction('SET_HAND_LAYOUT',{items});}} onPlayerScore={payload=>takeAction('PLAYER_SCORE',payload)} tableMaterials={tableMaterials} textureQuality={textureQuality} customFloorPattern={customFloorPattern} bookDesign={bookDesign} bookCoverRevision={coverRevision} bookDock={bookDock} bookOffset={bookOffset} bookFreeScale={bookFreeScale} onBookMove={(point,dock)=>{
@@ -1059,7 +1078,7 @@ export default function App(){
         handHoldView={handHoldView} heldHandPrefs={heldHandPrefs} holdSelectStacks={holdSelectStacks} handPlayMode={handPlayMode}
         onOpenReceipt={()=>setActionLogOpen(true)}
         onInterfaceAction={(type,location,description)=>writeReceipt(type,location,description)}
-        latestAction={latestAction} canUndo={replayAt===null&&!radialPaused&&!historyBusy&&(isConnected?!!onlineHistory?.canUndo:!connection.current&&canStepHistory(history,redoStack,'Undo'))}
+        latestAction={pendingDraws?'Drawing '+pendingDraws+(pendingDraws===1?' card…':' cards…'):latestAction} canUndo={replayAt===null&&!radialPaused&&!historyBusy&&(isConnected?!!onlineHistory?.canUndo:!connection.current&&canStepHistory(history,redoStack,'Undo'))}
         canRedo={replayAt===null&&!radialPaused&&!historyBusy&&(isConnected?!!onlineHistory?.canRedo:!connection.current&&canStepHistory(history,redoStack,'Redo'))}
         onUndo={undo} onRedo={redo} drawer={<PersonalDrawer activeBook={book} openBook={setBook} seat={seat} name={playerName} onLog={()=>setActionLogOpen(v=>!v)} onRecall={()=>{
         let saved:SavedSession|null=null;
@@ -1499,7 +1518,7 @@ export default function App(){
               <div className="reader-block"><h3>Table Controls</h3><div className="seneternal-control-style" role="radiogroup" aria-label="Control Style">{(['radial','card'] as const).map(mode=><button type="button" key={mode} role="radio" aria-checked={tableControlPrefs.controlMode===mode} className={tableControlPrefs.controlMode===mode?'highlight':''} onClick={()=>changeControlMode(mode)}>{mode==='radial'?'Radial Controls':'Card Controls'}</button>)}</div>
                 <label>Startup View <select aria-label="Startup view" value={tableControlPrefs.startupCamera??'3d'} onChange={e=>{const next=e.target.value as '3d'|'overhead';setTableControlPrefs(p=>({...p,startupCamera:next,controlMode:next==='3d'?'card':p.controlMode}));setInitialSeated(next==='3d');setCameraMode(next==='3d'?'tcg':'flat');}}><option value="3d">3D Seated View</option><option value="overhead">Overhead</option></select></label>
                  <label>Camera Zoom Speed — {tableControlPrefs.cameraZoomSpeed??25}%<input aria-label="Camera zoom speed" type="range" min={5} max={100} step={5} value={tableControlPrefs.cameraZoomSpeed??25} onChange={e=>setTableControlPrefs(p=>({...p,cameraZoomSpeed:Number(e.target.value)}))}/></label>
-              <label>Hold-zoom secondary image transparency — {tableControlPrefs.secondaryZoomTransparency??50}%<input aria-label="Hold-zoom secondary image transparency" type="range" min={0} max={100} value={tableControlPrefs.secondaryZoomTransparency??50} onChange={e=>setTableControlPrefs(p=>({...p,secondaryZoomTransparency:Number(e.target.value)}))}/></label>
+              <label>Hold-zoom secondary image transparency — {tableControlPrefs.secondaryZoomTransparency??75}%<input aria-label="Hold-zoom secondary image transparency" type="range" min={0} max={100} value={tableControlPrefs.secondaryZoomTransparency??75} onChange={e=>setTableControlPrefs(p=>({...p,secondaryZoomTransparency:Number(e.target.value)}))}/></label>
               <label>Control Transparency — {tableControlPrefs.controlTransparency}%<input type="range" min={0} max={95} value={tableControlPrefs.controlTransparency} onChange={e=>setTableControlPrefs(p=>({...p,controlTransparency:Number(e.target.value)}))}/></label>
 
                 {tableControlPrefs.controlMode==='radial'&&<>
@@ -1514,6 +1533,8 @@ export default function App(){
                 <label>Turn order<select aria-label="Turn order" disabled={isConnected&&!roomOwner} value={game.turnOrbDirection??'clockwise'} onChange={e=>takeAction('PLAYER_SCORE',{seat,action:'turn-direction',direction:e.target.value})}><option value="clockwise">Clockwise</option><option value="counterclockwise">Counter-Clockwise</option><option value="random">Random</option><option value="choice">Players’ Choice</option></select></label>
                 <label>Active turn glow color<input aria-label="Turn glow color" type="color" value={turnColors.first} onChange={e=>{const next={...turnColors,first:e.target.value};writeTurnOrbColors(next);setTurnColors(next);}}/></label>
                 <label>Waiting turn blink color<input aria-label="Waiting turn blink color" type="color" value={turnColors.second} onChange={e=>{const next={...turnColors,second:e.target.value};writeTurnOrbColors(next);setTurnColors(next);}}/></label>
+                <label>Inactive turn color<input aria-label="Inactive turn color" type="color" value={turnColors.inactive} onChange={e=>{const next={...turnColors,inactive:e.target.value};writeTurnOrbColors(next);setTurnColors(next);}}/></label>
+                <label>Pulse active turn<input aria-label="Pulse active turn" type="checkbox" checked={turnColors.pulse} onChange={e=>{const next={...turnColors,pulse:e.target.checked};writeTurnOrbColors(next);setTurnColors(next);}}/></label>
               </div>
               <div className="reader-block settings-field-grid"><h3>Player</h3><label>Display name<input value={playerName} maxLength={32} onChange={e=>setPlayerName(e.target.value)}/></label><label>My seat<select value={seat} onChange={e=>setSeat(Number(e.target.value))}>{Array.from({length:12},(_,i)=><option key={i} value={i}>Player {String(i+1).padStart(2,'0')}</option>)}</select></label></div>
               <div className="reader-block">

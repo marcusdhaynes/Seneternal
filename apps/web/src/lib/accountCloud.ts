@@ -45,6 +45,20 @@ export function rememberDeckDeletions(before:{id:string}[],after:{id:string}[]){
  for(const d of after)deleted.delete(recordKey('deck',d.id));
  writeJSON(DELETIONS,[...deleted]);
 }
+/** Explicitly confirmed deletion of only the account's own save reference.
+ * Room removal never invokes a server-side room delete. */
+export function forgetOwnSave(key:string){
+ if(!/^(game|room)\//.test(key))throw Error('Not an active game record');
+ const kind=key.split('/')[0] as 'game'|'room';
+ const records=list(readJSON<unknown>(COLLECTIONS[kind],[]));
+ const matches=(value:Record<string,unknown>)=>kind==='game'?typeof value.id==='string'&&recordKey('game',value.id)===key:typeof value.room==='string'&&typeof value.endpoint==='string'&&roomKey({room:value.room,endpoint:value.endpoint})===key;
+ writeJSON(COLLECTIONS[kind],records.filter(value=>!matches(value)));
+ if(kind==='game')for(const name of ['seneternal.last-play-session.v1','seneternal.rewind-play-session.v1']){
+  const value=readJSON<unknown>(name,null);if(isRecord(value)&&matches(value))try{store.removeItem(name);}catch{}
+ }
+ const resume=cloudResume();if(resume&&resume.kind+'/'+resume.id===key)setCloudResume(null);
+ const deleted=new Set(readJSON<string[]>(DELETIONS,[]));deleted.add(key);writeJSON(DELETIONS,[...deleted]);
+}
 export function setCloudResume(value:CloudResume|null){writeJSON(resumeKey,value);}
 export function cloudResume():CloudResume|null{return readJSON(resumeKey,null);}
 function canonical(value:unknown):unknown{
@@ -84,10 +98,12 @@ export function mergeCloudCache(updates:CloudRecords){
  }
  const last=readJSON<unknown>('seneternal.last-play-session.v1',null);
  if(isSavedGame(last)&&updates.has(recordKey('game',last.id))){const value=updates.get(recordKey('game',last.id));if(isSavedGame(value))writeJSON('seneternal.last-play-session.v1',value);}
+
  for(const [key,value] of updates){
   if(key==='resume'){writeJSON(resumeKey,value);continue;}
   if(key.startsWith('pref/')){const name=decodeURIComponent(key.slice(5));try{if(value===null)store.removeItem(name);else if(typeof value==='string')store.setItem(name,value);}catch{}}
  }
+ for(const [key,value] of updates)if(value===null&&/^(game|room)\//.test(key))forgetOwnSave(key);
  if([...updates.keys()].some(k=>k.startsWith('deck/'))&&typeof window!=='undefined')window.dispatchEvent(new Event('seneternal:cloud-decks'));
  return current;
 }
@@ -139,7 +155,7 @@ export class AccountCloud {
     if(!has&&row?.deleted&&base?.revision===row.revision)return;
     const decision=reconcileRecord(localHash,row?.revision,base);
     if(decision==='skip')return;
-    if(decision==='push'){
+    if(decision==='push'||(decision==='compare'&&has&&value===null&&row&&!row.deleted&&(!base||base.hash!==localHash)&&/^(game|room)\//.test(key))){
      if(value===undefined||(!row&&value===null))return;
      const out=await this.request<{ok?:boolean;conflict?:boolean;revision:string}>({action:'write',key,value,revision:row?.revision??'0'});
      if(out.conflict){this.queued=true;return;}

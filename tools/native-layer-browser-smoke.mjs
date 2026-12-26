@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
 import {chromium} from 'playwright';
-import {createGame,tcgMatCells} from '../packages/core/src/index.ts';
+import {createGame,tcgMatCells,tcgMatWorld,BOARD_CENTER,viewerTableRotation} from '../packages/core/src/index.ts';
 const port=5291,base='http://127.0.0.1:'+port;
 const vite=spawn(process.execPath,['../../node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',String(port),'--strictPort'],{cwd:'apps/web',stdio:'inherit'});
 let browser,page;
@@ -24,6 +24,10 @@ try{
  for(let i=0;i<20;i++)g.objects.push(card('accessory-pile-'+i,c,1,60+i,i?'accessory-pile-'+(i-1):undefined));
  g.objects.push({id:'carried-coin',kind:'token',name:'Carried coin',tokenCoin:true,tokenSign:1,value:10,color:'#28c4bb',x:c.x-30,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:100,matSeat:0},
  {id:'carried-die',kind:'die',name:'D06',description:'Placed die',throwDice:true,throwRolls:[1],throwTotal:1,throwQuantity:1,throwExpiresAt:Date.now()+600000,sides:6,value:1,color:'#b9c6b9',x:c.x+15,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:101,matSeat:0});
+ // Unrelated, oversized independent-origin card under the local score
+ // globe, plus another unoccluded card for the masking regression.
+ g.playerScores={0:{value:17,unit:1,x:-200,y:0,overheadX:-200,overheadY:0}};
+ g.objects.push(card('score-overlap',tcgMatWorld(-200,0,0),2.8,110));
  await page.addInitScript(g=>{localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'native-layer-check',title:'Native layer check',updated:Date.now(),initial:g,game:g,history:[],seat:0}));localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));},g);
  await page.goto(base);
  // At software DPR the first canvas layout can keep changing during
@@ -77,6 +81,26 @@ try{
  console.log('PASS coin artwork overlap actual rendered pixels',pixelDifference);
 
 
+ // The globe has a physical shader silhouette, but external CORS card
+ // artwork lives on the upper HTML layer. Verify the actual exposed globe
+ // pixels against the old masked-by-card behavior in this real browser.
+ await page.waitForFunction(()=>{const n=document.querySelector('img[data-game-card-id="score-overlap"]');return n?.naturalWidth>0&&n.dataset.nativeArt!=='true'&&n.style.maskImage.includes('data:image/svg+xml')},null,{timeout:60000,polling:200});
+ const scoreProbe=await page.evaluate(async()=>{
+  const {scoreOcclusionFrame}=await import('/src/lib/scoreCardOcclusion.ts');
+  const host=document.querySelector('.pixi-host'),card=document.querySelector('img[data-game-card-id="score-overlap"]'),r=card.getBoundingClientRect(),hr=host.getBoundingClientRect();
+  for(const p of scoreOcclusionFrame(host)?.polygons??[]){if(p.points.length!==48)continue;
+   const b=p.bounds,center={x:hr.left+(b.left+b.right)/2,y:hr.top+(b.top+b.bottom)/2},radius=(b.right-b.left)/2;
+   const x=Math.ceil(Math.max(center.x-radius*.6,r.left,0)),y=Math.ceil(Math.max(center.y-radius*.6,r.top,0)),right=Math.floor(Math.min(center.x+radius*.6,r.right,innerWidth)),bottom=Math.floor(Math.min(center.y+radius*.6,r.bottom,innerHeight));
+   if(right-x>3&&bottom-y>3)return {x,y,width:right-x,height:bottom-y};
+  }return null;
+ });
+ assert.ok(scoreProbe,'Score globe must overlap the independent artwork at real on-screen pixels');
+ const exposedScore=(await page.screenshot({clip:scoreProbe,animations:'disabled'})).toString('base64');
+ const suppressScoreMask=await page.addStyleTag({content:'img[data-game-card-id="score-overlap"]{mask-image:none!important}'});
+ let coveredScore;try{coveredScore=(await page.screenshot({clip:scoreProbe,animations:'disabled'})).toString('base64');}finally{await suppressScoreMask.evaluate(el=>el.remove());}
+ const scoreDifference=await page.evaluate(async({exposedScore,coveredScore})=>{const decode=async data=>{const n=new Image();n.src='data:image/png;base64,'+data;await n.decode();const c=document.createElement('canvas');c.width=n.width;c.height=n.height;const x=c.getContext('2d');x.drawImage(n,0,0);return x.getImageData(0,0,n.width,n.height).data;};const [a,b]=await Promise.all([decode(exposedScore),decode(coveredScore)]);let changed=0;for(let i=0;i<a.length;i+=4){if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>45)changed++;}return {changed,pixels:a.length/4};},{exposedScore,coveredScore});
+ assert.ok(scoreDifference.changed>=Math.max(4,scoreDifference.pixels*.05),'Foreground globe must reveal actual pixels over HTML card art: '+JSON.stringify(scoreDifference));
+ console.log('PASS native score globe over independent-origin card actual pixels',scoreDifference);
  if(process.env.SENETERNAL_LAYER_SCREENSHOT)await page.screenshot({path:process.env.SENETERNAL_LAYER_SCREENSHOT});
  // A new overhead-only game isolates real pointer pickup from the free
  // camera's teardown/settling frame. Keep the native/CORS checks above
@@ -130,20 +154,77 @@ try{
  assert.ok(Math.abs(main.x-carry.x)>1||Math.abs(main.y-carry.y)>1);
  assert.ok(Math.abs(mini.x-main.x-10)<.01&&Math.abs(mini.y-main.y-10)<.01,'Committed carrier offset preserved');
  console.log('PASS actual pointer drag carries mini-card before release and after authoritative persistence');
- // Exercise the actual remote packet receiver with a synthetic packet.
- // This deliberately tests rendering, not the deployed network transport.
+ // Persisting storage can precede the React/Pixi scene rebuild. The actual
+ // receiver subscribes in that scene effect; wait for the exact committed
+ // scene and stable artwork before starting a new synthetic peer gesture.
+ const authoritative={seq:state.seq,center:BOARD_CENTER,rotation:viewerTableRotation(0),positions:[main,mini].map(({id,x,y})=>({id,x,y}))};
+ // Compare actual artwork to the exact committed world coordinates under
+ // the camera's real board rotation and translated/scale projection.
+ // Stable but still optimistic DOM geometry is not proof of commitment.
+ const expectedPair=async()=>page.evaluate(({center,rotation,positions})=>{
+  const h=document.querySelector('.pixi-host'),canvas=h?.querySelector('canvas:not(.seneternal-static-dice-3d)'),r=canvas?.getBoundingClientRect();
+  if(!h?.dataset.cameraTransform||!r)return null;
+  const [tx,ty,sx,sy]=h.dataset.cameraTransform.split(',').map(Number),cos=Math.cos(rotation),sin=Math.sin(rotation),px=r.width/h.clientWidth,py=r.height/h.clientHeight;
+  const projected=positions.map(({x,y})=>({x:r.left+(tx+sx*(center+(x-center)*cos-(y-center)*sin))*px,y:r.top+(ty+sy*(center+(x-center)*sin+(y-center)*cos))*py}));
+  return {a:projected[0],b:projected[1]};
+ },authoritative);
+ await page.waitForFunction(({seq,center,rotation,positions})=>{
+  const h=document.querySelector('.pixi-host'),canvas=h?.querySelector('canvas:not(.seneternal-static-dice-3d)'),r=canvas?.getBoundingClientRect();
+  if(h?.dataset.sceneReady!==String(seq)||h.dataset.draggingCardId||!r||!h.dataset.cameraTransform)return false;
+  const [tx,ty,sx,sy]=h.dataset.cameraTransform.split(',').map(Number),cos=Math.cos(rotation),sin=Math.sin(rotation),px=r.width/h.clientWidth,py=r.height/h.clientHeight;
+  return positions.every(({id,x,y})=>{
+   const a=document.querySelector('img[data-game-card-id="'+id+'"]')?.getBoundingClientRect();
+   const expectedX=r.left+(tx+sx*(center+(x-center)*cos-(y-center)*sin))*px,expectedY=r.top+(ty+sy*(center+(x-center)*sin+(y-center)*cos))*py;
+   return a&&a.width>=(id==='carry-base'?45:20)&&Math.hypot(a.x+a.width/2-expectedX,a.y+a.height/2-expectedY)<2;
+  });
+ },authoritative,{timeout:60000,polling:200});
+ const expected=await expectedPair();assert.ok(expected);
+ console.log('Authoritative carry model and projected centers',JSON.stringify({authoritative,expected}));
  const settled=await pair();assert.ok(settled);
- await page.evaluate(async({room,x,y})=>{const {MOTION_EVENT}=await import('/src/lib/liveMotion.ts');window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room,motions:[{actor:'synthetic-peer',id:'carry-preview',seq:1,kind:'drag',items:[{id:'carry-base',x,y}]}]}}));},{room:state.roomId,x:main.x+80,y:main.y});
- await page.waitForFunction(x=>{const r=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect();return r&&Math.abs(r.x+r.width/2-x)>10;},settled.a.x,{timeout:15000,polling:100});
- const remote=await pair();assert.ok(remote);
- assert.ok(Math.abs((remote.b.x-remote.a.x)-(settled.b.x-settled.a.x))<2&&Math.abs((remote.b.y-remote.a.y)-(settled.b.y-settled.a.y))<2,'Remote preview preserves mini-card offset');
- console.log('PASS actual browser remote motion receiver renders inherited mini-card preview (synthetic peer packet)');
+ assert.ok(Math.hypot(settled.a.x-expected.a.x,settled.a.y-expected.a.y)<2&&Math.hypot(settled.b.x-expected.b.x,settled.b.y-expected.b.y)<2,'Local artwork must match the committed world coordinates before peer gesture');
+ // A normal held remote drag emits repeated, increasing-sequence previews,
+ // not an isolated packet which can expire during one software-GPU frame.
+ // Observe both real artwork rectangles in the same frame while the
+ // gesture remains active, then dispatch a real stop and verify recovery.
+ const remote=await page.evaluate(async({room,x,y,settled})=>{
+  const {MOTION_EVENT}=await import('/src/lib/liveMotion.ts');
+  let seq=0,frames=0;
+  const send=(kind='drag')=>window.dispatchEvent(new CustomEvent(MOTION_EVENT,{detail:{room,motions:[{actor:'synthetic-peer',id:'carry-preview',seq:++seq,kind,...(kind==='drag'?{items:[{id:'carry-base',x,y}]}:{})}]}}));
+  const read=()=>{const a=document.querySelector('img[data-game-card-id="carry-base"]')?.getBoundingClientRect(),b=document.querySelector('img[data-game-card-id="carry-mini"]')?.getBoundingClientRect();return a&&b?{a:{x:a.x+a.width/2,y:a.y+a.height/2},b:{x:b.x+b.width/2,y:b.y+b.height/2}}:null;};
+  send();
+  const heartbeat=setInterval(()=>send(),150);
+  try{
+   const deadline=performance.now()+45000;
+   while(performance.now()<deadline){
+    await new Promise(resolve=>requestAnimationFrame(resolve));frames++;
+    const actual=read();
+    if(actual&&Math.abs(actual.a.x-settled.a.x)>10)return {...actual,frames,seq};
+   }
+   return {failure:'No actual artwork movement during held remote gesture',frames,seq,actual:read()};
+  }finally{
+   clearInterval(heartbeat);send('stop');
+   // The stop handler must restore from authoritative state immediately,
+   // regardless of software-renderer ticker stalls. Record geometry at
+   // the actual stop dispatch as well as later visible frame recovery.
+   window.__carryStopEvidence={restored:read(),settled,camera:document.querySelector('.pixi-host')?.dataset.cameraTransform};
+  }
+ },{room:state.roomId,x:main.x+80,y:main.y,settled});
+ assert.ok(!remote.failure,JSON.stringify(remote));
+ assert.ok(Math.abs((remote.b.x-remote.a.x)-(settled.b.x-settled.a.x))<2&&Math.abs((remote.b.y-remote.a.y)-(settled.b.y-settled.a.y))<2,'Remote preview preserves mini-card offset: '+JSON.stringify({settled,remote}));
+ const stopEvidence=await page.evaluate(()=>window.__carryStopEvidence);
+ console.log('Remote carry stop evidence',JSON.stringify(stopEvidence));
+ await page.waitForFunction(({a,b})=>{
+  const p=id=>{const r=document.querySelector('img[data-game-card-id="'+id+'"]')?.getBoundingClientRect();return r?{x:r.x+r.width/2,y:r.y+r.height/2}:null;};
+  const main=p('carry-base'),mini=p('carry-mini');
+  return main&&mini&&Math.hypot(main.x-a.x,main.y-a.y)<2&&Math.hypot(mini.x-b.x,mini.y-b.y)<2;
+ },expected,{timeout:30000,polling:100});
+ console.log('PASS actual browser remote motion receiver renders inherited mini-card preview and exact stop recovery',JSON.stringify({frames:remote.frames,packets:remote.seq}));
 
 }catch(error){
  if(page){
   const diagnostics=await page.evaluate(()=>{
    const host=document.querySelector('.pixi-host'),button=document.querySelector('button[aria-label^="Camera:"]'),r=button?.getBoundingClientRect();
-   return {ready:document.readyState,host:host?{...host.dataset}:null,camera:button?{label:button.getAttribute('aria-label'),disabled:button.disabled,rect:r.toJSON(),hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML.slice(0,450)}:null,images:[...document.querySelectorAll('img[data-game-card-id]')].map(n=>({id:n.dataset.gameCardId,complete:n.complete,width:n.naturalWidth,native:n.dataset.nativeArt,height:n.dataset.nativeHeight})),body:document.body.innerText.slice(0,1000)};
+   return {carryStopEvidence:window.__carryStopEvidence,ready:document.readyState,host:host?{...host.dataset}:null,camera:button?{label:button.getAttribute('aria-label'),disabled:button.disabled,rect:r.toJSON(),hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.outerHTML.slice(0,450)}:null,images:[...document.querySelectorAll('img[data-game-card-id]')].map(n=>({id:n.dataset.gameCardId,complete:n.complete,width:n.naturalWidth,native:n.dataset.nativeArt,height:n.dataset.nativeHeight})),body:document.body.innerText.slice(0,1000)};
   }).catch(e=>({diagnostic:String(e)}));
   console.error('Native layer browser diagnostics',JSON.stringify(diagnostics));
   await page.screenshot({path:process.env.SENETERNAL_LAYER_FAILURE_SCREENSHOT||'/tmp/seneternal-layer-failure.png',timeout:15000}).catch(()=>{});

@@ -1,16 +1,17 @@
 import * as THREE from 'three';
 import type {Application} from 'pixi.js';
 import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
+import {clearScoreOcclusionFrame,setScoreOcclusionFrame,polygonBounds,polygonHull,type ScorePolygon} from './scoreCardOcclusion';
 
 export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number;turn?:'idle'|'active'|'pending'};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
-const TURN_COLOR_KEY='seneternal.turn-orb-colors.v2';
-const defaults={first:'#ffd05b',second:'#ffffff'};
+const TURN_COLOR_KEY='seneternal.turn-orb-colors.v3';
+const defaults={first:'#34ce53',second:'#ffd05b',inactive:'#e83030',pulse:false};
 const validColor=(value:unknown):value is string=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 let colors={...defaults};
-try{const stored=JSON.parse(localStorage.getItem(TURN_COLOR_KEY)||'null');if(validColor(stored?.first)&&validColor(stored?.second))colors=stored;}catch{}
+try{const stored=JSON.parse(localStorage.getItem(TURN_COLOR_KEY)||'null');if(validColor(stored?.first)&&validColor(stored?.second)&&validColor(stored?.inactive))colors={first:stored.first,second:stored.second,inactive:stored.inactive,pulse:stored.pulse===true};}catch{}
 export function readTurnOrbColors(){return {...colors};}
-export function writeTurnOrbColors(value:typeof defaults){if(!validColor(value.first)||!validColor(value.second))return;colors={...value};try{localStorage.setItem(TURN_COLOR_KEY,JSON.stringify(colors));}catch{}}
+export function writeTurnOrbColors(value:typeof defaults){if(!validColor(value.first)||!validColor(value.second)||!validColor(value.inactive))return;colors={...value,pulse:value.pulse===true};try{localStorage.setItem(TURN_COLOR_KEY,JSON.stringify(colors));}catch{}}
 const sources=new WeakMap<HTMLElement,Source>();
 type ScoreControlQuad={x:number;y:number}[];
 type ScoreControlFrame=Record<string,ScoreControlQuad>;
@@ -54,7 +55,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
  // the center depth so its pixel silhouette remains a true circle.
  const glass=new THREE.ShaderMaterial({
   transparent:true,depthWrite:false,depthTest:false,side:THREE.FrontSide,
-  uniforms:{scoreMap:{value:null},viewportAspect:{value:1},turnGlow:{value:0},turnTint:{value:new THREE.Color(defaults.first)}},
+  uniforms:{scoreMap:{value:null},viewportAspect:{value:1},turnGlow:{value:0},turnDim:{value:1},turnTint:{value:new THREE.Color(defaults.first)}},
   vertexShader:`
    uniform float viewportAspect;
    varying vec3 glassNormal;
@@ -70,6 +71,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   fragmentShader:`
    uniform sampler2D scoreMap;
    uniform float turnGlow;
+   uniform float turnDim;
    uniform vec3 turnTint;
    varying vec3 glassNormal;
    void main(){
@@ -96,7 +98,7 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
     color+=turnGlow*turnTint*.20*(1.0-lettering);
     color=mix(color,vec3(.89,1.0,.94),clamp(key*.38+fill*.19+glint*.30,0.0,.78));
     float alpha=clamp(.68+.22*rim+.10*key+lettering*.26,0.0,.99);
-    gl_FragColor=vec4(color,alpha);
+    gl_FragColor=vec4(color*mix(turnDim,1.0,lettering),alpha);
    }`
  });
  type PlateLabel={canvas:HTMLCanvasElement;map:THREE.CanvasTexture;material:THREE.MeshBasicMaterial};
@@ -125,6 +127,15 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const material=glass.clone();material.uniforms.scoreMap.value=map;
   const shell=new THREE.Mesh(sphere,material);shell.position.z=SCORE_ORB_RADIUS;
   shell.name='Spherical glass with internal score';shell.renderOrder=100; shell.frustumCulled=false;orb.add(shell);
+  // A score counter is an intentional foreground tabletop control.
+  // Native card textures must not paint over the plinth or brass buttons.
+  // Preserve each material's original lighting and shape.
+  for(const child of root.children)if(child instanceof THREE.Mesh){
+   (child.material as THREE.Material).transparent=true;
+   (child.material as THREE.Material).depthTest=false;
+   (child.material as THREE.Material).depthWrite=false;
+   child.renderOrder=100000;
+  }
   group.add(root);
   const record:RecordEntry={root,orb,shell,canvas,map,value:null,labels,unit:null};records.set(seat,record);return record;
  };
@@ -161,11 +172,11 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   let blinking=false,pulsing=false;
   for(const a of entries){if(!Number.isFinite(a.x+a.y+a.scale+a.angle)||a.scale<=0)continue;active.add(a.seat);
    const r=records.get(a.seat)??make(a.seat);paint(r,a.value);
-   const glow=a.turn==='active'||a.turn==='pending';
    if(a.turn==='pending')blinking=true;
-   if(a.turn==='active')pulsing=true;
-   r.shell.material.uniforms.turnGlow.value=a.turn==='active'?.8+.2*Math.sin(tick*Math.PI/16):a.turn==='pending'?(blink?1:0):0;
-   r.shell.material.uniforms.turnTint.value.set(a.turn==='pending'?colors.second:colors.first);
+   if(a.turn==='active'&&colors.pulse)pulsing=true;
+   r.shell.material.uniforms.turnGlow.value=a.turn==='active'&&colors.pulse?.8+.2*Math.sin(tick*Math.PI/16):1;
+   r.shell.material.uniforms.turnTint.value.set(a.turn==='active'?colors.first:a.turn==='pending'?colors.second:colors.inactive);
+   r.shell.material.uniforms.turnDim.value=a.turn==='pending'&&!blink?.32:1;
    paintLabels(r,a.unit??1);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
   for(const seat of records.keys())if(!active.has(seat))remove(seat);
   host.dataset.scoreOrbCount=String(records.size);
@@ -195,12 +206,47 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   }
   // Scores are intentionally legible over distant table assets. Sort the
   // complete globes back-to-front rather than grouping shells and numbers.
-  ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{record.shell.renderOrder=100+i;});
+  ranked.sort((a,b)=>b.depth-a.depth).forEach(({record},i)=>{
+   for(let j=0;j<record.root.children.length;j++){const child=record.root.children[j];if(child instanceof THREE.Mesh)child.renderOrder=100000+i*32+j;}
+   record.shell.renderOrder=150000+i;
+  });
  };
  // Project actual physical plate corners from the SAME scene and
  // camera that just rendered. DOM hit targets no longer estimate a second
  // independently timed transform or switch between unrelated faces.
+ let publishedGeometry='',publishedMask=false;
  const publishControls=(camera:THREE.Camera,w:number,h:number)=>{
+  const maskNeeded=host.dataset.scoreMaskNeeded==='true';
+  const geometryKey=[w,h,...camera.matrixWorldInverse.elements,...camera.projectionMatrix.elements,...[...records.values()].flatMap(r=>[r.root.visible,...r.root.position.toArray(),...r.root.rotation.toArray(),r.root.scale.x,r.orb.scale.x])].join(',');
+  if(geometryKey===publishedGeometry&&publishedMask===maskNeeded)return;
+  publishedGeometry=geometryKey;publishedMask=maskNeeded;
+  if(maskNeeded){
+   const polygons:ScorePolygon[]=[];
+   for(const r of records.values()){if(!r.root.visible)continue;
+    r.root.updateMatrixWorld(true);
+    const center=r.shell.getWorldPosition(new THREE.Vector3()),view=center.clone().applyMatrix4(camera.matrixWorldInverse),screen=center.clone().project(camera);
+    const radius=Math.abs(camera.projectionMatrix.elements[5])*h/2*SCORE_ORB_RADIUS*r.root.scale.z*r.orb.scale.z/(camera instanceof THREE.OrthographicCamera?1:Math.max(1,-view.z));
+    if(Number.isFinite(radius)&&radius>0){
+     const x=(screen.x+1)*w/2,y=(1-screen.y)*h/2,points=Array.from({length:48},(_,i)=>({x:x+radius*Math.cos(i*Math.PI/24),y:y+radius*Math.sin(i*Math.PI/24)}));
+     polygons.push({points,bounds:polygonBounds(points)});
+    }
+    // Score furniture uses its actual projected mesh boxes. The convex
+    // silhouettes cover the plinth and tabs, rather than masking a full
+    // rectangular region around the score counter.
+    for(const node of r.root.children){if(!(node instanceof THREE.Mesh)||!node.visible)continue;
+     const geometry=node.geometry;if(!geometry.boundingBox)geometry.computeBoundingBox();
+     if(!geometry.boundingBox)continue;
+     const {min,max}=geometry.boundingBox,points:{x:number;y:number}[]=[];
+     for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z]){
+      const p=new THREE.Vector3(x,y,z).applyMatrix4(node.matrixWorld).project(camera);
+      points.push({x:(p.x+1)*w/2,y:(1-p.y)*h/2});
+     }
+     const hull=polygonHull(points);if(hull.length>=3)polygons.push({points:hull,bounds:polygonBounds(hull)});
+    }
+   }
+   setScoreOcclusionFrame(host,polygons);
+  }else clearScoreOcclusionFrame(host);
+
   const frames=new Map<number,ScoreControlFrame>();
   const screen=(r:RecordEntry,x:number,y:number,z:number)=>{const p=r.root.localToWorld(new THREE.Vector3(x,-y,z)).project(camera);return {x:(p.x+1)*w/2,y:(1-p.y)*h/2};};
   for(const [seat,r] of records){if(!r.root.visible)continue;
@@ -212,5 +258,5 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   }
   controlFrames.set(host,frames);host.dispatchEvent(new Event('seneternal-score-control-frame'));
  };
- return {sync,orient,publishControls,destroy:()=>{controlFrames.delete(host);for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
+ return {sync,orient,publishControls,destroy:()=>{controlFrames.delete(host);clearScoreOcclusionFrame(host);for(const s of records.keys())remove(s);group.removeFromParent();for(const g of [woodGeometry,foot,step,collar,ring,sphere,...plateGeometries,...labelGeometries])g.dispose();for(const m of [wood,darkWood,brass,glass,plateMaterial])m.dispose();grainMap.dispose();delete host.dataset.scoreOrbCount;}};
 }
