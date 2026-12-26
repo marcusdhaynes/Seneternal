@@ -41,5 +41,21 @@ try{
  await cmd(prior,prior.seat,revived.state.turnOrb.nonce);
  s=(await call('sync',a)).state;assert.equal(s.turnOrb.phase,'active');assert.equal(s.turnOrb.actor,prior.actor);
  assert.equal(s.playerScores?.[prior.seat]?.value??0,0);
+ await cmd(a,pa.seat,s.turnOrb.nonce,200,'turn-direction','choice');
+ await cmd(prior,prior.seat,s.turnOrb.nonce);
+ s=(await call('sync',a)).state;assert.equal(s.turnOrb.phase,'open');
+ const chosen=players.find(p=>p.actor!==prior.actor);
+ await cmd(chosen,chosen.seat,s.turnOrb.nonce);s=(await call('sync',a)).state;
+ assert.equal(s.turnOrb.actor,chosen.actor);
+ await cmd(a,pa.seat,s.turnOrb.nonce,200,'turn-reset');
+ s=(await call('sync',a)).state;assert.equal(s.turnOrb.phase,'open');
+ const resetNonce=s.turnOrb.nonce;
+ const raceAfterReset=await Promise.all([request('command',a,{command:command(a,pa.seat,resetNonce)}),request('command',b,{command:command(b,pb.seat,resetNonce)})]);
+ assert.deepEqual(raceAfterReset.map(r=>r.status).sort(),[200,400]);
+ s=(await call('sync',a)).state;const winner=players.find(p=>p.actor===s.turnOrb.actor);
+ await cmd(a,pa.seat,s.turnOrb.nonce,200,'turn-direction','random');
+ await cmd(winner,winner.seat,s.turnOrb.nonce);s=(await call('sync',a)).state;
+ assert.equal(s.turnOrb.phase,'pending');assert.notEqual(s.turnOrb.actor,winner.actor);
+ console.log('PASS: managed reset, choice, random, and post-reset race');
  console.log('PASS: managed HTTPS turn orb first race, actor/nonce rejection, clockwise handoff, owner-only reverse, reconnect, acceptance and unchanged scores');
 }finally{await Promise.allSettled([a,b,c].map(p=>call('leave',p)));}

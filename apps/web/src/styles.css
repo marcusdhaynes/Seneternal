@@ -5378,7 +5378,7 @@ body>.reader-backdrop.enlarged-book-backdrop{
 .seneternal-inspection-pair{display:flex;align-items:center;justify-content:center;gap:clamp(12px,5vw,65px);min-width:0}
 .seneternal-inspection-pair.is-rotated{--pair-inspection-unit:calc(min((100vw - 160px - 8px * (var(--peek-count) - 1)) / var(--peek-count) / (var(--inspection-width) + 62), (100dvh - 184px) / var(--inspection-height)) * var(--inspection-fit))}
 .seneternal-inspection-pair.is-rotated .has-live-inspection{--inspection-unit:var(--pair-inspection-unit)}
-.seneternal-upright-inspection{padding:0;border:0;background:none;cursor:pointer;opacity:.5;transition:opacity 180ms ease;flex:none;min-width:0;width:calc(var(--pair-inspection-unit) * 62);height:calc(var(--pair-inspection-unit) * 88)}
+.seneternal-upright-inspection{padding:0;border:0;background:none;cursor:pointer;opacity:var(--upright-opacity,.5);transition:opacity 180ms ease;flex:none;min-width:0;width:calc(var(--pair-inspection-unit) * 62);height:calc(var(--pair-inspection-unit) * 88)}
 .seneternal-group-peek .seneternal-upright-inspection img,.seneternal-group-peek .seneternal-upright-inspection .seneternal-full-card-fallback{width:100%;height:100%;max-height:none;max-width:none;object-fit:contain}
 .seneternal-upright-inspection[aria-pressed=true]{opacity:1}
 @media (hover:hover){.seneternal-upright-inspection:hover{opacity:1}}

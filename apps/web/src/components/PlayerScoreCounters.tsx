@@ -92,14 +92,15 @@ export default function PlayerScoreCounters(props:Props){
   const v=latest.current.state.playerScores?.[s],prior=scoreLocalPosition(v),initial=pending.current?.seat===s?pending.current.point:prior;
   pending.current=null;
   const point=latest.current.unproject(s,{x:e.clientX,y:e.clientY});if(!point)return;
-  const dx=initial.x-point.x,dy=initial.y-point.y,startX=e.clientX,startY=e.clientY;let moved=false;
+  const dx=initial.x-point.x,dy=initial.y-point.y,startX=e.clientX,startY=e.clientY;let moved=false,held=false;
+  let holdTimer:ReturnType<typeof setTimeout>|undefined;
   const wallGesture={};let docked=false;
   drag.current={seat:s,point:initial};try{handle.setPointerCapture(id);}catch{}
   const move=(event:globalThis.PointerEvent)=>{
-   if(event.pointerId!==id)return;event.preventDefault();event.stopPropagation();
+   if(event.pointerId!==id||held)return;event.preventDefault();event.stopPropagation();
    const p=latest.current.unproject(s,{x:event.clientX,y:event.clientY});if(!p)return;
    if(!moved&&Math.hypot(event.clientX-startX,event.clientY-startY)<4)return;
-   moved=true;suppressReset.current=true;
+   moved=true;clearTimeout(holdTimer);suppressReset.current=true;
    const desired={x:p.x+dx,y:p.y+dy},from=drag.current?.point??initial;
    const near=isScoreHomeDrop(desired,SCORE_ANCHOR,q=>latest.current.project(s,{...q,z:89}),docked);
    const snapped=near?latest.current.resolveMove(s,from,SCORE_ANCHOR):null;
@@ -108,6 +109,7 @@ export default function PlayerScoreCounters(props:Props){
    drag.current={seat:s,point:next};latest.current.onPreview({seat:s,...next});
   };
   const cleanup=()=>{
+   clearTimeout(holdTimer);
    window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',end,true);window.removeEventListener('blur',cancel);
    cleanupDrag.current=null;drag.current=null;
    try{if(handle.hasPointerCapture(id))handle.releasePointerCapture(id);}catch{}
@@ -125,12 +127,13 @@ export default function PlayerScoreCounters(props:Props){
     latest.current.onAction({seat:s,action:'move',...point});
    }else{
     latest.current.onPreview(null);
-    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}else if(canTurn)latest.current.onAction({seat:s,action:'turn',nonce});
+    if(handle.dataset.scoreTab==='reset'){reset();suppressReset.current=true;}else if(!held&&canTurn)latest.current.onAction({seat:s,action:'turn',nonce});
    }
   };
   // A projected control may temporarily be hidden/repainted during drag.
   // Window capture owns the entire gesture even if DOM capture is lost.
   cleanupDrag.current=cancel;
+  if(handle.dataset.scoreTab!=='reset')holdTimer=setTimeout(()=>{if(!moved){held=true;latest.current.onAction({seat:s,action:'turn-reset',nonce});}},650);
   window.addEventListener('pointermove',move,{capture:true,passive:false});window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',end,true);window.addEventListener('blur',cancel);
  };
  const commitUnit=()=>{if(cancelled.current){cancelled.current=false;setEditing(false);return;}const unit=Number(draft);if(Number.isSafeInteger(unit)&&unit>=0&&unit<=999999&&unit!==(own?.unit??1))props.onAction({seat:props.seat,action:'unit',unit});setEditing(false);};
@@ -139,7 +142,7 @@ export default function PlayerScoreCounters(props:Props){
   {[props.seat].map(s=>{
    const local=s===props.seat,editable=local&&!props.readonly;if(!editable)return null;
    return <div key={s} ref={n=>{if(n)refs.current.set(s,n);else refs.current.delete(s);}} data-score-seat={s} data-turn-orb-state={turnOrbStatus(props.state,s)} className={'seneternal-player-score'+(local?' is-local':'')} onPointerDown={e=>e.stopPropagation()}>
-    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Click to claim or finish turn · drag to move" onPointerDown={start} onClick={e=>{if(e.detail===0&&turnOrbCanClick(props.state,s))props.onAction({seat:s,action:'turn',nonce:props.state.turnOrb?.nonce??null});}}/>
+    <button type="button" className="seneternal-score-body-drag" aria-label="Move score counter" title="Click to claim or finish turn · hold to reset turn · drag to move" onPointerDown={start} onClick={e=>{if(e.detail===0&&turnOrbCanClick(props.state,s))props.onAction({seat:s,action:'turn',nonce:props.state.turnOrb?.nonce??null});}}/>
     {editable&&<div className="seneternal-score-buttons">
      <button type="button" data-score-tab="minus" title="Decrease score" aria-label="Decrease player score" onClick={()=>props.onAction({seat:s,action:'adjust',direction:-1})}>−</button>
      <input data-score-tab="unit" aria-label="Score adjustment unit" title="Type the amount to add or subtract" type="text" inputMode="numeric" maxLength={6} value={editing?draft:(own?.unit??1)?String(own?.unit??1):''} onFocus={e=>{cancelled.current=false;setDraft((own?.unit??1)?String(own?.unit??1):'');setEditing(true);e.currentTarget.select();}} onChange={e=>setDraft(e.target.value.replace(/[^0-9]/g,''))} onBlur={commitUnit} onKeyDown={e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();e.currentTarget.blur();}if(e.key==='Escape'){e.preventDefault();cancelled.current=true;e.currentTarget.blur();}}}/>

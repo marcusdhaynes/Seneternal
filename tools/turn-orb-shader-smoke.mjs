@@ -15,6 +15,6 @@ try{
  browser=await chromium.launch({executablePath:process.env.SENETERNAL_CHROMIUM||undefined,headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
  const page=await browser.newPage();page.on('pageerror',e=>console.error(e));await page.goto(url+'/'+name+'.html');await page.waitForFunction(()=>!!window.proof,null,{timeout:60000});
  const r=await page.evaluate(()=>window.proof());console.log(r);
- assert.notDeepEqual(r.idle,r.active);assert.ok(r.active[1]>r.idle[1]);assert.notDeepEqual(r.a,r.b);assert.ok(r.custom[2]>r.custom[0]);
+ assert.notDeepEqual(r.idle,r.active);assert.ok(r.active[0]>r.idle[0]);assert.ok(r.active[0]>r.active[2]);assert.notDeepEqual(r.a,r.b);const white=r.a[0]>r.b[0]?r.a:r.b;assert.ok(white[0]>r.idle[0]&&white[2]>r.idle[2]);assert.ok(r.custom[2]>r.custom[0]);
  console.log('PASS: actual WebGL shader glow, blink, custom color pixels');
 }finally{await browser?.close();vite?.kill('SIGTERM');await Promise.allSettled([rm(html),rm(js)]);}

@@ -3421,7 +3421,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         const {x,y}=preview??scoreLocalPosition(score);
         const p=tcgMatWorld(x,y,s),q=tcgMatWorld(x+1,y,s);
         const a=parent.toGlobal(new Point(p.x,p.y)),b=parent.toGlobal(new Point(q.x,q.y));
-        return {seat:s,turn:turnOrbStatus(currentState.current,s),value:score?.value??0,unit:score?.unit??1,x:a.x,y:a.y,scale:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
+        return {seat:s,turn:!currentState.current.players.length&&s!==seat?'idle':turnOrbStatus(currentState.current,s),value:score?.value??0,unit:score?.unit??1,x:a.x,y:a.y,scale:Math.hypot(b.x-a.x,b.y-a.y),angle:Math.atan2(b.y-a.y,b.x-a.x)};
       }).filter((v):v is NonNullable<typeof v>=>v!==null);
     }});
     const floorSprite=board.children.find(n=>n.label==='canonical-floor-texture') as TilingSprite|undefined;
@@ -3637,6 +3637,9 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
         return Number(a.kind!=='board')-Number(b.kind!=='board');
       // Descendants render over carriers; otherwise smaller objects always
       // sit above bigger cards, including half-size cards and tokens.
+      const card=(o:TableObject)=>o.kind==='card'||o.kind==='deck';
+      if(card(a)&&card(b)&&Math.abs((a.scale??1)-(b.scale??1))>1e-6)return (b.scale??1)-(a.scale??1);
+      if(card(a)!==card(b))return card(a)?-1:1;
       const da=ancestry(a),db=ancestry(b);
       if(da!==db)return da-db;
       const area=footprint(b)-footprint(a);
@@ -3658,7 +3661,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
     // Physical supports are independent of the object's local scale. Treat
     // co-located, equal-size cards as one pile, ignoring carrier links inside
     // the pile and keeping nested smaller cards/accessories on its surface.
-    const supportBase=nativeObjectSupport(state.objects,id=>{
+    const supportBase=nativeObjectSupport(state.objects.map(o=>({...o,angle:playerSeatRotation(o.matSeat??seat)+o.rotation*Math.PI/180})),id=>{
       const object=byId.get(id);
       return object&&(object.kind==='card'||object.kind==='deck')?
         (object.zone==='DECK'?'deck:'+pileKey(object):stackKey(object)):undefined;
@@ -6596,7 +6599,7 @@ export default function TableCanvas({onDrawerState,onHandLayout,onPlayerScore,su
       if(!items.length)return null;
       const close=()=>{setRevealIds([]);setUprightActive([]);if(remoteReveal)onDismissReveal?.();else{setCardPeek(null);cardPeekRef.current=null;}};
       return <div className="seneternal-full-card-peek seneternal-group-peek" role="dialog" aria-label={remoteReveal?'Cards revealed by '+remoteReveal.name:'Viewing selected cards'} onPointerDown={e=>e.stopPropagation()} onClick={e=>{if(e.target===e.currentTarget)close();}}>
-        <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
+        <div className="seneternal-peek-cards" style={{'--peek-count':items.length,'--upright-opacity':1-(tableControlPrefs.secondaryZoomTransparency??50)/100,'--control-idle':1-tableControlPrefs.controlTransparency/100} as React.CSSProperties}>
           {items.map(item=>{
             const object=!remoteReveal?state.objects.find(o=>o.id===item.id):undefined;
             const frame=item.faceUp&&object?.frameUrls?.length?object.frameUrls[nearestFrameIndex(seat,object.rotation,object.frameUrls.length)]:undefined;

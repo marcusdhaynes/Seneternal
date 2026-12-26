@@ -19,8 +19,8 @@ export interface SharedAppearance {playmat?:PlaymatAppearance;dice?:{all:string;
 export interface PlayerScore {value:number;unit:number;x?:number;y?:number}
 export interface GameState {
   playerScores?:Record<number,PlayerScore>;
-  turnOrb?:{phase:"active"|"pending";seat:number;actor:string;firstSeat:number;nonce:string};
-  turnOrbDirection?:"clockwise"|"counterclockwise";
+  turnOrb?:{phase:"active"|"pending"|"open";seat:number;actor:string;firstSeat:number;nonce:string};
+  turnOrbDirection?:"clockwise"|"counterclockwise"|"random"|"choice";
   drawerClosed?:Record<string,{left:boolean;right:boolean}>;
   lastShuffleIds?:string[];
   version: 1; roomId: string; kind: GameKind; mode: PlayMode;
@@ -1185,26 +1185,31 @@ const isLooseAccessory=(object:TableObject)=>
 /** Seat numbers advance clockwise in the physical tabletop coordinates. */
 export function turnOrbStatus(state:GameState,seat:number):'idle'|'active'|'pending'{
   const orb=state.turnOrb;
-  if(!orb)return 'idle';
-  if(state.players.length&&!state.players.some(p=>p.id===orb.actor&&p.seat===orb.seat&&p.online&&!p.bot))return nextOrbPlayer(state,orb.seat,orb.actor)?.seat===seat?'pending':'idle';
-  if(orb.phase==='active'&&orb.seat===seat&&(!state.players.length||state.players.some(p=>p.id===orb.actor&&p.seat===seat)))return 'active';
-  if(orb.phase==='pending'&&orb.seat===seat&&(!state.players.length||state.players.some(p=>p.id===orb.actor&&p.seat===seat)))return 'pending';
-  return 'idle';
+  const eligible=!state.players.length||state.players.some(p=>p.seat===seat&&p.online&&!p.bot);
+  if(!eligible)return 'idle';
+  if(!orb||orb.phase==='open')return 'pending';
+  if(state.players.length&&!state.players.some(p=>p.id===orb.actor&&p.seat===orb.seat&&p.online&&!p.bot)){
+    if(orb.phase==='active'||state.turnOrbDirection==='choice')return 'pending';
+    const next=nextOrbPlayer(state,orb.seat,orb.actor,orb.nonce);
+    return !next||next.seat===seat?'pending':'idle';
+  }
+  return orb.seat===seat?orb.phase:'idle';
 }
-function nextOrbPlayer(state:GameState,seat:number,actor:string){
+function nextOrbPlayer(state:GameState,seat:number,actor:string,seed:string){
   const eligible=state.players.filter(p=>p.online&&!p.bot);
+  if(state.turnOrbDirection==='random'){
+    const others=eligible.filter(p=>p.id!==actor).sort((a,b)=>a.seat-b.seat);
+    const pool=others.length?others:eligible;
+    let hash=2166136261;
+    for(const char of seed)hash=Math.imul(hash^char.charCodeAt(0),16777619);
+    if(pool.length)return pool[(hash>>>0)%pool.length];
+  }
   const direction=state.turnOrbDirection==='counterclockwise'?-1:1;
   for(let i=1;i<=SEATS;i++){const next=(seat+direction*i+SEATS)%SEATS;const player=eligible.find(p=>p.seat===next);if(player)return player;}
   return state.players.length?undefined:{seat,id:actor};
 }
 export function turnOrbCanClick(state:GameState,seat:number):boolean{
-  const orb=state.turnOrb;
-  if(!orb)return true;
-  // An absent pending participant must not permanently strand the table.
-  if(state.players.length&&!state.players.some(p=>p.seat===orb.seat&&p.id===orb.actor&&p.online&&!p.bot)){
-    return nextOrbPlayer(state,orb.seat,orb.actor)?.seat===seat;
-  }
-  return orb.seat===seat;
+  return turnOrbStatus(state,seat)!=='idle';
 }
 export function validateCommand(state: GameState, command: Command): string | null {
   if (!command || typeof command !== 'object' || !command.payload || typeof command.payload !== 'object' || Array.isArray(command.payload)) return 'Invalid command';
@@ -1228,12 +1233,12 @@ export function validateCommand(state: GameState, command: Command): string | nu
     const p=command.payload,s=Number(p.seat),player=state.players.find(v=>v.id===command.actor);
     if(state.kind!=='tcg'||!Number.isInteger(s)||s<0||s>=SEATS)return 'Invalid score seat';
     if(state.players.length&&player?.seat!==s)return 'Only the seated player can edit their score';
-    if(p.action==='turn'){
+    if(p.action==='turn'||p.action==='turn-reset'){
       if(state.players.length&&(!player?.online||player.bot))return 'Only a connected player can control a turn';
       if(p.nonce!==(state.turnOrb?.nonce??null))return 'Turn has already changed';
-      if(!turnOrbCanClick(state,s))return 'Waiting for the indicated player';
+      if(p.action==='turn'&&!turnOrbCanClick(state,s))return 'Waiting for the indicated player';
     }else if(p.action==='turn-direction'){
-      if(p.direction!=='clockwise'&&p.direction!=='counterclockwise')return 'Invalid turn direction';
+      if(!['clockwise','counterclockwise','random','choice'].includes(String(p.direction)))return 'Invalid turn direction';
     }else if(p.action==='adjust'){if(p.direction!==1&&p.direction!==-1)return 'Invalid score direction';}
     else if(p.action==='unit'){if(typeof p.unit!=='number'||!Number.isSafeInteger(p.unit)||p.unit<0||p.unit>999999)return 'Invalid score unit';}
     else if(p.action==='move'){if(typeof p.x!=='number'||typeof p.y!=='number'||!Number.isFinite(p.x)||!Number.isFinite(p.y)||Math.abs(p.x)>BOARD_W||Math.abs(p.y)>BOARD_W||!(()=>{const at=tcgMatWorld(p.x as number,p.y as number,s);return at.x>=0&&at.x<=BOARD_W&&at.y>=0&&at.y<=BOARD_W;})())return 'Invalid score position';}
@@ -1534,17 +1539,19 @@ export function applyCommand(state: GameState, command: Command): GameState {
     const anchors=new Map((p.items as {id:string;anchor:number}[]).map(item=>[item.id,item.anchor]));
     return {...state,seq:state.seq+1,message:'Hand arranged',objects:state.objects.map(o=>anchors.has(o.id)?{...o,handAnchor:anchors.get(o.id)}:o)};
   }
-  if(command.type==='PLAYER_SCORE'&&p.action==='turn-direction')return {...state,turnOrbDirection:p.direction as 'clockwise'|'counterclockwise',seq:state.seq+1,message:'Turn direction changed'};
+  if(command.type==='PLAYER_SCORE'&&p.action==='turn-direction')return {...state,turnOrbDirection:p.direction as GameState['turnOrbDirection'],seq:state.seq+1,message:'Turn direction changed'};
+  if(command.type==='PLAYER_SCORE'&&p.action==='turn-reset')return {...state,turnOrb:{phase:'open',seat:Number(p.seat),actor:command.actor,firstSeat:-1,nonce:command.id},seq:state.seq+1,message:'Waiting for any player'};
   if(command.type==='PLAYER_SCORE'&&p.action==='turn'){
     const seat=Number(p.seat),orb=state.turnOrb;
     if(orb?.phase==='active'&&orb.seat===seat&&orb.actor===command.actor){
-      const next=nextOrbPlayer(state,seat,command.actor);
-      if(!next)return {...state,turnOrb:undefined,seq:state.seq+1,message:'Waiting for a player'};
+      if(state.turnOrbDirection==='choice')return {...state,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for any player'};
+      const next=nextOrbPlayer(state,seat,command.actor,command.id);
+      if(!next)return {...state,turnOrb:{phase:'open',seat,actor:command.actor,firstSeat:orb.firstSeat,nonce:command.id},seq:state.seq+1,message:'Waiting for a player'};
       return {...state,turnOrb:{phase:'pending',seat:next.seat,actor:next.id,firstSeat:orb.firstSeat,nonce:command.id},
         seq:state.seq+1,message:'Waiting for seat '+(next.seat+1)};
     }
-    const firstSeat=orb?.firstSeat??seat;
-    return {...state,turnSeat:seat,round:state.round+(orb?.phase==='pending'&&seat===firstSeat?1:0),
+    const firstSeat=orb&&orb.firstSeat>=0?orb.firstSeat:seat;
+    return {...state,turnSeat:seat,round:state.round+(orb&&orb.firstSeat>=0&&orb.phase!=='active'&&seat===firstSeat?1:0),
       turnOrb:{phase:'active',seat,actor:command.actor,firstSeat,nonce:command.id},seq:state.seq+1,message:'Seat '+(seat+1)+"'s turn"};
   }
   let objects=state.objects.map(o=>({...o}));

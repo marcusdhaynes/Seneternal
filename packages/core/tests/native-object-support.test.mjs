@@ -25,3 +25,13 @@ test('detached or missing supports return to table surface; corrupted cycles ter
  eq(support(loose)*2,CARD_SURFACE);
  assert.ok(Number.isFinite(support(a)));assert.ok(Number.isFinite(support(b)));
 });
+
+test('unlinked edge overlaps lift smaller cards and accessories but not distant cards',()=>{
+ const full={id:'full',kind:'card',zone:'TABLE',x:0,y:0,scale:1};
+ const half={id:'half',kind:'card',zone:'TABLE',x:40,y:0,scale:.5,angle:Math.PI/6};
+ const coin={id:'coin',kind:'token',zone:'TABLE',x:50,y:0};
+ const die={id:'die',kind:'die',zone:'TABLE',x:20,y:0};
+ const distant={id:'distant',kind:'card',zone:'TABLE',x:200,y:0,scale:.5};
+ const support=nativeObjectSupport([full,half,coin,die,distant],id=>['coin','die'].includes(id)?undefined:id);
+ assert.ok(support(half)*.5>support(full));assert.ok(support(coin)>support(half)*.5);assert.ok(support(die)>support(full));assert.equal(support(distant)*.5,support(full));
+});
