@@ -43,3 +43,23 @@ test('turn-based gameplay waits for the pending player to accept, scores remain 
  assert.equal(s.playerScores[8].value,1);
  s=click(s,'c',8);assert.equal(s.turnSeat,8);
 });
+
+test('open, reset, choice, random and disconnected active admit eligible claimants only',()=>{
+ let s=game();
+ assert.deepEqual([0,3,8,4].map(seat=>turnOrbStatus(s,seat)),['pending','pending','pending','idle']);
+ s=click(s,'a',0);
+ let prior=s.turnOrb.nonce;
+ s=applyCommand(s,{id:'reset-1',type:'PLAYER_SCORE',actor:'b',payload:{seat:3,action:'turn-reset',nonce:prior}});
+ assert.equal(s.turnOrb.phase,'open');assert.equal(turnOrbStatus(s,0),'pending');
+ assert.throws(()=>click(s,'a',0,prior),/already changed/);
+ s=click(s,'c',8);
+ s=applyCommand(s,{id:'choice',type:'PLAYER_SCORE',actor:'a',payload:{seat:0,action:'turn-direction',direction:'choice'}});
+ s=click(s,'c',8);
+ assert.deepEqual([0,3,8].map(seat=>turnOrbStatus(s,seat)),['pending','pending','pending']);
+ s=click(s,'b',3);
+ s=applyCommand(s,{id:'random',type:'PLAYER_SCORE',actor:'a',payload:{seat:0,action:'turn-direction',direction:'random'}});
+ s=click(s,'b',3);assert.notEqual(s.turnOrb.seat,3);assert.ok([0,8].includes(s.turnOrb.seat));
+ s=click(s,s.turnOrb.actor,s.turnOrb.seat);
+ s={...s,players:s.players.map(p=>p.id===s.turnOrb.actor?{...p,online:false}:p)};
+ assert.ok(s.players.filter(p=>p.online).every(p=>turnOrbStatus(s,p.seat)==='pending'));
+});

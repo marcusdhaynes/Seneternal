@@ -4,8 +4,8 @@ import {SCORE_CONTROL_SURFACES} from './ScoreOrbControls';
 
 export type ScoreOrbEntry={seat:number;value:number;unit?:number;x:number;y:number;scale:number;angle:number;turn?:'idle'|'active'|'pending'};
 type Source={app:Application;read:()=>ScoreOrbEntry[]};
-const TURN_COLOR_KEY='seneternal.turn-orb-colors.v1';
-const defaults={first:'#16c75a',second:'#ffd05b'};
+const TURN_COLOR_KEY='seneternal.turn-orb-colors.v2';
+const defaults={first:'#ffd05b',second:'#ffffff'};
 const validColor=(value:unknown):value is string=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value);
 let colors={...defaults};
 try{const stored=JSON.parse(localStorage.getItem(TURN_COLOR_KEY)||'null');if(validColor(stored?.first)&&validColor(stored?.second))colors=stored;}catch{}
@@ -157,18 +157,19 @@ export function createScoreOrbScene(host:HTMLElement,scene:THREE.Scene){
   const source=sources.get(host),entries=source?.read()??[];
   const sx=w/Math.max(1,source?.app.screen.width??w),sy=h/Math.max(1,source?.app.screen.height??h);
   const active=new Set<number>();
-  const blink=Math.floor(performance.now()/550)%2;
-  let blinking=false;
+  const tick=Math.floor(performance.now()/50),blink=Math.floor(tick/11)%2;
+  let blinking=false,pulsing=false;
   for(const a of entries){if(!Number.isFinite(a.x+a.y+a.scale+a.angle)||a.scale<=0)continue;active.add(a.seat);
    const r=records.get(a.seat)??make(a.seat);paint(r,a.value);
    const glow=a.turn==='active'||a.turn==='pending';
    if(a.turn==='pending')blinking=true;
-   r.shell.material.uniforms.turnGlow.value=glow?1:0;
-   r.shell.material.uniforms.turnTint.value.set(a.turn==='pending'&&blink?colors.second:colors.first);
+   if(a.turn==='active')pulsing=true;
+   r.shell.material.uniforms.turnGlow.value=a.turn==='active'?.8+.2*Math.sin(tick*Math.PI/16):a.turn==='pending'?(blink?1:0):0;
+   r.shell.material.uniforms.turnTint.value.set(a.turn==='pending'?colors.second:colors.first);
    paintLabels(r,a.unit??1);r.root.position.set(a.x*sx,h-a.y*sy,2*a.scale*Math.sqrt(sx*sy));r.root.rotation.z=-a.angle;r.root.scale.setScalar(a.scale*Math.sqrt(sx*sy));}
   for(const seat of records.keys())if(!active.has(seat))remove(seat);
   host.dataset.scoreOrbCount=String(records.size);
-  return JSON.stringify([entries,colors,blinking?blink:0]);
+  return JSON.stringify([entries,colors,blinking?blink:0,pulsing?tick:0]);
  };
  const viewPoint=new THREE.Vector3();
  const orient=(camera:THREE.Camera,height:number)=>{

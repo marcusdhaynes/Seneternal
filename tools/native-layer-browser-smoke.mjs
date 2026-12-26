@@ -14,11 +14,11 @@ try{
  await page.route('**/layer-test.svg',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="248" height="352"><rect width="248" height="352" rx="12" fill="#ef9e42"/></svg>'}));
  const card=(id,pos,scale,order,carrierId)=>({id,kind:'card',name:id,x:pos.x,y:pos.y,rotation:0,faceUp:true,color:'#872211',zone:'TABLE',owner:'local',order,matSeat:0,faceUrl:image,backUrl:image,scale,carrierId});
  for(let i=0;i<40;i++)g.objects.push(card('pile-'+i,a,1,i,i?'pile-'+(i-1):undefined));
- g.objects.push(card('half-stacked',{x:a.x+15.5,y:a.y+22},.5,50,'pile-39'),card('half-loose',b,.5,51));
+ g.objects.push(card('half-stacked',{x:a.x+15.5,y:a.y+22},.5,50),card('half-loose',b,.5,51));
  const c=cells.find(c=>c.row===1&&c.column===2);
  for(let i=0;i<20;i++)g.objects.push(card('accessory-pile-'+i,c,1,60+i,i?'accessory-pile-'+(i-1):undefined));
- g.objects.push({id:'carried-coin',kind:'token',name:'Carried coin',tokenCoin:true,tokenSign:1,value:10,color:'#f6aa44',x:c.x-15,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:100,matSeat:0,carrierId:'accessory-pile-19'},
- {id:'carried-die',kind:'die',name:'D06',description:'Placed die',throwDice:true,throwRolls:[1],throwTotal:1,throwQuantity:1,throwExpiresAt:Date.now()+600000,sides:6,value:1,color:'#b9c6b9',x:c.x+15,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:101,matSeat:0,carrierId:'accessory-pile-19'});
+ g.objects.push({id:'carried-coin',kind:'token',name:'Carried coin',tokenCoin:true,tokenSign:1,value:10,color:'#f6aa44',x:c.x-15,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:100,matSeat:0},
+ {id:'carried-die',kind:'die',name:'D06',description:'Placed die',throwDice:true,throwRolls:[1],throwTotal:1,throwQuantity:1,throwExpiresAt:Date.now()+600000,sides:6,value:1,color:'#b9c6b9',x:c.x+15,y:c.y,rotation:0,faceUp:true,zone:'TABLE',order:101,matSeat:0});
  await page.addInitScript(g=>{localStorage.setItem('seneternal.last-play-session.v1',JSON.stringify({id:'native-layer-check',title:'Native layer check',updated:Date.now(),initial:g,game:g,history:[],seat:0}));localStorage.setItem('seneternal.table-control-prefs.v1',JSON.stringify({controlMode:'card',startupCamera:'overhead'}));},g);
  await page.goto(base);
  await page.getByRole('button',{name:/Camera: .*Switch camera view/}).click({timeout:120000});

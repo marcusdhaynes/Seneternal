@@ -61,10 +61,11 @@ try{
   await clickFocus();await page.waitForFunction(()=>document.querySelector('.pixi-host')?.dataset.tableView==='self',null,{timeout:60000});
   await orb(page).waitFor({state:'visible',timeout:120000});
  }
- const pointerClick=async(page)=>{
+ const pointerClick=async(page,hold=false)=>{
   const point=await orb(page).evaluate(n=>{const r=n.getBoundingClientRect();for(let y=Math.max(0,r.top)+3;y<Math.min(innerHeight,r.bottom);y+=4)for(let x=Math.max(0,r.left)+3;x<Math.min(innerWidth,r.right);x+=4)if(document.elementFromPoint(x,y)===n)return{x,y};throw Error('No exposed score orb pointer target');});
-  await page.mouse.click(point.x,point.y);
+  if(hold){await page.mouse.move(point.x,point.y);await page.mouse.down();await page.waitForTimeout(800);await page.mouse.up();}else await page.mouse.click(point.x,point.y);
  };
+ await phase(owner,'pending');await phase(opponent,'pending');
  await pointerClick(opponent);
  await phase(opponent,'active');assert.equal((await req('sync',a)).state.turnSeat,1);
  await pointerClick(opponent);
@@ -76,6 +77,10 @@ try{
  assert.equal(final.turnOrb.actor,b.actor);assert.equal(final.round,2);
  assert.equal(final.playerScores?.[1]?.value??0,0);
  console.log('PASS: two real browser score orb clicks claim, end, blink, accept, wrap; scores unchanged');
+ await pointerClick(owner,true);await phase(owner,'pending');await phase(opponent,'pending');
+ assert.equal((await req('sync',a)).state.turnOrb.phase,'open');
+ await pointerClick(owner);await phase(owner,'active');
+ console.log('PASS: hold reset opens all orbs without a follow-through click');
  // Concurrent first clicks must serialize at the actual authoritative relay.
  const raceRoom='race-'+randomUUID().slice(0,10);
  await req('join',a,{room:raceRoom,seat:0});await req('join',b,{room:raceRoom,seat:1});
