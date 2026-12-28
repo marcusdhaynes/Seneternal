@@ -1,0 +1,19 @@
+name: Isolated owner consent qualification
+on:
+  push:
+    branches: [owner-consent-release]
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/owner-consent-fixture.test.mjs
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
