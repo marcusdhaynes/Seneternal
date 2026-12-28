@@ -1,3 +1,4 @@
+import {ownerConsent} from './ownerConsent.mjs';
 import {loadSomnielIdentity} from './somnielLive.mjs';
 // Provider ids accepted by the canonical Somniel Identity oauthURL(). Kept as
 // a local allowlist so makeOAuthStart stays synchronous; the identity client
@@ -11,10 +12,12 @@ export function oauthDestination(origin){return DESTINATIONS.get(origin)||null;}
 export function validRelay(relay){try{const u=new URL(relay);return u.protocol==='wss:'&&!u.username&&!u.password&&!!u.hostname&&!['localhost','127.0.0.1','[::1]'].includes(u.hostname);}catch{return false;}}
 export function validRoom(room){return typeof room==='string'&&/^[a-z0-9_-]{3,48}$/.test(room);}
 export function validNickname(value){return typeof value==='string'&&/^[A-Za-z0-9_ -]{3,32}$/.test(value.trim());}
-export function makeOAuthStart(origin,provider,challenge,nonce){
+export function makeOAuthStart(origin,provider,challenge,nonce,requested=false){
  if(!oauthDestination(origin)||!/^[-A-Za-z0-9_]{43}$/.test(challenge)||!/^[-A-Za-z0-9_]{32}$/.test(nonce))throw Error('Invalid secure sign-in request.');
  if(!SOCIAL_PROVIDERS.has(provider))throw Error('Unsupported sign-in provider.');
- return CALLBACK+'#'+new URLSearchParams({seneternal_oauth:'1',origin,nonce,provider,challenge});
+ const params=new URLSearchParams({seneternal_oauth:'1',origin,nonce,provider,challenge});
+ if(requested&&provider==='custom:telegram')params.set('owner_consent','1');
+ return CALLBACK+'#'+params;
 }
 export function validateOAuthReturn(url,pending,now=Date.now()){
  const u=new URL(url),nonce=u.searchParams.get('seneternal_oauth'),code=u.searchParams.get('code');
@@ -24,11 +27,12 @@ export function validateOAuthReturn(url,pending,now=Date.now()){
  return {code,verifier:pending.verifier};
 }
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-export async function beginOAuth(provider,win=window){
+export async function beginOAuth(provider,win=window,consent=null,requested=false){
  const verifier=encode(crypto.getRandomValues(new Uint8Array(32))),nonce=encode(crypto.getRandomValues(new Uint8Array(24)));
  const challenge=encode(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
- const target=makeOAuthStart(win.location.origin,provider,challenge,nonce);
- win.sessionStorage.setItem(PENDING,JSON.stringify({verifier,nonce,started:Date.now()}));
+ const captured=consent?.capture({requested,provider,challenge})===true;
+ const target=makeOAuthStart(win.location.origin,provider,challenge,nonce,captured);
+ win.sessionStorage.setItem(PENDING,JSON.stringify({verifier,nonce,provider,started:Date.now(),ownerConsent:captured}));
  win.location.assign(target);
 }
 // Synchronous facade over the live-loaded Somniel Identity client (local copy
@@ -61,8 +65,8 @@ export async function restoreAccount(account,win=window){
   for(const key of ['seneternal_oauth','code','error','error_description'])url.searchParams.delete(key);
   win.history.replaceState(null,'',url.pathname+url.search+url.hash);
   const result=validateOAuthReturn(original,pending);
-  if(result)await account.exchangeCode(result.code,result.verifier);
- }else await account.restore();
+  if(result){await account.exchangeCode(result.code,result.verifier);if(pending.ownerConsent===true&&pending.provider==='custom:telegram')await (await ownerConsent(account,win))?.afterPkce({provider:pending.provider,verifier:result.verifier,verifiedSignIn:true});}
+ }else {await account.restore();if(url.searchParams.has('shellagram_result')||url.searchParams.has('shellagram_state')){const original=url.href;url.searchParams.delete('shellagram_result');url.searchParams.delete('shellagram_state');win.history.replaceState(null,'',url.pathname+url.search+url.hash);if(account.signedIn)await (await ownerConsent(account,win))?.completeOwnerReturn(original);}}
  return account.signedIn?await account.getUser():null;
 }
 

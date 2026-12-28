@@ -1,3 +1,4 @@
+import {ownerConsent} from '../lib/ownerConsent.mjs';
 import {bindAccountScope} from '../lib/accountStorage';
 import type {CloudStatus} from '../lib/accountCloud';
 import {useEffect,useRef,useState} from 'react';
@@ -101,8 +102,9 @@ export function SomnielAccount(p:Props){
   const root=loginRoot.current;let alive=true;
   void (async()=>{
   const {mountSomnielLogin,applyProviderAvailability}=await loadSomnielPanel();
+  const consent=await ownerConsent(account);
   if(!alive)return;
-  mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host'});
+  const mounted=mountSomnielLogin(root,{appName:'Seneternal',compact:true,theme:'host',shellagramConsent:consent?{officialOwnerApprovalReady:true,startOfficialOwnerApproval:args=>consent.afterPkce(args)}:null});
   const get=(id:string)=>root.querySelector<HTMLElement>('#'+id)!;
   const field=(id:string)=>get(id) as HTMLInputElement;
   let mode='login',enabled:Record<string,boolean>={},running=false,pendingEmail='';
@@ -111,7 +113,7 @@ export function SomnielAccount(p:Props){
   const screen=(next:string)=>{mode=next;const signup=next==='signup',verify=next==='verify';get('authForm').hidden=verify;get('verificationPanel').hidden=!verify;for(const id of ['signupNameRow','signupEmailRow','signupPasswordRow','accountSignup'])get(id).hidden=!signup;get('accountLogin').hidden=signup;for(const id of ['confirmEmail','confirmPassword','signupName'])field(id).required=signup;field('accountPassword').autocomplete=signup?'new-password':'current-password';get('showLogin').setAttribute('aria-pressed',String(next==='login'));get('showSignup').setAttribute('aria-pressed',String(next!=='login'));get('authTitle').textContent=verify?'Verify Your Email':signup?'Create Account':'Welcome Back';get('authSubtitle').textContent=verify?'Confirm your email, then return to sign in.':'Sign in with your Somniel account to continue.';field('accountPassword').value='';field('confirmPassword').value='';};
   const perform=async(fn:()=>Promise<void>)=>{if(running)return;running=true;availability();message('');try{await fn();}catch(e){message(err(e));}finally{running=false;if(alive)availability();}};
   get('showLogin').textContent='Sign In';get('showSignup').textContent='Create Account';
-  root.querySelectorAll('label').forEach(el=>{el.textContent=(el.textContent??'').replace(/\b\w/g,c=>c.toUpperCase());});
+  root.querySelectorAll('label').forEach(el=>{if(el.querySelector('input'))return;el.textContent=(el.textContent??'').replace(/\b\w/g,c=>c.toUpperCase());});
   get('showLogin').onclick=()=>screen('login');get('showSignup').onclick=()=>screen('signup');get('backToLogin').onclick=()=>screen('login');
   get('togglePassword').onclick=()=>{const el=field('accountPassword');el.type=el.type==='password'?'text':'password';get('togglePassword').textContent=el.type==='password'?'Show':'Hide';};
   get('authForm').onsubmit=e=>{e.preventDefault();void perform(async()=>{const email=field('accountEmail').value.trim(),password=field('accountPassword').value;
@@ -120,7 +122,7 @@ export function SomnielAccount(p:Props){
    if(alive)await signedIn();
   });};
   get('resendEmail').onclick=()=>void perform(async()=>{if(!pendingEmail)throw Error('Enter your email first.');await account.request('/auth/v1/resend?redirect_to='+encodeURIComponent(CALLBACK),{type:'signup',email:pendingEmail});message('Verification email requested.');});
-  root.querySelectorAll<HTMLButtonElement>('[data-provider]').forEach(b=>{b.onclick=()=>void perform(async()=>{const provider=b.dataset.provider;if(!provider||enabled[provider]!==true)throw Error('This sign-in method is not configured.');message('Opening secure sign-in…');await beginOAuth(provider);});});
+  root.querySelectorAll<HTMLButtonElement>('[data-provider]').forEach(b=>{b.onclick=(event)=>{const requested=mounted?.shellagramConsent?.takeIntent(b.dataset.provider||'',event)===true;void perform(async()=>{const provider=b.dataset.provider;if(!provider||enabled[provider]!==true)throw Error('This sign-in method is not configured.');message('Opening secure sign-in…');await beginOAuth(provider,window,consent,requested);});};});
   screen('login');message(notice||'Signed Out.');availability();
   account.providers().then(value=>{if(alive){enabled=value;availability();}}).catch(e=>message(err(e)));
   })().catch(()=>{if(alive)root.textContent='Somniel Login could not be loaded.';});
