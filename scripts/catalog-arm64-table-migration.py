@@ -70,7 +70,8 @@ def find(label,name,tap=True):
         if pos:
             if tap:adb("shell","input","tap",*pos);time.sleep(2)
             return
-        time.sleep(2)
+        time.sleep(3)
+    print("Synthetic offline fixture visible text at blocked control:",[" ".join(w for w,_ in line) for line in ocr(screenshot(name+"-blocked"))],flush=True)
     raise AssertionError(f"Could not establish unique visible UI control {label!r}; qualification incomplete")
 def install(path, upgrade=False):
     a=adb("install",*(["-r"] if upgrade else []),path)
