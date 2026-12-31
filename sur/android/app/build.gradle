@@ -3,6 +3,13 @@ plugins { id 'com.android.application' }
 def surVersionCode = (project.findProperty('surVersionCode') ?: '1').toString().toInteger()
 def bundledReleaseId = (project.findProperty('bundledReleaseId') ?: '').toString()
 def bundledBuild = (project.findProperty('bundledBuild') ?: '0').toString()
+def v2Enabled = providers.gradleProperty('surV2Enabled').orElse('false').get()
+def v2Pin = providers.gradleProperty('surV2PublicKeyB64').orElse('').get()
+def otherPins = providers.gradleProperty('surV2OtherPinsB64').orElse('').get()
+if (otherPins != '' && (otherPins.split(',',-1).length > 128 || otherPins.split(',',-1).any { !(it ==~ /[A-Za-z0-9+\/]{122}==/) })) throw new GradleException('Invalid reviewed other-app public pin registry')
+if (!(v2Enabled in ['true','false']) || (v2Enabled == 'true' ? !(v2Pin ==~ /[A-Za-z0-9+\/]{122}==/) : v2Pin != '')) throw new GradleException('Invalid held Seneternal v2 configuration')
+
+if (v2Enabled == 'true' && surVersionCode <= 2682) throw new GradleException('Held active fixture version must exceed verified legacy catalog versionCode 2682')
 
 android {
     namespace 'com.somniel.sur.seneternal'
@@ -11,6 +18,9 @@ android {
         applicationId 'app.seneternal.tabletop'
         minSdk 26
         targetSdk 35
+        buildConfigField 'boolean', 'SUR_V2_ENABLED', v2Enabled
+        buildConfigField 'String', 'SUR_V2_PUBLIC_KEY_B64', '"' + v2Pin + '"'
+        buildConfigField 'String', 'SUR_V2_OTHER_PINS_B64', '"' + otherPins + '"'
         versionCode surVersionCode
         versionName (project.findProperty('surVersionName') ?: 'sur-v0.1.0').toString()
         buildConfigField 'String', 'BUNDLED_RELEASE_ID', '"' + bundledReleaseId + '"'
