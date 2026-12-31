@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No real account, no production traffic, no APK updates outside a disposable CI emulator."""
 from pathlib import Path
-import base64, csv, io, json, os, re, subprocess, time
+import base64, csv, io, json, os, re, subprocess, time, xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image
 from numpy.lib.stride_tricks import sliding_window_view
@@ -22,7 +22,14 @@ def screenshot(name):
     with dst.open("wb") as f: subprocess.run(["adb","exec-out","screencap","-p"],stdout=f,check=True)
     return dst
 def foreground():
-    activity=command("dumpsys activity activities")
+    # An ephemeral ADB restart may be recoverable; never retry mutation taps.
+    activity=None
+    for _ in range(3):
+        try: activity=command("dumpsys activity activities");break
+        except RuntimeError:
+            try: subprocess.run(["adb","wait-for-device"],timeout=12,check=True)
+            except (subprocess.TimeoutExpired,subprocess.CalledProcessError): raise AssertionError("BLOCKED: disposable emulator disconnected and did not recover")
+    assert activity is not None,"BLOCKED: disposable emulator activity read unavailable"
     assert any(pkg in line and ("mResumedActivity" in line or "topResumedActivity" in line) for line in activity.splitlines()),"Test app is not the foreground Activity"
 def ocr(path):
     result=subprocess.run(["tesseract",str(path),"stdout","--psm","11","tsv"],capture_output=True,text=True,check=True,timeout=35)
@@ -63,13 +70,53 @@ def locate(lines,label):
             if words==desired:exact.append(point)
     if len(set(exact))==1:return exact[0]
     if len(set(matches))==1:return matches[0]
+def accessible_point(label,name):
+    # Fresh disposable WebView accessibility only. No real account or data.
+    location="/sdcard/seneternal-synthetic-ui.xml"
+    adb("shell","rm","-f",location,check=False)
+    a=adb("shell","uiautomator","dump",location,check=False)
+    if "dumped to" not in a.lower():return None
+    raw=adb("shell","cat",location,check=False)
+    try: tree=ET.fromstring(raw)
+    except ET.ParseError:return None
+    points=[]
+    for n in tree.iter("node"):
+        if norm(n.get("text",""))!=norm(label) and norm(n.get("content-desc",""))!=norm(label):continue
+        box=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+        if len(box)==4 and box[2]>box[0] and box[3]>box[1]:
+            points.append(((box[0]+box[2])//2,(box[1]+box[3])//2))
+    return points[0] if len(set(points))==1 else None
+def games_tab_from_anchors(lines):
+    # Exact .1680/.1682 source tab order is Seneternal, Games, Settings.
+    # Only use the midpoint when both independently OCR-confirmed neighboring
+    # labels are on the same visible tab row, in correct order.
+    for line in lines:
+        names={norm(w):b for w,b in line}
+        if "seneternal" in names and "settings" in names:
+            a,b=names["seneternal"],names["settings"]
+            x1=a[0]+a[2]//2;x2=b[0]+b[2]//2
+            y1=a[1]+a[3]//2;y2=b[1]+b[3]//2
+            if x2-x1>120 and abs(y1-y2)<25:return ((x1+x2)//2,(y1+y2)//2)
+    return None
 def find(label,name,tap=True):
     for _ in range(8):
-        foreground();path=screenshot(name)
-        pos=slider(path) if label=="Settings" else locate(ocr(path),label)
+        foreground();path=screenshot(name);lines=ocr(path)
+        text=" ".join(w for line in lines for w,_ in line).lower()
+        if "pixel launcher" in text and "responding" in text:
+            close=locate(lines,"Close app")
+            assert close,"Disposable launcher ANR close control not uniquely visible"
+            adb("shell","input","tap",*close)
+            adb("shell","am","force-stop","com.google.android.apps.nexuslauncher")
+            time.sleep(3);continue
+        pos=slider(path) if label=="Settings" else locate(lines,label)
+        if not pos and label=="Games":pos=games_tab_from_anchors(lines)
+        if not pos and label!="Settings":pos=accessible_point(label,name)
         if pos:
-            if tap:adb("shell","input","tap",*pos);time.sleep(2)
+            if tap:adb("shell","input","tap",*pos);time.sleep(3)
             return
+        # The legacy game picker opens All Games by default; actual visible
+        # Board Games means this is already the expected selection.
+        if label=="All Games" and locate(lines,"Board Games"):return
         time.sleep(3)
     print("Synthetic offline fixture visible text at blocked control:",[" ".join(w for w,_ in line) for line in ocr(screenshot(name+"-blocked"))],flush=True)
     raise AssertionError(f"Could not establish unique visible UI control {label!r}; qualification incomplete")
@@ -108,6 +155,9 @@ def launch(name):
         raise AssertionError("Installed package not visible to package manager")
     adb("shell","input","keyevent","KEYCODE_WAKEUP")
     adb("shell","wm","dismiss-keyguard",check=False)
+    home=command("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME").splitlines()[-1]
+    if home.startswith("com.google.android.apps.nexuslauncher/"):
+        adb("shell","am","force-stop","com.google.android.apps.nexuslauncher")
     adb("shell","am","force-stop",pkg)
     response=adb("shell","am","start","-W","-n",pkg+"/"+activity)
     assert "Error" not in response and "Exception" not in response,response
