@@ -42,7 +42,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           command -v tesseract || { sudo apt-get update && sudo apt-get install -y tesseract-ocr; }
           python3 -m pip install pillow==11.3.0 numpy==2.3.5
-      - name: Actual ARM64 compatibility and synthetic offline table migration
+          python3 -m pip install plyvel==1.5.1 || { sudo apt-get update && sudo apt-get install -y libleveldb-dev && python3 -m pip install plyvel==1.5.1; }
+      - name: Actual ARM64 compatibility and synthetic offline app preference migration
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -50,5 +51,5 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 4096 -cores 2 -camera-back none
-          script: SUR_QA_PHASE=upgrade python3 scripts/catalog-arm64-table-migration.py
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 -cores 2 -camera-back none
+          script: SUR_QA_PHASE=preference python3 scripts/catalog-arm64-table-migration.py

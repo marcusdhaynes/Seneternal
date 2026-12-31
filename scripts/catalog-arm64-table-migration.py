@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """No real account, no production traffic, no APK updates outside a disposable CI emulator."""
 from pathlib import Path
-import base64, csv, io, json, os, re, subprocess, time, xml.etree.ElementTree as ET
+import base64, csv, io, json, os, re, subprocess, time, xml.etree.ElementTree as ET, tempfile, shutil
 import numpy as np
 from PIL import Image
 from numpy.lib.stride_tricks import sliding_window_view
@@ -42,11 +42,13 @@ def ocr(path):
             box=tuple(int(row[k]) for k in ("left","top","width","height"))
             groups.setdefault(key,[]).append((word,box))
     return list(groups.values())
-def slider(path):
+def slider(path,scale=1.0):
     i=Image.open(path).convert("L");w,h=i.size
     assert (w,h)==(1280,800),f"Unexpected viewport for visual fixture: {(w,h)}"
     top=int(h*.72);a=np.array(i.crop((0,top,int(w*.25),int(h*.94))),dtype=np.float32)
-    t=np.array(Image.open(io.BytesIO(base64.b64decode(SETTINGS_TEMPLATE))).convert("L"),dtype=np.float32)
+    source=Image.open(io.BytesIO(base64.b64decode(SETTINGS_TEMPLATE))).convert("L")
+    if scale!=1.0:source=source.resize((max(8,round(source.width*scale)),max(8,round(source.height*scale))))
+    t=np.array(source,dtype=np.float32)
     th,tw=t.shape;t=t-t.mean()
     v=sliding_window_view(a,t.shape);num=np.einsum("ijkl,kl->ij",v,t)
     sumv=v.sum(axis=(-2,-1));sq=np.einsum("ijkl,ijkl->ij",v,v)
@@ -139,7 +141,7 @@ def block():
         # Exact app UID only, with no effect on runner or connected user devices.
         command(f"{table} -w -I OUTPUT 1 -m owner --uid-owner {uid[1]} -j REJECT")
         command(f"{table} -w -C OUTPUT -m owner --uid-owner {uid[1]} -j REJECT")
-def launch(name):
+def launch(name, require_settings=True):
     apk="prior" if name.startswith("prior") else "candidate"
     badging=(out/(apk+".apk.badging.txt")).read_text()
     match=re.search(r"launchable-activity: name='([^']+)'",badging)
@@ -163,7 +165,8 @@ def launch(name):
     assert "Error" not in response and "Exception" not in response,response
     (out/(name+"-start.txt")).write_text(response)
     time.sleep(10)
-    find("Settings",name,tap=False)
+    if require_settings:find("Settings",name,tap=False)
+    else:foreground()
     screenshot(name)
 def state(name):
     find("Settings",name+"-settings")
@@ -178,6 +181,81 @@ def state(name):
                 return [m.group(1),int(m.group(2))]
         time.sleep(2)
     raise AssertionError("Current table kind/object count not readable; retention not established")
+def copied_gold_preference():
+    # Fresh disposable emulator only. Copy the app-private WebView Local
+    # Storage database after stopping the app, never mutate it. Extract only
+    # the exact synthetic guest preference, no account/session/token data.
+    import plyvel
+    locations=[x for x in command("find /data/user/0/"+pkg+"/app_webview -type d -name leveldb").splitlines() if x.endswith("/Local Storage/leveldb")]
+    assert len(locations)==1,"Expected unique synthetic default WebView localStorage"
+    with tempfile.TemporaryDirectory(prefix="seneternal-pref-") as tmp:
+        target=Path(tmp)/"leveldb"
+        adb("pull",locations[0],str(target))
+        assert (target/"CURRENT").is_file(),"Copied guest LevelDB marker missing"
+        db=plyvel.DB(str(target),create_if_missing=False)
+        try:
+            wanted=b"seneternal.gold-control-size.v1"
+            keys=[k for k in db.iterator(include_value=False) if k.startswith(b"_http://tauri.localhost") and k.endswith(wanted)]
+            assert len(keys)==1,"Expected exact guest gold-control preference at preserved origin"
+            val=db.get(keys[0]); assert val and val[0] in (0,1),"Unexpected localStorage encoding"
+            value=int(val[1:].decode("utf-16-le" if val[0]==0 else "latin1"))
+            assert 22<=value<=46
+            return value
+        finally:db.close()
+def grip_point(name,expected_size=34):
+    point=accessible_point("Resize or move gold controls",name)
+    if point:return point
+    # Exact old source uses 18px grip + 34px default brass control segments
+    # before the visibly matched Settings end-cap. Verify the actual gold
+    # glyph at the source-derived grip area rather than blindly tapping.
+    image=screenshot(name);anchor=slider(image,expected_size/34) or slider(image)
+    assert anchor,"Known visible Settings anchor is missing"
+    x,y=anchor[0]-3*expected_size-(expected_size+18)//2,anchor[1]
+    im=Image.open(image).convert("RGB")
+    patch=im.crop((max(0,x-10),max(0,y-15),x+11,y+16))
+    a=np.array(patch,dtype=np.int16)
+    golden=np.max(abs(a-np.array([181,155,112],dtype=np.int16)),axis=2)<=45
+    assert int(golden.sum())>=4,"Visible source-derived grip glyph unconfirmed"
+    return x,y
+def gold_size_label(name):
+    location="/sdcard/seneternal-synthetic-size.xml"
+    adb("shell","rm","-f",location,check=False)
+    result=adb("shell","uiautomator","dump",location,check=False)
+    if "dumped to" in result.lower():
+        try:
+            tree=ET.fromstring(adb("shell","cat",location,check=False))
+            for n in tree.iter("node"):
+                m=re.fullmatch(r"(2[2-9]|3[0-9]|4[0-6])\s*px",n.get("text",""),re.I)
+                box=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+                if m and len(box)==4:return int(m[1]),(box[0],box[1],box[2]-box[0],box[3]-box[1])
+        except ET.ParseError:pass
+    lines=ocr(screenshot(name))
+    for line in lines:
+        for w,box in line:
+            m=re.fullmatch(r"(2[2-9]|3[0-9]|4[0-6])\s*px",w,re.I)
+            if m:return int(m[1]),box
+        for j in range(len(line)-1):
+            a,ab=line[j];b,bb=line[j+1]
+            m=re.fullmatch(r"(2[2-9]|3[0-9]|4[0-6])px",a+b,re.I)
+            if m:return int(m[1]),(ab[0],min(ab[1],bb[1]),bb[0]+bb[2]-ab[0],max(ab[1]+ab[3],bb[1]+bb[3])-min(ab[1],bb[1]))
+    return None
+def open_gold_size(name,expected_size=34):
+    adb("shell","input","tap",*grip_point(name+"-grip",expected_size));time.sleep(2)
+    for _ in range(4):
+        result=gold_size_label(name)
+        if result:return result
+        time.sleep(1)
+    raise AssertionError("Gold-control size slider value not visually established")
+def change_gold_size():
+    old,box=open_gold_size("prior-gold-slider")
+    assert old==34,"Unexpected synthetic guest default gold size"
+    # Source exact vertical slider is 112px tall above its small value label,
+    # with direction RTL (larger at top). Confirm actual new visible label.
+    x=box[0]+box[2]//2;y=box[1]-99
+    adb("shell","input","tap",x,y);time.sleep(2)
+    result=gold_size_label("prior-gold-modified")
+    assert result and result[0]>old,"Actual UI did not increase gold-control size"
+    return result[0]
 def first_install():
     m=re.search(r"firstInstallTime=([^\r\n]+)",command(f"dumpsys package {pkg}"))
     assert m
@@ -202,6 +280,26 @@ try:
         assert fresh[0]=="Board Games" and fresh[1]>0,fresh
         result={"api":command("getprop ro.build.version.sdk"),"abi":command("getprop ro.product.cpu.abilist"),"fresh":fresh,"network":"device non-loopback and app UID IPv4+IPv6 blocked; wifi/data disabled","install_method":"ADB laboratory fresh install"}
         (out/"result.json").write_text(json.dumps(result,indent=2));print(result)
+        raise SystemExit(0)
+    if phase=="preference":
+        install(out/"prior.apk");block()
+        installed=first_install()
+        launch("prior-launch")
+        value=change_gold_size()
+        adb("shell","am","force-stop",pkg)
+        assert copied_gold_preference()==value,"Actual old UI change not durably persisted"
+        install(out/"candidate.apk",upgrade=True);block()
+        assert first_install()==installed,"Original installation not preserved"
+        assert copied_gold_preference()==value,"App-private existing preference changed during APK upgrade"
+        launch("candidate-launch",require_settings=False)
+        assert open_gold_size("candidate-visible",value)[0]==value,"Upgraded app visible gold size not retained"
+        adb("shell","am","force-stop",pkg)
+        launch("candidate-restart",require_settings=False)
+        assert open_gold_size("candidate-restart-visible",value)[0]==value,"Reopened app visible gold size not retained"
+        adb("shell","am","force-stop",pkg)
+        assert copied_gold_preference()==value,"Actual upgraded app did not retain preference through reopen"
+        verify_no_runtime_permission()
+        print("PASS exact old/current official APK same-signer app preference migration; actual synthetic UI gold-control size persisted through upgrade and force-stop/restart:",value,"px. Table/deck-state and SUR migration are separate unqualified gates.",flush=True)
         raise SystemExit(0)
     assert phase=="upgrade",phase
     install(out/"prior.apk"); block()
