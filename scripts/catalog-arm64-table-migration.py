@@ -246,16 +246,51 @@ def open_gold_size(name,expected_size=34):
         if result:return result
         time.sleep(1)
     raise AssertionError("Gold-control size slider value not visually established")
+def visible_range_bounds():
+    location="/sdcard/seneternal-synthetic-range.xml"
+    adb("shell","rm","-f",location,check=False)
+    result=adb("shell","uiautomator","dump",location,check=False)
+    if "dumped to" not in result.lower():return None
+    try:
+        tree=ET.fromstring(adb("shell","cat",location,check=False))
+    except ET.ParseError:return None
+    for n in tree.iter("node"):
+        cls=n.get("class","")
+        if cls.endswith("SeekBar") or "Gold controls size" in n.get("content-desc",""):
+            bounds=list(map(int,re.findall(r"\d+",n.get("bounds",""))))
+            if len(bounds)==4 and bounds[2]>bounds[0] and bounds[3]>bounds[1]:
+                print("Actual accessible gold slider bounds:",bounds,flush=True)
+                return bounds
+    return None
 def change_gold_size():
     old,box=open_gold_size("prior-gold-slider")
     assert old==34,"Unexpected synthetic guest default gold size"
-    # Source exact vertical slider is 112px tall above its small value label,
-    # with direction RTL (larger at top). Confirm actual new visible label.
-    x=box[0]+box[2]//2;y=box[1]-99
-    adb("shell","input","tap",x,y);time.sleep(2)
-    result=gold_size_label("prior-gold-modified")
-    assert result and result[0]>old,"Actual UI did not increase gold-control size"
-    return result[0]
+    bounds=visible_range_bounds()
+    # Prefer the real accessibility range, not inferred label-relative pixels.
+    # Exact CSS can produce rotated visual bounds, so try both axis directions.
+    if bounds:
+        l,t,r,b=bounds;x=(l+r)//2;y=(t+b)//2
+        offsets=[(x,t+max(2,(b-t)//8)),(x,b-max(2,(b-t)//8)),(l+max(2,(r-l)//8),y),(r-max(2,(r-l)//8),y)]
+    else:
+        x=box[0]+box[2]//2
+        offsets=[(x,box[1]-i) for i in (20,40,60,80,110,130)]
+    print("Actual current label:",old,"bounds:",box,flush=True)
+    for i,(x,y) in enumerate(offsets):
+        adb("shell","input","tap",x,y);time.sleep(1)
+        result=gold_size_label("prior-gold-attempt-"+str(i))
+        if result is None:
+            result=open_gold_size("prior-gold-reopen-"+str(i),old)
+        print("Actual slider result:",result,flush=True)
+        if result[0]!=old:return result[0]
+    # Android exposes WebView HTML ranges as focusable controls; send real keyboard
+    # input only with a visibly opened range and require a visible value change.
+    if bounds:
+        l,t,r,b=bounds
+        adb("shell","input","tap",(l+r)//2,(t+b)//2)
+        adb("shell","input","keyevent","KEYCODE_DPAD_RIGHT");time.sleep(1)
+        result=gold_size_label("prior-gold-keyboard")
+        if result and result[0]!=old:return result[0]
+    raise AssertionError("Actual UI did not modify gold-control size")
 def first_install():
     m=re.search(r"firstInstallTime=([^\r\n]+)",command(f"dumpsys package {pkg}"))
     assert m
