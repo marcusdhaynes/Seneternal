@@ -1,0 +1,54 @@
+name: Public Seneternal APK migration preflight (isolated)
+on:
+  push:
+    branches: [verify/catalog-arm64-migration-preflight-20261230]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'marcusdhaynes/Seneternal' && github.ref == 'refs/heads/verify/catalog-arm64-migration-preflight-20261230'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools build-tools;35.0.0'
+      - name: Verify exact public predecessor and current APKs
+        run: |
+          set -euo pipefail
+          mkdir qualification
+          curl --fail --location --proto '=https' --retry 2 --output qualification/prior.apk https://github.com/marcusdhaynes/Seneternal/releases/download/v0.1.1680/Seneternal-Android.apk
+          echo '64ed1960fc93f0ee3f4f2da1e38e0a8d6c0d0278100520147ecfa3f38fbb04b3  qualification/prior.apk' | sha256sum -c -
+          curl --fail --location --proto '=https' --retry 2 --output qualification/candidate.apk https://github.com/marcusdhaynes/Seneternal/releases/download/v0.1.1682/Seneternal-Android.apk
+          echo 'b68c62f91a0fd08c2716f53a5b333d1ede5478bccd401a4986c8efa6bb229d33  qualification/candidate.apk' | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for f in qualification/prior.apk qualification/candidate.apk; do
+            "$tools/apksigner" verify --min-sdk-version 34 --max-sdk-version 36 --verbose --print-certs "$f" | tee "$f.certs.txt"
+            grep -qi 'certificate SHA-256 digest: f16fa178ad3de3316548bc589475ea52fffbf172a84c18c7a6d7f7a4261001db' "$f.certs.txt"
+            "$tools/aapt" dump badging "$f" > "$f.badging.txt"
+            grep -q "^package: name='app.seneternal.tabletop'" "$f.badging.txt"
+          done
+          grep -q "^package: name='app.seneternal.tabletop' versionCode='2680'" qualification/prior.apk.badging.txt
+          grep -q "^package: name='app.seneternal.tabletop' versionCode='2682'" qualification/candidate.apk.badging.txt
+      - name: Enable KVM and install visual QA dependencies
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          command -v tesseract || { sudo apt-get update && sudo apt-get install -y tesseract-ocr; }
+          python3 -m pip install pillow==11.3.0 numpy==2.3.5
+      - name: Actual ARM64 compatibility and synthetic offline table migration
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -memory 3072 -cores 2 -camera-back none
+          script: SUR_QA_PHASE=upgrade python3 scripts/catalog-arm64-table-migration.py
